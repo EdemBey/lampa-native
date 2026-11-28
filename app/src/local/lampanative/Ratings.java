@@ -41,9 +41,10 @@ final class Ratings {
     static List<Row> imdb(List<Film.Season> seasons, String json) throws JSONException {
         JSONArray d = new JSONObject(json).getJSONArray("d");
         List<Row> rows = blank(seasons, 0);
-        // not an episode or two more in a first season whose second isn't rated yet
-        boolean along = d.length() == 1 && d.getJSONArray(0).getInt(0) == 1 && rows.size() > 1
-            && d.getJSONArray(0).getJSONArray(1).length() * 9 > rows.get(0).score().length * 10;
+        // about as many as TMDB's seasons have together: not a first season an episode longer, the second unrated yet
+        int total = rows.stream().mapToInt(r -> r.score().length).sum();
+        boolean along = d.length() == 1 && d.getJSONArray(0).getInt(0) == 1
+            && d.getJSONArray(0).getJSONArray(1).length() * 10 >= total * 9;
         int rated = 0, placed = 0;
         for (int i = 0; i < d.length(); i++) {
             JSONArray scores = d.getJSONArray(i).getJSONArray(1);

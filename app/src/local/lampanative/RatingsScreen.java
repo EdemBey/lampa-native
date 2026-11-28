@@ -9,6 +9,7 @@ import android.view.View;
 import android.widget.LinearLayout;
 import android.widget.TextView;
 import java.nio.charset.StandardCharsets;
+import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
@@ -137,8 +138,9 @@ final class RatingsScreen extends Main.Part {
             () -> Film.season(new String(read(Film.seasonUrl(c, r.season())), StandardCharsets.UTF_8)), got -> {
                 reading = false;
                 // without overviews and stills: kept while the page is open, behind DDD too
-                about.put(r.season(), got.stream()
-                    .map(e -> new Film.Episode(e.number(), e.name(), e.runtime(), "", "", "", e.vote())).toList());
+                List<Film.Episode> kept = new ArrayList<>(got.size());
+                for (Film.Episode e : got) kept.add(new Film.Episode(e.number(), e.name(), e.runtime(), "", "", "", e.vote()));
+                about.put(r.season(), kept);
                 if (tmdb) {
                     Ratings.fill(r, got);
                     grid.invalidate();

@@ -41,6 +41,7 @@ class RatingsTest {
         assert Ratings.imdb(seasons(2, 2), "{\"d\":[[2,[70,71]]]}").get(1).score()[0] == 70 : "only the second rated: in its place";
         List<Ratings.Row> soon = Ratings.imdb(seasons(10, 3), "{\"d\":[[1,[80,80,80,80,80,80,80,80,80,80,91]]]}");
         assert soon.get(1).score()[0] == 0 : "one more than TMDB's first season isn't the second's first";
+        assert Ratings.imdb(seasons(6, 8), "{\"d\":[[1,[80,80,80,80,80,80,80]]]}") == null : "nor in a short one";
         assert Ratings.imdb(seasons(40, 30), all) == null : "a fifth of it has no place: numbered another way";
     }
 
