@@ -38,6 +38,13 @@ class AskTest {
         assert nine.getInt("episode") == 9 && nine.getString("stream").equals("11/4") && nine.getLong("position") == 0 : nine;
     }
 
+    void testCastCapped() throws Exception {
+        List<Film.Actor> many = new java.util.ArrayList<>();
+        for (int i = 0; i < 20; i++) many.add(new Film.Actor("A" + i, "", "", i));
+        Film f = new Film("X", "X", "", "", List.of(), List.of(), "", List.of(), "", many, "", List.of());
+        assert new JSONObject(Ask.film(f, INCEPTION, "")).getJSONArray("cast").length() == 15 : "ask.py reads no more";
+    }
+
     void testFoot() {
         assert Ask.foot("subtitles", true, 1_900_000).equals("Claude on your Mac read the subtitles up to 31:40, the cast and "
             + "this frame. Nothing after 31:40.") : Ask.foot("subtitles", true, 1_900_000);

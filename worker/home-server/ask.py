@@ -46,6 +46,7 @@ GATHER_S = 5  # the frame and the dialogue, side by side; a slower one is left o
 BODY = 16384
 FRAME_BYTES = 60_000_000  # of the stream, for the frame: 10 s of 48 Mbit/s (35-54 MB measured at 40 Mbit/s)
 KEYFRAME_BYTES = 25_000_000  # for the keyframe before it (12 MB measured)
+KEYFRAME_S = 1.5  # its time, when the exact one isn't there by then (0.2 s measured)
 TEXT_BYTES = 24_000_000  # for the index and the lines (a film with 30 subtitle tracks: ~2 MB)
 LINES = 80  # the last ones before the pause
 LINE_BYTES = 4096
@@ -238,14 +239,14 @@ class Frame:
     def grab(self, seconds):
         try:
             end = time.time() + seconds
-            # copyts: else the keyframe, before the time asked, is dropped and the whole run after it read
-            near = self.start(self.near, '-noaccurate_seek', '-copyts', '-skip_frame', 'nokey')
             exact = self.start(self.exact)
-            try:
-                jpeg = exact.communicate(timeout=max(0.1, seconds - 0.5))[0]
+            try:  # the keyframe's 12 MB only when the exact one runs late: it takes 0.2 s
+                jpeg = exact.communicate(timeout=max(0.1, seconds - KEYFRAME_S))[0]
             except subprocess.TimeoutExpired:
                 jpeg = b''
             if not jpeg:
+                # copyts: else the keyframe, before the time asked, is dropped and the whole run after it read
+                near = self.start(self.near, '-noaccurate_seek', '-copyts', '-skip_frame', 'nokey')
                 try:
                     jpeg = near.communicate(timeout=max(0.1, end - time.time()))[0]
                 except subprocess.TimeoutExpired:

@@ -25,6 +25,7 @@ import android.widget.TextView;
 import java.io.IOException;
 import java.net.HttpURLConnection;
 import java.nio.charset.StandardCharsets;
+import java.util.concurrent.atomic.AtomicBoolean;
 
 /**
  * Ask about this moment: a panel over our DDD fork's paused player (its ask_intent extra: Playback.startPlayer). DDD stays
@@ -47,7 +48,8 @@ public class AskActivity extends Activity {
     private ScrollView scroll;
     private int asks; // this question's number: an older one's answer is dropped
     private int heard; // this recording's: a newer one, or a question asked meanwhile, drops it
-    private volatile boolean recording; // the voice button held
+    private AtomicBoolean held = new AtomicBoolean(); // this recording's: the voice button still held (one each, so a
+                                                      // press right after a let-go never steers the one ending)
     private boolean taken; // this press of it has recorded already (it repeats while held)
 
     @Override
@@ -75,7 +77,7 @@ public class AskActivity extends Activity {
     // Away (Home, the screen off): gone, so coming back finds the player
     @Override
     protected void onStop() {
-        recording = false;
+        held.set(false);
         heard++; // what was being said isn't sent
         if (!isChangingConfigurations()) finish();
         super.onStop();
@@ -83,7 +85,7 @@ public class AskActivity extends Activity {
 
     @Override
     protected void onDestroy() {
-        recording = false;
+        held.set(false);
         asks++; // late answers are dropped
         heard++;
         open--;
@@ -183,7 +185,7 @@ public class AskActivity extends Activity {
     }
 
     private void hear() {
-        if (recording) return;
+        if (held.get()) return;
         if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
             hint.setText("This app may not use the microphone: allow it in Fire TV's Settings");
             return;
@@ -194,12 +196,12 @@ public class AskActivity extends Activity {
             return;
         }
         int at = ++heard;
-        recording = true;
+        AtomicBoolean on = held = new AtomicBoolean(true);
         hint.setText(Voice.meter(0));
-        Mic.record(r, () -> recording, level -> UI.post(() -> {
-            if (at == heard && recording) hint.setText(Voice.meter(level));
+        Mic.record(r, on::get, level -> UI.post(() -> {
+            if (at == heard && on.get()) hint.setText(Voice.meter(level));
         }), pcm -> {
-            recording = false;
+            on.set(false);
             UI.post(() -> heard(at, pcm));
         });
     }
@@ -280,7 +282,7 @@ public class AskActivity extends Activity {
     public boolean onKeyUp(int keyCode, KeyEvent event) {
         if (!Voice.isKey(keyCode)) return super.onKeyUp(keyCode, event);
         taken = false;
-        recording = false; // the recorder thread stops and hands over what was said
+        held.set(false); // the recorder thread stops and hands over what was said
         return true;
     }
 }

@@ -302,6 +302,12 @@ class Ask(unittest.TestCase):
         self.assertEqual(ask.embedded(self.URL, ['en'], 90000), [(1000, 'You, see it.'), (61000, 'A dream, yes.')])
         self.assertEqual(ask.embedded(self.URL, ['en'], 999), [], 'nothing said yet')
 
+    def test_a_full_track_before_a_forced_one_and_stripped_headers_put_back(self):
+        strip = el(0x6D80, el(0x6240, el(0x5034, num(0x4254, 3) + el(0x4255, b'Mr. '))))
+        self.server.file = mkv([entry(2, b'S_TEXT/UTF8', b'eng', num(0x55AA, 1)), entry(3, b'S_TEXT/UTF8', b'eng', strip)],
+                               [(2, 1000, b'[Signs]'), (3, 1000, b'Cobb, wake up.')])
+        self.assertEqual(ask.embedded(self.URL, ['en'], 5000), [(1000, 'Mr. Cobb, wake up.')])
+
     def test_other_files_have_no_lines(self):
         track = [entry(2, b'S_HDMV/PGS', b'eng')]
         for f in (b'', b'\0\0\0\x18ftypmp42' * 10, mkv(track, [(2, 1, b'x')]), b'\x1a\x45\xdf\xa3' + b'\xff' * 500,
@@ -414,6 +420,22 @@ class Ask(unittest.TestCase):
         self.assertIn('No dialogue text this time.', sent[0][0]['text'])
         self.assertIn('stream: Refused', logged[0])
         self.assertIsNone(self.answer({'question': 'Who?'}, said=None)[0])
+
+    def test_the_keyframe_when_the_exact_frame_is_late(self):
+        fake = os.path.join(tempfile.mkdtemp(), 'ffmpeg')
+        self.addCleanup(lambda: os.unlink(fake))
+        with open(fake, 'w') as f:  # the exact run (no -skip_frame) never ends in time; the keyframe's does at once
+            f.write('#!/bin/sh\ncase "$*" in *skip_frame*) printf KEY;; *) exec sleep 5;; esac\n')
+        os.chmod(fake, 0o755)
+        was = ask.FFMPEG, ask.KEYFRAME_S
+        self.addCleanup(lambda: (setattr(ask, 'FFMPEG', was[0]), setattr(ask, 'KEYFRAME_S', was[1])))
+        ask.FFMPEG, ask.KEYFRAME_S = fake, 0.5
+        t = time.time()
+        self.assertEqual(ask.Frame(self.URL, 5).grab(1.5), b'KEY')
+        self.assertLess(time.time() - t, 2.5)
+        with open(fake, 'w') as f:
+            f.write('#!/bin/sh\ncase "$*" in *skip_frame*) printf KEY;; *) printf EXACT;; esac\n')
+        self.assertEqual(ask.Frame(self.URL, 5).grab(1.5), b'EXACT')
 
     def test_answer_gives_claude_the_lines_up_to_the_position(self):
         self.server.file = mkv([entry(2, b'S_TEXT/UTF8', b'eng')], [(2, 1000, b'Seen.'), (2, 5000, b'Spoiler.')])
