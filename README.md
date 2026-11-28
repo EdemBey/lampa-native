@@ -139,8 +139,8 @@ The app hands the film to `top.rootu.dddplayer` with the resume point and gets t
 player. A [fork](https://github.com/fedossayenko/dddplayer/tree/feat/audio-lang-extra) adds what the app sends
 on top: the audio language and tracks you picked last time, skip intro/recap/credits, a next-episode card, the
 position every 30 seconds (so a power cut loses nothing), and Kids mode's time left (`stop_after_ms`: it closes by itself
-when that has played). Stock DDD ignores those and plays all the same: Kids mode then counts when the player closes, and
-the limit shows only there.
+when that has played). Stock DDD ignores those and plays all the same: Kids mode then counts when the player closes (with
+pauses, when it can't tell them apart), and the limit shows only there.
 
 ## Development
 

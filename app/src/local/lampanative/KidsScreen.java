@@ -48,10 +48,6 @@ final class KidsScreen extends Main.Part {
         return c.getSharedPreferences("kids", Context.MODE_PRIVATE);
     }
 
-    static boolean on(Context c) {
-        return prefs(c).getBoolean("on", false);
-    }
-
     static SharedPreferences points(Context c) {
         return c.getSharedPreferences("kids_points", Context.MODE_PRIVATE);
     }
@@ -161,26 +157,13 @@ final class KidsScreen extends Main.Part {
         Toast.makeText(m, "Finding it…", Toast.LENGTH_SHORT).show();
         Future<?> before = m.preload; // the film page's: its answer is this one's first
         m.preload = null;
-        record Found(Sources.Source source, String lang) {}
         m.load(null, "kids sources " + c.id(), () -> {
             try {
                 if (before != null) before.get();
             } catch (Exception e) {
                 // asked again below
             }
-            Found later = null;
-            for (String lang : Sources.codes(langs)) {
-                for (int from = 0, page = 0; page < 2; page++) { // the first few (the biggest), then the rest
-                    Sources.Page p = m.sourcesScreen.page(f.imdb(), season, episode, lang, from);
-                    Sources.Source s = Kids.pick(p.streams(), prefer);
-                    if (s != null) return new Found(s, lang);
-                    Sources.Source cold = later == null || later.lang().equals(lang) ? Kids.later(p.streams()) : null;
-                    if (cold != null) later = new Found(cold, lang);
-                    from = p.next();
-                    if (from == 0) break;
-                }
-            }
-            return later;
+            return Kids.find(langs, prefer, (lang, from) -> m.sourcesScreen.page(f.imdb(), season, episode, lang, from));
         }, got -> {
             m.asking = false;
             if (level != m.pageTop) return; // left meanwhile
@@ -209,19 +192,21 @@ final class KidsScreen extends Main.Part {
 
     void counting(SharedPreferences.Editor playing, String url, long startMs) {
         playing.putBoolean("kids", true).putString("count_url", url).putLong("count_pos", startMs)
-            .putLong("count_at", SystemClock.elapsedRealtime()).putLong("count_day", day(m).day());
+            .putLong("count_at", SystemClock.elapsedRealtime()).putBoolean("count_reported", false).putLong("count_day", day(m).day());
     }
 
     // A report or the answer of DDD about a Kids playback: the time played since the one before it (Progress calls it with
     // the app closed, the answer with it open: the main thread both times).
+    // position < 0: not known.
     static void count(Context c, String at, long position) {
         SharedPreferences now = c.getSharedPreferences("playing", Context.MODE_PRIVATE);
         if (!now.getBoolean("kids", false)) return;
         String url = at == null ? now.getString("count_url", "") : at;
         long t = SystemClock.elapsedRealtime();
-        saveDay(c, day(c).played(Kids.played(now.getLong("count_pos", 0), position, url.equals(now.getString("count_url", "")),
-            now.getLong("count_at", t), t)));
-        now.edit().putString("count_url", url).putLong("count_pos", position).putLong("count_at", t).apply();
+        saveDay(c, day(c).played(Kids.played(now.getLong("count_pos", 0), position, position >= 0
+            && url.equals(now.getString("count_url", "")), now.getLong("count_at", t), t, now.getBoolean("count_reported", false))));
+        now.edit().putString("count_url", url).putLong("count_pos", position).putLong("count_at", t)
+            .putBoolean("count_reported", true).apply();
     }
 
     // Where an episode or a film is ({time, duration, percent}): its point and its Continue tile.
@@ -249,12 +234,14 @@ final class KidsScreen extends Main.Part {
         m.filmPage.remark();
     }
 
-    // DDD closed, before its playback is forgotten: its answer's time (data null: none came), all of the day's when it says
-    // the limit ended it.
+    // DDD closed, before its playback is forgotten: its answer's time (data null: none came, it crashed), all of the day's
+    // when it says the limit ended it.
     void ended(Intent data) {
-        if (data == null) return;
-        String at = data.getData() == null ? null : data.getData().toString();
-        if (data.hasExtra("position")) count(m, at, data.getLongExtra("position", 0));
+        if (data == null) {
+            count(m, null, -1);
+            return;
+        }
+        count(m, data.getData() == null ? null : data.getData().toString(), data.getLongExtra("position", -1));
         long day = m.getSharedPreferences("playing", Context.MODE_PRIVATE).getLong("count_day", -1);
         if ("limit".equals(data.getStringExtra("end_by")) && day(m).day() == day) saveDay(m, day(m).spent(minutes(m)));
     }
@@ -285,7 +272,10 @@ final class KidsScreen extends Main.Part {
         line.setPadding(0, m.dp(12), 0, m.dp(24));
         v.addView(line);
         LinearLayout buttons = m.ux.line();
-        TextView ok = m.ux.button("OK", x -> m.back());
+        TextView ok = m.ux.button("OK", x -> {
+            limit = null;
+            m.back();
+        });
         buttons.addView(ok);
         buttons.addView(m.ux.button("Grown-up", x -> grownUp()), m.ux.spaced());
         v.addView(buttons);
@@ -303,6 +293,7 @@ final class KidsScreen extends Main.Part {
             m.closeOverlay();
             refresh();
             if (limit != null && limit == m.pageTop) m.back();
+            limit = null;
         });
         LinearLayout leave = m.ux.sheetRow("Leave Kids", null, "after the PIN", v -> switchTo(false));
         for (LinearLayout r : List.of(more, leave)) {
@@ -509,9 +500,9 @@ final class KidsScreen extends Main.Part {
     // Into Kids or out of it: on disk, then the app from its start in the other mode.
     @SuppressLint("ApplySharedPref") // commit: this process ends below
     void switchTo(boolean kids) {
-        SharedPreferences.Editor e = prefs(m).edit().putBoolean("on", kids);
-        if (kids) e.putString("day", day(m).started(LocalDate.now().toEpochDay()).save());
-        e.commit();
+        if (kids) saveDay(m, day(m).started(LocalDate.now().toEpochDay()));
+        prefs(m).edit().commit(); // what apply() has still to write
+        m.settings().edit().putBoolean("kids", kids).commit();
         m.settingsScreen.restart();
     }
 }

@@ -1,5 +1,6 @@
 package local.lampanative;
 
+import java.io.IOException;
 import java.security.GeneralSecurityException;
 import java.security.MessageDigest;
 import java.util.ArrayList;
@@ -31,7 +32,7 @@ final class Kids {
 
     // "Bulgarian, then Russian", "Russian"
     static String order(String langs) {
-        return String.join(", then ", Sources.codes(langs).stream().map(Kids::language).collect(Collectors.toList()));
+        return Sources.codes(langs).stream().map(Kids::language).collect(Collectors.joining(", then "));
     }
 
     // DDD's audio_lang: "bg,ru"
@@ -50,8 +51,8 @@ final class Kids {
     }
 
     static String rules(String name, int minutes, String langs) {
-        return name + (name.endsWith("s") ? "' day: " : "'s day: ") + time(minutes) + ", rated up to PG, " + String.join(" then ",
-            Sources.codes(langs).stream().map(Kids::language).collect(Collectors.toList())) + " audio.";
+        return name + (name.endsWith("s") ? "' day: " : "'s day: ") + time(minutes) + ", rated up to PG, " + order(langs).replace(",", "")
+            + " audio.";
     }
 
     // "1h 30m", "45m", "2h"
@@ -122,10 +123,11 @@ final class Kids {
 
     // The time played between two of DDD's reports: as far as the position moved, never more than the time that passed
     // (elapsed, ms since boot; a skip forward counts as its watching). Not from the clock alone: DDD reports a pause, then
-    // nothing while it lasts. Another file or a step back says nothing of how long: a report's time at most.
-    static long played(long from, long to, boolean same, long elapsedFrom, long elapsedTo) {
+    // nothing while it lasts. Another file, a step back or no answer says nothing of how long: a report's time at most, or
+    // all that passed when DDD reports nothing (reported false: stock DDD), pauses too.
+    static long played(long from, long to, boolean same, long elapsedFrom, long elapsedTo, boolean reported) {
         long passed = elapsedTo >= elapsedFrom ? elapsedTo - elapsedFrom : REPORT_MS; // rebooted meanwhile
-        return same && to >= from ? Math.min(to - from, passed) : Math.min(passed, REPORT_MS);
+        return same && to >= from ? Math.min(to - from, passed) : reported ? Math.min(passed, REPORT_MS) : passed;
     }
 
     // --- the PIN: PBKDF2 with a salt of its own, "salt:hash" in hex in the app's private prefs
@@ -332,17 +334,38 @@ final class Kids {
         return "Can't check this one now. Press Back and try again.";
     }
 
-    // Kids' Play: the release last played when it is cached, else the biggest cached one in the first language that has
-    // one; none cached anywhere: the smallest seeded one of the first language (TorBox starts getting it).
+    /** One page of a title's sources in a language (SourcesScreen.page). */
+    interface Pages {
+        Sources.Page page(String lang, int from) throws IOException, JSONException;
+    }
+
+    record Found(Sources.Source source, String lang) {}
+
+    // Kids' Play: in the first language that has a cached release, the one last played (prefer) or the biggest; each
+    // language's first page (the biggest), then the rest. None cached in any: the smallest seeded one of the first language
+    // that has one (TorBox starts getting it); null: nothing.
+    static Found find(String langs, String prefer, Pages pages) throws IOException, JSONException {
+        Found later = null;
+        for (String lang : Sources.codes(langs)) {
+            Sources.Source cold = null;
+            int from = 0;
+            do {
+                Sources.Page p = pages.page(lang, from);
+                Sources.Source s = pick(p.streams(), prefer);
+                if (s != null) return new Found(s, lang);
+                for (Sources.Source x : p.streams()) { // biggest first
+                    if (x.cached() == 0 && x.seeders() > 0 && !x.badges().contains("Disc")) cold = x;
+                }
+                from = p.next();
+            } while (from > 0);
+            if (later == null && cold != null) later = new Found(cold, lang);
+        }
+        return later;
+    }
+
     static Sources.Source pick(List<Sources.Source> found, String prefer) {
         for (Sources.Source s : found) if (s.cached() == 1 && s.hash().equals(prefer)) return s;
         return Sources.best(found);
-    }
-
-    static Sources.Source later(List<Sources.Source> found) {
-        Sources.Source small = null;
-        for (Sources.Source s : found) if (s.cached() == 0 && s.seeders() > 0 && !s.badges().contains("Disc")) small = s;
-        return small;
     }
 
     // A name being typed: its first letter a capital, 12 at most.

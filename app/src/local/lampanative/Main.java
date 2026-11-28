@@ -249,7 +249,7 @@ public class Main extends Activity {
         // choose it (Android can switch a window's GPU on, never off). Software: about a third of the memory, ~30 ms
         // more a scroll step.
         soft = software();
-        kids = KidsScreen.on(this);
+        kids = settings().getBoolean("kids", false);
         if (!soft) {
             getWindow().setFlags(WindowManager.LayoutParams.FLAG_HARDWARE_ACCELERATED,
                 WindowManager.LayoutParams.FLAG_HARDWARE_ACCELERATED);
@@ -331,7 +331,7 @@ public class Main extends Activity {
         stopped = false;
         ui.removeCallbacks(endBehindPlayer); // back before it (DDD closed, or Home key): stay
         if (settings().getBoolean("stats", false)) settingsScreen.showMeter(true);
-        if (back && kids) kidsScreen.refresh(); // a new day, an episode played
+        if (back && kids && playing == null) kidsScreen.refresh(); // a new day; DDD's: its answer
         if (back && playing == null) loadMine(); // Lampa may have played something meanwhile; DDD's: its answer
         pix.updateWindow();
         if (back && page != null) filmPage.showBackdrop(System.currentTimeMillis());

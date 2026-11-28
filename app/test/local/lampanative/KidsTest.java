@@ -52,15 +52,19 @@ class KidsTest {
 
     // Between two reports: how far the position moved, never more than the time that passed.
     void testPlayed() {
-        assert Kids.played(10_000, 40_000, true, 0, 30_000) == 30_000;
-        assert Kids.played(10_000, 40_000, true, 0, 600_000) == 30_000 : "paused nine minutes";
-        assert Kids.played(10_000, 10_000, true, 0, 600_000) == 0 : "paused all along";
-        assert Kids.played(10_000, 1_210_000, true, 0, 30_000) == 30_000 : "skipped 20 minutes on";
-        assert Kids.played(900_000, 0, true, 0, 30_000) == 30_000 : "rewound: a report's time";
-        assert Kids.played(900_000, 0, true, 0, 9_000_000) == 30_000 : "and no more after a pause";
-        assert Kids.played(1_300_000, 5_000, false, 0, 20_000) == 20_000 : "the next episode";
-        assert Kids.played(0, 20_000, true, 9_000_000, 5_000) == 20_000 : "rebooted between";
-        assert Kids.played(0, 2_000_000, true, 9_000_000, 5_000) == Kids.REPORT_MS;
+        assert Kids.played(10_000, 40_000, true, 0, 30_000, true) == 30_000;
+        assert Kids.played(10_000, 40_000, true, 0, 600_000, true) == 30_000 : "paused nine minutes";
+        assert Kids.played(10_000, 10_000, true, 0, 600_000, true) == 0 : "paused all along";
+        assert Kids.played(10_000, 1_210_000, true, 0, 30_000, true) == 30_000 : "skipped 20 minutes on";
+        assert Kids.played(900_000, 0, true, 0, 30_000, true) == 30_000 : "rewound: a report's time";
+        assert Kids.played(900_000, 0, true, 0, 9_000_000, true) == 30_000 : "and no more after a pause";
+        assert Kids.played(1_300_000, 5_000, false, 0, 20_000, true) == 20_000 : "the next episode";
+        assert Kids.played(0, 20_000, true, 9_000_000, 5_000, true) == 20_000 : "rebooted between";
+        assert Kids.played(0, 2_000_000, true, 9_000_000, 5_000, true) == Kids.REPORT_MS;
+        // stock DDD reports nothing: its answer alone
+        assert Kids.played(0, 3_000_000, true, 0, 9_000_000, false) == 3_000_000 : "one file: how far it went";
+        assert Kids.played(0, 5_000, false, 0, 7_200_000, false) == 7_200_000 : "another episode: all that passed";
+        assert Kids.played(600_000, 0, true, 0, 7_200_000, false) == 7_200_000 : "rewound before closing: the same";
     }
 
     void testTexts() {
@@ -160,12 +164,25 @@ class KidsTest {
         return new Sources.Source(hash, 0, hash, List.of(badges), "1 GB", seeders, "x", List.of("BG"), cached, null, null);
     }
 
-    void testPick() {
+    void testFind() throws Exception {
         List<Sources.Source> all = List.of(source("disc", 1, 9, "Disc"), source("big", 1, 9), source("same", 1, 9), source("cold", 0, 9));
         assert Kids.pick(all, "same").hash().equals("same") && Kids.pick(all, null).hash().equals("big");
         assert Kids.pick(all, "cold").hash().equals("big") : "last played, no longer cached";
-        assert Kids.pick(List.of(source("cold", 0, 9)), null) == null;
-        List<Sources.Source> cold = List.of(source("a", 0, 3), source("b", 0, 2), source("dead", 0, 0), source("disc", 0, 5, "Disc"), source("?", -1, 5));
-        assert Kids.later(cold).hash().equals("b") && Kids.later(List.of(source("dead", 0, 0))) == null;
+        java.util.Map<String, Sources.Page> pages = new java.util.HashMap<>();
+        pages.put("BG0", page(6, source("a", 0, 3)));
+        pages.put("BG6", page(0, source("b", 0, 2), source("dead", 0, 0), source("disc", 0, 5, "Disc"), source("?", -1, 5)));
+        pages.put("RU0", page(6, source("c", 0, 9)));
+        pages.put("RU6", page(0, source("d", 1, 9)));
+        Kids.Pages from = (lang, at) -> pages.get(lang + at);
+        assert Kids.find("BG,RU", null, from).equals(new Kids.Found(source("d", 1, 9), "RU")) : "cached in the next language, on its second page";
+        pages.put("RU6", page(0));
+        assert Kids.find("BG,RU", null, from).equals(new Kids.Found(source("b", 0, 2), "BG")) : "none cached: the first language's smallest";
+        pages.put("BG6", page(0, source("e", 1, 1)));
+        assert Kids.find("BG,RU", null, from).equals(new Kids.Found(source("e", 1, 1), "BG"));
+        assert Kids.find("BG", null, (lang, at) -> page(0, source("dead", 0, 0))) == null;
+    }
+
+    private static Sources.Page page(int next, Sources.Source... s) {
+        return new Sources.Page(List.of(s), next, s.length, List.of());
     }
 }
