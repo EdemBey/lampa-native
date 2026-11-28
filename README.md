@@ -29,12 +29,12 @@ Measured on the stick (the same 39 remote presses; details in [docs/measurements
 - Sources: a Torrentio-style Stremio addon's releases filtered by audio language, TorBox's cached ones marked, each
   cached one's audio per language read from its file ("RU DD+ 7.1", "EN TrueHD Atmos"); ▶ Play picks the biggest
   cached one in your languages. Bulgarian audio also from zamunda.life's index of the Bulgarian trackers (the cached
-  ones only).
+  or seeded ones).
 - Plays in DDD player with the resume point, and keeps it in sync with Lampa (resume points through the worker,
   history, My list, marks and grades through a CUB account).
 - Voice search with the Fire TV remote's microphone button, and Search's themes (Something light, Like what I
   loved, On my services, …, then Something different) that recommend from your grades, marks and history.
-- A play log (what was played, which release, how far, how it ended) and, from late November, Your 2026.
+- A play log (what was played, which release, how far, how it ended) and Your <year>, late November to January.
 - Settings: software or GPU drawing, a memory and CPU overlay, an internet speed test, CUB account and profile, audio languages.
 
 ## How it works
@@ -118,10 +118,10 @@ speed test server when you run Settings → Speed test, and whatever app opens Y
      server listens on the Mac's home-network address only (with a VPN owning the Mac's default route, set
      `LAMPA_BIND` to the `HOME_SERVER` address in `voice-claude.plist`).
 
-5. **Updating** to a newer release: `git pull`, copy any new bindings from `worker/wrangler.example.toml` into your
-   `worker/wrangler.toml` (setup.sh writes it only once; v0.2.0 added `[[services]] SELF`), run `./setup.sh` again
-   in `worker/` (it adds new tables and columns, then deploys; a plain `wrangler deploy` doesn't), then
-   `adb install -r` the new APK.
+5. **Updating** to a newer release: `git pull`, run `./setup.sh` again in `worker/` (it adds new bindings, tables
+   and columns, then deploys; a plain `wrangler deploy` doesn't), then `adb install -r` the new APK. An APK from
+   Releases and one you built are signed with different keys: switching between them needs `adb uninstall
+   local.lampanative` first, and then step 3 again.
 
 The app shows the worker it uses and TMDB's notice under Settings → Worker and About. If you also use the
 [Lampa TorBox plugin](https://github.com/fedossayenko/lampa-torbox-en), the worker can be its CORS proxy too:
@@ -151,7 +151,7 @@ ANDROID_SERIAL=<tv>:5555 tools/measure.sh local.lampanative   # memory, CPU and 
 
 - Logic lives in classes that import nothing from `android.*` and is tested on the computer's JVM first
   (`app/test`, `tools/TestRunner.java`); `Main.java` and its screens (`FilmPage`, `SourcesScreen`, `Settings`,
-  `History`, `VoiceSearch`, `Discover`, `Episodes`, `SearchScreen`, `SignIn`, each a `Main.Part`) are the view glue, `Net.java` the HTTP.
+  `History`, `VoiceSearch`, `Year`, `Playback`, `Posters`, `Discover`, `Episodes`, `SearchScreen`, `SignIn`, each a `Main.Part`) are the view glue, `Net.java` the HTTP.
 - Every change keeps to [PLAN.md](PLAN.md)'s budgets and design rules (no libraries, no animations, nothing kept in
   memory while the player plays) and is measured on a real stick. [docs/measurements.md](docs/measurements.md) is the log of every measurement.
 - The worker: `worker/cloudflare-worker.js`, tests in `worker/native.test.js` (`node --test`, fetch mocked).

@@ -16,6 +16,11 @@ if [ ! -f wrangler.toml ]; then
     sed -e "s/^name = .*/name = \"$NAME\"/" -e "s/<KV_ID>/$kv/" -e "s/<D1_NAME>/$NAME/" -e "s/<D1_ID>/$db/" -e "s/<WORKER>/$NAME/" \
         wrangler.example.toml > wrangler.toml
 fi
+# Bindings added after a wrangler.toml was written (it is written once, above): SELF came in v0.2.0.
+if ! grep -q '^binding = "SELF"' wrangler.toml; then
+    self=$(sed -n 's/^name = "\(.*\)"$/\1/p' wrangler.toml | head -1)
+    printf '\n[[services]]\nbinding = "SELF"\nservice = "%s"\n' "$self" >> wrangler.toml
+fi
 db=$(sed -n 's/^database_name = "\(.*\)"$/\1/p' wrangler.toml)
 for f in *.sql; do
     "${W[@]}" d1 execute "$db" --remote --yes --file "$f" > /dev/null

@@ -80,7 +80,7 @@ final class Learn {
         return e.band() + " · " + e.toNext() + (e.toNext() == 1 ? " word to " : " words to ") + next;
     }
 
-    // The button's text: where the request is (the estimate itself is on the film's info line).
+    // The button's text: where the request is (the estimate itself is on a line of its own under the info line).
     static String label(State s) {
         if (s == null) return "Learn";
         return switch (s.status()) {
