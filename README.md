@@ -20,17 +20,21 @@ Measured on the stick (the same 39 remote presses; details in [docs/measurements
 
 ## What it does
 
-- Home: Continue browsing, My list, For you, New in 4K, Netflix's own Top 10 series and films of your country
+- Home: Continue browsing, My list, For you (with the graded film each pick comes from: "because you loved Up"), New in 4K, Netflix's own Top 10 series and films of your country
   (Settings → Country, from Netflix's weekly lists), what is popular there on Disney+, HBO Max, Prime Video, Apple TV
   and SkyShowtime (JustWatch's streaming charts, through its site's unofficial API) and TMDB's rows; a tab bar with Search, Coming up and Settings.
 - Film and series pages: scores (TMDB, IMDb, Rotten Tomatoes, Metacritic, Letterboxd), cast, collection, trailer,
-  seasons and episodes with watch marks, Story so far, More like this, a person's films, follow a person.
+  seasons and episodes with watch marks, Story so far, More like this, a person's films, follow a person, and where
+  to stream it in your country ("On Netflix · Disney+", JustWatch's data through TMDB).
 - Sources: a Torrentio-style Stremio addon's releases filtered by audio language, TorBox's cached ones marked, each
   cached one's audio per language read from its file ("RU DD+ 7.1", "EN TrueHD Atmos"); ▶ Play picks the biggest
-  cached one in your languages.
+  cached one in your languages. Bulgarian audio also from zamunda.life's index of the Bulgarian trackers (the cached
+  ones only).
 - Plays in DDD player with the resume point, and keeps it in sync with Lampa (resume points through the worker,
   history, My list, marks and grades through a CUB account).
-- Voice search with the Fire TV remote's microphone button.
+- Voice search with the Fire TV remote's microphone button, and Search's themes (Something light, Like what I
+  loved, On my services, …, then Something different) that recommend from your grades, marks and history.
+- A play log (what was played, which release, how far, how it ended) and, from late November, Your 2026.
 - Settings: software or GPU drawing, a memory and CPU overlay, an internet speed test, CUB account and profile, audio languages.
 
 ## How it works
@@ -101,7 +105,7 @@ speed test server when you run Settings → Speed test, and whatever app opens Y
    - Extensions: another worker of yours, bound as `EXT_<NAME>` in `wrangler.toml` (`[[services]]`, see
      `wrangler.example.toml`), is reached at `/ext/<name>/…` for the TV only, so the TV holds no token for it. With
      `EXT_LEARN` the film page gets a Learn button (the extension's `/learn/status` and `/learn/queue`) and `/mine`
-     carries `learned` from its `/learn/progress`. The button also shows the extension's estimate of how comfortably you'd watch the film
+     carries `learned` from its `/learn/progress`. The film page also shows the extension's estimate of how comfortably you'd watch the film, on a line of its own
      (`estimate: {band, to_next}` in `/learn/status`: Hard, Weak, Good or Comfortable and the words to the next band; the
      page asks for one with `POST /learn/estimate`, which answers like the status). No extension, no button.
    - Skip times: `worker/set-theintrodb-key.sh` (TheIntroDB, more requests a day).
@@ -113,6 +117,11 @@ speed test server when you run Settings → Speed test, and whatever app opens Y
      (time and body) with a key made from the play token, so a copy sniffed on the network can't be sent again. The
      server listens on the Mac's home-network address only (with a VPN owning the Mac's default route, set
      `LAMPA_BIND` to the `HOME_SERVER` address in `voice-claude.plist`).
+
+5. **Updating** to a newer release: `git pull`, copy any new bindings from `worker/wrangler.example.toml` into your
+   `worker/wrangler.toml` (setup.sh writes it only once; v0.2.0 added `[[services]] SELF`), run `./setup.sh` again
+   in `worker/` (it adds new tables and columns, then deploys; a plain `wrangler deploy` doesn't), then
+   `adb install -r` the new APK.
 
 The app shows the worker it uses and TMDB's notice under Settings → Worker and About. If you also use the
 [Lampa TorBox plugin](https://github.com/fedossayenko/lampa-torbox-en), the worker can be its CORS proxy too:
@@ -141,8 +150,8 @@ ANDROID_SERIAL=<tv>:5555 tools/measure.sh local.lampanative   # memory, CPU and 
 ```
 
 - Logic lives in classes that import nothing from `android.*` and is tested on the computer's JVM first
-  (`app/test`, `tools/TestRunner.java`); `Main.java` and its screens (`Discover`, `Episodes`, `SearchScreen`,
-  `SignIn`, each a `Main.Part`) are the view glue, `Net.java` the HTTP.
+  (`app/test`, `tools/TestRunner.java`); `Main.java` and its screens (`FilmPage`, `SourcesScreen`, `Settings`,
+  `History`, `VoiceSearch`, `Discover`, `Episodes`, `SearchScreen`, `SignIn`, each a `Main.Part`) are the view glue, `Net.java` the HTTP.
 - Every change keeps to [PLAN.md](PLAN.md)'s budgets and design rules (no libraries, no animations, nothing kept in
   memory while the player plays) and is measured on a real stick. [docs/measurements.md](docs/measurements.md) is the log of every measurement.
 - The worker: `worker/cloudflare-worker.js`, tests in `worker/native.test.js` (`node --test`, fetch mocked).

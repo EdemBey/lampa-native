@@ -459,6 +459,13 @@ shaping; custom-drawn rows would only save Java heap, which is 3–6 MB (log row
      Voice's free model (home Mac off) is now Llama 3.3 70B fast: Llama 4 Scout took 17-38 s with the taste (past the
      stick's 30 s) and 4-7 s on titles; 70B 3.7-4.9 s and 0.8-1.1 s, the same six titles (measured 2026-11-28). It also
      answers in OpenAI's shape at times (choices), which read as "not understood" before; Server-Timing has both parts.
+   - **8j. Where to watch** ✅ 2026-11-28 (4d4dc9f): the film page's line "On Netflix · Disney+" under the info line,
+     from TMDB's watch/providers (JustWatch's data) for Settings → Country, appended to /card's own TMDB call only
+     with `?country=`; an ad tier, a plan or a channel counts as its service, 4 at most. JustWatch credited in About.
+   - **8k. For you says why** ✅ 2026-11-28 (6bf9bf5): the hourly run keeps, per pick, the graded film that gave it
+     the most weight (`foryou.why`) and that film's English name from TMDB (`recs.name`, asked in the same call as
+     its recommendations, 15 old seeds a run backfilled); /mine sends `because`, and the row's title reads "For you ·
+     because you loved Up" while such a card is focused. Something different: its key two cards wide, keys one line.
    - **8h. Translated subtitles** (Subs, second half) — high effort: English subtitles from OpenSubtitles (matched by
      the release's hash; an API key, ~20 downloads a day), translated by Claude on the home server (~1 min) and
      handed to DDD as an external track. Timing has to match the release, so a hash match only.
