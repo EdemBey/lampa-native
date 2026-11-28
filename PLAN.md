@@ -549,7 +549,7 @@ shaping; custom-drawn rows would only save Java heap, which is 3–6 MB (log row
     the notes' "## New" bullets, the size and, in orange, that the worker needs `./setup.sh` first when the notes say so.
     **Whose releases: the build's `UPDATE_REPO`** (a manifest meta-data, as `HOME_SERVER`), which release.yml sets to
     its own repository. A build made by hand has none: no request, no row, a line under About. No release certificate
-    is pinned in the app: a pin would be wrong in every fork and after a new key, and the check that counts is the one
+    is pinned in the app: a pin would be wrong in every fork, and the check that counts is the one
     Android makes, **the download's certificate against this build's own**, made before the install (plain words when
     it differs: a release APK signed again). OK: download to cacheDir (each redirect https on GitHub's hosts, no token),
     size and SHA-256 against the release's digest, the archive's package, certificate and a higher versionCode, then a

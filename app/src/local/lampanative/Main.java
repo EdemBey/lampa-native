@@ -169,6 +169,7 @@ public class Main extends Activity {
     final Map<String, Timeline.Point> marks = new HashMap<>();
     final Set<String> played = new HashSet<>(); // keys DDD answered about this session: newer than the worker's
     volatile long refusedAt; // when the streams addon last refused the worker (Sources.refusedLately); 0: never
+    String updateRepo; // the build's UPDATE_REPO, "owner/name" ("" made by hand): whose releases Settings → Update offers
     String homeServer; // the build's HOME_SERVER, "host:port" ("" none): Claude for voice search and Story so far
     Optional<Cub.Account> cubAccount; // account(): null until files/cub is read
     long startedAt;
@@ -263,8 +264,9 @@ public class Main extends Activity {
         try {
             Bundle meta = getPackageManager().getApplicationInfo(getPackageName(), PackageManager.GET_META_DATA).metaData;
             homeServer = meta == null ? "" : meta.getString("home_server", "");
+            updateRepo = meta == null ? "" : meta.getString("update_repo", "");
         } catch (PackageManager.NameNotFoundException e) {
-            homeServer = "";
+            homeServer = updateRepo = "";
         }
         // killed while DDD played: its answer comes to this restored one (the file is the one Progress reads; it is
         // cleared when the answer is in, so a fresh start never finds a playback that ended some other way)

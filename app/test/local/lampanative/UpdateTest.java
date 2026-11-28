@@ -45,6 +45,9 @@ class UpdateTest {
         assert Update.parse(api("nightly", BODY, ok, "sha256:" + SHA, URL)) == null : "not a version";
         assert Update.parse(api("v0.2.1", BODY, ok, "sha256:" + SHA, "http://github.com/a.apk")) == null : "https only";
         assert Update.parse(api("v0.2.1", BODY, ok, "sha256:" + SHA, "https://evil.example/a.apk")) == null : "GitHub only";
+        String big = api("v0.2.1", BODY, ok, "sha256:" + SHA, URL);
+        assert Update.parse(big.replace("168475", "0")) == null && Update.parse(big.replace("168475", "" + Update.MAX_BYTES)) != null;
+        assert Update.parse(big.replace("168475", "" + (Update.MAX_BYTES + 1))) == null : "too big";
         assert Update.parse(api("v0.2.1", null, ok, "sha256:" + SHA, URL)) != null : "no notes is fine";
         assert Update.parse(api("v0.2.1", null, ok, "sha256:" + SHA, URL)).notes().isEmpty();
     }
@@ -70,6 +73,7 @@ class UpdateTest {
         assert !Update.newer("v0.2.1", "dev") && !Update.newer("v0.2.1", "c1e6410") && !Update.newer("v0.2.1", "1234567")
             : "not a tag: nothing to compare";
         assert Update.newer("v0.2.0.1", "v0.2.0") && !Update.newer("v0.2", "v0.2.0") : "a missing part is 0";
+        assert !Update.newer("v99999999999.0", "v0.2.0") : "a part too big for an int";
         assert Update.shown("v0.2.0").equals("0.2.0") && Update.shown("dev").equals("dev");
     }
 

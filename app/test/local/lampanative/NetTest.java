@@ -158,6 +158,13 @@ class NetTest {
             x.sendResponseHeaders(302, -1);
             x.close();
         });
+        int[] looped = {0};
+        s.createContext("/loop", x -> {
+            looped[0]++;
+            x.getResponseHeaders().add("Location", "/loop");
+            x.sendResponseHeaders(302, -1);
+            x.close();
+        });
         s.createContext("/odd", x -> {
             x.getResponseHeaders().add("Location", "/not an address");
             x.sendResponseHeaders(302, -1);
@@ -187,6 +194,12 @@ class NetTest {
                 assert false : "a Location that is no address";
             } catch (java.io.IOException e) {
                 assert e.getMessage().contains("/not an address") : e;
+            }
+            try {
+                Net.download(base + "/loop", f, body.length, mine);
+                assert false : "a redirect loop";
+            } catch (java.io.IOException e) {
+                assert looped[0] == 6 : looped[0];
             }
             for (long wrong : new long[] {body.length - 1, body.length + 1}) {
                 try {

@@ -186,7 +186,7 @@ final class Update {
 
     // Why the downloaded APK must not be installed, null when it may: it is ours, signed by whoever signed this build
     // (else Android refuses the update in place), and newer.
-    static String refusal(String pkg, long code, Set<String> certs, String ownPkg, long ownCode, Set<String> ownCerts) {
+    static String refusal(String pkg, long code, Set<?> certs, String ownPkg, long ownCode, Set<?> ownCerts) {
         if (!pkg.equals(ownPkg)) return "That isn't Lampa Native, so it wasn't installed.";
         if (certs.isEmpty()) return "Couldn't tell who signed the download, so it wasn't installed.";
         if (!certs.equals(ownCerts)) return HAND;

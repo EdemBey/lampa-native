@@ -11,7 +11,6 @@ import android.content.pm.PackageInstaller;
 import android.content.pm.PackageManager;
 import android.content.pm.Signature;
 import android.net.Uri;
-import android.os.Bundle;
 import android.text.SpannableStringBuilder;
 import android.text.Spanned;
 import android.text.style.AbsoluteSizeSpan;
@@ -24,9 +23,8 @@ import java.io.File;
 import java.io.IOException;
 import java.io.OutputStream;
 import java.nio.file.Files;
-import java.security.MessageDigest;
-import java.security.NoSuchAlgorithmException;
 import java.util.HashSet;
+import java.util.List;
 import java.util.Objects;
 import java.util.Set;
 import java.util.concurrent.atomic.AtomicBoolean;
@@ -46,8 +44,7 @@ final class Updater extends Main.Part {
         super(m);
     }
 
-    // repo: UPDATE_REPO of the build ("" made by hand: never asks, no row)
-    private record Own(String version, long code, Set<String> certs, String repo) {}
+    private record Own(String version, long code, Set<Signature> certs) {}
 
     private Own own; // read once
     private boolean loading; // the row says "Downloading…" (no second at once)
@@ -55,11 +52,8 @@ final class Updater extends Main.Part {
     private Own own() {
         if (own == null) {
             try {
-                PackageInfo p = m.getPackageManager().getPackageInfo(m.getPackageName(),
-                    PackageManager.GET_SIGNING_CERTIFICATES | PackageManager.GET_META_DATA);
-                Bundle meta = p.applicationInfo == null ? null : p.applicationInfo.metaData;
-                own = new Own(p.versionName, p.getLongVersionCode(), certs(p),
-                    meta == null ? "" : meta.getString("update_repo", ""));
+                PackageInfo p = m.getPackageManager().getPackageInfo(m.getPackageName(), PackageManager.GET_SIGNING_CERTIFICATES);
+                own = new Own(p.versionName, p.getLongVersionCode(), certs(p));
             } catch (PackageManager.NameNotFoundException e) {
                 throw new IllegalStateException(e); // our own package
             }
@@ -67,17 +61,9 @@ final class Updater extends Main.Part {
         return own;
     }
 
-    // SHA-256 of each certificate this package is signed with (hex).
-    private static Set<String> certs(PackageInfo p) {
-        Set<String> out = new HashSet<>();
-        if (p.signingInfo == null) return out;
-        try {
-            MessageDigest sha = MessageDigest.getInstance("SHA-256");
-            for (Signature s : p.signingInfo.getApkContentsSigners()) out.add(Update.hex(sha.digest(s.toByteArray())));
-        } catch (NoSuchAlgorithmException e) {
-            throw new IllegalStateException(e); // every Android has SHA-256
-        }
-        return out;
+    // The certificates this package is signed with.
+    private static Set<Signature> certs(PackageInfo p) {
+        return p.signingInfo == null ? Set.of() : new HashSet<>(List.of(p.signingInfo.getApkContentsSigners()));
     }
 
     // About's value.
@@ -85,8 +71,9 @@ final class Updater extends Main.Part {
         return Update.shown(own().version());
     }
 
+    // No UPDATE_REPO in the build: never asks, no row.
     boolean byHand() {
-        return own().repo().isEmpty();
+        return m.updateRepo.isEmpty();
     }
 
     // The kept release when it is newer than this build, else null (none asked yet, none usable: no row).
@@ -110,7 +97,7 @@ final class Updater extends Main.Part {
         if (!Update.due(now, p.getLong("update_at", 0))) return;
         p.edit().putLong("update_at", now).apply();
         m.load(null, "update check", () -> {
-            Net.Answer a = Net.send(Net.open(Update.api(own().repo()), 15000), null, null);
+            Net.Answer a = Net.send(Net.open(Update.api(m.updateRepo), 15000), null, null);
             if (a.code() != 200) throw new Net.Status(a.code());
             return Update.parse(a.body());
         }, got -> {
@@ -252,7 +239,8 @@ final class Updater extends Main.Part {
             if (status == PackageInstaller.STATUS_PENDING_USER_ACTION) { // Fire TV's "Do you want to install this update?"
                 Intent ask = i.getParcelableExtra(Intent.EXTRA_INTENT);
                 try {
-                    if (ask != null) c.startActivity(ask.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
+                    if (ask == null) throw new ActivityNotFoundException("no EXTRA_INTENT");
+                    c.startActivity(ask.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
                     return;
                 } catch (ActivityNotFoundException | SecurityException e) {
                     Log.w(TAG, "no screen to confirm", e);

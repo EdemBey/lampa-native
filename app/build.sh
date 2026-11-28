@@ -4,7 +4,8 @@
 #   HOME_SERVER=host:port   a computer at home running worker/home-server/voice-claude.py (Claude for voice search
 #                           and Story so far): plain http to that host only. Without it both features are off.
 #   UPDATE_REPO=owner/name  whose GitHub releases Settings → Update offers: only for a build signed with those releases'
-#                           key (release.yml sets it). Without it the app never asks GitHub and has no Update row.
+#                           key (release.yml sets it; a rebuild to compare with a release needs the same). Without it the
+#                           app never asks GitHub and has no Update row.
 #   KEYSTORE, KS_PASS, KEY_ALIAS   release signing; else the local debug key (made when missing).
 # DEBUGGABLE=1: for the emulator (tools/emulator.sh), whose user build has no root: run-as copies the sign-in in.
 set -euo pipefail
