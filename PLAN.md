@@ -543,6 +543,21 @@ shaping; custom-drawn rows would only save Java heap, which is 3–6 MB (log row
     queued/building/ready status it is short ("Learn · building · Good · 175"): the button shares a row with Play,
     Sources and Trailer. No percent is shown; /mine's `learned` only tells that the extension is there.
 
+12. **Update from Settings** (canvas board Update, 2026-11-29): Settings' first row "0.2.1 is out" when GitHub's latest
+    release (`api.github.com/.../releases/latest`, asked when Settings opens, at most every 4 hours, the answer kept in
+    the settings file, failing silently to About's version) is newer than this build (`Update`: a build past a tag,
+    "v0.2.0-5-g…", is not older than it). The right side shows the notes' "## New" bullets, the size and, in orange, that
+    the worker needs `./setup.sh` when the notes say so and that Fire TV asks to allow installs the first time. OK:
+    download to cacheDir (redirects only to GitHub hosts over https, no token), size and SHA-256 against the release's
+    digest, then the archive's package, a higher versionCode and **its signing certificate against this build's** (a
+    self-built APK has the debug key: Android would refuse the update in place, so that is said in plain words and
+    nothing is downloaded: the release key's certificate is pinned in `Update.CERT`, read off v0.2.0). Then a
+    `PackageInstaller` session; the user's confirmation comes through a not exported receiver (`Updater.Status`), the file is deleted
+    as soon as it is copied into the session. Without the install permission OK opens
+    `ACTION_MANAGE_UNKNOWN_APP_SOURCES` (a Toast says where the switch is when Fire OS has no such screen). No timer, no
+    service, nothing kept in memory; the process may end when the permission changes or the update installs. Not run on
+    a TV or an emulator yet (the user was watching): the pure parts and the download's redirects are tested.
+
 ## Needs from you
 
 - A TMDB key (free account at themoviedb.org): copy the "API Read Access Token" (the "API Key" also works),
