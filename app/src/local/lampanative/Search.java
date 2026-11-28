@@ -59,6 +59,21 @@ final class Search {
         return null;
     }
 
+    record Pick(Home.Card card, String badge) {}
+
+    // An answer's cards to show with their corners: a recommendation's say where each is on (whereOn) and the ones on
+    // a service lead (the model's order kept within each); a search's say how sure each is the one.
+    static List<Pick> picks(List<Home.Row> rows, List<Voice.Found> shown, boolean recommend) {
+        List<Pick> on = new ArrayList<>(), rest = new ArrayList<>();
+        for (Voice.Found f : shown) {
+            String where = recommend ? whereOn(rows, f.card()) : null;
+            if (where != null) on.add(new Pick(f.card(), where));
+            else rest.add(new Pick(f.card(), recommend ? null : Voice.badge(f.sure())));
+        }
+        on.addAll(rest);
+        return on;
+    }
+
     static String url(String q) {
         try {
             // v: bumped when answers cached on the stick must go (2: the index's first day answered nothing)

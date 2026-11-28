@@ -283,14 +283,12 @@ final class SearchScreen extends Main.Part {
         Log.i(Main.TAG, "voice: " + a.intent() + " by " + a.by() + ", " + a.results().size() + " found");
         sure.clear();
         List<Home.Card> cards = new ArrayList<>();
-        for (Voice.Found f : Voice.shown(a, m.cub.grades(), m.cub.seen(), m.cub.marks())) {
-            // a pick: where it is on (a fit's "80%" says nothing to a viewer); a search: how sure it is the one
-            String badge = a.intent().equals("recommend") ? Search.whereOn(m.homeRows, f.card()) : Voice.badge(f.sure());
-            if (badge != null) sure.put(Timeline.card(f.card()), badge);
-            cards.add(f.card());
+        // a pick: where it is on, those first (a fit's "80%" says nothing to a viewer); a search: how sure it is the one
+        for (Search.Pick p : Search.picks(m.homeRows, Voice.shown(a, m.cub.grades(), m.cub.seen(), m.cub.marks()),
+            a.intent().equals("recommend"))) {
+            if (p.badge() != null) sure.put(Timeline.card(p.card()), p.badge());
+            cards.add(p.card());
         }
-        // a pick on one of your services first (the model's order kept within each): what you can watch now leads
-        if (a.intent().equals("recommend")) cards.sort(java.util.Comparator.comparing(c -> !sure.containsKey(Timeline.card(c))));
         show(text, cards);
         theme = t;
         if (t != null) { // a theme: Something different asks it again without these

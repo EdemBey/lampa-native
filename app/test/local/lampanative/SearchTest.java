@@ -75,5 +75,16 @@ class SearchTest {
         assert "Apple TV".equals(Search.whereOn(rows, lasso));
         assert Search.whereOn(rows, new Home.Card(1, "movie", "X", "2025", "/x", 70, "")) == null : "TMDB's rows: no service";
         assert Search.whereOn(rows, new Home.Card(5, "tv", "Y", "2025", "/y", 70, "")) == null;
+        Home.Card x = new Home.Card(1, "movie", "X", "2025", "/x", 70, ""), y = new Home.Card(5, "tv", "Y", "2025", "/y", 70, "");
+        List<Voice.Found> shown = List.of(new Voice.Found(x, 90), new Voice.Found(lasso, 80), new Voice.Found(y, 70),
+            new Voice.Found(wed, 60));
+        List<Search.Pick> picks = Search.picks(rows, shown, true);
+        assert picks.stream().map(p -> p.card().name()).toList().equals(List.of("Ted Lasso", "Wednesday", "X", "Y"))
+            : "on a service first, the model's order within each";
+        assert picks.get(0).badge().equals("Apple TV") && picks.get(2).badge() == null;
+        assert Search.picks(List.of(), shown, true).stream().map(p -> p.card().name()).toList()
+            .equals(List.of("X", "Ted Lasso", "Y", "Wednesday")) : "no Home rows: the model's order";
+        List<Search.Pick> search = Search.picks(rows, shown, false);
+        assert search.get(1).card().name().equals("Ted Lasso") && search.get(1).badge().equals("80%") : "a search: how sure";
     }
 }
