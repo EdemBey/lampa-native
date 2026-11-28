@@ -147,6 +147,12 @@ final class FilmPage extends Main.Part {
         line.setPadding(0, m.dp(8), 0, 0);
         line.setMaxWidth(textW);
         info.addView(line, Ui.wrap());
+        if (!f.where().isEmpty()) {
+            TextView where = m.ux.text(Film.where(f.where()), 18, 0xffdddddd);
+            where.setPadding(0, m.dp(4), 0, 0);
+            where.setMaxWidth(textW);
+            info.addView(where, Ui.wrap());
+        }
         // how comfortably you'd watch it in English (the learn extension's estimate; Learn fills it in)
         TextView english = m.ux.text("", 18, 0xffdddddd);
         english.setPadding(0, m.dp(4), 0, 0);

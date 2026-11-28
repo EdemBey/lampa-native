@@ -257,6 +257,7 @@ public class Main extends Activity {
         super.onCreate(saved);
         configure(getIntent());
         server(this);
+        Film.country = country();
         try {
             Bundle meta = getPackageManager().getApplicationInfo(getPackageName(), PackageManager.GET_META_DATA).metaData;
             homeServer = meta == null ? "" : meta.getString("home_server", "");

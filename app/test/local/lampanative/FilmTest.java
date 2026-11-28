@@ -25,6 +25,16 @@ class FilmTest {
             List.of(new Home.Card(93405, "tv", "Squid Game", "2021", "/p.jpg", 79, "/b.jpg")), "oqxAJKy0ii4")) : f;
     }
 
+    // Where to watch: the worker's services in the country, as the page says them; none from an older /card.
+    void testWhere() throws Exception {
+        String base = "{\"name\": \"F\", \"original\": \"\", \"line\": \"\", \"overview\": \"\", \"scores\": [], "
+            + "\"seasons\": [], \"people\": \"\"";
+        Film f = Film.parse(base + ", \"where\": [\"Netflix\", \"Disney+\"]}");
+        assert f.where().equals(List.of("Netflix", "Disney+"));
+        assert Film.where(f.where()).equals("On Netflix · Disney+  (JustWatch)") : Film.where(f.where());
+        assert Film.parse(base + "}").where().isEmpty() && Film.where(List.of()).isEmpty();
+    }
+
     // A film's minutes: when it ends if started now; a series' (0) none.
     void testRuntime() throws Exception {
         assert Film.parse("{\"name\": \"F\", \"original\": \"\", \"line\": \"\", \"overview\": \"\", \"scores\": [], "
@@ -104,8 +114,11 @@ class FilmTest {
     // Film page URLs: TMDB's two types map to the worker's /card routes; v = the answer's version, so a day-old
     // cached answer of an older one is never read.
     void testCardUrl() {
-        assert Film.url(new Home.Card(693134, "movie", "n", "2024", "/p", 81, "/b")).endsWith("/card/movie/693134?v=8");
-        assert Film.url(new Home.Card(126308, "tv", "n", "2024", "/p", 84, "")).endsWith("/card/tv/126308?v=8");
+        assert Film.url(new Home.Card(693134, "movie", "n", "2024", "/p", 81, "/b")).endsWith("/card/movie/693134?v=9");
+        assert Film.url(new Home.Card(126308, "tv", "n", "2024", "/p", 84, "")).endsWith("/card/tv/126308?v=9");
+        Film.country = "BG";
+        assert Film.url(new Home.Card(1, "movie", "n", "2024", "/p", 8, "")).endsWith("/card/movie/1?v=9&country=BG");
+        Film.country = "";
     }
 
     // Story so far: the three episodes before where Continue goes on, back into the season before.
