@@ -42,7 +42,8 @@ class CubTest {
     void testBecause() {
         Cub.Mine m = Cub.Mine.parse("{\"rows\":[],\"because\":{\"movie_10\":\"loved Up\"}}");
         assert m.because().equals(java.util.Map.of("movie_10", "loved Up"));
-        assert m.withGrades(java.util.Map.of()).withMarks(java.util.Map.of()).because().equals(m.because());
+        assert m.withGrades(java.util.Map.of()).withMarks(java.util.Map.of()).withList(java.util.Set.of())
+            .withFollows(java.util.Set.of()).because().equals(m.because());
         assert Cub.Mine.parse("").because().isEmpty();
     }
 

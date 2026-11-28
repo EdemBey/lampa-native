@@ -2708,6 +2708,7 @@ async function refreshUhd(env, now) {
 // read CUB.
 const RECS_KEEP = 7 * 86400e3;
 const RECS_FETCH = 25;
+const NAMELESS = 15;
 const WEIGHT = { 2: 2, 1: 1, '-1': -1 };
 async function refreshForYou(env) {
   const now = Date.now();
@@ -2719,9 +2720,11 @@ async function refreshForYou(env) {
   const seeds = [...new Set(graded.flatMap(seedsOf))];
   const have = new Map((await env.DB.prepare('SELECT key, list, t, name FROM recs WHERE key IN (SELECT value FROM json_each(?))')
     .bind(JSON.stringify(seeds)).all()).results.map((r) => [r.key, r]));
-  // a row from before names (2026-11-28) is asked again too: For you's "because you loved …" needs its name
-  const due = seeds.filter((k) => !have.has(k) || now - have.get(k).t > RECS_KEEP || have.get(k).name == null)
-    .slice(0, RECS_FETCH); // name '': TMDB has none, not asked again before the week is out
+  // a row from before names (2026-11-28) is asked again too, after the new and the week-old and at most NAMELESS a
+  // run, so the backfill (240+ rows) leaves room for a new grade and for cards (name '': TMDB has none, kept the week)
+  const due = [...seeds.filter((k) => !have.has(k) || now - have.get(k).t > RECS_KEEP),
+    ...seeds.filter((k) => have.has(k) && now - have.get(k).t <= RECS_KEEP && have.get(k).name == null).slice(0, NAMELESS)]
+    .slice(0, RECS_FETCH);
   const got = (await Promise.all(due.map((k) => {
     const [type, id] = k.split('_');
     // the film's details with its recommendations appended: one subrequest, and its English name (Lampa's card in
