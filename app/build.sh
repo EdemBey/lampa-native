@@ -3,6 +3,8 @@
 # Optional, in the environment or app/local.env (not in git):
 #   HOME_SERVER=host:port   a computer at home running worker/home-server/voice-claude.py (Claude for voice search
 #                           and Story so far): plain http to that host only. Without it both features are off.
+#   UPDATE_REPO=owner/name  whose GitHub releases Settings → Update offers: only for a build signed with those releases'
+#                           key (release.yml sets it). Without it the app never asks GitHub and has no Update row.
 #   KEYSTORE, KS_PASS, KEY_ALIAS   release signing; else the local debug key (made when missing).
 # DEBUGGABLE=1: for the emulator (tools/emulator.sh), whose user build has no root: run-as copies the sign-in in.
 set -euo pipefail
@@ -17,10 +19,16 @@ if [ -n "$HOME_SERVER" ] && [[ ! $HOME_SERVER =~ ^[A-Za-z0-9.-]+:[0-9]{1,5}$ ]];
     echo "HOME_SERVER must be host:port, e.g. 192.168.1.20:8790" >&2
     exit 1
 fi
+UPDATE_REPO=${UPDATE_REPO:-}
+if [ -n "$UPDATE_REPO" ] && [[ ! $UPDATE_REPO =~ ^[A-Za-z0-9._-]+/[A-Za-z0-9._-]+$ ]]; then
+    echo "UPDATE_REPO must be owner/name" >&2
+    exit 1
+fi
 
 rm -rf build && mkdir -p build/classes build/gen
 cp -R res build/gen/res
-sed "s|android:name=\"home_server\" android:value=\"\"|android:name=\"home_server\" android:value=\"$HOME_SERVER\"|" \
+sed "s|android:name=\"home_server\" android:value=\"\"|android:name=\"home_server\" android:value=\"$HOME_SERVER\"|
+s|android:name=\"update_repo\" android:value=\"\"|android:name=\"update_repo\" android:value=\"$UPDATE_REPO\"|" \
     AndroidManifest.xml > build/gen/AndroidManifest.xml
 if [ -n "$HOME_SERVER" ]; then # plain http to the home server only; the rest stays https
     sed -i.orig "s|</network-security-config>|<domain-config cleartextTrafficPermitted=\"true\"><domain includeSubdomains=\"false\">${HOME_SERVER%:*}</domain></domain-config></network-security-config>|" \

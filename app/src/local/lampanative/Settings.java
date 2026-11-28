@@ -76,7 +76,8 @@ final class Settings extends Main.Part {
         hp.topMargin = m.dp(12);
         cols.addView(settingsHelp, hp);
         tab.addView(cols);
-        settingsAt = m.updater.latest() != null ? "Update" : "Drawing"; // its first row, as Search's first key and Coming up's first day
+        m.updater.check();
+        settingsAt = "Update"; // its first row (Drawing without one), as Search's first key and Coming up's first day
         settingsRows(settingsList, settingsHelp, false);
     }
 
@@ -89,7 +90,10 @@ final class Settings extends Main.Part {
 
     // sheet: ≡'s (Back from its sub-sheets opens it again), else the tab's (shown again by settingsAgain()).
     void settingsRows(LinearLayout list, TextView help, boolean sheet) {
-        m.updater.row(list, help); // only when GitHub has a newer release
+        if (!sheet) {
+            m.updater.row(list, help); // only when GitHub has a newer release
+            if (list.getChildCount() == 0 && "Update".equals(settingsAt)) settingsAt = "Drawing";
+        }
         setting(list, help, "Drawing", drawing(), "GPU: smoothest scrolling. Software: about a third of the memory, "
             + "~30 ms more per scroll step. OK switches and restarts the app.", v -> {
                 //noinspection ApplySharedPref: on disk now, this process ends below
@@ -148,7 +152,8 @@ final class Settings extends Main.Part {
             + "local.lampanative, then set it up again.", v -> { });
         LinearLayout about = setting(list, help, "About", m.updater.version(), "Lampa Native is unofficial: not made by or affiliated with "
             + "Lampa or CUB. This application uses TMDB and the TMDB APIs but is not endorsed, certified, or otherwise "
-            + "approved by TMDB. Where to watch: JustWatch.", v -> { });
+            + "approved by TMDB. Where to watch: JustWatch."
+            + (m.updater.byHand() ? " Made by hand: it isn't updated from here (README, Updating)." : ""), v -> { });
         ((TextView) about.getChildAt(1)).setCompoundDrawablesRelativeWithIntrinsicBounds(drawable("tmdb"), null, null, null);
         list.addView(m.ux.divider());
         setting(list, help, "Play picks", m.picks() ? "Best cached" : "Ask each time", "Best cached: a film's ▶ Play "

@@ -123,20 +123,25 @@ final class Net {
         }
     }
 
-    // An update's APK into to, exactly size bytes: its SHA-256 (hex). GitHub redirects to its asset host, so each address,
-    // the first too, must pass allowed; no token goes (open() adds one for the worker's addresses only).
+    // An update's APK into the file, exactly size bytes: its SHA-256 (hex). GitHub redirects to its asset host, so each
+    // address, the first too, must pass allowed; no token goes (open() adds one for the worker's addresses only).
     static String download(String url, File to, long size, Predicate<String> allowed) throws IOException {
         for (int hops = 0; ; hops++) {
             if (hops > 5 || !allowed.test(url)) throw new IOException("Not an address to download from: " + url);
             HttpURLConnection c = open(url, 20000);
             c.setInstanceFollowRedirects(false);
             c.setUseCaches(false);
+            c.setRequestProperty("Accept-Encoding", "identity"); // the bytes the digest is of
             try {
                 int code = c.getResponseCode();
                 if (code >= 300 && code < 400) {
                     String next = c.getHeaderField("Location");
                     if (next == null) throw new Status(code);
-                    url = URI.create(url).resolve(next).toString();
+                    try {
+                        url = URI.create(url).resolve(next).toString();
+                    } catch (IllegalArgumentException e) {
+                        throw new MalformedURLException("Not an address: " + next);
+                    }
                     continue;
                 }
                 if (code != 200) throw new Status(code);

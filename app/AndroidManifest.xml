@@ -28,6 +28,8 @@
         <!-- networkSecurityConfig: https only; build.sh adds plain http to HOME_SERVER when the build has one. -->
         <!-- The home server, "host:port" (Main.homeServer): build.sh writes the build's HOME_SERVER here. -->
         <meta-data android:name="home_server" android:value="" />
+        <!-- Whose releases Settings → Update offers, "owner/name" on GitHub: build.sh writes the build's UPDATE_REPO. -->
+        <meta-data android:name="update_repo" android:value="" />
         <!-- Software drawing here (the default); Main switches the GPU on when Settings choose it (Android can switch
              a window's GPU on, never off). -->
         <!-- configChanges: the ones the app never reads (a keyboard or remote connecting, locale, dark mode). Android

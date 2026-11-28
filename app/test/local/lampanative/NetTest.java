@@ -158,6 +158,11 @@ class NetTest {
             x.sendResponseHeaders(302, -1);
             x.close();
         });
+        s.createContext("/odd", x -> {
+            x.getResponseHeaders().add("Location", "/not an address");
+            x.sendResponseHeaders(302, -1);
+            x.close();
+        });
         s.createContext("/gone", x -> {
             x.sendResponseHeaders(404, -1);
             x.close();
@@ -176,6 +181,12 @@ class NetTest {
                 assert false : "followed a redirect off the allowed hosts";
             } catch (java.io.IOException e) {
                 assert asked[0] == before : "and asked there";
+            }
+            try {
+                Net.download(base + "/odd", f, body.length, mine);
+                assert false : "a Location that is no address";
+            } catch (java.io.IOException e) {
+                assert e.getMessage().contains("/not an address") : e;
             }
             for (long wrong : new long[] {body.length - 1, body.length + 1}) {
                 try {

@@ -17,38 +17,46 @@ import org.json.JSONObject;
 final class Update {
     private Update() {}
 
-    static final String API = "https://api.github.com/repos/fedossayenko/lampa-native/releases/latest";
-    // The release key's certificate (SHA-256 of its DER, as apksigner prints it). A build with another one was made by
-    // hand: Android refuses an update signed with a different key, so that is said before anything is downloaded. If the
-    // release key ever changes this goes stale, and the signature read from the download itself still decides.
-    static final String CERT = "b4cd5cfcf0ee9f778038ec2b892d211c4638c4bab16156fa242b54ec10fb822e";
     static final long EVERY_MS = 4 * 3_600_000L; // Settings asks GitHub at most this often (60 requests an hour per address)
-    static final String HAND = "This build was made by hand, so it can't be updated from here (README, Updating).";
-    static final int MAX_BYTES = 100 << 20; // an APK of ours is a few hundred KB
-    static final int NOTES_CHARS = 80; // the board's two lines
-    private static final Pattern VERSION = Pattern.compile("v?(\\d+(?:\\.\\d+)+)(?:-\\d+-g[0-9a-f]+)?(?:-dirty)?");
+    static final String HAND = "Your build was made by hand (another signature), so it can't be updated from here. See README, Updating.";
+    static final String ALLOW = "Let Lampa Native install apps (Fire TV: Settings > My Fire TV > Developer options > "
+        + "Install unknown apps), then press OK on Update again.";
+    static final long MAX_BYTES = 20 << 20; // an APK of ours is a few hundred KB
+    static final int NOTES_CHARS = 80; // three lines beside the rows
+    private static final Pattern VERSION = Pattern.compile("v?(\\d+(?:\\.\\d+)+)(?:-\\d+-g[0-9a-f]+)?");
     private static final Pattern LINK = Pattern.compile("\\[([^\\]]*)]\\([^)]*\\)");
 
-    // The release's tag, its notes as written (cut at 4000 characters) and its APK: name, bytes, address, SHA-256 (hex).
-    record Release(String tag, String body, String name, long size, String url, String sha256) {
-        String notes() {
-            return Update.notes(body);
-        }
-
-        // What is kept between two openings of Settings: GitHub's own shape, cut to what parse reads.
+    // A release: its notes as the row shows them (cut once, when read: that is all Settings keeps of them), whether
+    // they ask for setup.sh, and its APK's bytes, address and SHA-256 (hex).
+    record Release(String tag, String notes, boolean setup, long size, String url, String sha256) {
+        // Kept between two openings of Settings.
         String json() {
             try {
-                return new JSONObject().put("tag_name", tag).put("body", body).put("assets", new JSONArray().put(
-                    new JSONObject().put("name", name).put("size", size).put("digest", "sha256:" + sha256)
-                        .put("browser_download_url", url))).toString();
+                return new JSONObject().put("tag", tag).put("notes", notes).put("setup", setup).put("size", size)
+                    .put("url", url).put("sha256", sha256).toString();
             } catch (JSONException e) {
                 throw new IllegalStateException(e); // only a NaN number or a null key throws
             }
         }
+
+        static Release of(String json) {
+            try {
+                JSONObject o = new JSONObject(json);
+                return new Release(o.getString("tag"), o.getString("notes"), o.getBoolean("setup"), o.getLong("size"),
+                    o.getString("url"), o.getString("sha256"));
+            } catch (JSONException e) {
+                return null; // none kept
+            }
+        }
     }
 
-    // The release in releases/latest's answer (or json() of one): null unless its tag is a version and an asset
-    // lampa-native-*.apk has a SHA-256 digest, a size and a GitHub address.
+    // The build's releases: repo is its UPDATE_REPO, "owner/name".
+    static String api(String repo) {
+        return "https://api.github.com/repos/" + repo + "/releases/latest";
+    }
+
+    // The release in releases/latest's answer: null unless its tag is a version and an asset lampa-native-*.apk has a
+    // SHA-256 digest, a size and a GitHub address.
     static Release parse(String json) {
         try {
             JSONObject o = new JSONObject(json);
@@ -58,14 +66,12 @@ final class Update {
             JSONArray assets = o.getJSONArray("assets");
             for (int i = 0; i < assets.length(); i++) {
                 JSONObject a = assets.getJSONObject(i);
-                String name = a.getString("name");
                 String digest = a.isNull("digest") ? "" : a.getString("digest");
                 String url = a.getString("browser_download_url");
                 long size = a.getLong("size");
-                if (name.matches("lampa-native-.*\\.apk") && digest.matches("sha256:[0-9a-f]{64}") && size > 0
-                    && size <= MAX_BYTES && github(url)) {
-                    return new Release(tag, body.length() > 4000 ? body.substring(0, 4000) : body, name, size, url,
-                        digest.substring(7));
+                if (a.getString("name").matches("lampa-native-.*\\.apk") && digest.matches("sha256:[0-9a-f]{64}")
+                    && size > 0 && size <= MAX_BYTES && github(url)) {
+                    return new Release(tag, notes(body), body.contains("setup.sh"), size, url, digest.substring(7));
                 }
             }
         } catch (JSONException e) {
@@ -80,7 +86,7 @@ final class Update {
             URI u = URI.create(url);
             String h = u.getHost();
             return "https".equals(u.getScheme()) && u.getUserInfo() == null && h != null
-                && (h.equals("github.com") || h.endsWith(".github.com") || h.endsWith(".githubusercontent.com"));
+                && (h.equals("github.com") || h.endsWith(".githubusercontent.com"));
         } catch (IllegalArgumentException e) {
             return false;
         }
@@ -118,27 +124,22 @@ final class Update {
     }
 
     // The "## New" bullets of the notes as a short list: each one's bold lead (or its words up to the first colon, dash or
-    // full stop), as many as fit; "" when there is no such section.
+    // full stop), as many as fit; "" when there is no such section (GitHub's own "## New Contributors" isn't one).
     static String notes(String body) {
         StringBuilder out = new StringBuilder();
-        boolean in = false, more = false;
+        boolean in = false;
         for (String line : body.split("\\R")) {
-            String t = line.strip();
-            if (t.startsWith("## ")) {
-                in = t.equals("## New");
+            if (line.startsWith("## ")) {
+                in = line.strip().equals("## New");
                 continue;
             }
-            if (!in || !(t.startsWith("- ") || t.startsWith("* "))) continue;
-            String head = head(t.substring(2));
-            if (head.isEmpty() || more) continue;
-            if (out.length() > 0 && out.length() + 2 + head.length() > NOTES_CHARS) {
-                more = true;
-                continue;
-            }
+            if (!in || !(line.startsWith("- ") || line.startsWith("* "))) continue; // a bullet under a bullet isn't one
+            String head = head(line.substring(2));
+            if (head.isEmpty()) continue;
+            if (out.length() > 0 && out.length() + 2 + head.length() > NOTES_CHARS) return out.append(" and more").toString();
             out.append(out.length() > 0 ? ", " : "").append(head);
         }
-        String s = out.length() > NOTES_CHARS ? out.substring(0, NOTES_CHARS - 1) + "…" : out.toString();
-        return more ? s + " and more" : s;
+        return out.toString();
     }
 
     private static String head(String bullet) {
@@ -151,15 +152,13 @@ final class Update {
                 if (at > 0) s = s.substring(0, at);
             }
         }
-        return s.replace("*", "").replaceAll("[.:,\\s]+$", "");
+        s = s.replace("*", "").replaceAll("[.:,\\s]+$", "");
+        if (s.length() <= NOTES_CHARS) return s;
+        int space = s.lastIndexOf(' ', NOTES_CHARS - 1);
+        return s.substring(0, space > 0 ? space : NOTES_CHARS - 1) + "…";
     }
 
-    // The notes mention setup.sh: the worker needs it run again too (README, Updating).
-    static boolean setup(String body) {
-        return body.contains("setup.sh");
-    }
-
-    // The row's value, and the lines at the right of Settings (headline, detail, then warn in orange).
+    // The row's value, and the paragraphs at the right of Settings (headline, detail, then warn in orange).
     static String out(Release r) {
         return shown(r.tag()) + " is out";
     }
@@ -168,27 +167,21 @@ final class Update {
         return out(r) + ". You have " + shown(have) + ".";
     }
 
-    static String detail(Release r, boolean byHand) {
-        String notes = r.notes();
-        String load = byHand ? "" : size(r.size()) + " from GitHub. OK downloads it and Fire TV asks to install. Your "
-            + "settings and history stay.";
-        return notes.isEmpty() ? load : load.isEmpty() ? "New: " + notes + "." : "New: " + notes + ".\n\n" + load;
+    static String[] detail(Release r) {
+        String load = size(r.size()) + " from GitHub. OK downloads it and Fire TV asks to install. Your settings and history "
+            + "stay.";
+        if (r.notes().isEmpty()) return new String[] {load};
+        return new String[] {"New: " + r.notes() + (r.notes().endsWith("…") ? "" : "."), load};
     }
 
-    static String warn(Release r, boolean byHand, boolean askInstall) {
-        if (byHand) return HAND;
-        String setup = setup(r.body()) ? "Your worker needs ./setup.sh run again after this (README, Updating)." : "";
+    static String warn(Release r, boolean askInstall) {
+        String setup = r.setup() ? "Your worker first: this release needs ./setup.sh run again (README, Updating)." : "";
         String ask = askInstall ? "The first time, Fire TV asks to let Lampa Native install apps." : "";
         return setup.isEmpty() || ask.isEmpty() ? setup + ask : setup + "\n" + ask;
     }
 
     static String size(long bytes) {
         return bytes < 1 << 20 ? Math.round(bytes / 1024.0) + " KB" : String.format(Locale.ROOT, "%.1f MB", bytes / 1048576.0);
-    }
-
-    // Signed with something other than the release key.
-    static boolean byHand(Set<String> certs) {
-        return !certs.equals(Set.of(CERT));
     }
 
     // Why the downloaded APK must not be installed, null when it may: it is ours, signed by whoever signed this build
@@ -198,6 +191,16 @@ final class Update {
         if (certs.isEmpty()) return "Couldn't tell who signed the download, so it wasn't installed.";
         if (!certs.equals(ownCerts)) return HAND;
         return code > ownCode ? null : "That isn't newer than what you have.";
+    }
+
+    // What to say when Android ends an install with a PackageInstaller.STATUS_FAILURE…; null: nothing, the user refused.
+    static String failed(int status, String message) {
+        return switch (status) {
+            case 3 -> message != null && message.contains("VERIFICATION") ? "Fire TV blocked the update: " + message : null; // ABORTED
+            case 5 -> HAND; // CONFLICT: the APK installed has another signature
+            case 6 -> "Not enough free space for the update."; // STORAGE
+            default -> "Couldn't install the update" + (message == null ? "." : ": " + message);
+        };
     }
 
     static boolean due(long now, long at) {
