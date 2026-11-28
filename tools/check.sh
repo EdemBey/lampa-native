@@ -12,7 +12,7 @@ JSON=tools/lib/json-20260814.jar
 JSON_SHA256=7dd2de1533e766e2b6c07d8194da85145ad313a167a4760050f5c9b6839604fe
 
 shellcheck tools/*.sh tools/stick/*.sh .githooks/* app/build.sh worker/*.sh
-# The home-server scripts and the importer have no tests; at least they parse (-B: no __pycache__ written)
+# The scripts without tests at least parse (-B: no __pycache__ written)
 python3 -B -c 'import ast, sys; [ast.parse(open(f, encoding="utf-8").read(), f) for f in sys.argv[1:]]' \
     worker/*.py worker/home-server/*.py
 
@@ -49,5 +49,6 @@ java -ea -cp "$out/test:$JSON" TestRunner "$out/test"
 # The worker's routes (Node 22.8+, no dependencies: fetch is mocked); 95 % of its lines are run, 90 is the floor
 node --test --test-reporter=dot --experimental-test-coverage --test-coverage-lines=90 worker/native.test.js
 
-# The home server's request checks (Python 3, standard library): signature, time window, replay, sizes
+# The home server's request checks (Python 3, standard library): signature, time window, replay, sizes; the ratings' parse
 python3 -I worker/home-server/test_voice_claude.py 2>&1 | tail -3
+python3 -I -B worker/home-server/test_imdb_ratings.py 2>&1 | tail -3

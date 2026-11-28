@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Every episode's IMDb rating (imdb-ratings.py) to the worker, Mondays 05:10 (asleep then: when it wakes) at low
+     priority, on a Mac at home. Install: copy imdb-ratings.py to ~/lampa-intros/ there, put the play token and the worker's
+     address in ~/.lampa-intros/play_token and ~/.lampa-intros/worker (chmod 600; intro-detect.py's own), this to
+     ~/Library/LaunchAgents/local.lampa-ratings.plist, then
+     launchctl bootstrap gui/$(id -u) ~/Library/LaunchAgents/local.lampa-ratings.plist
+     The first run now: launchctl kickstart gui/$(id -u)/local.lampa-ratings -->
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+    <key>Label</key><string>local.lampa-ratings</string>
+    <key>ProgramArguments</key>
+    <array>
+        <string>/bin/sh</string>
+        <string>-c</string>
+        <string>exec /usr/bin/python3 "$HOME/lampa-intros/imdb-ratings.py" &gt;&gt; "$HOME/.lampa-intros/ratings.log" 2&gt;&amp;1</string>
+    </array>
+    <key>StartCalendarInterval</key>
+    <dict>
+        <key>Weekday</key><integer>1</integer>
+        <key>Hour</key><integer>5</integer>
+        <key>Minute</key><integer>10</integer>
+    </dict>
+    <key>Nice</key><integer>10</integer>
+    <key>LowPriorityIO</key><true/>
+</dict>
+</plist>

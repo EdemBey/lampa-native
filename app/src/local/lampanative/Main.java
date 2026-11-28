@@ -971,7 +971,7 @@ public class Main extends Activity {
             }));
             String marked = Cub.markName(cub.marks().get(key));
             list.addView(ux.sheetRow("Mark", null, marked == null ? "None" : marked, v -> {
-                filmPage.marksSheet(c, false);
+                filmPage.marksSheet(c, false, null);
                 overlayBack = () -> quick(c, card);
             }));
         }

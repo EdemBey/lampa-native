@@ -15,6 +15,7 @@ import android.widget.ProgressBar;
 import android.widget.ScrollView;
 import android.widget.TextView;
 import java.nio.charset.StandardCharsets;
+import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.LinkedHashSet;
@@ -170,18 +171,12 @@ final class SearchScreen extends Main.Part {
         if (found == null) {
             theme = null;
             results.addView(m.ux.heading("Tonight", 0));
+            Search.Theme holiday = Search.holiday(LocalDate.now());
+            if (holiday != null) results.addView(themeKey(holiday, 9)); // a row of its own, as wide as three
             LinearLayout pills = null;
             for (int i = 0; i < Search.THEMES.size(); i++) { // 3 a row, as the genres
                 if (i % 3 == 0) results.addView(pills = new LinearLayout(m));
-                Search.Theme t = Search.THEMES.get(i);
-                View pill = m.ux.key(t.label(), 3, v -> {
-                    picked.clear();
-                    m.voiceSearch.ask(this, t, t.ask());
-                });
-                pill.setOnFocusChangeListener((v, on) -> {
-                    if (on) m.voiceSearch.taste(); // asked ahead (kept a while): the first theme doesn't wait for it
-                });
-                pills.addView(pill);
+                pills.addView(themeKey(Search.THEMES.get(i), 3));
             }
             List<String> recent = Search.recent(m.settings().getString("searches", ""));
             if (!recent.isEmpty()) results.addView(m.ux.heading("Recent searches", m.dp(24)));
@@ -216,6 +211,17 @@ final class SearchScreen extends Main.Part {
             row.addView(card);
         }
         if (focused && !results.requestFocus()) keys.requestFocus(); // the first card; none: the first key
+    }
+
+    View themeKey(Search.Theme t, int wide) {
+        View key = m.ux.key(t.label(), wide, v -> {
+            picked.clear();
+            m.voiceSearch.ask(this, t, t.ask());
+        });
+        key.setOnFocusChangeListener((v, on) -> {
+            if (on) m.voiceSearch.taste(); // asked ahead (kept a while): the first theme doesn't wait for it
+        });
+        return key;
     }
 
     // Voice: what is going on, gray in the query's place (a key typed then starts from nothing).

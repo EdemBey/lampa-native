@@ -467,6 +467,8 @@ shaping; custom-drawn rows would only save Java heap, which is 3–6 MB (log row
      the most weight (`foryou.why`) and that film's English name from TMDB (`recs.name`, asked in the same call as
      its recommendations, 15 old seeds a run backfilled); /mine sends `because`, and the row's title reads "For you ·
      because you loved Up" while such a card is focused. Something different: its key two cards wide, keys one line.
+   - **8l. New Year and Christmas films** (board NewYear) built 2026-11-29: Search's first theme, 1 December to 14 January
+     (`Search.holiday`), asked as the others. Not on the stick yet.
    - **8h. Translated subtitles** (Subs, second half) — high effort: English subtitles from OpenSubtitles (matched by
      the release's hash; an API key, ~20 downloads a day), translated by Claude on the home server (~1 min) and
      handed to DDD as an external track. Timing has to match the release, so a hash match only.
@@ -519,6 +521,12 @@ shaping; custom-drawn rows would only save Java heap, which is 3–6 MB (log row
      Left/Right reach it from the tabs; the sheet: new ones over a line, seen ones dimmed; prefs `bell_seen`. On the
      emulator with a test row in D1 (deleted after): pill, sheet, count gone after looking. Nothing out yet on
      2026-11-02, so the stick shows no pill.
+   - **9d. Episode ratings** (board Ratings) built 2026-11-29, not on the stick yet: a series' ⋯ → Episode ratings. IMDb's
+     datasets read weekly on a Mac at home (`imdb-ratings.py`) into D1 `ratings`, a row a series (1,000 votes: 12,406
+     series, 2.1 MB, at most that many D1 writes a week), one read a page. The app lays them on its own seasons
+     (TMDB's); a series IMDb numbers another way (over a tenth without a place), or without a row, gets TMDB's scores,
+     /season by /season for the rows on the screen. One View (`RatingsView`) draws only the cells shown: 1,180 episodes
+     (One Piece) cost what 10 do.
 
 10. **Open source** (2026-11-07): README, MIT license, CI. The worker moved here (`worker/`, from lampa-torbox-en's
     `proxy/`; `setup.sh` makes its KV, D1 and tables); its streams addon is a secret (`STREAM_ADDON`), and the app
@@ -543,6 +551,7 @@ shaping; custom-drawn rows would only save Java heap, which is 3–6 MB (log row
     the plain status); OK looks again. The label reads "Good · 175 words to Comfortable" (or "Comfortable"); beside a
     queued/building/ready status it is short ("Learn · building · Good · 175"): the button shares a row with Play,
     Sources and Trailer. No percent is shown; /mine's `learned` only tells that the extension is there.
+    The button is hidden since 2026-11-29 (user): `FilmPage.LEARN_BUTTON`; the estimate's line stays.
 
 12. **Update from Settings** (canvas board Update, 2026-11-29): the Settings tab's first row "0.2.1 is out" when GitHub's
     latest release (asked when the tab opens, at most every 4 hours, the answer kept in the settings file, cut to ~400

@@ -215,10 +215,14 @@ final class FilmPage extends Main.Part {
             buttons.addView(story, buttons.getChildCount() > 0 ? m.ux.spaced() : new LinearLayout.LayoutParams(-2, -2));
         }
         // ⋯ and ★ need only the sign-in: a film with nothing to watch is still marked and graded (e.g.
-        // The Miniaturist's "TV Movie" entry on TMDB has no IMDb id, so no sources, and had no ★ either)
+        // The Miniaturist's "TV Movie" entry on TMDB has no IMDb id, so no sources, and had no ★ either). A series' ⋯
+        // has its episodes' ratings, signed in or not
+        boolean rated = series && watchable;
         if (loaded && m.account() != null) {
             buttons.addView(gradeButton(c, f), buttons.getChildCount() > 0 ? m.ux.spaced() : new LinearLayout.LayoutParams(-2, -2));
-            buttons.addView(markButton(c), m.ux.spaced());
+        }
+        if (loaded && (m.account() != null || rated)) {
+            buttons.addView(m.ux.round(m.ux.button("⋯", v -> marksSheet(c, true, rated ? f : null))), m.ux.spaced());
             if (!watchable) buttons.getChildAt(0).requestFocus();
         }
         if (buttons.getChildCount() > 0) {
@@ -488,6 +492,8 @@ final class FilmPage extends Main.Part {
         });
     }
 
+    // Hidden for now (user 2026-11-29); true brings the button back. The estimate's line shows either way.
+    static final boolean LEARN_BUTTON = false;
     volatile boolean noEstimateRoute; // the extension answered 404/405 to /learn/estimate: ask the status only
 
     // Learn: asks the worker's /ext/learn extension (a service the user runs beside it) for the film's status once when
@@ -528,7 +534,7 @@ final class FilmPage extends Main.Part {
                 });
             });
         });
-        buttons.addView(b, buttons.getChildCount() > 0 ? m.ux.spaced() : new LinearLayout.LayoutParams(-2, -2));
+        if (LEARN_BUTTON) buttons.addView(b, buttons.getChildCount() > 0 ? m.ux.spaced() : new LinearLayout.LayoutParams(-2, -2));
         m.pool.execute(() -> {
             Learn.State got = null;
             try {
@@ -607,18 +613,21 @@ final class FilmPage extends Main.Part {
         return b;
     }
 
-    // ⋯ beside Watch, a side sheet: Add to (Remove from) My list, then marks for leaving Continue browsing (
-    // finish later, or not at all): Finish later, Not interested, Watched it, or none; the film's own ✓.
-    // One character: the info column is half the screen and a worded button wrapped onto three lines next to
-    // "Continue S1 E9". Home's rows follow.
-    TextView markButton(Home.Card c) {
-        return m.ux.round(m.ux.button("⋯", v -> marksSheet(c, true)));
-    }
-
-    // The ⋯ sheet: My list (withList: from the film page; ≡ on a poster has its own row), then the marks.
-    void marksSheet(Home.Card c, boolean withList) {
+    // ⋯ beside Watch, a side sheet: a series' episode ratings (rated: that series, null: none), then, signed in, Add
+    // to (Remove from) My list (withList: from the film page; ≡ on a poster has its own row) and marks for leaving
+    // Continue browsing (finish later, or not at all): Finish later, Not interested, Watched it, or none; the film's
+    // own ✓. One character: a worded button has no room in the row beside "Continue S1 E9". Home's rows follow.
+    void marksSheet(Home.Card c, boolean withList, Film rated) {
         String now = m.cub.marks().get(Timeline.card(c)), name = Cub.markName(now);
         LinearLayout list = m.ux.sheet(c.name(), name == null ? null : "Marked: " + name, null);
+        if (rated != null) {
+            list.addView(m.ux.sheetRow("Episode ratings", "Every episode's score, season by season", null, r -> {
+                m.closeOverlay();
+                new RatingsScreen(m, rated, c).show();
+            }));
+            if (m.account() == null) return;
+            list.addView(m.ux.divider());
+        }
         if (withList) {
             boolean listed = m.cub.list().contains(Timeline.card(c));
             list.addView(m.ux.sheetRow(listed ? "Remove from My list" : "Add to My list", "Lampa's Bookmarks, its Later too",

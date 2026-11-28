@@ -1,5 +1,6 @@
 package local.lampanative;
 
+import java.time.LocalDate;
 import java.util.List;
 
 class SearchTest {
@@ -62,6 +63,16 @@ class SearchTest {
         String s = Search.different("Scare me", many);
         assert s.length() <= 1000 : s.length();
         assert s.contains("number 59") && !s.contains("number 19;") : "the newest kept";
+    }
+
+    // The first theme, 1 December to 14 January only.
+    void testHoliday() {
+        for (String on : List.of("2026-12-01", "2026-12-31", "2027-01-01", "2027-01-14")) {
+            assert Search.holiday(LocalDate.parse(on)).label().equals("New Year and Christmas films") : on;
+        }
+        for (String off : List.of("2026-11-30", "2027-01-15", "2027-02-01", "2026-07-14")) {
+            assert Search.holiday(LocalDate.parse(off)) == null : off;
+        }
     }
 
     void testWhereOn() {

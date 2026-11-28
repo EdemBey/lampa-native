@@ -231,12 +231,12 @@ test('film page answers TMDB\'s 404 as 404 and other TMDB failures as 502', asyn
 test('season: its episodes\' numbers, names, runtimes, overviews, stills and air dates', async () => {
   tmdbAnswers({ 'tv/1396/season/2': { episodes: [
     { episode_number: 8, name: 'Better Call Saul', runtime: 47, overview: 'Badger is arrested.', still_path: '/s8.jpg',
-      air_date: '2009-04-26' },
+      air_date: '2009-04-26', vote_average: 8.64 },
     { episode_number: 9, name: 'Episode 9', runtime: null, overview: '', still_path: null, air_date: '2026-11-10' },
     { episode_number: 10, name: 'Episode 10', runtime: null, overview: '', still_path: null, air_date: null }] } });
   const res = await worker.fetch(new Request('https://w/season/1396/2', { headers: tv }), env);
-  assert.deepEqual((await res.json()).episodes, [[8, 'Better Call Saul', 47, 'Badger is arrested.', '/s8.jpg', '2009-04-26'],
-    [9, 'Episode 9', 0, '', '', '2026-11-10'], [10, 'Episode 10', 0, '', '', '']]);
+  assert.deepEqual((await res.json()).episodes, [[8, 'Better Call Saul', 47, 'Badger is arrested.', '/s8.jpg', '2009-04-26', 86],
+    [9, 'Episode 9', 0, '', '', '2026-11-10', 0], [10, 'Episode 10', 0, '', '', '', 0]]);
   assert.equal(res.headers.get('Cache-Control'), 'max-age=86400');
   assert.equal((await worker.fetch(new Request('https://w/season/1/1', { headers: tv }), env)).status, 502, 'TMDB down');
 });
@@ -644,6 +644,7 @@ function d1() {
   db.exec(readFileSync(new URL('./top10.sql', import.meta.url), 'utf8'));
   db.exec(readFileSync(new URL('./plays.sql', import.meta.url), 'utf8'));
   db.exec(readFileSync(new URL('./year.sql', import.meta.url), 'utf8'));
+  db.exec(readFileSync(new URL('./ratings.sql', import.meta.url), 'utf8'));
   const stmt = (sql, args = []) => ({
     bind: (...a) => stmt(sql, a),
     all: async () => ({ results: db.prepare(sql).all(...args) }),
@@ -3607,4 +3608,35 @@ test('year: hours, films, episodes, the longest run, top genre and director, Lov
   assert.equal((await worker.fetch(new Request('https://w/mine/year', { headers: lampa }), e)).status, 403);
   cub({ 'users/get': { user: { id: 9 } } });
   assert.equal((await worker.fetch(new Request('https://w/mine/year', { headers: { ...stick, ...lampa } }), e)).status, 401);
+});
+
+// Episode ratings: IMDb's datasets read weekly by home-server/imdb-ratings.py, posted per series; the app's grid reads one.
+test('ratings: the Mac posts series, the stick reads one; both need the token, nonsense is dropped, unchanged rows aren\'t written', async () => {
+  const e = { ...env, DB: d1() };
+  const post = (series, h = tv) => worker.fetch(new Request('https://w/ratings', {
+    method: 'POST', headers: { ...h, 'Content-Type': 'application/json' }, body: JSON.stringify({ series }) }), e);
+  const get = (id, h = tv) => worker.fetch(new Request('https://w/ratings/' + id, { headers: h }), e);
+  const bb = [[1, [90, 86, 0, 82]], [2, [86, 93]]];
+  assert.equal((await post([{ imdb: 'tt0903747', d: bb }], {})).status, 403);
+  assert.equal((await get('tt0903747', {})).status, 403);
+  assert.equal((await post([{ imdb: 'tt0903747', d: bb }, { imdb: 'tt1', d: [[1, [101]]] }, { imdb: 'x', d: bb },
+    { imdb: 'tt2', d: 'drop table' }, { imdb: 'tt3', d: [[1, []]] }, { imdb: 'tt4', d: [[1, [9, 'a']]] }, { imdb: 'tt6' }, null])).status, 204);
+  assert.deepEqual(e.DB.raw.prepare('SELECT imdb FROM ratings').all().map((r) => r.imdb), ['tt0903747']);
+  const res = await get('tt0903747');
+  assert.deepEqual(await res.json(), { d: bb });
+  assert.equal(res.headers.get('Cache-Control'), 'max-age=86400');
+  assert.equal((await get('tt9')).status, 404, 'no row: the app shows TMDB\'s');
+  const t = e.DB.raw.prepare('SELECT t FROM ratings').get().t;
+  await new Promise((r) => setTimeout(r, 5));
+  await post([{ imdb: 'tt0903747', d: bb }]);
+  assert.equal(e.DB.raw.prepare('SELECT t FROM ratings').get().t, t, 'the same data: not written again');
+  await post([{ imdb: 'tt0903747', d: [[1, [91]]] }]);
+  assert.deepEqual((await (await get('tt0903747')).json()).d, [[1, [91]]]);
+  assert.equal((await post(new Array(101).fill({ imdb: 'tt5', d: bb }))).status, 400, '100 a call');
+  assert.equal((await post('x'.repeat(300001))).status, 413);
+  for (const body of ['', 'null', '{"series":']) {
+    assert.equal((await worker.fetch(new Request('https://w/ratings', { method: 'POST', headers: tv, body }), e)).status, 400, body);
+  }
+  assert.equal((await worker.fetch(new Request('https://w/ratings/tt1', { headers: tv }), env)).status, 503, 'no database');
+  assert.equal((await worker.fetch(new Request('https://w/ratings/tt0903747', { method: 'POST', headers: tv, body: '{}' }), e)).status, 404);
 });
