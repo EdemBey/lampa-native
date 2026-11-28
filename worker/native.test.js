@@ -110,20 +110,25 @@ test('film page: display-ready strings, the verdict first, then TMDB and the MDB
     runtime: 166, // minutes: the app's "ends at 23:41"
     // More like this: TMDB's recommendations from the same call; no poster, under 50 votes, not out: left out
     similar: [[438631, 'movie', 'Dune', '2021', '/d.jpg', 78, '']],
-    where: [], // no ?country=
+    where: '', // no ?country=
   });
 });
 
-test('film page: where to watch it in ?country=, subscription and free services in JustWatch\'s order, names shortened', async () => {
+test('film page: where to watch it in ?country=, subscription and free services in JustWatch\'s order, each once', async () => {
   const s = (provider_name, display_priority) => ({ provider_name, display_priority });
   tmdbAnswers({ 'tv/9': { name: 'SVU', 'watch/providers': { results: {
-    BG: { flatrate: [s('SkyShowtime', 9), s('Netflix', 1), s('Amazon Prime Video', 3)], free: [s('Netflix', 1)],
-      ads: [s('Disney Plus', 5)], rent: [s('Apple TV', 2)], buy: [s('Google Play Movies', 4)] },
-    US: { flatrate: [s('Peacock', 1)] } } } } });
-  assert.deepEqual((await (await card('tv/9?country=BG')).json()).where, ['Netflix', 'Prime Video', 'Disney+', 'SkyShowtime']);
+    BG: { flatrate: [s('SkyShowtime', 9), s('Netflix', 1), s('Amazon Prime Video', 3), s('Apple TV Amazon Channel', 6)],
+      free: [s('Netflix', 1)], ads: [s('Disney Plus', 5), s('Netflix Standard with Ads', 2), s('Hulu')],
+      rent: [s('Google Play Movies', 4)] },
+    US: { flatrate: [s('Peacock Premium', 1), s('Peacock Premium Plus', 2)] } } } } });
+  assert.equal((await (await card('tv/9?country=BG')).json()).where, 'On Netflix · Prime Video · Disney+ · Apple TV  (JustWatch)',
+    'ad tiers and channels are their service; 4 at most; no rent or buy');
   assert.ok(asked[0].includes('recommendations,watch/providers'), 'the same TMDB call');
-  assert.deepEqual((await (await card('tv/9?country=FR')).json()).where, [], 'nothing in that country');
-  assert.deepEqual((await (await card('tv/9?country=bg%27')).json()).where, [], 'not a country code');
+  assert.equal((await (await card('tv/9?country=US')).json()).where, 'On Peacock  (JustWatch)', 'its tiers: once');
+  assert.equal((await (await card('tv/9?country=FR')).json()).where, '', 'nothing in that country');
+  asked.length = 0;
+  assert.equal((await (await card('tv/9?country=bg%27')).json()).where, '', 'not a country code');
+  assert.ok(!asked[0].includes('watch/providers'), 'without a country not asked');
 });
 
 test('film page: the cast row (12 with photos) and the other films of its collection as Home cards, oldest first', async () => {
@@ -161,7 +166,7 @@ test('film page: its trailer, the newest official YouTube Trailer, else any Trai
   assert.equal(await trailerOf([v('fan', 'Trailer', false, '2024-01-01'), v('tease', 'Teaser', true, '2024-02-01')]), 'fan');
   assert.equal(await trailerOf([v('tease', 'Teaser', true, '2024-02-01'), v('clip', 'Featurette', true, '2024-03-01')]), 'tease');
   assert.equal(await trailerOf([]), '');
-  assert.ok(asked[0].includes('append_to_response=credits,external_ids,videos,recommendations,watch/providers'), 'the same TMDB call');
+  assert.ok(asked[0].includes('append_to_response=credits,external_ids,videos,recommendations'), 'the same TMDB call');
 });
 
 test('a collection with nothing but this film: no collection row', async () => {
@@ -210,7 +215,7 @@ test('film page without MDBList still opens; fields TMDB leaves out are empty st
   assert.equal(res.status, 200);
   assert.deepEqual(await res.json(),
     { name: 'Film', original: '', line: '', overview: '', scores: [], seasons: [], imdb: '', episodes: [], people: '',
-      cast: [], collection: '', parts: [], trailer: '', runtime: 0, where: [], similar: [] });
+      cast: [], collection: '', parts: [], trailer: '', runtime: 0, where: '', similar: [] });
 });
 
 test('film page answers TMDB\'s 404 as 404 and other TMDB failures as 502', async () => {

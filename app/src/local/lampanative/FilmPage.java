@@ -148,9 +148,11 @@ final class FilmPage extends Main.Part {
         line.setMaxWidth(textW);
         info.addView(line, Ui.wrap());
         if (!f.where().isEmpty()) {
-            TextView where = m.ux.text(Film.where(f.where()), 18, 0xffdddddd);
+            TextView where = m.ux.text(f.where(), 18, 0xffdddddd);
             where.setPadding(0, m.dp(4), 0, 0);
             where.setMaxWidth(textW);
+            where.setMaxLines(1);
+            where.setEllipsize(android.text.TextUtils.TruncateAt.END);
             info.addView(where, Ui.wrap());
         }
         // how comfortably you'd watch it in English (the learn extension's estimate; Learn fills it in)

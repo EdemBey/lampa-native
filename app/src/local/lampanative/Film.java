@@ -13,18 +13,11 @@ import org.json.JSONObject;
 record Film(String name, String original, String line, String overview, List<Score> scores,
             List<Score> seasons, String imdb, List<Season> episodes, String people, List<Actor> cast,
             String collection, List<Home.Card> parts, String trailer, int runtime, List<Home.Card> similar,
-            List<String> where) {
+            String where) {
 
-    // Settings → Country ("" none): /card's where to watch. Set at start; a new country restarts the app.
+    // Settings → Country ("" none): /card's where to watch ("On Netflix · Disney+  (JustWatch)", "" none). Set at start;
+    // a new country restarts the app. ponytail: a static as Home.worker is; a parameter if it ever changes in-process
     static String country = "";
-
-    // where: the services it streams on in the country ("Netflix", "Disney+"), JustWatch's order
-    Film(String name, String original, String line, String overview, List<Score> scores, List<Score> seasons,
-         String imdb, List<Season> episodes, String people, List<Actor> cast, String collection, List<Home.Card> parts,
-         String trailer, int runtime, List<Home.Card> similar) {
-        this(name, original, line, overview, scores, seasons, imdb, episodes, people, cast, collection, parts, trailer,
-            runtime, similar, List.of());
-    }
 
     // trailer: its YouTube video ("" none); runtime: a film's minutes (0 unknown, a series); similar: More like this
     // (TMDB's recommendations); without them: a page drawn before /card answers, the tests' films.
@@ -43,7 +36,7 @@ record Film(String name, String original, String line, String overview, List<Sco
          String imdb, List<Season> episodes, String people, List<Actor> cast, String collection, List<Home.Card> parts,
          String trailer, int runtime) {
         this(name, original, line, overview, scores, seasons, imdb, episodes, people, cast, collection, parts, trailer,
-            runtime, List.of());
+            runtime, List.of(), "");
     }
 
     // A runtime as the page's line says it: "2h 46m", "58m".
@@ -152,9 +145,9 @@ record Film(String name, String original, String line, String overview, List<Sco
 
     // v: the answer's version. The disk cache keeps an answer a day (the worker's max-age): bump it when the answer
     // changes, or films opened in the last day show the old one (2: cast and collection; 3: no cast names over
-    // the cast's photos; 4: the cast's person ids; 5: the trailer; 6: the runtime; 7: More like this; 9: where to watch).
+    // the cast's photos; 4: the cast's person ids; 5: the trailer; 6: the runtime; 7: More like this; a country's where to watch is its own address).
     static String url(Home.Card c) {
-        return Home.worker + "/card/" + c.type() + "/" + c.id() + "?v=9" + (country.isEmpty() ? "" : "&country=" + country);
+        return Home.worker + "/card/" + c.type() + "/" + c.id() + "?v=8" + (country.isEmpty() ? "" : "&country=" + country);
     }
 
     // imdb, episodes, cast, the collection and the trailer are opt*: a /card cached on the stick from before they existed still
@@ -182,18 +175,7 @@ record Film(String name, String original, String line, String overview, List<Sco
         return new Film(o.getString("name"), o.getString("original"), o.getString("line"), o.getString("overview"),
             scores(o.getJSONArray("scores")), scores(o.getJSONArray("seasons")), o.optString("imdb"), episodes,
             o.getString("people"), cast, o.optString("collection"), parts, o.optString("trailer"), o.optInt("runtime"),
-            similar, strings(o.optJSONArray("where")));
-    }
-
-    private static List<String> strings(JSONArray a) throws JSONException {
-        List<String> out = new ArrayList<>();
-        for (int i = 0; a != null && i < a.length(); i++) out.add(a.getString(i));
-        return out;
-    }
-
-    // The page's where to watch line: "On Netflix · Disney+" (JustWatch's data: TMDB asks it be named); "" none.
-    static String where(List<String> services) {
-        return services.isEmpty() ? "" : "On " + String.join(" · ", services) + "  (JustWatch)";
+            similar, o.optString("where"));
     }
 
     private static List<Score> scores(JSONArray a) throws JSONException {
