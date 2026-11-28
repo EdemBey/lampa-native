@@ -270,6 +270,8 @@ final class Ui {
         k.setMinHeight(0);
         k.setPadding(0, 0, 0, 0);
         k.setGravity(Gravity.CENTER);
+        k.setSingleLine(); // 46 dp high: a second line would be cut in half; too long a label ends in …
+        k.setEllipsize(TextUtils.TruncateAt.END);
         LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(size * wide + (wide - 1) * space, high);
         lp.setMargins(0, 0, space, space);
         k.setLayoutParams(lp);

@@ -60,6 +60,11 @@ final class Home {
     }
 
     // Home's address: the Netflix rows of the country, when one is set
+    // For you's row title while a card is focused: why it is there (/mine's "because": "loved Up"); null: the title alone.
+    static String forYouTitle(String why) {
+        return why == null || why.isEmpty() ? "For you" : "For you · because you " + why;
+    }
+
     static String url(String worker, String country) {
         return worker + "/home" + (country.isEmpty() ? "" : "?country=" + country);
     }

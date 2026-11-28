@@ -2708,6 +2708,14 @@ async function refreshUhd(env, now) {
 const RECS_KEEP = 7 * 86400e3;
 const RECS_FETCH = 25;
 const WEIGHT = { 2: 2, 1: 1, '-1': -1 };
+// A graded film's name for "because you loved …": Lampa's card is in CUB's language, so its title when in Latin
+// letters, else the original when that is (Человек-паук → Spider-Man: Brand New Day), else the title as it is.
+const LATIN = /^[\p{Script=Latin}\p{N}\p{P}\p{S}\s]+$/u;
+function seedName(card) {
+  const title = card?.title || card?.name || '', original = card?.original_title || card?.original_name || '';
+  return LATIN.test(title) ? title : LATIN.test(original) ? original : title;
+}
+
 async function refreshForYou(env) {
   const now = Date.now();
   // every account with grades; the ones still only in KV (the old home, binding GRADES) move to D1 as gradesOf reads them
@@ -2738,21 +2746,30 @@ async function refreshForYou(env) {
     const g = graded[i] || {};
     const score = new Map();
     const tie = new Map();
+    const why = new Map(); // a pick -> [its biggest part, the Loved or Liked film that gave it]: "because you loved Up"
     for (const k of seedsOf(g)) {
       if (!have.has(k)) continue;
       const animated = (g[k].card?.genre_ids || []).includes(16);
       JSON.parse(have.get(k).list).forEach(([type, id, votes, rating, cartoon], at) => {
         const key = `${type}_${id}`;
         if ((cartoon && !animated) || g[key]?.g != null || votes < 200 || rating < 65) return;
-        score.set(key, (score.get(key) || 0) + WEIGHT[g[k].g] * (1 - at / 40));
+        const part = WEIGHT[g[k].g] * (1 - at / 40);
+        score.set(key, (score.get(key) || 0) + part);
         tie.set(key, rating);
+        if (part > 0 && !(why.get(key)?.[0] >= part)) why.set(key, [part, k]);
       });
     }
     const top = [...score].filter(([, x]) => x > 0).sort((a, b) => b[1] - a[1] || tie.get(b[0]) - tie.get(a[0]))
       .slice(0, 60).map(([k]) => k.split('_'));
     const picked = (await englishCards(env, top.map(([type, id]) => [type, Number(id)]), top.map(() => null), cards)).filter(Boolean);
-    await env.DB.prepare(`INSERT INTO foryou (who, cards, t) VALUES (?, ?, ?)
-      ON CONFLICT (who) DO UPDATE SET cards = excluded.cards, t = excluded.t`).bind(who, JSON.stringify(picked), now).run();
+    const because = Object.fromEntries(top.map(([type, id]) => {
+      const seed = why.get(`${type}_${id}`)?.[1];
+      const name = seed && seedName(g[seed].card);
+      return [`${type}_${id}`, name && `${g[seed].g === 2 ? 'loved' : 'liked'} ${name}`];
+    }).filter(([, b]) => b));
+    await env.DB.prepare(`INSERT INTO foryou (who, cards, t, why) VALUES (?, ?, ?, ?)
+      ON CONFLICT (who) DO UPDATE SET cards = excluded.cards, t = excluded.t, why = excluded.why`)
+      .bind(who, JSON.stringify(picked), now, JSON.stringify(because)).run();
   }
 }
 // The hourly cron: New in 4K at 04 UTC (and while it has nothing), For you the other hours (each its own 50
@@ -2854,7 +2871,7 @@ async function mine(request, env) {
   const db = (sql, ...args) => (env.DB ? env.DB.prepare(sql).bind(...args).all().then((r) => r.results).catch(() => []) : []);
   const [dump, ours, graded, picks, uhd, follows, told, learned] = await Promise.all([cubApi(request, 'bookmarks/dump'),
     db('SELECT card, mark FROM marks WHERE who = ?', who), env.DB ? gradeValues(env, who).catch(() => null) : null,
-    db('SELECT cards FROM foryou WHERE who = ?', who), db('SELECT type, id, card FROM uhd WHERE card IS NOT NULL ORDER BY t DESC, pos LIMIT 100'),
+    db('SELECT cards, why FROM foryou WHERE who = ?', who), db('SELECT type, id, card FROM uhd WHERE card IS NOT NULL ORDER BY t DESC, pos LIMIT 100'),
     db('SELECT person, name, coming FROM follows WHERE who = ?', who),
     db('SELECT t, card, head, line FROM news WHERE who = ? AND t > ? ORDER BY t DESC LIMIT ?', who, Date.now() - NEWS_DAYS * 86400e3,
       NEWS_MAX), extLearned(env)]);
@@ -2944,6 +2961,8 @@ async function mine(request, env) {
   const played = new Set(all.map(keyOf));
   const unseen = (type, id) => !played.has(`${type}_${id}`) && !(`${type}_${id}` in grades) && !marks[`${type}_${id}`];
   const forYou = JSON.parse(picks[0]?.cards || '[]').filter((c) => unseen(c[1], c[0])).slice(0, 20);
+  const why = JSON.parse(picks[0]?.why || '{}'); // For you's "loved Up": the row's title says it while one is focused
+  const because = Object.fromEntries(forYou.map((c) => [`${c[1]}_${c[0]}`, why[`${c[1]}_${c[0]}`]]).filter(([, b]) => b));
   const in4k = uhd.filter((r) => unseen(r.type, r.id)).slice(0, 20).map((r) => JSON.parse(r.card));
   // A series tile's line in Continue browsing: its episode to go on with, the one after
   // the furthest watched, aired: "S3 E5 · up next", or "S1 E7 · 12m left" while it is being watched.
@@ -3052,7 +3071,7 @@ async function mine(request, env) {
   const seen = all.filter((b) => b.card_type === 'movie').map((b) => [keyOf(b), bookmarkCard(b)])
     .filter(([, h]) => h && done.get(hash(h.card))?.percent >= 90).map(([k]) => k);
   return new Response(JSON.stringify({ rows, marks, grades, new: fresh, mylist: listed.map(keyOf), left, percent,
-    seen: [...new Set(seen)], next, coming, follows: follows.map((f) => f.person), news,
+    seen: [...new Set(seen)], next, coming, follows: follows.map((f) => f.person), news, because,
     ...(learned ? { learned } : {}) }), {
     headers: { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store', ...corsHeaders(request) },
   });

@@ -241,7 +241,10 @@ final class SearchScreen extends Main.Part {
     }
 
     // Waiting for the worker or Claude Code: the system's small spinner and what is going on.
+    // Focus that was in the results (Something different, Try again) stays there, on the spinner row, until the answer
+    // takes it to the first card: else Android moves it to the keyboard's first key.
     void thinking(String what) {
+        boolean focused = results.findFocus() != null;
         clear();
         LinearLayout row = new LinearLayout(m);
         row.setGravity(Gravity.CENTER_VERTICAL);
@@ -252,6 +255,10 @@ final class SearchScreen extends Main.Part {
         t.setPadding(m.dp(14), 0, 0, 0);
         row.addView(t);
         results.addView(row);
+        if (focused) {
+            row.setFocusable(true);
+            row.requestFocus();
+        }
     }
 
     // The request as heard: the query (typing goes on from it), then finding.
@@ -293,7 +300,7 @@ final class SearchScreen extends Main.Part {
         theme = t;
         if (t != null) { // a theme: Something different asks it again without these
             for (Voice.Found f : a.results()) picked.add(f.card().name()); // the left out too: else asked the same again
-            results.addView(m.ux.key("Something different", 3,
+            results.addView(m.ux.key("Something different", 6, // two cards wide: one line at the keys' size
                 v -> m.voiceSearch.ask(this, t, Search.different(t.ask(), List.copyOf(picked)))));
         }
         results.requestFocus(); // the first film (none: stays where it was)

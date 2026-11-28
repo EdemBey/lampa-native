@@ -38,6 +38,14 @@ class CubTest {
         assert !Cub.Mine.parse("{\"rows\":[]}").learnBound() && !Cub.Mine.parse("").learnBound();
     }
 
+    // For you's why, kept through a grade or a mark changed here (with...: the row's title still says it).
+    void testBecause() {
+        Cub.Mine m = Cub.Mine.parse("{\"rows\":[],\"because\":{\"movie_10\":\"loved Up\"}}");
+        assert m.because().equals(java.util.Map.of("movie_10", "loved Up"));
+        assert m.withGrades(java.util.Map.of()).withMarks(java.util.Map.of()).because().equals(m.because());
+        assert Cub.Mine.parse("").because().isEmpty();
+    }
+
     void testMarks() {
         assert Cub.Mine.parse("{\"rows\":[],\"marks\":{\"tv_93740\":\"scheduled\",\"movie_7340\":\"thrown\"}}").marks()
             .equals(java.util.Map.of("tv_93740", "scheduled", "movie_7340", "thrown"));

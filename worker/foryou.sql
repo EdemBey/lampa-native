@@ -9,5 +9,7 @@ CREATE TABLE IF NOT EXISTS recs (
 CREATE TABLE IF NOT EXISTS foryou (
   who TEXT PRIMARY KEY,  -- CUB account:profile, as the grades
   cards TEXT NOT NULL,   -- the top 60 as Home cards
-  t INTEGER NOT NULL
+  t INTEGER NOT NULL,
+  why TEXT               -- JSON {"movie_603": "loved Inception"}: the graded film that gave each card most
 );
+-- added 2026-11-28 to the live table with: ALTER TABLE foryou ADD COLUMN why TEXT

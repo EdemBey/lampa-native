@@ -1234,8 +1234,8 @@ test('cron at 04 UTC: New in 4K from CUB\'s 4K list, well-known ones, each kept 
 });
 
 test('cron other hours: For you from TMDB recommendations of graded films, ranked per account; /mine leaves out played', async () => {
-  const grades = { '42:7': { movie_1: { g: 2, t: 1 }, movie_2: { g: 1, t: 2 }, movie_3: { g: -1, t: 3 }, movie_4: { g: 0, t: 4 },
-    movie_12: { g: 1, t: 5 }, movie_20: { g: 'skip', t: 6 } } };
+  const grades = { '42:7': { movie_1: { g: 2, t: 1, card: { title: 'Вверх', original_title: 'Up' } }, movie_2: { g: 1, t: 2 },
+    movie_3: { g: -1, t: 3 }, movie_4: { g: 0, t: 4 }, movie_12: { g: 1, t: 5, card: { title: 'Heat' } }, movie_20: { g: 'skip', t: 6 } } };
   const e = { ...mineEnv(), GRADES: { list: async () => ({ keys: [{ name: '42:7' }] }), get: async (k) => grades[k] ?? null } };
   const rec = (id, votes = 500, rating = 7, genres = []) => ({ id, title: `R${id}`, poster_path: '/p.jpg', vote_count: votes,
     vote_average: rating, genre_ids: genres });
@@ -1243,6 +1243,7 @@ test('cron other hours: For you from TMDB recommendations of graded films, ranke
     1: [rec(10), rec(11), rec(12), rec(13, 100), rec(14, 500, 5), rec(15, 500, 7, [16])],
     2: [rec(11), rec(16)],
     3: [rec(16), rec(17)],
+    12: [rec(18)],
   };
   let asks = 0;
   globalThis.fetch = async (url) => {
@@ -1261,13 +1262,17 @@ test('cron other hours: For you from TMDB recommendations of graded films, ranke
   await worker.scheduled({ cron: '23 * * * *', scheduledTime: Date.UTC(2026, 9, 31, 5, 23) }, e);
   assert.equal(asks, 4, 'Loved, Good, Good, Bad: OK and skip are no seeds');
   const top = JSON.parse(e.DB.raw.prepare('SELECT cards FROM foryou WHERE who = ?').get('42:7').cards).map((c) => c[0]);
-  assert.deepEqual(top, [11, 10], '12 graded; 13 few votes, 14 low, 15 a cartoon, 16 cancelled by Bad, 17 below 0');
+  assert.deepEqual(top, [11, 10, 18], '12 graded; 13 few votes, 14 low, 15 a cartoon, 16 cancelled by Bad, 17 below 0');
+  // why: the film that gave each most, its name in Latin letters (Lampa's title is in CUB's language); 2 has no card
+  assert.deepEqual(JSON.parse(e.DB.raw.prepare('SELECT why FROM foryou WHERE who = ?').get('42:7').why),
+    { movie_11: 'loved Up', movie_10: 'loved Up', movie_18: 'liked Heat' });
   await worker.scheduled({ cron: '23 * * * *', scheduledTime: Date.UTC(2026, 9, 31, 6, 23) }, e);
   assert.equal(asks, 4, 'kept a week');
   cub({ 'users/get': { user: { id: 42 } }, 'bookmarks/dump': cubDump([bm(1, 'history', 'movie', 1, { id: 11, title: 'Seen' })]) });
   e.GRADES.get = async (k) => grades[k] ?? null;
-  const { rows } = await (await getMine(e)).json();
-  assert.deepEqual(rows.find(([t]) => t === 'For you')[1].map((c) => c[0]), [10]);
+  const mine = await (await getMine(e)).json();
+  assert.deepEqual(mine.rows.find(([t]) => t === 'For you')[1].map((c) => c[0]), [10, 18]);
+  assert.deepEqual(mine.because, { movie_10: 'loved Up', movie_18: 'liked Heat' }, 'the cards shown only');
 });
 
 test('mine: no CUB sign-in, or an account not allowed → 401; CUB down → 502; nothing to continue → no row', async () => {
@@ -1279,7 +1284,7 @@ test('mine: no CUB sign-in, or an account not allowed → 401; CUB down → 502;
   assert.equal((await getMine(e)).status, 502);
   cub({ 'users/get': { user: { id: 42 } }, 'bookmarks/dump': cubDump([]) });
   assert.deepEqual(await (await getMine(e)).json(), { rows: [], marks: {}, grades: {}, new: {}, mylist: [], left: {}, percent: {},
-    seen: [], next: {}, coming: [], follows: [], news: [] });
+    seen: [], next: {}, coming: [], follows: [], news: [], because: {} });
 });
 
 test('mine/history: a film played on the stick goes to the front of Lampa\'s history as Lampa\'s card; again: moved', async () => {

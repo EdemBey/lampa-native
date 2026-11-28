@@ -450,9 +450,11 @@ public class Main extends Activity {
             boolean tiles = row.title().equals("Continue browsing");
             boolean rate = row.title().equals("Rate what you watched"); // OK grades it here (rateBar)
             LinearLayout line = ux.strip(mine, title, (tiles ? dp(195) : cardW) + gap);
+            boolean forYou = row.title().equals("For you");
             for (Home.Card c : row.cards()) {
                 View card = tiles ? continueTile(c, title) : card(c, title);
                 if (rate) card.setOnClickListener(v -> filmPage.rateBar(c, v, true));
+                if (forYou) because(card, title, cub.because().get(Timeline.card(c)));
                 line.addView(card);
             }
             if (tiles) line.addView(historyScreen.historyTile(title));
@@ -589,6 +591,16 @@ public class Main extends Activity {
         String left = Timeline.posterLeft(cub.left().get(key)), next = cub.next().get(key); // a series: "S3 E5 · up next"
         return homeCard(c, ux.tile(frame, w, h, 12 * dp, c.name(), next != null ? next : left != null ? left : c.year()),
             rowTitle);
+    }
+
+    // For you: while a card is focused its row says why it is there ("For you · because you loved Up"), the title
+    // alone when none is known (or focus left the row).
+    void because(View card, TextView rowTitle, String why) {
+        View.OnFocusChangeListener was = card.getOnFocusChangeListener();
+        card.setOnFocusChangeListener((v, focused) -> {
+            rowTitle.setText(Home.forYouTitle(focused ? why : null));
+            if (was != null) was.onFocusChange(v, focused);
+        });
     }
 
     // Home's card: focus puts its row at the top; OK opens the film.
