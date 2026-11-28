@@ -102,6 +102,8 @@ public class Main extends Activity {
     final Year yearScreen = new Year(this); // and Your <year>'s, late November to January
     final Settings settingsScreen = new Settings(this); // the Settings tab, its sheets and the stats meter
     final Updater updater = new Updater(this); // Settings' Update row: GitHub's latest release, downloaded and installed
+    final KidsScreen kidsScreen = new KidsScreen(this); // Kids mode
+
     final SourcesScreen sourcesScreen = new SourcesScreen(this); // a film's or episode's source list
     final FilmPage filmPage = new FilmPage(this); // the film page, an actor's, marks and grades
     final Playback playback = new Playback(this); // OK on a source: the link, DDD, its answer
@@ -157,6 +159,7 @@ public class Main extends Activity {
     String prefetched; // the film (its /card URL) whose page was last preloaded or opened
     volatile boolean stopped; // audioReads' thread reads it too
     Timeline.Playing playing; // the playback DDD will answer about
+    boolean kids; // Kids mode (KidsScreen), as it was at the start: entering and leaving restart the app
     boolean soft; // Settings → Drawing: Software (pictures made their shown size: fit)
     TextView comingTab; // "Coming up 2": episodes out with your audio (told in the app, no Telegram)
     final Map<String, TextView> homeTabs = new HashMap<>(); // Home's own: Back from a tab lands on its one
@@ -249,6 +252,7 @@ public class Main extends Activity {
         // choose it (Android can switch a window's GPU on, never off). Software: about a third of the memory, ~30 ms
         // more a scroll step.
         soft = software();
+        kids = settings().getBoolean("kids", false);
         if (!soft) {
             getWindow().setFlags(WindowManager.LayoutParams.FLAG_HARDWARE_ACCELERATED,
                 WindowManager.LayoutParams.FLAG_HARDWARE_ACCELERATED);
@@ -270,6 +274,8 @@ public class Main extends Activity {
         }
         // killed while DDD played: its answer comes to this restored one (the file is the one Progress reads; it is
         // cleared when the answer is in, so a fresh start never finds a playback that ended some other way)
+        // (what is restored is this mode's: never a film of the other one)
+        if (saved != null && saved.getBoolean("kids") != kids) saved = null;
         playing = saved == null ? null
             : Timeline.Playing.fromJson(getSharedPreferences("playing", MODE_PRIVATE).getString("now", ""));
         startedAt = System.currentTimeMillis();
@@ -301,7 +307,7 @@ public class Main extends Activity {
         View bar = tabBar("Home");
         bar.setPadding(0, 0, dp(40) - halo, 0); // the rows' left padding: centered on the screen
         rows.addView(bar);
-        bellTab = (TextView) ((ViewGroup) bar).getChildAt(1);
+        if (!kids) bellTab = (TextView) ((ViewGroup) bar).getChildAt(1);
         comingTab = homeTabs.get("Coming up");
         settingsButton = homeTabs.get("Settings");
         mine = new LinearLayout(this);
@@ -318,7 +324,7 @@ public class Main extends Activity {
         // Killed while DDD played (or in the background): the film again, and its source list if it was open. Home
         // waits for the Back that closes the page: nothing built under it while DDD hands back.
         Home.Card film = saved == null ? null : Home.Card.of(saved.getStringArray("film"));
-        if (film != null) filmPage.openFilm(film, null, saved.getIntArray("sources"));
+        if (film != null) filmPage.openFilm(film, null, kids ? null : saved.getIntArray("sources"));
         else loadHome();
     }
 
@@ -329,6 +335,7 @@ public class Main extends Activity {
         stopped = false;
         ui.removeCallbacks(endBehindPlayer); // back before it (DDD closed, or Home key): stay
         if (settings().getBoolean("stats", false)) settingsScreen.showMeter(true);
+        if (back && kids && playing == null) kidsScreen.refresh(); // a new day; DDD's: its answer
         if (back && playing == null) loadMine(); // Lampa may have played something meanwhile; DDD's: its answer
         pix.updateWindow();
         if (back && page != null) filmPage.showBackdrop(System.currentTimeMillis());
@@ -341,6 +348,7 @@ public class Main extends Activity {
     protected void onStop() {
         stopped = true;
         recording = false;
+        if (kids) closeOverlay(); // a Grown-up sheet left open with its PIN in
         settingsScreen.showMeter(false); // back at onStart: no sampling behind DDD
         Net.stopSpeed(); // nor a speed test's downloads (it shows no result)
         for (ImageView p : posters) p.setImageDrawable(empty);
@@ -378,7 +386,7 @@ public class Main extends Activity {
                 // From the disk even past its hour (≤ a day; measured: first poster 370-410 ms after start instead
                 // of 580-700), then a fresh one into the disk for the next start. Your rows as last seen, with it.
                 List<Home.Row> data = Home.parse(new String(read(homeUrl(), true), StandardCharsets.UTF_8));
-                String saved = signedIn ? readFile(mineFile()) : "";
+                String saved = kids ? kidsScreen.mine() : signedIn ? readFile(mineFile()) : "";
                 ui.post(() -> {
                     if (mineShown.isEmpty()) showMine(saved); // not over a fresh one that came first
                     showRows(data);
@@ -434,7 +442,7 @@ public class Main extends Activity {
         }
         mineShown = body;
         cub = Cub.Mine.parse(body);
-        comingTab.setText(comingLabel(cub.comingOut()));
+        if (comingTab != null) comingTab.setText(comingLabel(cub.comingOut())); // none in Kids mode
         bell(bellTab);
         View old = page != null ? from : overlay != null ? overlayFrom : scroll.findFocus();
         Object was = old != null && Ui.inside(old, mine) ? old.getTag() : null;
@@ -451,7 +459,7 @@ public class Main extends Activity {
         for (Home.Row row : data) {
             TextView title = ux.text(row.title(), 22, Color.WHITE);
             // Continue browsing as landscape tiles with how far in, the rest as posters
-            boolean tiles = row.title().equals("Continue browsing");
+            boolean tiles = row.title().equals("Continue browsing") || kids;
             boolean rate = row.title().equals("Rate what you watched"); // OK grades it here (rateBar)
             LinearLayout line = ux.strip(mine, title, (tiles ? dp(195) : cardW) + gap);
             boolean forYou = row.title().equals("For you");
@@ -466,8 +474,8 @@ public class Main extends Activity {
                 if (why != null) because(card, title, why); // one without: the card before it set the title back
                 line.addView(card);
             }
-            if (tiles) line.addView(historyScreen.historyTile(title));
-            if (tiles && year > 0) line.addView(yearScreen.tile(title, year));
+            if (tiles && !kids) line.addView(historyScreen.historyTile(title));
+            if (tiles && !kids && year > 0) line.addView(yearScreen.tile(title, year));
         }
         minePosters.addAll(posters.subList(before, posters.size()));
         List<Home.Card> tags = new ArrayList<>();
@@ -559,6 +567,11 @@ public class Main extends Activity {
 
     void showRows(List<Home.Row> data) {
         homeRows = data;
+        if (kids && data.isEmpty()) {
+            TextView none = ux.text("The worker is still looking for titles with a dub, a few an hour. Try again later.", 18, 0xff9a9a9a);
+            none.setPadding(halo, dp(28), 0, 0);
+            rows.addView(none);
+        }
         int stride = cardW + gap;
         for (Home.Row row : data) {
             TextView title = ux.text(row.title(), 22, Color.WHITE);
@@ -766,10 +779,15 @@ public class Main extends Activity {
             String at = data.getDataString();
             SharedPreferences now = context.getSharedPreferences("playing", MODE_PRIVATE);
             if (started == null || !started.reports(at, now.getString("url", ""))) return;
-            server(context);
             Timeline.Playing p = started.at(at);
+            KidsScreen.count(context, at, data.getLongExtra("position", 0)); // a Kids playback's time
             long[] t = p.saved(data.getLongExtra("position", 0), data.getLongExtra("duration", 0), false);
             if (t == null) return;
+            if (now.getBoolean("kids", false)) { // its point stays on the TV
+                KidsScreen.save(context, p, t);
+                return;
+            }
+            server(context);
             byte[] json = p.body(t, null).getBytes(StandardCharsets.UTF_8);
             PendingResult done = goAsync(); // ~10 s for the request before Android counts it hung
             SENDING.incrementAndGet(); // endBehindPlayer waits for it
@@ -797,6 +815,7 @@ public class Main extends Activity {
     @Override
     protected void onSaveInstanceState(Bundle out) {
         super.onSaveInstanceState(out);
+        out.putBoolean("kids", kids);
         // Where the page is: the top film, and its source list when that is above it (levels: top first)
         if (pageTop != null && FilmPage.where(pageTop, out)) return;
         for (Level l : levels) if (FilmPage.where(l.view(), out)) return;
@@ -1013,8 +1032,10 @@ public class Main extends Activity {
         });
     }
 
-    // The CUB account signed in (files/cub), or null. Read once; signing in or out sets it.
+    // The CUB account signed in (files/cub), or null. Read once; signing in or out sets it. Kids mode has none: no rows,
+    // marks, grades or history of the household's, read or written.
     Cub.Account account() {
+        if (kids) return null;
         if (cubAccount == null) {
             try {
                 cubAccount = Optional.ofNullable(Cub.Account.of(new String(Files.readAllBytes(cubFile().toPath()),
@@ -1040,6 +1061,11 @@ public class Main extends Activity {
         return settings().getBoolean("software", true); // the lighter one
     }
 
+    // What is kept of the titles played ("last", "tracks"): Kids mode's apart.
+    SharedPreferences kept(String file) {
+        return getSharedPreferences(kids ? "kids_" + file : file, MODE_PRIVATE);
+    }
+
     SharedPreferences settings() {
         return getSharedPreferences("settings", MODE_PRIVATE);
     }
@@ -1050,10 +1076,11 @@ public class Main extends Activity {
     }
 
     String homeUrl() {
-        return Home.url(Home.worker, country());
+        return kids ? Kids.home(Home.worker, kidsScreen.langs()) : Home.url(Home.worker, country());
     }
 
     String langs() {
+        if (kids) return Sources.codes(kidsScreen.langs()).get(0); // what a film's page reads ahead: Play's first ask
         return settings().getString("langs", ""); // "": all languages
     }
 
@@ -1270,7 +1297,7 @@ public class Main extends Activity {
         int p4 = dp(4);
         tabs.setPadding(p4, p4, p4, p4);
         tabs.setBackground(ux.shape(pill, 0x14ffffff, 0x26ffffff));
-        for (String name : List.of("Home", "Search", "Coming up", "Settings")) {
+        for (String name : kids ? List.of("Home", "Search") : List.of("Home", "Search", "Coming up", "Settings")) {
             TextView t = ux.tab(name, name.equals(here), v -> goTab(name, v));
             if (name.equals("Coming up")) t.setText(comingLabel(cub.comingOut()));
             LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-2, -2);
@@ -1289,6 +1316,10 @@ public class Main extends Activity {
             }
         };
         bar.addView(tabs, new FrameLayout.LayoutParams(-2, -2, Gravity.CENTER_HORIZONTAL));
+        if (kids) {
+            bar.addView(kidsScreen.pill(here), new FrameLayout.LayoutParams(-2, -2, Gravity.END | Gravity.CENTER_VERTICAL));
+            return bar;
+        }
         TextView bell = ux.tab("", false, null);
         bell.setOnClickListener(v -> bellSheet(bell));
         bell.setBackground(ux.glass(pill, 0x14ffffff, 0x26ffffff));
@@ -1398,13 +1429,16 @@ public class Main extends Activity {
     @Override
     public boolean onKeyDown(int keyCode, KeyEvent event) {
         if (Voice.isKey(keyCode)) { // held: Search listens until it is let go (onKeyUp)
-            if (event.getRepeatCount() == 0) voiceSearch.listen();
+            if (event.getRepeatCount() == 0 && kids) Toast.makeText(this, "No voice search in Kids mode", Toast.LENGTH_SHORT).show();
+            else if (event.getRepeatCount() == 0) voiceSearch.listen();
             return true;
         }
         if (keyCode == KeyEvent.KEYCODE_MENU) { // ≡ on the remote: the settings sheet, over whatever is shown
             // not held down, not over a sheet or the grade bar (Settings itself; the language picker's close
             // reloads the sources), not while a link comes (DDD would start over Settings and come back to it)
-            if (event.getRepeatCount() == 0 && overlay == null && !asking) {
+            if (kids) {
+                if (event.getRepeatCount() == 0 && overlay == null && !asking) kidsScreen.grownUp(); // never Settings or a sheet
+            } else if (event.getRepeatCount() == 0 && overlay == null && !asking) {
                 View on = page == null ? scroll.findFocus() : page.findFocus(); // ≡ on a Home poster: its own sheet
                 if (page == null && on != null && on.getTag() instanceof Home.Card c) quick(c, on);
                 else if (on != null && on.getTag() instanceof Cub.Played p) historyScreen.historySheet(p); // on a History row

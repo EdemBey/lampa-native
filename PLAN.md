@@ -570,6 +570,21 @@ shaping; custom-drawn rows would only save Java heap, which is 3–6 MB (log row
     list). Checked in AOSP 11: `getPackageArchiveInfo` reads the certificate with `GET_SIGNING_CERTIFICATES`; another
     signature ends in `STATUS_FAILURE_CONFLICT`. Not run on a TV or an emulator yet (the user was watching).
 
+12. **Kids mode** (boards KidsEm, KidsTime) built 2026-11-29, not yet on a stick. A mode of the whole app, chosen when the process
+    starts (`Main.kids`): entering and leaving commit the prefs and restart the app, so neither mode's rows or pages are in the
+    other's memory. In it `account()` is null (no CUB rows, marks, grades, history), the tabs are Home and Search, ≡ opens the
+    Grown-up sheet, the voice button does nothing (its understanding and recommendations can't be held to the rules),
+    `FilmPage.showFilm` asks the worker's /kids/check for every title and draws `Kids.page` (no cast, collection, More like
+    this, trailer), `showSources` plays the best cached release in the audio order instead of listing, and `Playback.play`
+    refuses a title not checked or a day with no time left. A restored state of the other mode is dropped. What it plays:
+    `/play?kids` (no resume point, log row or Lampa keys), points, tracks, last source and Continue in prefs of its own.
+    Time: between two reports of DDD's, how far the position moved, at most the time since boot that passed; the latest day
+    seen counts, so a clock moved back gives nothing (moved forward it does start a day). PIN: PBKDF2 with a salt, constant-time
+    compare, a wait from the 5th wrong one (time since boot, kept through restarts). Worker: `kids_titles` (kids.sql), one
+    discover page and 6 titles an hour in calls of its own (`refreshKids`: up to ~460 titles, ~4 days from empty, again every
+    two weeks); rated by every US certification a title has, dubs as `/streams` would list them (zamunda.life cached or
+    seeded; the addon's 🇷🇺 seeded). "PG or 12" on the board is the US rating up to PG only: TMDB's other countries aren't asked.
+
 ## Needs from you
 
 - A TMDB key (free account at themoviedb.org): copy the "API Read Access Token" (the "API Key" also works),

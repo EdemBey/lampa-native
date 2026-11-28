@@ -15,6 +15,7 @@ import java.util.ArrayDeque;
 import java.util.List;
 import java.util.concurrent.Future;
 import java.util.function.Supplier;
+import org.json.JSONException;
 import org.json.JSONObject;
 
 /**
@@ -34,6 +35,10 @@ final class SourcesScreen extends Main.Part {
     // prefer: the release to focus (Continue: the one last played), null: the first. autoplay (Continue): when that
     // release has this episode too (a season's torrent), it plays at once, no OK.
     void showSources(Film f, Home.Card c, int season, int episode, String prefer, boolean autoplay) {
+        if (m.kids) { // no list to choose from
+            m.kidsScreen.play(f, c, season, episode);
+            return;
+        }
         long t = System.currentTimeMillis();
         String title = f.heading(season, episode);
         // The head: "Sources", what for and how many under it, the audio languages on a
@@ -82,8 +87,32 @@ final class SourcesScreen extends Main.Part {
         }
     }
 
-    // Torrentio refusing the worker (its 502: 429 from Cloudflare's shared IPs) sends this and the next 10 minutes'
-    // pages through the stick.
+    // One page of the sources, off the UI thread. Torrentio refusing the worker (its 502: 429 from Cloudflare's shared IPs)
+    // sends this and the next 10 minutes' pages through the stick.
+    Sources.Page page(String imdb, int season, int episode, String langs, int from) throws IOException, JSONException {
+        if (!Sources.refusedLately(m.refusedAt, System.currentTimeMillis())) {
+            try {
+                return Sources.parse(new String(read(Sources.url(imdb, season, episode, langs, from)), StandardCharsets.UTF_8));
+            } catch (Status e) {
+                if (!Sources.fallsBack(e.code)) throw e;
+                Log.w(Main.TAG, "sources: the addon refused the worker (429), asked from here for 10 minutes");
+                m.refusedAt = System.currentTimeMillis();
+            }
+        }
+        // the addon answers the stick's own IP: its list (~40-300 KB; its max-age keeps it on the disk for the next page)
+        // to the worker to filter and check with TorBox
+        if (addon == null) {
+            Answer at = m.ask("/addon", null);
+            if (at.code() != 200) throw new IOException("addon: HTTP " + at.code());
+            addon = at.body().trim();
+        }
+        // ponytail: each page posts the whole list again (and the preload's 502 isn't counted); have
+        // the worker keep a posted list ~10 min if refusals last
+        Answer a = m.ask(Sources.path(imdb, season, episode, langs, from), read(Sources.addon(addon, imdb, season, episode)));
+        if (a.code() != 200) throw new IOException("sources: HTTP " + a.code());
+        return Sources.parse(a.body());
+    }
+
     void loadSources(SourceList req, int from, Future<?> before) {
         String imdb = req.f().imdb();
         m.load(req.level(), "sources " + imdb, () -> {
@@ -92,32 +121,7 @@ final class SourcesScreen extends Main.Part {
             } catch (Exception e) {
                 // the preload failed: asked again below
             }
-            String json = null;
-            if (!Sources.refusedLately(m.refusedAt, System.currentTimeMillis())) {
-                try {
-                    json = new String(read(Sources.url(imdb, req.season(), req.episode(), req.langs(), from)),
-                        StandardCharsets.UTF_8);
-                } catch (Status e) {
-                    if (!Sources.fallsBack(e.code)) throw e;
-                    Log.w(Main.TAG, "sources: the addon refused the worker (429), asked from here for 10 minutes");
-                    m.refusedAt = System.currentTimeMillis();
-                }
-            }
-            if (json == null) { // the addon answers the stick's own IP: its list (~40-300 KB; its max-age keeps
-                // it on the disk for the next page) to the worker to filter and check with TorBox
-                if (addon == null) {
-                    Answer at = m.ask("/addon", null);
-                    if (at.code() != 200) throw new IOException("addon: HTTP " + at.code());
-                    addon = at.body().trim();
-                }
-                // ponytail: each page posts the whole list again (and the preload's 502 isn't counted); have
-                // the worker keep a posted list ~10 min if refusals last
-                Answer a = m.ask(Sources.path(imdb, req.season(), req.episode(), req.langs(), from),
-                    read(Sources.addon(addon, imdb, req.season(), req.episode())));
-                if (a.code() != 200) throw new IOException("sources: HTTP " + a.code());
-                json = a.body();
-            }
-            return Sources.parse(json);
+            return page(imdb, req.season(), req.episode(), req.langs(), from);
         }, p -> { // alive: not left
             for (Sources.Source s : p.streams()) { // each release once in all the pages: it plays once
                 if (req.autoplay() && s.hash().equals(req.prefer())) {
