@@ -39,6 +39,8 @@ class RatingsTest {
         List<Ratings.Row> r = Ratings.imdb(seasons(40, 30, 25), all);
         assert r.get(1).score()[0] == 41 && r.get(2).score()[0] == 71 && r.get(2).score()[19] == 90 && r.get(2).score()[20] == 0;
         assert Ratings.imdb(seasons(2, 2), "{\"d\":[[2,[70,71]]]}").get(1).score()[0] == 70 : "only the second rated: in its place";
+        List<Ratings.Row> soon = Ratings.imdb(seasons(10, 3), "{\"d\":[[1,[80,80,80,80,80,80,80,80,80,80,91]]]}");
+        assert soon.get(1).score()[0] == 0 : "one more than TMDB's first season isn't the second's first";
         assert Ratings.imdb(seasons(40, 30), all) == null : "a fifth of it has no place: numbered another way";
     }
 
@@ -82,8 +84,8 @@ class RatingsTest {
         Film.Episode oz = new Film.Episode(14, "Ozymandias", 47, "", "", "", 0);
         assert Ratings.title(5, 14, oz).equals("S5 E14 · Ozymandias");
         assert Ratings.title(5, 14, null).equals("S5 E14");
-        assert Ratings.title(5, 14, new Film.Episode(14, "Episode 14", 0, "", "", "")).equals("S5 E14") : "TMDB's stand-in";
-        assert Ratings.title(2, 1, new Film.Episode(62, "Episode 62", 0, "", "", "")).equals("S2 E1");
+        assert Ratings.title(5, 14, new Film.Episode(14, "Episode 14", 0, "", "", "", 0)).equals("S5 E14") : "TMDB's stand-in";
+        assert Ratings.title(2, 1, new Film.Episode(62, "Episode 62", 0, "", "", "", 0)).equals("S2 E1");
         assert Ratings.line("IMDb", 100, true, 47, "").equals("IMDb 10 · the best of the series · 47m · not watched yet");
         assert Ratings.line("IMDb", 93, false, 0, "Watched").equals("IMDb 9.3 · watched");
         assert Ratings.line("TMDB", 0, true, 62, "Watching · 19 min left").equals("no TMDB rating · 1h 2m · watching · 19 min left");

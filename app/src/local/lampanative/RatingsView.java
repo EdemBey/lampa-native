@@ -116,11 +116,16 @@ final class RatingsView extends View {
         paint.setTextSize(13 * dp);
         paint.setColor(0xff9a9a9a);
         paint.setTextAlign(Paint.Align.LEFT);
-        c.drawText("Episode", 0, baseline(0, (HEAD - RING) * dp), paint);
+        float base = baseline((HEAD - RING) * dp);
+        c.drawText("Episode", 0, base, paint);
         paint.setTextAlign(Paint.Align.CENTER);
         for (int i = 0; i < cols && firstCol + i < longest; i++) {
-            c.drawText(String.valueOf(firstCol + i + 1), label + i * pitch + CELL * dp / 2, baseline(0, (HEAD - RING) * dp), paint);
+            c.drawText(String.valueOf(firstCol + i + 1), label + i * pitch + CELL * dp / 2, base, paint);
         }
+        paint.setTextSize(17 * dp);
+        float seasonBase = baseline(high);
+        paint.setTextSize(15 * dp);
+        float cellBase = baseline(high);
         for (int r = 0; r < lines && firstRow + r < rows.size(); r++) {
             Ratings.Row line = rows.get(firstRow + r);
             float y = (HEAD + r * ROW) * dp;
@@ -128,21 +133,22 @@ final class RatingsView extends View {
             paint.setTextAlign(Paint.Align.LEFT);
             paint.setTextSize(17 * dp);
             paint.setColor(0xffffffff);
-            c.drawText("Season " + line.season(), 0, baseline(y, high), paint);
+            c.drawText("Season " + line.season(), 0, y + seasonBase, paint);
             paint.setTextAlign(Paint.Align.CENTER);
             paint.setTextSize(15 * dp);
             for (int i = 0; i < cols && firstCol + i < line.score().length; i++) {
-                cell(c, label + i * pitch, y, line.score()[firstCol + i], hasFocus() && firstRow + r == row && firstCol + i == col);
+                cell(c, label + i * pitch, y, y + cellBase, line.score()[firstCol + i], hasFocus() && firstRow + r == row && firstCol + i == col);
             }
         }
     }
 
-    private float baseline(float y, float high) {
+    // Where a text of the paint's size stands in the middle of that height.
+    private float baseline(float high) {
         paint.getTextBounds("0", 0, 1, bounds);
-        return y + (high + bounds.height()) / 2;
+        return (high + bounds.height()) / 2;
     }
 
-    private void cell(Canvas c, float x, float y, int score, boolean focused) {
+    private void cell(Canvas c, float x, float y, float base, int score, boolean focused) {
         int band = Ratings.band(score);
         float high = HIGH * dp, wide = CELL * dp, radius = 8 * dp;
         box.set(x, y, x + wide, y + high);
@@ -165,6 +171,6 @@ final class RatingsView extends View {
         paint.setStyle(Paint.Style.FILL);
         paint.setTypeface(focused ? medium : Typeface.DEFAULT);
         paint.setColor(focused ? 0xff111111 : INK[band]);
-        c.drawText(Ratings.text(score), x + wide / 2, baseline(y, high), paint);
+        c.drawText(Ratings.text(score), x + wide / 2, base, paint);
     }
 }

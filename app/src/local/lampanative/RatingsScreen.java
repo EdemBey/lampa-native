@@ -136,7 +136,9 @@ final class RatingsScreen extends Main.Part {
         m.load(level, "season " + c.id() + "/" + r.season(),
             () -> Film.season(new String(read(Film.seasonUrl(c, r.season())), StandardCharsets.UTF_8)), got -> {
                 reading = false;
-                about.put(r.season(), got);
+                // without overviews and stills: kept while the page is open, behind DDD too
+                about.put(r.season(), got.stream()
+                    .map(e -> new Film.Episode(e.number(), e.name(), e.runtime(), "", "", "", e.vote())).toList());
                 if (tmdb) {
                     Ratings.fill(r, got);
                     grid.invalidate();

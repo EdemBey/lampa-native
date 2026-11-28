@@ -41,7 +41,9 @@ final class Ratings {
     static List<Row> imdb(List<Film.Season> seasons, String json) throws JSONException {
         JSONArray d = new JSONObject(json).getJSONArray("d");
         List<Row> rows = blank(seasons, 0);
-        boolean along = d.length() == 1 && d.getJSONArray(0).getInt(0) == 1 && rows.size() > 1;
+        // not an episode or two more in a first season whose second isn't rated yet
+        boolean along = d.length() == 1 && d.getJSONArray(0).getInt(0) == 1 && rows.size() > 1
+            && d.getJSONArray(0).getJSONArray(1).length() * 9 > rows.get(0).score().length * 10;
         int rated = 0, placed = 0;
         for (int i = 0; i < d.length(); i++) {
             JSONArray scores = d.getJSONArray(i).getJSONArray(1);
@@ -66,17 +68,21 @@ final class Ratings {
 
     // A season's TMDB scores into its row.
     static void fill(Row row, List<Film.Episode> episodes) {
-        for (int e = 1; e <= row.score().length; e++) {
-            Film.Episode a = about(episodes, e);
-            row.score()[e - 1] = a == null ? 0 : a.vote();
+        java.util.Arrays.fill(row.score(), 0);
+        for (Film.Episode e : episodes) {
+            int at = e.number() - start(episodes);
+            if (at >= 0 && at < row.score().length) row.score()[at] = e.vote();
         }
     }
 
-    // A season's nth episode: TMDB numbers some seasons on from the one before (One Piece's second starts at 62).
+    // TMDB numbers some seasons on from the one before (One Piece's second starts at 62).
+    private static int start(List<Film.Episode> episodes) {
+        return Math.max(1, episodes.get(0).number());
+    }
+
+    // A season's nth episode.
     static Film.Episode about(List<Film.Episode> episodes, int nth) {
-        if (episodes.isEmpty()) return null;
-        int number = Math.max(1, episodes.get(0).number()) + nth - 1;
-        for (Film.Episode e : episodes) if (e.number() == number) return e;
+        for (Film.Episode e : episodes) if (e.number() == start(episodes) + nth - 1) return e;
         return null;
     }
 
@@ -97,7 +103,15 @@ final class Ratings {
 
     // "8.6", "10" (a cell is 42 dp wide), "" with no rating.
     static String text(int score) {
-        return score <= 0 ? "" : score >= 100 ? "10" : score / 10 + "." + score % 10;
+        return TEXT[Math.max(0, Math.min(100, score))];
+    }
+
+    // made once: the grid draws ~100 of them a press
+    private static final String[] TEXT = new String[101];
+    static {
+        for (int i = 1; i < 100; i++) TEXT[i] = i / 10 + "." + i % 10;
+        TEXT[0] = "";
+        TEXT[100] = "10";
     }
 
     // 0 while a score isn't read yet: nothing is called the best.

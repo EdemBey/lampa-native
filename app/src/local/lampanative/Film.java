@@ -59,11 +59,7 @@ record Film(String name, String original, String line, String overview, List<Sco
      * An episode's row (the worker's /season): its name, runtime in minutes (0: unknown), overview, still path, and
      * the day it airs ("2026-11-10", "" when TMDB has none), TMDB's score x 10 (0: no votes).
      */
-    record Episode(int number, String name, int runtime, String overview, String still, String airDate, int vote) {
-        Episode(int number, String name, int runtime, String overview, String still, String airDate) {
-            this(number, name, runtime, overview, still, airDate, 0);
-        }
-    }
+    record Episode(int number, String name, int runtime, String overview, String still, String airDate, int vote) {}
 
     // v: the answer's version (2: air dates; 3: TMDB's score x 10, the ratings page's fallback), so a day-old cached
     // answer of an older one is never read.
