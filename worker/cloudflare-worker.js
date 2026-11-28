@@ -2726,8 +2726,10 @@ async function refreshForYou(env) {
     const [type, id] = k.split('_');
     // the film's details with its recommendations appended: one subrequest, and its English name (Lampa's card in
     // the grade is in CUB's language)
-    return tmdb(env, `${type}/${id}`, '&append_to_response=recommendations').then((res) => (res.ok ? res.json() : null))
-      .then((j) => j && {
+    return tmdb(env, `${type}/${id}`, '&append_to_response=recommendations')
+      // gone from TMDB: kept as it was, nameless, for the week (else asked again every hour)
+      .then((res) => (res.ok ? res.json() : res.status === 404 ? { gone: true } : null))
+      .then((j) => j?.gone ? { key: k, t: now, name: '', list: have.get(k)?.list || '[]' } : j && {
         key: k, t: now, name: j.title || j.name || '',
         list: JSON.stringify((j.recommendations?.results || []).filter((m) => m.id).map((m) => [type, m.id, m.vote_count || 0,
           Math.round((m.vote_average || 0) * 10), (m.genre_ids || []).includes(16) ? 1 : 0])),

@@ -1275,6 +1275,14 @@ test('cron other hours: For you from TMDB recommendations of graded films, ranke
   e.DB.raw.prepare("UPDATE recs SET name = '' WHERE key = 'movie_3'").run(); // TMDB had none
   await worker.scheduled({ cron: '23 * * * *', scheduledTime: Date.UTC(2026, 9, 31, 8, 23) }, e);
   assert.equal(asks, 5, 'a name TMDB lacks is not asked every hour');
+  const gone = globalThis.fetch;
+  globalThis.fetch = async (url) => (/\/3\/movie\/3$/.test(new URL(url).pathname) ? (asks++, new Response('{}', { status: 404 })) : gone(url));
+  e.DB.raw.prepare("UPDATE recs SET name = NULL WHERE key = 'movie_3'").run();
+  await worker.scheduled({ cron: '23 * * * *', scheduledTime: Date.UTC(2026, 9, 31, 9, 23) }, e);
+  await worker.scheduled({ cron: '23 * * * *', scheduledTime: Date.UTC(2026, 9, 31, 10, 23) }, e);
+  assert.equal(asks, 6, 'gone from TMDB: asked once, then kept for the week');
+  assert.notEqual(e.DB.raw.prepare("SELECT list FROM recs WHERE key = 'movie_3'").get().list, '[]', 'its list kept');
+  globalThis.fetch = gone;
   cub({ 'users/get': { user: { id: 42 } }, 'bookmarks/dump': cubDump([bm(1, 'history', 'movie', 1, { id: 11, title: 'Seen' })]) });
   e.GRADES.get = async (k) => grades[k] ?? null;
   const mine = await (await getMine(e)).json();
