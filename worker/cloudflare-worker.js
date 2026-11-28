@@ -333,8 +333,9 @@ async function refreshTitles(env, language) {
 // What nothing reads any more, once a day (with the English index): each of these tables only grew. Days kept: skip
 // times a series' episode got (asked again after a week anyway), "out in your language" answers (a new episode's, asked
 // for a month), a followed film's news (the app shows 30 days), recommendations of a film no longer graded, MaxVol's
-// lists (a day's), jobs of the intro detector that nothing has taken for a month (it asks the queue every 10 minutes).
-const PURGE = [['segments', 60], ['fresh', 30], ['news', 90], ['recs', 60], ['maxvol', 30], ['intro_jobs', 30], ['top10_titles', 90]];
+// lists (a day's), jobs of the intro detector that nothing has taken for a month (it asks the queue every 10 minutes), Kids
+// mode's titles off its lists two months.
+const PURGE = [['segments', 60], ['fresh', 30], ['news', 90], ['recs', 60], ['maxvol', 30], ['intro_jobs', 30], ['top10_titles', 90], ['kids_titles', 60]];
 async function purgeOld(env, now) {
   for (const [table, days] of PURGE) {
     await env.DB.prepare(`DELETE FROM ${table} WHERE t < ?`).bind(now - days * 86400e3).run().catch((e) => console.log('purge', table, String(e)));
@@ -1359,15 +1360,26 @@ function holds(t, season, episode) {
 // The end of a pack row's name: the episode Play takes from the pack (linkIn reads it back).
 const episodeTag = (season, episode) => ` · S${String(season).padStart(2, '0')}E${String(episode).padStart(2, '0')}`;
 
+async function zamundaAsk(q, bg) {
+  const res = await fetch(`${ZAMUNDA}?${new URLSearchParams({ q, bg_audio: bg, bg_movies: false, bg_arena: false,
+    zelka: false, offset: 0 })}`, { ...within(ZAMUNDA_WAIT), cf: { cacheTtl: 3600 } });
+  if (!res.ok) throw new Error(`zamunda ${res.status}`);
+  const found = await res.json();
+  return Array.isArray(found) ? found : [];
+}
 async function zamundaSearch(q) {
-  const ask = async (bg) => {
-    const res = await fetch(`${ZAMUNDA}?${new URLSearchParams({ q, bg_audio: bg, bg_movies: false, bg_arena: false,
-      zelka: false, offset: 0 })}`, { ...within(ZAMUNDA_WAIT), cf: { cacheTtl: 3600 } });
-    const found = res.ok ? await res.json() : [];
-    return Array.isArray(found) ? found : [];
-  };
   // each on its own: one that fails (a timeout, an HTML page) leaves the other's
-  return (await Promise.allSettled([ask(true), ask(false)])).flatMap((r) => (r.status === 'fulfilled' ? r.value : []));
+  return (await Promise.allSettled([zamundaAsk(q, true), zamundaAsk(q, false)])).flatMap((r) => (r.status === 'fulfilled' ? r.value : []));
+}
+// The releases found that the site marks as Bulgarian audio and that match, each hash once: [{t, hash}].
+function bulgarianOnes(found, match) {
+  const seen = new Set();
+  return found.flatMap((t) => {
+    const hash = (String(t?.link).match(/btih:([0-9a-f]{40})/i) || [])[1]?.toLowerCase();
+    if (!hash || seen.has(hash) || Number(t.is_bgaudio) !== 1) return [];
+    seen.add(hash);
+    return match(t) ? [{ t, hash }] : [];
+  }).slice(0, ZAMUNDA_MAX);
 }
 
 // season > 0: an episode's (S01E05): the series' releases that hold it, a row each named "<release> · S01E05" so Play
@@ -1383,13 +1395,8 @@ async function zamundaStreams(env, imdb, season = 0, episode = 0) {
     // in plain words: a ':' or ',' in q is the site's 500 ("Puss in Boots: The Last Wish", "Monsters, Inc."); a
     // series' packs carry no year (The.Tom.and.Jerry.Show.S01…)
     const found = await zamundaSearch(season ? latinWords(title) : `${latinWords(title)} ${year}`);
-    const seen = new Set();
-    const matched = found.flatMap((t) => {
-      const hash = (String(t?.link).match(/btih:([0-9a-f]{40})/i) || [])[1]?.toLowerCase();
-      if (!hash || seen.has(hash) || Number(t.is_bgaudio) !== 1) return [];
-      seen.add(hash);
-      return (season ? sameSeries(t, title, year) && holds(t, season, episode) : sameFilm(t, title, year)) ? [{ t, hash }] : [];
-    }).slice(0, ZAMUNDA_MAX);
+    const matched = bulgarianOnes(found, (t) => (season ? sameSeries(t, title, year) && holds(t, season, episode)
+      : sameFilm(t, title, year)));
     const hashes = matched.map(({ hash }) => hash);
     const [cached, seeders] = await Promise.all([cachedOnTorBox(env, hashes), seedersOf(hashes)]);
     return matched.filter(({ hash }) => cached?.has(hash) || seeders.get(hash) > 0).map(({ t, hash }) => {
@@ -1634,7 +1641,10 @@ function playRow(q, hash, got, start) {
 async function play(request, env, ctx, hash) {
   if (!isStick(request, env)) return corsError(request, 'Forbidden.', 403);
   const q = new URL(request.url).searchParams;
-  const resume = resumePoint(env, q.get('tl')); // alongside TorBox's three calls
+  // &kids (Kids mode): no resume point of the household's, no play log row, no Lampa keys in the playlist: the stick
+  // keeps its own points
+  const kids = q.has('kids');
+  const resume = kids ? { time: 0, percent: 0 } : resumePoint(env, q.get('tl')); // alongside TorBox's three calls
   // played: a torrent a probe added stays in the account (dropProbeAdds)
   const played = env.DB?.prepare('INSERT OR REPLACE INTO plays (hash, t) VALUES (?, ?)').bind(hash, Date.now()).run()
     .catch(() => {});
@@ -1656,11 +1666,11 @@ async function play(request, env, ctx, hash) {
         : rememberAudio(env, hash, got.link, true));
     }
     const point = await resume;
-    const row = env.DB && playRow(q, hash, got, point.time > 10 && point.percent < 90 ? point.time : 0); // DDD's start (Timeline.startMs)
+    const row = env.DB && !kids && playRow(q, hash, got, point.time > 10 && point.percent < 90 ? point.time : 0); // DDD's start (Timeline.startMs)
     const logged = row ? env.DB.prepare(`INSERT INTO play_log (t, tl, card, title, season, episode, hash, release, file, start)
       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`).bind(...row).run().catch(() => {}) : null; // no log beats no film
     const playlist = q.has('series')
-      ? await episodesFrom(request, env, ctx, got.id, got.files, got.file, q.get('series'), got.link, q.has('probe')) : [];
+      ? await episodesFrom(request, env, ctx, got.id, got.files, got.file, q.get('series'), got.link, q.has('probe'), kids) : [];
     await logged;
     return new Response(JSON.stringify(playlist.length
       ? { url: playlist[0][4], ...point, playlist } : { url: got.link, ...point }), {
@@ -2329,9 +2339,10 @@ const episodeKey = ([s, e], original) => lampaHash(`${s}${s > 10 ? ':' : ''}${e}
 // [season, episode, Lampa's key, file name, link]: the link is this worker's /stream address of that file, the same
 // every time (DDD keeps its own resume point per address), which gets TorBox's link when DDD asks for it (TorBox's
 // links don't live for a whole night of episodes). 30 at most; none when the file names say no episode.
+// quiet (Kids mode): the same from the episode asked for, with no key either (the stick keeps its own points).
 // probe (intro-detect.py): all the torrent's episodes, with links that mark nothing watched (no Lampa key, no
 // previous episode).
-async function episodesFrom(request, env, ctx, torrent, files, file, original, link, probe = false) {
+async function episodesFrom(request, env, ctx, torrent, files, file, original, link, probe = false, quiet = false) {
   if (!episodeOf(file.short_name || file.name)) return [];
   const all = files.filter((f) => VIDEO.test(f.name) && !/\bsample\b/i.test(f.name))
     .map((f) => ({ f, at: episodeOf(f.short_name || f.name) })).filter((x) => x.at)
@@ -2343,8 +2354,8 @@ async function episodesFrom(request, env, ctx, torrent, files, file, original, l
   await keepLink(ctx, origin, torrent, file.id, link); // DDD's first ask for it costs no TorBox call
   const begin = probe ? 0 : from;
   return Promise.all(all.slice(begin, begin + 30).map(async (x, i) => {
-    const key = probe ? '' : episodeKey(x.at, original);
-    const prev = !probe && from + i > 0 ? episodeKey(all[from + i - 1].at, original) : '';
+    const key = probe || quiet ? '' : episodeKey(x.at, original);
+    const prev = !probe && !quiet && from + i > 0 ? episodeKey(all[from + i - 1].at, original) : '';
     const sig = await signed(env, `${torrent}/${x.f.id}/${key}/${prev}`);
     return [x.at[0], x.at[1], key, x.f.short_name || String(x.f.name).split('/').pop(),
       `${origin}/stream/${torrent}/${x.f.id}?tl=${key}&prev=${prev}&sig=${sig}`];
@@ -2781,6 +2792,144 @@ async function refreshForYou(env) {
       .bind(who, JSON.stringify(picked), now, JSON.stringify(because)).run();
   }
 }
+
+// Kids mode (kids.sql). What it may show is worked out ahead, a few titles an hour, never at Home time (a rating and a
+// dub asked per title would pass the 50 subrequests): the hourly cron's GET /kids/refresh (the worker's own call: its
+// own 50 subrequests and 10 ms) lists one page of TMDB's discover a run, the lists in turn, and asks the rating and the
+// dubs of the KIDS_CHECKS titles waiting longest, each in a call of its own again (the streams addon's list is up to
+// ~300 KB to parse): 1 + KIDS_CHECKS subrequests here, at most 5 in each of those. D1 writes a run: the page's new or
+// week-old titles (20 at most), then 2 a title asked. Not at 01-04 UTC (dropProbeAdds and New in 4K fill those runs).
+const KIDS_LISTS = [ // [type, query, pages]: films by TMDB's own certification (the lists' other ratings fall at the check)
+  ['movie', '&certification_country=US&certification.lte=PG&with_genres=16%7C10751&vote_count.gte=100&sort_by=popularity.desc', 7],
+  ['movie', '&certification_country=US&certification.lte=PG&with_genres=16%7C10751&sort_by=vote_count.desc', 8],
+  ['tv', '&with_genres=16%7C10762%7C10751&vote_count.gte=30&sort_by=popularity.desc', 4],
+  ['tv', '&with_genres=16%7C10762%7C10751&sort_by=vote_count.desc', 4]];
+const KIDS_PAGES = KIDS_LISTS.flatMap(([type, query, pages]) =>
+  Array.from({ length: pages }, (_, i) => [type, `${query}&page=${i + 1}`])); // 23: one an hour, every page at every hour in turn
+const KIDS_RATINGS = new Set(['G', 'PG', 'TV-Y', 'TV-Y7', 'TV-G', 'TV-PG']); // US; unrated (none, NR): not shown
+const KIDS_CHECKS = 6;
+const KIDS_AGAIN = 14 * 86400e3;
+const KIDS_SEEN = 7 * 86400e3;
+const KIDS_LANGS = { BG: ['bg', 'Bulgarian'], RU: ['ru', 'Russian'] };
+const KIDS_ROW = 20;
+
+async function refreshKids(env, now) {
+  const [type, query] = KIDS_PAGES[Math.floor(now / 3600e3) % KIDS_PAGES.length];
+  const res = await tmdb(env, `discover/${type}`, `${query}&include_adult=false`);
+  const listed = res.ok ? ((await res.json()).results || []).filter((m) => m.id && m.poster_path).map((m) => ({
+    type, id: m.id, card: JSON.stringify(cardOf(m, type)), pop: m.popularity || 0,
+    words: words(`${m.title || m.name} ${m.original_title || m.original_name || ''}`) })) : [];
+  if (listed.length) {
+    await env.DB.prepare(`INSERT INTO kids_titles (type, id, card, words, pop, t)
+      SELECT value->>'type', value->>'id', value->>'card', value->>'words', value->>'pop', ?2 FROM json_each(?1) WHERE true
+      ON CONFLICT (type, id) DO UPDATE SET card = excluded.card, words = excluded.words, pop = excluded.pop, t = excluded.t
+        WHERE kids_titles.t < ?3`).bind(JSON.stringify(listed), now, now - KIDS_SEEN).run();
+  }
+  const due = (await env.DB.prepare('SELECT type, id FROM kids_titles WHERE checked < ? ORDER BY checked, pop DESC LIMIT ?')
+    .bind(now - KIDS_AGAIN, KIDS_CHECKS).all()).results;
+  if (!due.length) return;
+  // stamped before they are asked: one that always fails (gone from TMDB, too much CPU) waits its turn too
+  await env.DB.prepare(`UPDATE kids_titles SET checked = ?1 WHERE (type, id) IN
+    (SELECT value->>0, value->>1 FROM json_each(?2))`).bind(now, JSON.stringify(due.map((r) => [r.type, r.id]))).run();
+  await Promise.all(due.map(({ type: kind, id }) => (env.SELF
+    ? env.SELF.fetch(`https://self/kids/refresh/${kind}/${id}`, { headers: { 'X-Play-Token': env.PLAY_TOKEN } })
+    : refreshKidsTitle(env, kind, id)).catch((e) => console.log('kids', kind, id, String(e)))));
+}
+
+// One title's rating and dubs into its row: TMDB's details (its Bulgarian name too, for search) with every US rating it
+// has (each must be a kids' one), then zamunda.life's Bulgarian-audio releases of it and the streams addon's Russian ones
+// (a series' first episode's), cached or seeded as sources() lists them. What couldn't be asked keeps what was known
+// (null: not asked: not shown); a rating that isn't a kids' one any more closes it.
+async function refreshKidsTitle(env, type, id) {
+  const row = await env.DB.prepare('SELECT card FROM kids_titles WHERE type = ? AND id = ?').bind(type, id).first();
+  if (!row) return;
+  const [, , name, year] = JSON.parse(row.card);
+  const res = await tmdb(env, `${type}/${id}`, `&append_to_response=external_ids,${type === 'tv' ? 'content_ratings' : 'release_dates'}`, 'bg-BG');
+  if (!res.ok) throw new Error(`TMDB ${res.status}`);
+  const d = await res.json();
+  const us = ((type === 'tv' ? d.content_ratings : d.release_dates)?.results || []).filter((x) => x.iso_3166_1 === 'US');
+  const ratings = (type === 'tv' ? us.map((x) => x.rating) : us.flatMap((x) => (x.release_dates || []).map((r) => r.certification)))
+    .filter((r) => r && r !== 'NR');
+  const ok = Number(ratings.length > 0 && ratings.every((r) => KIDS_RATINGS.has(r)));
+  const [bg, ru] = ok ? await Promise.all([
+    kidsBulgarian(env, type, name, year).catch((e) => (console.log('kids bg', id, String(e)), null)),
+    kidsRussian(env, type, d.external_ids?.imdb_id || d.imdb_id).catch((e) => (console.log('kids ru', id, String(e)), null))]) : [null, null];
+  await env.DB.prepare('UPDATE kids_titles SET ok = ?, bg = COALESCE(?, bg), ru = COALESCE(?, ru), named = ? WHERE type = ? AND id = ?')
+    .bind(ok, bg, ru, words(d.title || d.name), type, id).run();
+}
+
+// 1 a dubbed release is there, 0 none, null can't tell (TorBox or the tracker didn't answer about the ones found).
+async function kidsBulgarian(env, type, name, year) {
+  const title = latinWords(name);
+  if (!title) return 0;
+  const hashes = bulgarianOnes(await zamundaAsk(type === 'tv' ? title : `${title} ${year}`, true),
+    (t) => (type === 'tv' ? sameSeries(t, name, year) : sameFilm(t, name, year))).map(({ hash }) => hash);
+  if (!hashes.length) return 0;
+  const [inBox, seeders] = await Promise.all([cachedOnTorBox(env, hashes), seedersOf(hashes)]);
+  if (hashes.some((h) => inBox?.has(h) || seeders.get(h) > 0)) return 1;
+  return inBox && seeders.size ? 0 : null;
+}
+
+async function kidsRussian(env, type, imdb) {
+  if (!imdb || !env.STREAM_ADDON) return null;
+  const res = await fetch(addonStreams(env, type === 'tv' ? 'series' : 'movie', type === 'tv' ? `${imdb}:1:1` : imdb), within(10000));
+  if (!res.ok) throw new Error(`addon ${res.status}`);
+  return Number(((await res.json()).streams || []).some((st) => {
+    const lines = String(st?.title || '').split('\n');
+    const at = lines.findIndex((l) => l.includes('👤'));
+    return at >= 0 && Number((lines[at].match(/👤\s*(\d+)/) || [])[1]) > 0 && languagesOf(lines[at + 1] || '').includes('RU');
+  }));
+}
+
+// The dub languages a request wants, in order (?langs=BG,RU; that when none is known).
+function kidsLangs(request) {
+  const asked = new URL(request.url).searchParams.get('langs') || '';
+  const langs = [...new Set(asked.split(','))].filter((l) => Object.hasOwn(KIDS_LANGS, l));
+  return langs.length ? langs : ['BG', 'RU'];
+}
+const kidsHas = (r, l) => r[KIDS_LANGS[l][0]] === 1;
+const kidsJson = (request, body, cache = 'no-store') => new Response(JSON.stringify(body), {
+  headers: { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': cache, ...corsHeaders(request) },
+});
+
+// GET /kids/home?langs= (the stick's) -> {rows: [[title, [Home card]]]} as /home: films, then series with a dub in the
+// first language, then the next one's that the first doesn't have. An hour in the stick's cache, as Home's (each title
+// is checked again when it opens); not kept while there is nothing yet.
+async function kidsHome(request, env) {
+  const { results } = await env.DB.prepare(`SELECT type, card, bg, ru FROM kids_titles WHERE ok = 1 AND (bg = 1 OR ru = 1)
+    ORDER BY pop DESC LIMIT 600`).all();
+  const had = new Set();
+  const rows = kidsLangs(request).flatMap((l) => {
+    const these = results.filter((r) => kidsHas(r, l) && !had.has(r));
+    these.forEach((r) => had.add(r));
+    return [[`In ${KIDS_LANGS[l][1]}`, 'movie'], [`Series in ${KIDS_LANGS[l][1]}`, 'tv']].map(([title, type]) =>
+      [title, these.filter((r) => r.type === type).slice(0, KIDS_ROW).map((r) => JSON.parse(r.card))]);
+  }).filter(([, cards]) => cards.length);
+  return kidsJson(request, { rows }, rows.length ? 'max-age=3600' : 'no-store');
+}
+
+// GET /kids/check/<movie|tv>/<id>?langs= (the stick's) -> {ok: true} or {ok: false, why: unknown|rating|audio}: asked of
+// every title opened in Kids mode, whichever way it was reached. Not listed, or not asked yet: no.
+async function kidsCheck(request, env, type, id) {
+  const r = await env.DB.prepare('SELECT ok, bg, ru FROM kids_titles WHERE type = ? AND id = ?').bind(type, Number(id)).first();
+  const why = r?.ok == null ? 'unknown' : !r.ok ? 'rating' : kidsLangs(request).some((l) => kidsHas(r, l)) ? null : 'audio';
+  return kidsJson(request, why ? { ok: false, why } : { ok: true });
+}
+
+// GET /kids/search?q=&langs= (the stick's) -> {results: [Home card]} as /search, from the same titles only: English,
+// original and Bulgarian names, and the search index's Russian ones.
+async function kidsSearch(request, env) {
+  const w = words(new URL(request.url).searchParams.get('q')?.slice(0, 100)).trim();
+  if (!w) return kidsJson(request, { results: [] });
+  const langs = kidsLangs(request);
+  const { results } = await env.DB.prepare(`SELECT k.card, k.bg, k.ru FROM kids_titles k
+    LEFT JOIN titles t ON t.type = k.type AND t.id = k.id
+    WHERE k.ok = 1 AND (k.bg = 1 OR k.ru = 1) AND k.words || COALESCE(k.named, '') || COALESCE(t.ru, '') LIKE ?
+    ORDER BY k.pop DESC LIMIT 60`).bind(`% ${w}%`).all();
+  return kidsJson(request, { results: results.filter((r) => langs.some((l) => kidsHas(r, l))).slice(0, KIDS_ROW)
+    .map((r) => JSON.parse(r.card)) });
+}
+
 // The hourly cron: New in 4K at 04 UTC (and while it has nothing), For you the other hours (each its own 50
 // subrequests).
 const HOURLY_CRON = '23 * * * *';
@@ -3578,6 +3727,9 @@ export default {
       return Promise.all([refreshForYou(env).catch((e) => console.log('for you', String(e))),
         env.SELF && env.SELF.fetch('https://self/top10/refresh', { headers: { 'X-Play-Token': env.PLAY_TOKEN } })
           .catch((e) => console.log('top10', String(e))),
+        // Kids mode's titles, not in the night's full runs (refreshKids)
+        !night && env.SELF && env.SELF.fetch('https://self/kids/refresh', { headers: { 'X-Play-Token': env.PLAY_TOKEN } })
+          .catch((e) => console.log('kids', String(e))),
         refreshFollows(env, event.scheduledTime).catch((e) => console.log('follows', e)),
         night && dropProbeAdds(env, event.scheduledTime).catch((e) => console.log('adds', e))]);
     }
@@ -3609,7 +3761,7 @@ async function route(request, env, ctx) {
 
   // The app's screens spend the TMDB key (and the Workers quota): the stick's token first, as /card. No other client
   // asks them: the Lampa plugin uses /grades, /timeline, /mdblist and ?url= only; imdb-import.py sends the token.
-  if (/^\/(home|search|season\/|person\/|find\/|discover\/)/.test(path) && !isStick(request, env)) {
+  if (/^\/(home|search|season\/|person\/|find\/|discover\/|kids\/)/.test(path) && !isStick(request, env)) {
     return corsError(request, 'Forbidden.', 403);
   }
   if (path === '/grades' && request.method === 'POST') return grades(request, env);
@@ -3621,6 +3773,20 @@ async function route(request, env, ctx) {
     return new Response(JSON.stringify(done), { headers: { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' } });
   }
   if (path === '/search' && request.method === 'GET') return search(request, env);
+  if (/^\/kids\//.test(path) && !env.DB) return corsError(request, 'No database.', 503);
+  if (path === '/kids/home' && request.method === 'GET') return kidsHome(request, env);
+  if (path === '/kids/search' && request.method === 'GET') return kidsSearch(request, env);
+  if (path === '/kids/refresh' && request.method === 'GET') { // the worker's own call (the hourly cron)
+    await refreshKids(env, Date.now());
+    return new Response(null, { status: 204 });
+  }
+  const kid = path.match(/^\/kids\/refresh\/(movie|tv)\/(\d+)$/);
+  if (kid && request.method === 'GET') { // refreshKids' own calls
+    await refreshKidsTitle(env, kid[1], Number(kid[2]));
+    return new Response(null, { status: 204 });
+  }
+  const gate = path.match(/^\/kids\/check\/(movie|tv)\/(\d+)$/);
+  if (gate && request.method === 'GET') return kidsCheck(request, env, gate[1], gate[2]);
   const film = path.match(/^\/card\/(movie|tv)\/(\d+)$/);
   if (film && request.method === 'GET') { // the token first: each new address spends MDBList's daily 1,000
     if (!isStick(request, env)) return corsError(request, 'Forbidden.', 403);

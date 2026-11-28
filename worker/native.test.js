@@ -1,5 +1,5 @@
 // Tests for the routes lampa-native uses (GET /home, GET /card). Run: node --test 'worker/*.test.js'  (Node 22+, no dependencies; fetch is mocked)
-import { test } from 'node:test';
+import { test, mock } from 'node:test';
 import assert from 'node:assert/strict';
 import worker from './cloudflare-worker.js';
 
@@ -644,6 +644,7 @@ function d1() {
   db.exec(readFileSync(new URL('./top10.sql', import.meta.url), 'utf8'));
   db.exec(readFileSync(new URL('./plays.sql', import.meta.url), 'utf8'));
   db.exec(readFileSync(new URL('./year.sql', import.meta.url), 'utf8'));
+  db.exec(readFileSync(new URL('./kids.sql', import.meta.url), 'utf8'));
   const stmt = (sql, args = []) => ({
     bind: (...a) => stmt(sql, a),
     all: async () => ({ results: db.prepare(sql).all(...args) }),
@@ -3607,4 +3608,204 @@ test('year: hours, films, episodes, the longest run, top genre and director, Lov
   assert.equal((await worker.fetch(new Request('https://w/mine/year', { headers: lampa }), e)).status, 403);
   cub({ 'users/get': { user: { id: 9 } } });
   assert.equal((await worker.fetch(new Request('https://w/mine/year', { headers: { ...stick, ...lampa } }), e)).status, 401);
+});
+
+// Kids mode: the titles the app's Kids Home, gate and search read, filled by the hourly cron's own call.
+const kidsEnv = () => ({ ...streamsEnv, DB: d1() });
+const HOUR = 3600e3;
+const kidsHour = (slot) => Math.floor(Date.UTC(2026, 10, 29) / HOUR / 23) * 23 * HOUR + slot * HOUR; // the slot's hour (23 pages, in turn)
+const kidsRefresh = async (e, at) => {
+  mock.timers.enable({ apis: ['Date'], now: at });
+  try {
+    asked.length = 0;
+    return await worker.fetch(new Request('https://w/kids/refresh', { headers: tv }), e);
+  } finally {
+    mock.timers.reset();
+  }
+};
+const kidsRow = (e, id) => ({ ...e.DB.raw.prepare('SELECT type, ok, bg, ru, named, checked > 0 AS asked FROM kids_titles WHERE id = ?').get(id) });
+const kz = (i, title, description) => ({ title, description, size: '2 GB', source: 'z', is_bgaudio: 1,
+  link: `magnet:?xt=urn:btih:${hash(i).toUpperCase()}&dn=x` });
+const listedFilm = (id, title, extra = {}) => ({ id, title, original_title: title, release_date: '2016-11-09', poster_path: '/a.jpg', popularity: 90, vote_average: 7, ...extra });
+const usFilm = (...certs) => ({ imdb_id: 'tt1', title: 'Филмът', release_dates: { results: [
+  { iso_3166_1: 'DE', release_dates: [{ certification: '18' }] }, { iso_3166_1: 'US', release_dates: certs.map((c) => ({ certification: c })) }] } });
+
+test('kids: a page of films is listed, each one\'s US rating and dubs asked: Bulgarian from zamunda.life, Russian from the addon', async () => {
+  const e = kidsEnv();
+  withTracker({
+    'discover/movie': { results: [listedFilm(10, 'Film'), listedFilm(11, 'Silent', { popularity: 50 }), listedFilm(12, 'No poster', { poster_path: null })] },
+    'movie/10': usFilm('', 'PG', 'NR'), 'movie/11': { ...usFilm('G'), imdb_id: 'tt2' },
+    '/api/torrents': [kz(40, 'Film.2016.1080p.BGAUDIO-SiSO', 'Film / Филм (2016)'), kz(41, 'Film.2.2016.BGAUDIO', 'Film 2 / Филм 2 (2016)')],
+    '/v1/api/torrents/checkcached': { success: true, data: [] },
+    '/stream/movie/tt1.json': { streams: [tio(1, 3), { ...tio(2, 2, ''), title: 'Film\n👤 0 💾 2 GB ⚙️ X\n🇷🇺' }] }, // seeded; not
+    '/stream/movie/tt2.json': { streams: [tio(3, 3, '🇬🇧'), { ...tio(2, 2, ''), title: 'Silent\n👤 0 💾 2 GB ⚙️ X\n🇷🇺' }] },
+  }, { 40: 4, 41: 9 });
+  assert.equal((await kidsRefresh(e, kidsHour(0))).status, 204);
+  const q = new URL(asked[0]).searchParams;
+  assert.deepEqual(['certification_country', 'certification.lte', 'with_genres', 'include_adult', 'page'].map((k) => q.get(k)),
+    ['US', 'PG', '16|10751', 'false', '1']);
+  assert.deepEqual(kidsRow(e, 10), { type: 'movie', ok: 1, bg: 1, ru: 1, named: ' филмът ', asked: 1 }); // Film 2's isn't it
+  assert.deepEqual(kidsRow(e, 11), { type: 'movie', ok: 1, bg: 0, ru: 0, named: ' филмът ', asked: 1 });
+  assert.equal(e.DB.raw.prepare('SELECT COUNT(*) n FROM kids_titles').get().n, 2);
+  assert.ok(asked.length <= 1 + 2 * 5, String(asked.length));
+  await kidsRefresh(e, kidsHour(1)); // the next page; the others were asked within two weeks
+  assert.deepEqual(asked.map((u) => new URL(u).searchParams.get('page')), ['2']);
+});
+
+test('kids: rated for kids only: every US rating a kids\' one; none, NR, PG-13, R or TV-14 closes it, also later', async () => {
+  const e = kidsEnv();
+  const films = { 1: ['PG'], 2: ['PG', 'PG-13'], 3: ['NR'], 4: [], 5: ['R'], 6: ['G', 'G'] };
+  const shows = { 21: 'TV-Y7', 22: 'TV-14', 23: 'TV-MA', 24: '', 25: 'TV-PG' };
+  const answers = {
+    'discover/movie': { results: Object.keys(films).map((id) => listedFilm(Number(id), `Film ${id}`)) },
+    'discover/tv': { results: Object.keys(shows).map((id) => ({ id: Number(id), name: `Show ${id}`, first_air_date: '2020-01-01', poster_path: '/s.jpg' })) },
+    '/api/torrents': [],
+  };
+  for (const [id, c] of Object.entries(films)) answers[`movie/${id}`] = usFilm(...c);
+  for (const [id, r] of Object.entries(shows)) {
+    answers[`tv/${id}`] = { external_ids: { imdb_id: 'tt9' }, content_ratings: { results: [{ iso_3166_1: 'GB', rating: 'U' }, { iso_3166_1: 'US', rating: r }] } };
+  }
+  answers['/stream/series/tt9:1:1.json'] = { streams: [tio(1, 3)] };
+  withTracker(answers, {});
+  await kidsRefresh(e, kidsHour(0)); // films
+  assert.equal(asked.filter((u) => u.includes('/api/torrents?')).length, 2, 'no dub asked of one not for kids');
+  await kidsRefresh(e, kidsHour(15)); // series
+  const ok = (id) => kidsRow(e, id).ok;
+  assert.deepEqual([1, 2, 3, 4, 5, 6].map(ok), [1, 0, 0, 0, 0, 1]);
+  assert.deepEqual([21, 22, 23, 24, 25].map(ok), [1, 0, 0, 0, 1]);
+  assert.equal(kidsRow(e, 21).ru, 1);
+  answers['tv/21'].content_ratings.results[1].rating = 'TV-MA'; // rated again two weeks on
+  await kidsRefresh(e, kidsHour(15) + 15 * 24 * HOUR);
+  await kidsRefresh(e, kidsHour(15) + 15 * 24 * HOUR + HOUR);
+  assert.equal(ok(21), 0);
+});
+
+test('kids: what can\'t be asked stays as it was, is not shown before, and never blocks the queue', async () => {
+  const e = kidsEnv();
+  const answers = {
+    'discover/movie': { results: [1, 2, 3, 4, 5, 6, 7, 8].map((id) => listedFilm(id, 'Film', { popularity: 10 - id })) },
+    'movie/2': usFilm('G'), 'movie/3': usFilm('G'), 'movie/4': usFilm('G'), 'movie/5': usFilm('G'), 'movie/6': usFilm('G'),
+    'movie/7': usFilm('G'), 'movie/8': usFilm('G'), // movie/1: TMDB fails
+    '/api/torrents': [kz(40, 'Film.2016.BGAUDIO', 'Film / Филм (2016)')], // the addon fails too (no /stream answer)
+  };
+  withTracker(answers, null); // neither TorBox nor the tracker answers: can't tell
+  await kidsRefresh(e, kidsHour(0));
+  assert.deepEqual([1, 2, 3, 4, 5, 6, 7, 8].map((id) => kidsRow(e, id).asked), [1, 1, 1, 1, 1, 1, 0, 0], '6 a run, the popular first');
+  assert.deepEqual(kidsRow(e, 1), { type: 'movie', ok: null, bg: null, ru: null, named: null, asked: 1 });
+  assert.deepEqual([kidsRow(e, 2).ok, kidsRow(e, 2).bg, kidsRow(e, 2).ru], [1, null, null]);
+  await kidsRefresh(e, kidsHour(1));
+  assert.equal(kidsRow(e, 7).asked, 1, 'the failed one doesn\'t hold the queue');
+  e.DB.raw.prepare('UPDATE kids_titles SET bg = 1, ru = 1 WHERE id = 2').run();
+  withTracker({ ...answers, '/api/torrents': null }, {}); // the site down two weeks on: the dubs known stay
+  await kidsRefresh(e, kidsHour(0) + 15 * 24 * HOUR);
+  assert.deepEqual([kidsRow(e, 2).bg, kidsRow(e, 2).ru], [1, 1]);
+  withTracker({ ...answers, '/v1/api/torrents/checkcached': { success: true, data: [] } }, { 40: 0 }); // nobody has it any more
+  await kidsRefresh(e, kidsHour(0) + 30 * 24 * HOUR);
+  assert.equal(kidsRow(e, 2).bg, 0);
+});
+
+test('kids: each title is asked in a call of the worker\'s own; a listed one is written again a week on only', async () => {
+  const e = kidsEnv();
+  const own = [];
+  e.SELF = { fetch: async (url, init) => (own.push([String(url), init.headers['X-Play-Token']]), worker.fetch(new Request(url, init), e)) };
+  withTracker({ 'discover/movie': { results: [listedFilm(1, 'Film')] }, 'movie/1': usFilm('G'), '/api/torrents': [] }, {});
+  await kidsRefresh(e, kidsHour(0));
+  assert.deepEqual(own, [['https://self/kids/refresh/movie/1', 'stick-token']]);
+  assert.equal(kidsRow(e, 1).ok, 1);
+  const t = () => e.DB.raw.prepare('SELECT t FROM kids_titles').get().t;
+  await kidsRefresh(e, kidsHour(1));
+  assert.equal(t(), kidsHour(0));
+  await kidsRefresh(e, kidsHour(0) + 8 * 24 * HOUR);
+  assert.equal(t(), kidsHour(0) + 8 * 24 * HOUR);
+  assert.equal(kidsRow(e, 1).ok, 1, 'listed again keeps what was asked');
+});
+
+const kidsGet = (e, path) => worker.fetch(new Request(`https://w/kids/${path}`, { headers: tv }), e);
+const kidsFill = (e) => {
+  const put = e.DB.raw.prepare('INSERT INTO kids_titles (type, id, card, words, named, pop, ok, bg, ru, t) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 1)');
+  const row = (type, id, name, pop, ok, bg, ru, named = null) => put.run(type, id, JSON.stringify([id, type, name, '2020', '/p.jpg', 70, '']),
+    ` ${name.toLowerCase()} `, named, pop, ok, bg, ru);
+  row('movie', 1, 'Bulgarian Toy', 9, 1, 1, 0, ' играчка ');
+  row('movie', 2, 'Both Dubs', 8, 1, 1, 1);
+  row('movie', 3, 'Russian Only', 7, 1, 0, 1);
+  row('movie', 4, 'Teen Toy', 6, 0, 1, 1);
+  row('movie', 5, 'No Dub', 5, 1, 0, 0);
+  row('movie', 6, 'Not Asked', 4, null, null, null);
+  row('tv', 7, 'Bulgarian Show', 3, 1, 1, 0);
+  row('tv', 8, 'Unrated Show', 2, 0, 1, 1);
+  row('tv', 9, 'Russian Show', 1, 1, null, 1);
+};
+
+test('kids home: films and series in the first language, then the next one\'s; never one not rated for kids or not asked', async () => {
+  const e = kidsEnv();
+  const empty = await kidsGet(e, 'home');
+  assert.deepEqual([await empty.json(), empty.headers.get('Cache-Control')], [{ rows: [] }, 'no-store']);
+  kidsFill(e);
+  const rows = async (q) => (await (await kidsGet(e, 'home' + q)).json()).rows.map(([t, l]) => [t, l.map((c) => c[0])]);
+  const both = [['In Bulgarian', [1, 2]], ['Series in Bulgarian', [7]], ['In Russian', [3]], ['Series in Russian', [9]]];
+  assert.deepEqual(await rows('?langs=BG,RU'), both);
+  assert.deepEqual(await rows('?langs=RU,BG'), [['In Russian', [2, 3]], ['Series in Russian', [9]], ['In Bulgarian', [1]], ['Series in Bulgarian', [7]]]);
+  assert.deepEqual(await rows('?langs=RU'), [['In Russian', [2, 3]], ['Series in Russian', [9]]]);
+  assert.deepEqual(await rows('?langs=nope,constructor'), both, 'bad values: the defaults');
+  assert.equal((await kidsGet(e, 'home')).headers.get('Cache-Control'), 'max-age=3600');
+});
+
+test('kids check: unknown, not rated for kids and no dub are no', async () => {
+  const e = kidsEnv();
+  kidsFill(e);
+  const ask = async (path) => {
+    const res = await kidsGet(e, 'check/' + path);
+    assert.equal(res.headers.get('Cache-Control'), 'no-store');
+    return res.json();
+  };
+  assert.deepEqual(await ask('movie/1?langs=BG,RU'), { ok: true });
+  assert.deepEqual(await ask('movie/4?langs=BG,RU'), { ok: false, why: 'rating' });
+  assert.deepEqual(await ask('movie/3?langs=BG'), { ok: false, why: 'audio' });
+  assert.deepEqual(await ask('movie/6'), { ok: false, why: 'unknown' }, 'not asked yet');
+  assert.deepEqual(await ask('movie/999'), { ok: false, why: 'unknown' });
+  assert.deepEqual(await ask('tv/1'), { ok: false, why: 'unknown' }, 'a film is not a series with the same id');
+});
+
+test('kids search: only those titles, by a word\'s start, the Bulgarian and Russian names too; the stick only', async () => {
+  const e = kidsEnv();
+  kidsFill(e);
+  e.DB.raw.prepare("INSERT INTO titles (type, id, card, votes, seen, en, ru) VALUES ('movie', 3, '[]', 1, 1, ' x ', ' только ')").run();
+  const find = async (q) => (await (await kidsGet(e, 'search?q=' + encodeURIComponent(q))).json()).results.map((c) => c[0]);
+  assert.deepEqual(await find('TOY'), [1]);
+  assert.deepEqual(await find('oy'), []);
+  assert.deepEqual(await find('игра'), [1]);
+  assert.deepEqual(await find('тольк'), [3]);
+  assert.deepEqual(await find('%'), []);
+  assert.deepEqual(await find(''), []);
+  assert.deepEqual((await (await kidsGet(e, 'search?q=russ&langs=BG')).json()).results, []);
+  for (const path of ['home', 'search?q=a', 'check/movie/1', 'refresh', 'refresh/movie/1']) {
+    assert.equal((await worker.fetch(new Request(`https://w/kids/${path}`), e)).status, 403, path);
+  }
+  assert.equal((await kidsGet({ ...e, DB: undefined }, 'home')).status, 503);
+});
+
+test('kids play: no resume point of the household\'s, no play log row, a playlist with no Lampa keys', async () => {
+  torbox(ready);
+  const e = tlEnv();
+  await postTimeline(e, [{ hash: '123', time: 3000, duration: 7000, percent: 43, card: 'movie_155' }]);
+  const res = await (await worker.fetch(new Request(`https://w/play/${H}?file=1&tl=123&kids=1&card=movie_155&title=x`, { headers: stick }), e)).json();
+  assert.deepEqual(res, { url: 'https://store.torbox.app/dl/xyz', time: 0, percent: 0 });
+  assert.equal(e.DB.raw.prepare('SELECT COUNT(*) n FROM play_log').get().n, 0);
+  torbox({ ...ready, 'mylist?id': { success: true, data: { ...pack, files: [
+    { id: 1, name: 'Show.S01E01.mkv', short_name: 'Show.S01E01.mkv', size: 1e9 }, { id: 2, name: 'Show.S01E02.mkv', short_name: 'Show.S01E02.mkv', size: 1e9 }] } } });
+  const series = await (await worker.fetch(new Request(`https://w/play/${H}?file=-1&name=&tl=0&kids=1&series=Show`, { headers: stick }), e)).json();
+  assert.deepEqual(series.playlist.map((p) => [p[0], p[1], p[2], new URL(p[4]).searchParams.get('tl'), new URL(p[4]).searchParams.get('prev')]),
+    [[1, 1, '', '', ''], [1, 2, '', '', '']]);
+});
+
+test('kids: the hourly cron asks the worker\'s own /kids/refresh (its own 50 subrequests), not in the night\'s full runs', async () => {
+  const called = [];
+  const e = { ...kidsEnv(), SELF: { fetch: async (url) => (called.push(String(url)), new Response(null, { status: 204 })) } };
+  e.DB.raw.prepare("INSERT INTO uhd (type, id, t, pos) VALUES ('movie', 1, 1, 1)").run(); // not the first run
+  tmdbAnswers({});
+  await worker.scheduled({ cron: '23 * * * *', scheduledTime: Date.UTC(2026, 9, 31, 5, 23) }, e);
+  assert.ok(called.includes('https://self/kids/refresh'));
+  called.length = 0;
+  for (const h of [1, 2, 3, 4]) await worker.scheduled({ cron: '23 * * * *', scheduledTime: Date.UTC(2026, 9, 31, h, 23) }, e);
+  assert.ok(!called.some((u) => u.includes('kids')), called.join());
 });
