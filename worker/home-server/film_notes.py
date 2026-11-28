@@ -37,6 +37,7 @@ SECTIONS = {
     'ending': r'plot|synopsis|premise|summary|themes|interpretation|analysis|ending',
     'parents': r'plot|synopsis|premise|summary|release|ratings?\b|classification|censorship|controvers|content',
 }
+PLOT = r'plot|synopsis|summary'
 # elsewhere in the article (Production, Reception, Legacy), the paragraphs about the ending
 ENDING = re.compile(r'\b(endings?|finale|epilogue|ambigu\w+|final (scene|shot|sequence|moments?|minutes)|'
                     r'(last|closing) (scene|shot))\b', re.I)
@@ -115,8 +116,10 @@ def excerpt(text, kind):
     """What Claude reads: the lead and the kind's sections, for the ending the paragraphs about it elsewhere too; the
     facts and the parents' note without them (no spoilers whatever Claude does)."""
     parts = re.split(r'^== *([^=\n]+?) *==$', text, flags=re.M)  # [lead, title, body, title, body, ...]
-    got, elsewhere = [parts[0].strip()], []
+    got, elsewhere = [parts[0].strip() if kind == 'ending' else spoilerless(parts[0])], []
     for title, body in zip(parts[1::2], parts[2::2]):
+        if kind == 'parents' and re.search(PLOT, title, re.I):
+            body = body.strip().rsplit('\n', 1)[0] if '\n' in body.strip() else ''  # its last paragraph: how it ends
         if re.search(SECTIONS[kind], title, re.I):
             got.append(f'== {title} ==\n{body.strip() if kind == "ending" else spoilerless(body)}')
         elif kind == 'ending':
@@ -268,4 +271,3 @@ def handle(o, answer):
         log(f'{time.time() - t:.1f} s note', key, '->', json.dumps(value, ensure_ascii=False)[:120])
     if not parents:
         answer(200 if value else 502, value or {'error': 'No note.'})
-    return None

@@ -469,7 +469,8 @@ shaping; custom-drawn rows would only save Java heap, which is 3–6 MB (log row
    - **8l. Did you know, The ending, explained, the parents' note** ✅ built 2026-11-29 (boards DidYouKnow, Ending).
      `film_notes.py` beside voice-claude.py (POST /note, signed): Wikidata P345 → enwiki → the extract; Claude (Sonnet)
      gets the lead and the kind's sections (30,000 characters at most; the ending: the plot, themes and the paragraphs
-     about it anywhere), answers JSON with the sentence each claim rests on, and a claim whose sentence isn't in what it
+     about it anywhere; the facts and the parents' note without any paragraph or sub-section about the ending, the
+     parents' note without the plot's last paragraph either), answers JSON with the sentence each claim rests on, and a claim whose sentence isn't in what it
      read is dropped. D1 `notes` (notes.sql, per title, kind and language), `GET/POST /notes/<type>/<id>/<kind>?lang=`
      (stick's token); "nothing in the article" is kept a month. The app asks the worker, then on a 404 the home server.
      In ⋯ (so signed in to CUB), only with a home server in the build: the facts for any title; the ending for a film

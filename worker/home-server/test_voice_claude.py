@@ -143,9 +143,11 @@ class Taste(unittest.TestCase):
 
 
 ARTICLE = """The Lake is a 2010 film by Ann Lee. Critics liked it.
+Its ending was reshot twice.
 
 == Plot ==
-Tom loses his dog at the lake – it’s getting dark. He walks home alone, and the dog waits at the door.
+Tom loses his dog at the lake – it’s getting dark.
+He walks home alone, and the dog waits at the door.
 
 == Production ==
 Lee wrote the script on a train in nine days. The lake was dug for the film in a quarry near Leeds.
@@ -195,6 +197,9 @@ class Notes(unittest.TestCase):
         for spoiling in (facts, parents):
             self.assertNotIn('never lost', spoiling, 'not the ending\'s sub-section')
             self.assertNotIn('closing scene', spoiling)
+            self.assertNotIn('reshot', spoiling, 'nor a line of the lead')
+        self.assertIn('reshot', ending)
+        self.assertNotIn('waits at the door', parents, 'the plot\'s last paragraph: how it ends')
         self.assertNotIn('waits at the door', facts, 'no plot: no spoilers to pick')
         self.assertTrue(all(x.startswith('The Lake is a 2010 film') for x in (facts, ending, parents)), 'the lead')
         self.assertIn('waits at the door', ending)
