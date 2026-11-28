@@ -41,6 +41,13 @@
                  isFgAppAllowedToAcceptVoice: only the key's presence is read). -->
             <meta-data android:name="can_accept_voice_input" android:value="true" />
         </activity>
+        <!-- Ask about this moment, over DDD's paused player. Not exported: only our own PendingIntent (DDD's ask_intent)
+             starts it. Translucent: an opaque one would stop DDD, which lets go of the film and the soundbar. -->
+        <activity android:name=".AskActivity" android:exported="false" android:hardwareAccelerated="false"
+            android:launchMode="singleTop" android:theme="@android:style/Theme.Translucent.NoTitleBar.Fullscreen"
+            android:configChanges="keyboard|keyboardHidden|navigation|uiMode|locale|layoutDirection">
+            <meta-data android:name="can_accept_voice_input" android:value="true" />
+        </activity>
         <!-- Our DDD fork's position while it plays (Main.Progress); it reaches us even with the app killed. Its
              data is the address playing (TorBox's https): a filter without schemes would match no such intent.
              Exported with no permission: DDD is another app, it can't hold one we define without a fork-wide change,

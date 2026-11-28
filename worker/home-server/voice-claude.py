@@ -12,14 +12,16 @@ POST /recap (lampa-native's Story so far): {key, series, year, upto, episodes: [
 Claude's "previously on" up to that episode, written once by Opus (a one-off `claude -p`, ~20-40 s) and kept in
 ~/.lampa-intros/recaps.json under its key ("tv_1396 S2E8").
 
+POST /ask (lampa-native's Ask about this moment, the film paused): ask.py, beside this file.
+
 launchd runs it in the user's session (voice-claude.plist): Claude Code's sign-in is in the login keychain, which
 SSH sessions can't open. Python 3.9, standard library only. Port 8790, on the Mac's home-network address only.
 
 Plain http on that network, so no request carries a password: the app sends X-Home-Time (milliseconds) and X-Home-Sig =
 HMAC-SHA256(play token, "home\n" + time + "\n" + body) (Voice.homeAuth). A request is taken within 60 s of its time
 and once (a signature seen is refused): what a neighbour sniffs can't be sent again, nor changed (the body is in it).
-One recap per episode key runs at a time, and two understandings; more get 429.
-Files in ~/lampa-intros: this, voice-prompt.json; ~/.lampa-intros: play_token (the TV's, never printed), voice.log.
+One recap per episode key runs at a time, two understandings and two asks; more get 429.
+Files in ~/lampa-intros: this, ask.py, voice-prompt.json; ~/.lampa-intros: play_token (the TV's, never printed), voice.log.
 """
 import hashlib
 import hmac
@@ -34,6 +36,9 @@ import sys
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 HERE = os.path.dirname(os.path.abspath(__file__))
+sys.path.insert(0, HERE)  # python3 -I (the tests) leaves it out
+import ask  # noqa: E402
+
 TOKEN = os.path.expanduser('~/.lampa-intros/play_token')
 CLAUDE = os.path.expanduser('~/.local/bin/claude')
 MODEL = 'sonnet'  # 12/12 in the test of 2026-10-31 as Opus, ~2 s warm against Opus's 4.5 s
@@ -43,6 +48,7 @@ PORT = 8790
 WINDOW_S = 60  # a request's time may be this far from ours
 SOCKET_S = 10  # a client has this long for each read: a slow one can't hold a thread
 UNDERSTANDING = 2  # at once
+ASKING = 2  # at once
 RECAPS = os.path.expanduser('~/.lampa-intros/recaps.json')
 RECAP_MODEL = 'opus'  # written once per episode, so the better one
 RECAP_S = 140
@@ -79,10 +85,10 @@ def prompt():
         return '\n'.join(json.load(f)['system']).replace('{today}', time.strftime('%Y-%m-%d'))
 
 
-def start():
-    p = subprocess.Popen([CLAUDE, '-p', '--model', MODEL, '--input-format', 'stream-json', '--output-format',
+def start(system=None, model=MODEL):
+    p = subprocess.Popen([CLAUDE, '-p', '--model', model, '--input-format', 'stream-json', '--output-format',
                           'stream-json', '--verbose', '--tools', '', '--strict-mcp-config', '--setting-sources', '',
-                          '--no-session-persistence', '--system-prompt', prompt()],
+                          '--no-session-persistence', '--system-prompt', system or prompt()],
                          stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True,
                          cwd='/tmp')
     return p, time.time()
@@ -117,15 +123,12 @@ def refresh():
                 spare = start()
 
 
-def understand(text, taste=''):
-    """taste: the worker's /voice/taste text, sent by the stick (voice-prompt.json says how it is read)."""
-    if taste:
-        text = f'{text}\n\nAbout the viewer:\n{taste[:6000]}'
-    p = take()
-    timer = threading.Timer(WAIT_S, p.kill)
+def converse(p, content, seconds):
+    """What Claude p answers to content (text, or content blocks), None when it failed or took longer; p ends."""
+    timer = threading.Timer(seconds, p.kill)
     timer.start()
     try:
-        p.stdin.write(json.dumps({'type': 'user', 'message': {'role': 'user', 'content': text}}) + '\n')
+        p.stdin.write(json.dumps({'type': 'user', 'message': {'role': 'user', 'content': content}}) + '\n')
         p.stdin.flush()
         for line in p.stdout:
             try:
@@ -134,14 +137,27 @@ def understand(text, taste=''):
                 continue
             if o.get('type') == 'result':
                 r = o.get('result') or ''
-                if o.get('is_error') or '{' not in r:
+                if o.get('is_error') or not r:
                     log('claude:', r[:200])
                     return None
-                return json.loads(r[r.index('{'):r.rindex('}') + 1])
+                return r
         return None  # killed: too slow
     finally:
         timer.cancel()
         stop(p)
+
+
+def understand(text, taste=''):
+    """taste: the worker's /voice/taste text, sent by the stick (voice-prompt.json says how it is read)."""
+    if taste:
+        text = f'{text}\n\nAbout the viewer:\n{taste[:6000]}'
+    r = converse(take(), text, WAIT_S)
+    if r is None:
+        return None
+    if '{' not in r:
+        log('claude:', r[:200])
+        return None
+    return json.loads(r[r.index('{'):r.rindex('}') + 1])
 
 
 recap_lock = threading.Lock()
@@ -197,6 +213,7 @@ seen = {}  # signature -> when it stops counting
 busy = set()  # recap keys being written
 busy_lock = threading.Lock()
 understanding = threading.Semaphore(UNDERSTANDING)
+asking = threading.Semaphore(ASKING)
 
 
 def signed(token, when, body):
@@ -226,7 +243,7 @@ class Handler(BaseHTTPRequestHandler):
 
     def do_POST(self):
         try:
-            limit = {'/understand': 32768, '/recap': 65536}.get(self.path)
+            limit = {'/understand': 32768, '/recap': 65536, '/ask': ask.BODY}.get(self.path)
             n = int(self.headers.get('Content-Length') or 0)
             if limit is None or not 0 <= n <= limit:
                 return self.answer(403 if limit is None else 413, {'error': 'Forbidden.' if limit is None else 'Too large.'})
@@ -251,6 +268,17 @@ class Handler(BaseHTTPRequestHandler):
                         busy.discard(key)
                 log(f'{time.time() - t:.1f} s recap', repr(o.get('key')), '->', (text or '')[:80])
                 return self.answer(200 if text else 502, {'text': text} if text else {'error': 'No recap.'})
+            if self.path == '/ask':
+                o = json.loads(body or b'{}')
+                if not ask.clean(o.get('question'), 300):
+                    return self.answer(400, {'error': 'No question.'})
+                if not asking.acquire(blocking=False):
+                    return self.answer(429, {'error': 'Busy.'})
+                try:
+                    got = ask.answer(o, lambda system, model: start(system, model)[0], converse, log)
+                finally:
+                    asking.release()
+                return self.answer(200 if got else 502, got or {'error': 'No answer.'})
             o = json.loads(body or b'{}')
             text = str(o.get('text', '')).strip()[:1000]  # a theme's "Not: ..." list makes it longer than speech
             if not text:

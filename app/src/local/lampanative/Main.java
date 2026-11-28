@@ -144,10 +144,10 @@ public class Main extends Activity {
     Runnable prefetch;
     // The process ends behind DDD (onStop): the state is saved, the "playing" file is on disk
     // (Progress's report of a pause or onStop still being sent, or a broadcast for it maybe queued behind this on the
-    // main thread: 1 s later, so the position isn't lost with the process)
+    // main thread: 1 s later, so the position isn't lost with the process; AskActivity over the player too)
     final Runnable endBehindPlayer = () -> {
         if (!this.stopped || this.playing == null) return;
-        if (Timeline.waitsForReport(Progress.SENDING.get(), this.ui.getLooper().getQueue().isIdle())) {
+        if (AskActivity.open > 0 || Timeline.waitsForReport(Progress.SENDING.get(), this.ui.getLooper().getQueue().isIdle())) {
             this.ui.postDelayed(this.endBehindPlayer, 1000);
         }
         else Process.killProcess(Process.myPid());
@@ -168,6 +168,7 @@ public class Main extends Activity {
     final Map<String, Timeline.Point> marks = new HashMap<>();
     final Set<String> played = new HashSet<>(); // keys DDD answered about this session: newer than the worker's
     volatile long refusedAt; // when the streams addon last refused the worker (Sources.refusedLately); 0: never
+    static int alive; // Mains in this process (UI thread): AskActivity ends one that has none
     String homeServer; // the build's HOME_SERVER, "host:port" ("" none): Claude for voice search and Story so far
     Optional<Cub.Account> cubAccount; // account(): null until files/cub is read
     long startedAt;
@@ -256,15 +257,11 @@ public class Main extends Activity {
         // still composed by the display hardware. (The GPU renderer keeps 32-bit surfaces whatever is asked: the log.)
         if (soft) getWindow().setFormat(PixelFormat.RGB_565);
         super.onCreate(saved);
+        alive++;
         configure(getIntent());
         server(this);
         Film.country = country();
-        try {
-            Bundle meta = getPackageManager().getApplicationInfo(getPackageName(), PackageManager.GET_META_DATA).metaData;
-            homeServer = meta == null ? "" : meta.getString("home_server", "");
-        } catch (PackageManager.NameNotFoundException e) {
-            homeServer = "";
-        }
+        homeServer = homeServer(this);
         // killed while DDD played: its answer comes to this restored one (the file is the one Progress reads; it is
         // cleared when the answer is in, so a fresh start never finds a playback that ended some other way)
         playing = saved == null ? null
@@ -362,6 +359,7 @@ public class Main extends Activity {
         // call the shut pool. Pending posts go too.
         closePage();
         ui.removeCallbacksAndMessages(null);
+        alive--;
         pool.shutdownNow();
         background.shutdownNow();
         audioReads.shutdownNow();
@@ -536,6 +534,15 @@ public class Main extends Activity {
         if (Net.token == null) {
             String t = readFile(new File(c.getFilesDir(), "play_token")).trim();
             Net.token = t.isEmpty() ? null : t;
+        }
+    }
+
+    static String homeServer(Context c) {
+        try {
+            Bundle meta = c.getPackageManager().getApplicationInfo(c.getPackageName(), PackageManager.GET_META_DATA).metaData;
+            return meta == null ? "" : meta.getString("home_server", "");
+        } catch (PackageManager.NameNotFoundException e) {
+            return "";
         }
     }
 

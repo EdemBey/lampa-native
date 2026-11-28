@@ -1553,6 +1553,21 @@ test('play a series\' episode: DDD\'s playlist from it on, in order, Lampa\'s ke
   assert.equal((await series(e, 'file=1&name=Foundation.S01E09.mkv')).playlist, undefined);
 });
 
+test('play a film &ask: its /stream address too, answered as an episode\'s; not asked, none', async () => {
+  torbox(ready);
+  const e = seasonEnv();
+  assert.equal((await series(e, 'file=1')).stream, undefined);
+  const { url, stream } = await series(e, 'file=1&ask=1');
+  assert.equal(url, 'https://store.torbox.app/dl/xyz', 'DDD still gets TorBox\'s link');
+  assert.match(stream, /^https:\/\/w\/stream\/\d+\/\d+\?tl=&prev=&sig=[0-9a-f]{32}$/);
+  torbox(ready);
+  const res = await worker.fetch(new Request(stream, { headers: { Range: 'bytes=1-1' } }), e);
+  assert.equal(res.status, 302);
+  assert.equal(res.headers.get('Location'), url);
+  assert.equal(e.DB.raw.prepare('SELECT count(*) n FROM timeline').get().n, 0, 'nothing marked watched');
+  assert.equal((await worker.fetch(new Request(stream.replace(/sig=./, 'sig=x')), e)).status, 403);
+});
+
 test('stream: TorBox\'s link for an address /play made; any other → 403, TorBox asked nothing', async () => {
   torbox({ ...ready, 'mylist?id': { success: true, data: season } });
   const e = seasonEnv();

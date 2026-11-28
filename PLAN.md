@@ -466,6 +466,19 @@ shaping; custom-drawn rows would only save Java heap, which is 3–6 MB (log row
      the most weight (`foryou.why`) and that film's English name from TMDB (`recs.name`, asked in the same call as
      its recommendations, 15 old seeds a run backfilled); /mine sends `because`, and the row's title reads "For you ·
      because you loved Up" while such a card is focused. Something different: its key two cards wide, keys one line.
+   - **8m. Ask about this moment** (user 2026-11-28, board AskPaused; built, not yet run on the stick): the DDD fork's `ask_intent` (branch
+     ask-and-limit) puts a row on its paused screen (Down, then OK; the mic button too, so DDD no longer gives it to
+     Alexa) and starts AskActivity with the moment filled in: a panel-sized translucent window in the same task, software
+     drawn, so DDD gets only onPause (its onStop would stop the film). The PendingIntent has to be mutable to be filled
+     in: it names our unexported activity, its own extras win, and the address told must be the one playing. One process
+     (rule 7): endBehindPlayer waits while the panel is open, and a process started for the panel alone ends 1 s after it.
+     A film's /stream address comes with /play?ask=1 (DDD plays TorBox's link itself). The home server's ask.py: subtitle
+     lines read one by one where Matroska's index says (measured on a 3 GB 40 Mbit/s 4K file: 80 lines, 0.4 MB, 82
+     requests; reading 3 minutes of it is 0.9 GB), the frame by ffmpeg through a loopback relay with a byte budget
+     (the exact one 35-54 MB, 1.1-1.9 s on an M-series Mac; the keyframe alone 11-13 MB, 0.2 s, when the exact isn't
+     there in 5 s), both 5 s at most; Claude (Sonnet, started meanwhile) then 1.8-2.3 s. PGS and MP4 have no lines to
+     read: OpenSubtitles with a key, else the frame and the film's known story. DDD's `stop_after_ms` (playing time
+     left, `end_by` "limit") came with it; nothing here sends it yet.
    - **8h. Translated subtitles** (Subs, second half) — high effort: English subtitles from OpenSubtitles (matched by
      the release's hash; an API key, ~20 downloads a day), translated by Claude on the home server (~1 min) and
      handed to DDD as an external track. Timing has to match the release, so a hash match only.

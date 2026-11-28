@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <!-- Voice search's Claude Code on a Mac at home (voice-claude.py), kept running in the user's session (the
-     keychain holds Claude Code's sign-in). Install: scp voice-claude.py voice-prompt.json <mac>:lampa-intros/ and
+     keychain holds Claude Code's sign-in). Install: scp voice-claude.py ask.py voice-prompt.json <mac>:lampa-intros/ and
      this to ~/Library/LaunchAgents/local.lampa-voice.plist there; launchctl bootstrap gui/$(id -u) <that plist>. -->
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0">
