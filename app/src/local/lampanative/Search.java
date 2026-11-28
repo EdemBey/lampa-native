@@ -2,6 +2,7 @@ package local.lampanative;
 
 import java.io.UnsupportedEncodingException;
 import java.net.URLEncoder;
+import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
@@ -31,6 +32,14 @@ final class Search {
         new Theme("With the kids", "A film the whole family will enjoy, with children"),
         new Theme("Like what I loved", "More like the films and series I loved most"),
         new Theme("On my services", "The best of what is popular on my streaming services right now"));
+
+    // The first theme, 1 December to 14 January; null the rest of the year.
+    static Theme holiday(LocalDate today) {
+        int m = today.getMonthValue();
+        if (m != 12 && (m != 1 || today.getDayOfMonth() > 14)) return null;
+        return new Theme("New Year and Christmas films", "New Year and Christmas films to watch over the holidays");
+    }
+
     static final int NOT_MAX = 40; // titles in a Something different's "Not:" (the worker reads 1000 characters)
 
     // Something different: the theme asked again without the picks shown so far (the newest NOT_MAX).
