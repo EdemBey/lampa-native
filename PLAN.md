@@ -482,7 +482,20 @@ shaping; custom-drawn rows would only save Java heap, which is 3–6 MB (log row
      the note only when the worker has it. A page without one asks the home server to write it and doesn't wait (202,
      one at a time, not again for 6 hours). Tried 2026-11-29 (Sonnet, 7–26 s, once 58 s): Home Alone, Inception, The
      Irony of Fate (Russian), Coco, Alien, an IMDb id with no article. Not on the stick yet.
-
+   - **8n. Ask about this moment** (user 2026-11-28, board AskPaused; built, not yet run on the stick): the DDD fork's `ask_intent` (branch
+     ask-and-limit) puts a row on its paused screen (Down, then OK; the mic button too, so DDD no longer gives it to
+     Alexa) and starts AskActivity with the moment filled in: a panel-sized translucent window in the same task, software
+     drawn, so DDD gets only onPause (its onStop would stop the film). The PendingIntent has to be mutable to be filled
+     in: it names our unexported activity, its own extras win, and the address told must be the one playing. One process
+     (rule 7): endBehindPlayer waits while the panel is open, and a process started for the panel alone ends 1 s after it.
+     A film's TorBox ids come with /play?ask=1 (DDD plays TorBox's link itself; an episode's are in its address); ask.py
+     signs its own /stream address of them, so nothing that opens the file crosses the plain http at home. The home server's ask.py: subtitle
+     lines read one by one where Matroska's index says (measured on a 3 GB 40 Mbit/s 4K file: 80 lines, 0.4 MB, 82
+     requests; reading 3 minutes of it is 0.9 GB), the frame by ffmpeg through a loopback relay with a byte budget
+     (the exact one 35-54 MB, 1.1-1.9 s on an M-series Mac; the keyframe alone 11-13 MB, 0.2 s, when the exact isn't
+     there 1.5 s before the end), both 5 s at most; Claude (Sonnet, started meanwhile) then 1.8-2.3 s. PGS and MP4 have no lines to
+     read: OpenSubtitles with a key, else the frame and the film's known story. DDD's `stop_after_ms` (playing time
+     left, `end_by` "limit") came with it; Kids mode sends it.
    - **8h. Translated subtitles** (Subs, second half) — high effort: English subtitles from OpenSubtitles (matched by
      the release's hash; an API key, ~20 downloads a day), translated by Claude on the home server (~1 min) and
      handed to DDD as an external track. Timing has to match the release, so a hash match only.
@@ -584,7 +597,7 @@ shaping; custom-drawn rows would only save Java heap, which is 3–6 MB (log row
     list). Checked in AOSP 11: `getPackageArchiveInfo` reads the certificate with `GET_SIGNING_CERTIFICATES`; another
     signature ends in `STATUS_FAILURE_CONFLICT`. Not run on a TV or an emulator yet (the user was watching).
 
-12. **Kids mode** (boards KidsEm, KidsTime) built 2026-11-29, not yet on a stick. A mode of the whole app, chosen when the process
+13. **Kids mode** (boards KidsEm, KidsTime) built 2026-11-29, not yet on a stick. A mode of the whole app, chosen when the process
     starts (`Main.kids`): entering and leaving commit the prefs and restart the app, so neither mode's rows or pages are in the
     other's memory. In it `account()` is null (no CUB rows, marks, grades, history), the tabs are Home and Search, ≡ opens the
     Grown-up sheet, the voice button does nothing (its understanding and recommendations can't be held to the rules),

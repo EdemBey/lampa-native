@@ -4,13 +4,10 @@ import static local.lampanative.Net.*;
 
 import android.Manifest;
 import android.content.pm.PackageManager;
-import android.media.AudioFormat;
 import android.media.AudioRecord;
-import android.media.MediaRecorder;
 import android.os.SystemClock;
 import android.util.Log;
 import android.view.View;
-import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.net.HttpURLConnection;
 import java.net.URLEncoder;
@@ -52,48 +49,18 @@ final class VoiceSearch extends Main.Part {
                 + " → Manage Installed Applications → Lampa Native.", 18, 0xff9a9a9a));
             return;
         }
-        int min = AudioRecord.getMinBufferSize(Voice.RATE, AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT);
-        AudioRecord r = new AudioRecord(MediaRecorder.AudioSource.VOICE_RECOGNITION, Voice.RATE,
-            AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT, Math.max(min, Voice.RATE * 2));
-        if (r.getState() != AudioRecord.STATE_INITIALIZED) {
-            r.release();
+        AudioRecord r = Mic.open(m);
+        if (r == null) {
             s.say("No microphone");
             return;
         }
         int ask = s.listening();
         m.recording = true;
         SearchScreen on = s;
-        new Thread(() -> {
-            ByteArrayOutputStream said = new ByteArrayOutputStream();
-            byte[] b = new byte[3200]; // 0.1 s at most a read
-            long end = System.nanoTime() + Voice.MAX_MS * 1_000_000L;
-            int shownLevel = -1;
-            try { // the microphone let go and the next press possible whatever a read throws
-                r.startRecording();
-                // not waiting for a full piece: the remote stops streaming as the button is let go, and a read waiting
-                // for one would never return (seen: stuck until the next press, which it then took too)
-                while (m.recording && System.nanoTime() < end) {
-                    int n = r.read(b, 0, b.length, AudioRecord.READ_NON_BLOCKING);
-                    if (n < 0) break;
-                    if (n == 0) {
-                        SystemClock.sleep(20);
-                        continue;
-                    }
-                    said.write(b, 0, n);
-                    int level = Voice.level(b, n);
-                    if (level != shownLevel) {
-                        shownLevel = level;
-                        m.ui.post(() -> on.level(ask, level));
-                    }
-                }
-            } catch (RuntimeException e) {
-                Log.w(Main.TAG, "voice: recording", e);
-            } finally {
-                r.release(); // stops it too
-                m.recording = false;
-            }
-            m.ui.post(() -> heard(on, ask, said.toByteArray()));
-        }, "voice").start();
+        Mic.record(r, () -> m.recording, level -> m.ui.post(() -> on.level(ask, level)), said -> {
+            m.recording = false;
+            m.ui.post(() -> heard(on, ask, said));
+        });
     }
 
     // What was said: heard by the worker, understood by Claude Code on the home server (or the worker's own model),

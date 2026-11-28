@@ -44,7 +44,8 @@ Measured on the stick (the same 39 remote presses; details in [docs/measurements
   counted from what really plays; kept through restarts, left only with a PIN. What is watched in it stays on the TV, off
   your history, resume points, play log, grades and For you. It can't lock the Fire TV itself: the Home button leaves the
   app, and the player and other apps open from there (and `adb shell pm clear` or the TV's own "Clear data" ends it).
-
+- Ask about this moment: with the DDD fork and a home server, a question about the film paused, spoken or ready-made
+  ("What did he just say?"): Claude answers from the subtitles up to the pause, the frame and the cast, nothing after it.
 - A play log (what was played, which release, how far, how it ended) and Your <year>, late November to January.
 - Settings: software or GPU drawing, a memory and CPU overlay, an internet speed test, CUB account and profile, audio languages,
   and an Update row when GitHub has a newer release (its notes; OK downloads, checks and installs it; not in a build made by hand).
@@ -123,9 +124,11 @@ Settings opens at most every four hours, and its APK when you press OK on Update
      `/learn/progress`. Its Learn button (`/learn/status`, `/learn/queue`) is hidden for now: `LEARN_BUTTON` in
      `FilmPage.java`. No extension, no line.
    - Skip times: `worker/set-theintrodb-key.sh` (TheIntroDB, more requests a day).
-   - A home server: `worker/home-server/` has Claude Code for voice search, Story so far (`voice-claude.py`) and a film's notes (`film_notes.py`, beside it) and
-     an intro finder by sound (`intro-detect.py`) and the weekly episode ratings (`imdb-ratings.py`), for a Mac at home; the plists say where the files go (the play
-
+   - A home server: `worker/home-server/` has Claude Code for voice search, Story so far (`voice-claude.py`), a film's notes
+     (`film_notes.py`, beside it) and Ask about this moment (`ask.py`; needs `ffmpeg` for the frame and
+     `~/.lampa-intros/worker`; an OpenSubtitles API key in `~/.lampa-intros/opensubtitles_key`, optional, for files without
+     text subtitles to read), an intro finder by sound (`intro-detect.py`) and the weekly episode ratings
+     (`imdb-ratings.py`), for a Mac at home; the plists say where the files go (the play
      token in `~/.lampa-intros/play_token`, the worker's address in `~/.lampa-intros/worker`). Voice search there
      runs Claude Code under your own sign-in, so check your plan allows it. Build the app with
      `HOME_SERVER=<ip>:8790` (in `app/local.env`): it then talks plain http to that address only, signing each request
@@ -154,7 +157,7 @@ anyone and spend your MDBList key).
 The app hands the film to `top.rootu.dddplayer` with the resume point and gets the position back when you leave the
 player. A [fork](https://github.com/fedossayenko/dddplayer/tree/feat/audio-lang-extra) adds what the app sends
 on top: the audio language and tracks you picked last time, skip intro/recap/credits, a next-episode card, the
-position every 30 seconds (so a power cut loses nothing), and Kids mode's time left (`stop_after_ms`: it closes by itself
+position every 30 seconds (so a power cut loses nothing), Ask about this moment on the paused screen, and Kids mode's time left (`stop_after_ms`: it closes by itself
 when that has played). Stock DDD ignores those and plays all the same: Kids mode then counts when the player closes (with
 pauses, when it can't tell them apart), and the limit shows only there.
 
@@ -174,8 +177,7 @@ ANDROID_SERIAL=<tv>:5555 tools/measure.sh local.lampanative   # memory, CPU and 
 
 - Logic lives in classes that import nothing from `android.*` and is tested on the computer's JVM first
   (`app/test`, `tools/TestRunner.java`); `Main.java` and its screens (`FilmPage`, `SourcesScreen`, `Settings`,
-  `History`, `VoiceSearch`, `Year`, `Playback`, `Posters`, `Discover`, `Episodes`, `RatingsScreen`, `SearchScreen`, `SignIn`, `KidsScreen`, each a `Main.Part`) are the view glue, `Net.java` the HTTP.
-
+  `History`, `VoiceSearch`, `Year`, `Playback`, `Posters`, `Discover`, `Episodes`, `RatingsScreen`, `SearchScreen`, `SignIn`, `KidsScreen`, each a `Main.Part`; `AskActivity`, over the player) are the view glue, `Net.java` the HTTP.
 - Every change keeps to [PLAN.md](PLAN.md)'s budgets and design rules (no libraries, no animations, nothing kept in
   memory while the player plays) and is measured on a real stick. [docs/measurements.md](docs/measurements.md) is the log of every measurement.
 - The worker: `worker/cloudflare-worker.js`, tests in `worker/native.test.js` (`node --test`, fetch mocked).

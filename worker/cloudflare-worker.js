@@ -1760,8 +1760,10 @@ async function play(request, env, ctx, hash) {
     const playlist = q.has('series')
       ? await episodesFrom(request, env, ctx, got.id, got.files, got.file, q.get('series'), got.link, q.has('probe'), kids) : [];
     await logged;
+    // stream: the film's torrent and file, for Ask about this moment (ask.py signs its own /stream address of them)
     return new Response(JSON.stringify(playlist.length
-      ? { url: playlist[0][4], ...point, playlist } : { url: got.link, ...point }), {
+      ? { url: playlist[0][4], ...point, playlist }
+      : { url: got.link, ...point, ...(q.has('ask') ? { stream: `${got.id}/${got.file.id}` } : {}) }), {
       headers: { 'Content-Type': 'application/json', 'Cache-Control': 'no-store', ...corsHeaders(request) },
     });
   } catch {

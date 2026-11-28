@@ -1,6 +1,7 @@
 // Tests for the routes lampa-native uses (GET /home, GET /card). Run: node --test 'worker/*.test.js'  (Node 22+, no dependencies; fetch is mocked)
 import { test, mock } from 'node:test';
 import assert from 'node:assert/strict';
+import { createHmac } from 'node:crypto';
 import worker from './cloudflare-worker.js';
 
 const env = { TMDB_API_KEY: 'eyJ.test.token', STREAM_ADDON: 'https://torrentio.strem.fun/', PLAY_TOKEN: 'stick-token' };
@@ -1557,6 +1558,21 @@ test('play a series\' episode: DDD\'s playlist from it on, in order, Lampa\'s ke
   assert.deepEqual(again.playlist, res.playlist, 'the same addresses every time: DDD keeps its resume point per address');
   // a film, or no series asked: one link as before
   assert.equal((await series(e, 'file=1&name=Foundation.S01E09.mkv')).playlist, undefined);
+});
+
+test('play a film &ask: its torrent and file too; the home server\'s own signed /stream address of them is answered', async () => {
+  torbox(ready);
+  const e = seasonEnv();
+  assert.equal((await series(e, 'file=1')).stream, undefined, 'not asked');
+  const { url, stream } = await series(e, 'file=1&ask=1');
+  assert.equal(url, 'https://store.torbox.app/dl/xyz', 'DDD still gets TorBox\'s link');
+  assert.match(stream, /^\d+\/\d+$/);
+  torbox(ready);
+  const sig = createHmac('sha256', 'stick-token').update(`${stream}//`).digest('hex').slice(0, 32); // ask.py's stream_url
+  const res = await worker.fetch(new Request(`https://w/stream/${stream}?tl=&prev=&sig=${sig}`, { headers: { Range: 'bytes=1-1' } }), e);
+  assert.equal(res.status, 302);
+  assert.equal(res.headers.get('Location'), url);
+  assert.equal(e.DB.raw.prepare('SELECT count(*) n FROM timeline').get().n, 0, 'nothing marked watched');
 });
 
 test('stream: TorBox\'s link for an address /play made; any other → 403, TorBox asked nothing', async () => {

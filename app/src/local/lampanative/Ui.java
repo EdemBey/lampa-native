@@ -2,6 +2,7 @@ package local.lampanative;
 
 import static local.lampanative.Net.*;
 
+import android.content.Context;
 import android.content.res.ColorStateList;
 import android.graphics.Canvas;
 import android.graphics.Color;
@@ -280,7 +281,11 @@ final class Ui {
 
     // A group the arrows never leave (a side sheet, the grade bar's pills): at its edges they stop.
     LinearLayout trapped() {
-        return new LinearLayout(m) {
+        return trapped(m);
+    }
+
+    static LinearLayout trapped(Context c) {
+        return new LinearLayout(c) {
             @Override
             public View focusSearch(View focused, int direction) {
                 View next = super.focusSearch(focused, direction);
@@ -335,15 +340,21 @@ final class Ui {
     // A sheet's row: a list row, tighter, its detail up to 3 lines (the sheet is narrow).
     LinearLayout sheetRow(CharSequence title, CharSequence detail, CharSequence end,
                                   View.OnClickListener action) {
-        LinearLayout r = row(title, detail, end, action);
-        int p12 = m.dp(12), p8 = m.dp(8);
+        return sheetRow(m, m.dp, title, detail, end, action);
+    }
+
+    // c, dp: without Main (AskActivity, over the player)
+    static LinearLayout sheetRow(Context c, float dp, CharSequence title, CharSequence detail, CharSequence end,
+                                 View.OnClickListener action) {
+        LinearLayout r = row(c, dp, title, detail, end, action);
+        int p12 = (int) (12 * dp), p8 = (int) (8 * dp);
         r.setPadding(p12, p8, p12, p8);
-        ((LinearLayout.LayoutParams) r.getLayoutParams()).bottomMargin = m.dp(4);
+        ((LinearLayout.LayoutParams) r.getLayoutParams()).bottomMargin = (int) (4 * dp);
         if (detail != null) {
             TextView d = (TextView) ((LinearLayout) (end != null ? r.getChildAt(0) : r)).getChildAt(1);
             d.setSingleLine(false);
             d.setMaxLines(3);
-            d.setPadding(0, m.dp(2), 0, 0);
+            d.setPadding(0, (int) (2 * dp), 0, 0);
         }
         return r;
     }
@@ -420,45 +431,50 @@ final class Ui {
     }
 
     LinearLayout row(CharSequence title, CharSequence detail, CharSequence end, View.OnClickListener action) {
-        LinearLayout r = new LinearLayout(m);
+        return row(m, m.dp, title, detail, end, action);
+    }
+
+    static LinearLayout row(Context c, float dp, CharSequence title, CharSequence detail, CharSequence end,
+                            View.OnClickListener action) {
+        LinearLayout r = new LinearLayout(c);
         r.setFocusable(true);
         StateListDrawable bg = new StateListDrawable();
-        bg.addState(Main.FOCUSED, shape(14 * m.dp, Color.WHITE, 0));
-        bg.addState(new int[] {android.R.attr.state_selected}, shape(14 * m.dp, 0x22ffffff, 0)); // a season shown
+        bg.addState(Main.FOCUSED, shape(dp, 14 * dp, Color.WHITE, 0));
+        bg.addState(new int[] {android.R.attr.state_selected}, shape(dp, 14 * dp, 0x22ffffff, 0)); // a season shown
         r.setBackground(bg);
-        r.setPadding(m.dp(18), m.dp(10), m.dp(18), m.dp(10));
+        r.setPadding((int) (18 * dp), (int) (10 * dp), (int) (18 * dp), (int) (10 * dp));
         LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-1, -2);
-        lp.bottomMargin = m.dp(6);
+        lp.bottomMargin = (int) (6 * dp);
         r.setLayoutParams(lp);
         LinearLayout lines = r; // the title and detail: the row itself, or its first column when there's an end label
         if (end != null) {
             r.setGravity(Gravity.CENTER_VERTICAL);
-            lines = new LinearLayout(m);
+            lines = new LinearLayout(c);
             lines.setDuplicateParentStateEnabled(true);
             r.addView(lines, new LinearLayout.LayoutParams(0, -2, 1));
         }
         lines.setOrientation(LinearLayout.VERTICAL);
-        TextView t = text(title, 18, Color.WHITE);
+        TextView t = text(c, title, 18, Color.WHITE);
         t.setTextColor(new ColorStateList(new int[][] {Main.FOCUSED, {}}, new int[] {0xff111111, Color.WHITE}));
         t.setDuplicateParentStateEnabled(true);
         t.setSingleLine();
         t.setEllipsize(TextUtils.TruncateAt.END);
         lines.addView(t);
         if (detail != null) {
-            TextView d = text(detail, 15, 0xffb0b0b0);
+            TextView d = text(c, detail, 15, 0xffb0b0b0);
             d.setTextColor(new ColorStateList(new int[][] {Main.FOCUSED, {}}, new int[] {0xff4a4a4a, 0xffb0b0b0}));
             d.setDuplicateParentStateEnabled(true);
             d.setSingleLine();
             d.setEllipsize(TextUtils.TruncateAt.END);
-            d.setPadding(0, m.dp(6), 0, 0);
+            d.setPadding(0, (int) (6 * dp), 0, 0);
             d.setTag(DETAIL); // a source row's, set again when its audio is read
             lines.addView(d);
         }
         if (end != null) {
-            TextView e = text(end, 18, Color.WHITE);
+            TextView e = text(c, end, 18, Color.WHITE);
             e.setTextColor(new ColorStateList(new int[][] {Main.FOCUSED, {}}, new int[] {0xff111111, 0xffdddddd}));
             e.setDuplicateParentStateEnabled(true);
-            e.setPadding(m.dp(16), 0, 0, 0);
+            e.setPadding((int) (16 * dp), 0, 0, 0);
             r.addView(e);
         }
         r.setOnClickListener(action);
@@ -467,10 +483,14 @@ final class Ui {
 
     // A flat round shape: fill, and a 1 dp edge when edge isn't 0.
     GradientDrawable shape(float radius, int fill, int edge) {
+        return shape(m.dp, radius, fill, edge);
+    }
+
+    static GradientDrawable shape(float dp, float radius, int fill, int edge) {
         GradientDrawable d = new GradientDrawable();
         d.setCornerRadius(radius);
         d.setColor(fill);
-        if (edge != 0) d.setStroke(Math.max(1, (int) m.dp), edge);
+        if (edge != 0) d.setStroke(Math.max(1, (int) dp), edge);
         return d;
     }
 
@@ -483,7 +503,11 @@ final class Ui {
     }
 
     TextView text(CharSequence s, int sp, int color) {
-        TextView t = new TextView(m);
+        return text(m, s, sp, color);
+    }
+
+    static TextView text(Context c, CharSequence s, int sp, int color) {
+        TextView t = new TextView(c);
         t.setText(s);
         t.setTextSize(sp);
         t.setTextColor(color);

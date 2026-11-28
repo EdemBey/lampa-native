@@ -3,11 +3,13 @@ package local.lampanative;
 import static local.lampanative.Net.*;
 
 import android.app.Activity;
+import android.app.PendingIntent;
 import android.content.ActivityNotFoundException;
 import android.content.Context;
 import android.content.Intent;
 import android.content.SharedPreferences;
 import android.net.Uri;
+import android.os.Build;
 import android.util.Log;
 import android.view.View;
 import android.widget.Toast;
@@ -45,9 +47,11 @@ final class Playback extends Main.Part {
         if (m.kids && !m.kidsScreen.mayPlay(c)) return; // Continue's too: checked, and time left today
         m.asking = true;
         String key = Timeline.key(f, season, episode);
-        // Kids mode: no point of the household's, no play log row (the worker's &kids)
+        // Kids mode: no point of the household's, no play log row (the worker's &kids), no Ask about this moment
         String path = Timeline.playPath(hash, fileIdx, name, m.kids ? "" : key, season > 0 ? Timeline.original(f) : null)
-            + (m.kids ? "&kids=1" : Timeline.playLog(Timeline.card(c), f.name(), season, episode));
+            + (m.kids ? "&kids=1" : Timeline.playLog(Timeline.card(c), f.name(), season, episode)
+                + (m.homeServer.isEmpty() ? "" : "&ask=1")); // a film's /stream address, for Ask about this moment
+
         Toast.makeText(m, "Getting the link…", Toast.LENGTH_SHORT).show();
         // Our DDD fork's skip times (intro, recap, credits) from the worker, asked alongside the link
         String skipPath = Timeline.segmentsPath(c, f.imdb(), season, episode, hash, fileIdx, name, Timeline.original(f));
@@ -111,7 +115,8 @@ final class Playback extends Main.Part {
                         }
                         startPlayer(l.url(), f.heading(season, episode), m.kids ? Kids.audio(m.kidsScreen.langs())
                             : Sources.audio(m.langs()), new Timeline.Playing(key, Timeline.card(c), season, episode, startMs,
-                            playlist), titles, stills, overviews, skip);
+                            playlist), titles, stills, overviews, skip, m.kids ? null : Ask.film(f, c, l.stream()));
+
                     });
                     return;
                 }
@@ -129,9 +134,9 @@ final class Playback extends Main.Part {
     }
 
     // titles: the playlist's (an episode and the ones after it in its torrent): DDD goes on to the next by itself.
-    // skips: the worker's skip times by "season:episode" ("0:0": a film).
+    // skips: the worker's skip times by "season:episode" ("0:0": a film). film: Ask about this moment's (Ask.film).
     void startPlayer(String url, String title, String audio, Timeline.Playing p, String[] titles,
-                             String[] stills, String[] overviews, Map<String, String> skips) {
+                             String[] stills, String[] overviews, Map<String, String> skips, String film) {
         Intent i = new Intent(Intent.ACTION_VIEW);
         i.setDataAndType(Uri.parse(url), "video/*");
         i.setPackage(DDD);
@@ -161,6 +166,8 @@ final class Playback extends Main.Part {
         i.putExtra("return_progress", true); // our DDD fork: the position while it plays too (Progress)
         // our DDD fork: the playing time left today, then it closes with end_by "limit"
         if (m.kids) i.putExtra("stop_after_ms", m.kidsScreen.left());
+        if (film != null && !m.homeServer.isEmpty()) i.putExtra("ask_intent", askIntent(film)); // our DDD fork: Ask about this moment
+
         m.playing = p;
         SharedPreferences.Editor now = m.getSharedPreferences("playing", Context.MODE_PRIVATE).edit().clear()
             .putString("now", p.toJson()).putString("url", url);
@@ -173,6 +180,14 @@ final class Playback extends Main.Part {
             m.getSharedPreferences("playing", Context.MODE_PRIVATE).edit().clear().apply(); // nothing is playing
             Toast.makeText(m, "DDD player isn't installed.", Toast.LENGTH_LONG).show();
         }
+    }
+
+    // What DDD starts from its paused screen, with the moment filled in. It can be filled in, so it has to be mutable: it
+    // names our own activity, which isn't exported, and an extra of its own (the film) beats a filled-in one; AskActivity
+    // checks the address it is told against what is playing. Only DDD gets it.
+    PendingIntent askIntent(String film) {
+        return PendingIntent.getActivity(m, 0, new Intent(m, AskActivity.class).putExtra("film", film),
+            PendingIntent.FLAG_UPDATE_CURRENT | (Build.VERSION.SDK_INT >= 31 ? PendingIntent.FLAG_MUTABLE : 0));
     }
 
     // DDD's answer: position and duration (ms), end_by "completion" or "user", and the address it stopped on (a

@@ -263,9 +263,10 @@ final class Timeline {
     }
 
     /** The worker's /play answer: TorBox's link and where to start (ms), or what to tell the user. */
-    record Link(String url, long startMs, String message, List<Episode> playlist) {
+    // stream: a film's "<TorBox torrent>/<file>" (Ask about this moment; "" none); an episode's are in its url.
+    record Link(String url, long startMs, String message, List<Episode> playlist, String stream) {
         Link(String url, long startMs, String message) {
-            this(url, startMs, message, List.of());
+            this(url, startMs, message, List.of(), "");
         }
     }
 
@@ -282,7 +283,8 @@ final class Timeline {
                     JSONArray e = a.getJSONArray(i);
                     list.add(new Episode(e.getInt(0), e.getInt(1), e.getString(2), e.getString(3), e.getString(4)));
                 }
-                return new Link(o.getString("url"), startMs(o.getLong("time"), o.getInt("percent")), null, list);
+                return new Link(o.getString("url"), startMs(o.getLong("time"), o.getInt("percent")), null, list,
+                    o.optString("stream"));
             }
             if (code == 202) {
                 return new Link(null, 0, "TorBox is downloading it: " + o.getInt("progress") + " %. Try again later.");

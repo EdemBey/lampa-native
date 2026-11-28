@@ -323,4 +323,10 @@ class TimelineTest {
         assert Timeline.waitsForReport(0, false) : "a broadcast may wait on the main thread";
         assert !Timeline.waitsForReport(0, true);
     }
+
+    // Ask about this moment: a film's torrent and file; none from an older worker or for a series.
+    void testLinkStream() {
+        assert Timeline.link(200, "{\"url\":\"https://x\",\"time\":0,\"percent\":0,\"stream\":\"11/5\"}").stream().equals("11/5");
+        assert Timeline.link(200, "{\"url\":\"https://x\",\"time\":0,\"percent\":0}").stream().isEmpty();
+    }
 }
