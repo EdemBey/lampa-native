@@ -50,16 +50,22 @@ class RatingsTest {
         List<Ratings.Row> r = Ratings.blank(List.of(new Film.Season(1, 3), new Film.Season(2, 0), new Film.Season(3, 2)), -1);
         assert r.size() == 2 && r.get(1).season() == 3 && r.get(0).score()[2] == -1 : "an empty season has no row";
         Ratings.fill(r.get(0), List.of(new Film.Episode(1, "a", 0, "", "", "", 86), new Film.Episode(3, "c", 0, "", "", "", 91),
-            new Film.Episode(4, "d", 0, "", "", "", 99)));
+            new Film.Episode(4, "d", 0, "", "", "", 99)), 0);
         assert Arrays.equals(r.get(0).score(), new int[] {86, 0, 91}) : "past the season's count: left out";
-        List<Film.Episode> counted = List.of(new Film.Episode(62, "a", 0, "", "", "", 70), new Film.Episode(63, "b", 24, "", "", "", 71));
-        Ratings.fill(r.get(1), counted); // One Piece's seasons count on
+        List<Film.Episode> counted = List.of(new Film.Episode(4, "a", 0, "", "", "", 70), new Film.Episode(5, "b", 24, "", "", "", 71));
+        Ratings.fill(r.get(1), counted, Ratings.before(r, 3)); // counted on from the 3 before, as One Piece's
+        assert Ratings.before(r, 3) == 3 && Ratings.before(r, 1) == 0;
         assert Arrays.equals(r.get(1).score(), new int[] {70, 71});
-        assert Ratings.about(counted, 2).name().equals("b") && Ratings.about(counted, 3) == null && Ratings.about(List.of(), 1) == null;
+        assert Ratings.about(counted, 2, 3).name().equals("b") && Ratings.about(counted, 3, 3) == null && Ratings.about(List.of(), 1, 0) == null;
+        List<Film.Episode> long2 = new java.util.ArrayList<>();
+        for (int n = 11; n <= 30; n++) long2.add(new Film.Episode(n, "e" + n, 0, "", "", "", n));
+        Ratings.Row second = new Ratings.Row(2, new int[20]);
+        Ratings.fill(second, long2, 10); // longer than the season before it
+        assert second.score()[0] == 11 && second.score()[19] == 30 && Ratings.about(long2, 1, 10).name().equals("e11");
         List<Film.Episode> lacks = List.of(new Film.Episode(2, "two", 0, "", "", "", 1), new Film.Episode(3, "three", 0, "", "", "", 2));
-        assert Ratings.about(lacks, 1) == null && Ratings.about(lacks, 2).name().equals("two") : "only its first is missing";
+        assert Ratings.about(lacks, 1, 5) == null && Ratings.about(lacks, 2, 5).name().equals("two") : "only its first is missing";
         List<Film.Episode> zero = List.of(new Film.Episode(0, "pilot", 0, "", "", "", 1), new Film.Episode(1, "one", 0, "", "", "", 2));
-        assert Ratings.about(zero, 1).name().equals("one") : "an episode 0 shifts nothing";
+        assert Ratings.about(zero, 1, 0).name().equals("one") : "an episode 0 shifts nothing";
     }
 
     // One season read at a time: the focused one first, then (TMDB's scores) the others on the screen, each once.

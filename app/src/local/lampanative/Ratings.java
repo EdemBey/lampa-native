@@ -1,6 +1,7 @@
 package local.lampanative;
 
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.List;
 import java.util.Set;
 import org.json.JSONArray;
@@ -28,7 +29,7 @@ final class Ratings {
         List<Row> rows = new ArrayList<>(seasons.size());
         for (Film.Season s : seasons) {
             int[] all = new int[s.episodes()];
-            java.util.Arrays.fill(all, score);
+            Arrays.fill(all, score);
             if (all.length > 0) rows.add(new Row(s.number(), all));
         }
         return rows;
@@ -68,24 +69,31 @@ final class Ratings {
     }
 
     // A season's TMDB scores into its row.
-    static void fill(Row row, List<Film.Episode> episodes) {
-        java.util.Arrays.fill(row.score(), 0);
+    // before: the episodes of the seasons before it (Ratings.before).
+    static void fill(Row row, List<Film.Episode> episodes, int before) {
+        Arrays.fill(row.score(), 0);
         for (Film.Episode e : episodes) {
-            int at = e.number() - start(episodes);
+            int at = e.number() - start(episodes, before);
             if (at >= 0 && at < row.score().length) row.score()[at] = e.vote();
         }
     }
 
-    // TMDB numbers some seasons on from the one before (One Piece's second starts at 62).
-    private static int start(List<Film.Episode> episodes) {
-        int first = episodes.get(0).number();
-        return first > episodes.size() ? first : 1; // not a season that only lacks its first
+    // TMDB numbers some seasons on from the ones before (One Piece's second starts at 62).
+    private static int start(List<Film.Episode> episodes, int before) {
+        return !episodes.isEmpty() && before > 0 && episodes.get(0).number() == before + 1 ? before + 1 : 1;
     }
 
     // A season's nth episode.
-    static Film.Episode about(List<Film.Episode> episodes, int nth) {
-        for (Film.Episode e : episodes) if (e.number() == start(episodes) + nth - 1) return e;
+    static Film.Episode about(List<Film.Episode> episodes, int nth, int before) {
+        for (Film.Episode e : episodes) if (e.number() == start(episodes, before) + nth - 1) return e;
         return null;
+    }
+
+    // How many episodes the seasons before this one have.
+    static int before(List<Row> rows, int season) {
+        int n = 0;
+        for (Row r : rows) if (r.season() < season) n += r.score().length;
+        return n;
     }
 
     // The row whose /season is read next, one at a time: the focused one (its names), then, for TMDB's scores, the

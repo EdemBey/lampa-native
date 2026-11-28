@@ -82,8 +82,8 @@ final class RatingsScreen extends Main.Part {
         title.setTypeface(m.medium);
         title.setPadding(0, m.dp(16), 0, 0);
         line.setPadding(0, m.dp(4), 0, 0);
-        screen.addView(line(title));
-        screen.addView(line(line));
+        screen.addView(line(title), -1, -2); // full width: a new text redraws itself, no layout pass
+        screen.addView(line(line), -1, -2);
         m.pushLevel(screen, "", List.of(), false);
         grid.requestFocus();
         m.load(level, "ratings " + f.imdb(), () -> {
@@ -93,9 +93,14 @@ final class RatingsScreen extends Main.Part {
                 return null;
             }
         }, got -> {
-            if (got == null) fill(Ratings.blank(f.episodes(), -1), "TMDB");
+            if (got == null) tmdb();
             else fill(got, "IMDb");
-        }, () -> fill(Ratings.blank(f.episodes(), -1), "TMDB"));
+        }, this::tmdb);
+    }
+
+    // None of IMDb's: TMDB's scores, read season by season (next())
+    void tmdb() {
+        fill(Ratings.blank(f.episodes(), -1), "TMDB");
     }
 
     private static TextView line(TextView t) {
@@ -117,7 +122,7 @@ final class RatingsScreen extends Main.Part {
     void foot() {
         int[] at = grid.cell();
         if (at == null) return;
-        Film.Episode e = Ratings.about(about.getOrDefault(at[0], List.of()), at[1]);
+        Film.Episode e = Ratings.about(about.getOrDefault(at[0], List.of()), at[1], Ratings.before(rows, at[0]));
         int score = grid.score();
         title.setText(Ratings.title(at[0], at[1], e));
         line.setText(Ratings.line(source, score, score == Ratings.best(rows), e == null ? 0 : e.runtime(),
@@ -142,7 +147,7 @@ final class RatingsScreen extends Main.Part {
                 for (Film.Episode e : got) kept.add(new Film.Episode(e.number(), e.name(), e.runtime(), "", "", "", e.vote()));
                 about.put(r.season(), kept);
                 if (tmdb) {
-                    Ratings.fill(r, got);
+                    Ratings.fill(r, got, Ratings.before(rows, r.season()));
                     grid.invalidate();
                 }
                 foot();
