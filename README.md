@@ -35,7 +35,8 @@ Measured on the stick (the same 39 remote presses; details in [docs/measurements
 - Voice search with the Fire TV remote's microphone button, and Search's themes (Something light, Like what I
   loved, On my services, …, then Something different) that recommend from your grades, marks and history.
 - A play log (what was played, which release, how far, how it ended) and Your <year>, late November to January.
-- Settings: software or GPU drawing, a memory and CPU overlay, an internet speed test, CUB account and profile, audio languages.
+- Settings: software or GPU drawing, a memory and CPU overlay, an internet speed test, CUB account and profile, audio languages,
+  and an Update row when GitHub has a newer release (its notes; OK downloads, checks and installs it; not in a build made by hand).
 
 ## How it works
 
@@ -49,7 +50,8 @@ The TV does as little as it can: the worker merges each screen into one small JS
 (TMDB, TorBox, MDBList), so none is on the TV or in the APK. Everything is yours: you deploy the worker to your own
 Cloudflare account. Besides it, the app talks to TMDB's image server, CUB (sign-in), the streams addon directly when
 the addon refuses the worker (so its address must carry no key), the home server if your build has one, Cloudflare's
-speed test server when you run Settings → Speed test, and whatever app opens YouTube links for trailers.
+speed test server when you run Settings → Speed test, GitHub (an APK from Releases only: the latest release, asked when
+Settings opens at most every four hours, and its APK when you press OK on Update), and whatever app opens YouTube links for trailers.
 
 ## You need
 
@@ -119,9 +121,15 @@ speed test server when you run Settings → Speed test, and whatever app opens Y
      `LAMPA_BIND` to the `HOME_SERVER` address in `voice-claude.plist`).
 
 5. **Updating** to a newer release: `git pull`, run `./setup.sh` again in `worker/` (it adds new bindings, tables
-   and columns, then deploys; a plain `wrangler deploy` doesn't), then `adb install -r` the new APK. An APK from
-   Releases and one you built are signed with different keys: switching between them needs `adb uninstall
-   local.lampanative` first, and then step 3 again.
+   and columns, then deploys; a plain `wrangler deploy` doesn't), then update the app. With an APK from Releases
+   (the first after v0.2.0 or later), Settings shows an **Update** row ("0.2.1 is out", with the notes, and whether the
+   worker needs `./setup.sh` first) when there is a newer one: OK downloads it from GitHub, checks its size, checksum
+   and signature, and Fire TV asks to install it. Your settings and history stay; the app closes, open it again. The
+   first time, Lampa Native has to be allowed to install apps: Settings > My Fire TV > Developer options > Install
+   unknown apps (some Fire OS 8 builds leave apps off that list: `adb shell appops set local.lampanative
+   REQUEST_INSTALL_PACKAGES allow`). Or `adb install -r` the new APK. An APK you built yourself has no Update row:
+   build the new one and `tools/install.sh` it. The two are signed with different keys, so Android refuses one over
+   the other. Switching between the two kinds needs `adb uninstall local.lampanative` first, and then step 3 again.
 
 The app shows the worker it uses and TMDB's notice under Settings → Worker and About. If you also use the
 [Lampa TorBox plugin](https://github.com/fedossayenko/lampa-torbox-en), the worker can be its CORS proxy too:

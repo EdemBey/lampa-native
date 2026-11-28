@@ -92,10 +92,11 @@ keeps only the posters on the screen (to measure). Background (DDD playing) matt
   it at the end of every step. Both are read-only (`--tools Read,Grep,Glob`, no MCP servers, no user hooks) and
   exit 1 on `VERDICT: BLOCK`. Claude also reviews in-session before its own pushes.
 - **Releases**: a tag `v*` builds the APK signed with the release key from the repo's secrets
-  (`.github/workflows/release.yml`). The key, made once and kept safe (lost = every user reinstalls):
+  (`.github/workflows/release.yml`) into a draft release: write its notes ("## New" bullets, `setup.sh` named when the
+  worker needs it: Settings → Update reads both and keeps them for hours), then `gh release edit <tag> --draft=false`. The key, made once and kept safe (lost = every user reinstalls):
   `keytool -genkeypair -keystore release.jks -alias lampa-native -keyalg RSA -keysize 4096 -validity 36500`, then
   `base64 -i release.jks | gh secret set KEYSTORE_BASE64`, `gh secret set KS_PASS`, `gh secret set KEY_ALIAS`.
-  The stick's own builds stay on the debug key (`tools/install.sh`): a release APK can't update them in place.
+  The stick's own builds stay on the debug key (`tools/install.sh`): a release APK can't update them in place, so they have no Update row (step 12).
 - Hooks: run `tools/install-hooks.sh` once per clone. It links them into `.git/hooks`; core.hooksPath is not used.
 - **On the stick: performance only** (`tools/measure.sh`), by hand when the TV is free. Never from a hook, because
   it takes over the screen.
@@ -542,6 +543,23 @@ shaping; custom-drawn rows would only save Java heap, which is 3–6 MB (log row
     the plain status); OK looks again. The label reads "Good · 175 words to Comfortable" (or "Comfortable"); beside a
     queued/building/ready status it is short ("Learn · building · Good · 175"): the button shares a row with Play,
     Sources and Trailer. No percent is shown; /mine's `learned` only tells that the extension is there.
+
+12. **Update from Settings** (canvas board Update, 2026-11-29): the Settings tab's first row "0.2.1 is out" when GitHub's
+    latest release (asked when the tab opens, at most every 4 hours, the answer kept in the settings file, cut to ~400
+    bytes; a failure is silent) is newer than this build (`Update`: "v0.2.0-5-g…" is not older than v0.2.0). Beside it
+    the notes' "## New" bullets, the size and, in orange, that the worker needs `./setup.sh` first when the notes say so.
+    **Whose releases: the build's `UPDATE_REPO`** (a manifest meta-data, as `HOME_SERVER`), which release.yml sets to
+    its own repository. A build made by hand has none: no request, no row, a line under About. No release certificate
+    is pinned in the app: a pin would be wrong in every fork, and the check that counts is the one
+    Android makes, **the download's certificate against this build's own**, made before the install (plain words when
+    it differs: a release APK signed again). OK: download to cacheDir (each redirect https on GitHub's hosts, no token),
+    size and SHA-256 against the release's digest, the archive's package, certificate and a higher versionCode, then a
+    `PackageInstaller` session (earlier unanswered ones abandoned); Android's question and its failures come through
+    the not exported `Updater.Status`. The file is deleted at once, and when Settings opens if the process ended in
+    between. Not committed when the app is no longer on the screen. Without the install permission OK opens
+    `ACTION_MANAGE_UNKNOWN_APP_SOURCES` with a Toast naming Fire TV's path (Fire OS 8.1.8.2 leaves some apps off that
+    list). Checked in AOSP 11: `getPackageArchiveInfo` reads the certificate with `GET_SIGNING_CERTIFICATES`; another
+    signature ends in `STATUS_FAILURE_CONFLICT`. Not run on a TV or an emulator yet (the user was watching).
 
 ## Needs from you
 

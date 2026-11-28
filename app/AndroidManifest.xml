@@ -11,6 +11,8 @@
     <!-- Voice search: the remote's microphone while its voice button is held (adb shell pm grant local.lampanative
          android.permission.RECORD_AUDIO grants it ahead, else Android asks at the first press). -->
     <uses-permission android:name="android.permission.RECORD_AUDIO" />
+    <!-- Settings → Update hands the downloaded APK to the installer; Android asks once to allow it for this app. -->
+    <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
     <!-- A TV app driven by the remote: no touchscreen; leanback optional because Fire OS doesn't declare it. -->
     <uses-feature android:name="android.hardware.touchscreen" android:required="false" />
     <uses-feature android:name="android.software.leanback" android:required="false" />
@@ -26,6 +28,8 @@
         <!-- networkSecurityConfig: https only; build.sh adds plain http to HOME_SERVER when the build has one. -->
         <!-- The home server, "host:port" (Main.homeServer): build.sh writes the build's HOME_SERVER here. -->
         <meta-data android:name="home_server" android:value="" />
+        <!-- Whose releases Settings → Update offers, "owner/name" on GitHub: build.sh writes the build's UPDATE_REPO. -->
+        <meta-data android:name="update_repo" android:value="" />
         <!-- Software drawing here (the default); Main switches the GPU on when Settings choose it (Android can switch
              a window's GPU on, never off). -->
         <!-- configChanges: the ones the app never reads (a keyboard or remote connecting, locale, dark mode). Android
@@ -53,5 +57,7 @@
                 <data android:scheme="http" />
             </intent-filter>
         </receiver>
+        <!-- The installer's answers to Settings → Update (Updater.Status): sent by the system to this class only. -->
+        <receiver android:name=".Updater$Status" android:exported="false" />
     </application>
 </manifest>

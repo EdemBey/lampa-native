@@ -1,0 +1,257 @@
+package local.lampanative;
+
+import android.app.PendingIntent;
+import android.content.ActivityNotFoundException;
+import android.content.BroadcastReceiver;
+import android.content.Context;
+import android.content.Intent;
+import android.content.SharedPreferences;
+import android.content.pm.PackageInfo;
+import android.content.pm.PackageInstaller;
+import android.content.pm.PackageManager;
+import android.content.pm.Signature;
+import android.net.Uri;
+import android.text.SpannableStringBuilder;
+import android.text.Spanned;
+import android.text.style.AbsoluteSizeSpan;
+import android.text.style.ForegroundColorSpan;
+import android.util.Log;
+import android.widget.LinearLayout;
+import android.widget.TextView;
+import android.widget.Toast;
+import java.io.File;
+import java.io.IOException;
+import java.io.OutputStream;
+import java.nio.file.Files;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Objects;
+import java.util.Set;
+import java.util.concurrent.atomic.AtomicBoolean;
+
+/**
+ * Settings' Update row: asks GitHub for the latest release when the Settings tab opens (at most every few hours, the answer
+ * kept in the settings file), and on OK downloads the APK, checks it (size, digest, package, signature, newer) and hands it
+ * to Android's installer. Nothing runs between two presses and nothing depends on this process surviving: Android may end
+ * it when the install permission changes and does when the update installs. The decisions are Update's.
+ */
+final class Updater extends Main.Part {
+    private static final String TAG = "update";
+    // One download a process: an activity made anew while the last one's still runs would write over its file
+    private static final AtomicBoolean FETCHING = new AtomicBoolean();
+
+    Updater(Main m) {
+        super(m);
+    }
+
+    private record Own(String version, long code, Set<Signature> certs) {}
+
+    private Own own; // read once
+    private boolean loading; // the row says "Downloading…" (no second at once)
+
+    private Own own() {
+        if (own == null) {
+            try {
+                PackageInfo p = m.getPackageManager().getPackageInfo(m.getPackageName(), PackageManager.GET_SIGNING_CERTIFICATES);
+                own = new Own(p.versionName, p.getLongVersionCode(), certs(p));
+            } catch (PackageManager.NameNotFoundException e) {
+                throw new IllegalStateException(e); // our own package
+            }
+        }
+        return own;
+    }
+
+    // The certificates this package is signed with.
+    private static Set<Signature> certs(PackageInfo p) {
+        return p.signingInfo == null ? Set.of() : new HashSet<>(List.of(p.signingInfo.getApkContentsSigners()));
+    }
+
+    // About's value.
+    String version() {
+        return Update.shown(own().version());
+    }
+
+    // No UPDATE_REPO in the build: never asks, no row.
+    boolean byHand() {
+        return m.updateRepo.isEmpty();
+    }
+
+    // The kept release when it is newer than this build, else null (none asked yet, none usable: no row).
+    Update.Release latest() {
+        Update.Release r = byHand() ? null : Update.Release.of(m.settings().getString("update", ""));
+        return r != null && Update.newer(r.tag(), own().version()) ? r : null;
+    }
+
+    private File apk() {
+        return new File(m.getCacheDir(), "update.apk");
+    }
+
+    // The Settings tab opens: GitHub asked when the kept answer is old; the row comes (or goes) with its answer. A failed
+    // one keeps the last and isn't asked again at once.
+    void check() {
+        if (byHand()) return;
+        //noinspection ResultOfMethodCallIgnored: mostly not there; left when the process ended in a download
+        if (!loading && !FETCHING.get()) apk().delete();
+        SharedPreferences p = m.settings();
+        long now = System.currentTimeMillis();
+        if (!Update.due(now, p.getLong("update_at", 0))) return;
+        p.edit().putLong("update_at", now).apply();
+        m.load(null, "update check", () -> {
+            Net.Answer a = Net.send(Net.open(Update.api(m.updateRepo), 15000), null, null);
+            if (a.code() != 200) throw new Net.Status(a.code());
+            return Update.parse(a.body());
+        }, got -> {
+            Update.Release before = latest();
+            p.edit().putString("update", got == null ? "" : got.json()).apply();
+            if (!Objects.equals(before, latest())) redraw();
+        }, () -> { });
+    }
+
+    // The tab's rows again, only while the focus is on them (drawing them takes it): on the tabs, or on a sheet over
+    // them, it stays there, and the row comes when they are next drawn.
+    private void redraw() {
+        LinearLayout list = m.settingsScreen.settingsList;
+        if (m.overlay == null && list != null && list.hasFocus()) m.settingsScreen.settingsAgain();
+    }
+
+    // The tab's first row, when there is something to update to.
+    void row(LinearLayout list, TextView help) {
+        Update.Release r = latest();
+        if (r == null) return;
+        SpannableStringBuilder s = new SpannableStringBuilder(Update.headline(r, own().version()));
+        s.setSpan(new ForegroundColorSpan(0xffffffff), 0, s.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+        for (String line : Update.detail(r)) paragraph(s, line);
+        String warn = Update.warn(r, !m.getPackageManager().canRequestPackageInstalls());
+        if (!warn.isEmpty()) {
+            int from = paragraph(s, warn);
+            s.setSpan(new ForegroundColorSpan(0xfff39c12), from, s.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+            s.setSpan(new AbsoluteSizeSpan(15, true), from, s.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+        }
+        m.settingsScreen.setting(list, help, "Update", value(r), s, v -> install(r, (TextView) ((LinearLayout) v).getChildAt(1)));
+    }
+
+    // text after a 10 dp gap (a small blank line), and where it starts.
+    private static int paragraph(SpannableStringBuilder s, String text) {
+        int gap = s.length() + 1;
+        s.append("\n\n").append(text);
+        s.setSpan(new AbsoluteSizeSpan(9, true), gap, gap + 1, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+        return gap + 1;
+    }
+
+    private CharSequence value(Update.Release r) {
+        if (loading) return "Downloading…";
+        SpannableStringBuilder s = new SpannableStringBuilder(Update.out(r));
+        s.setSpan(new Ui.Tint(Home.GREEN, 0xff0a7d3e), 0, s.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+        return s;
+    }
+
+    // OK on the row. Without the install permission Android's screen for it opens first (the process may end there; the
+    // next OK carries on).
+    private void install(Update.Release r, TextView value) {
+        if (loading) return;
+        if (!m.getPackageManager().canRequestPackageInstalls()) {
+            allow();
+            return;
+        }
+        loading = true;
+        value.setText(value(r));
+        Own o = own();
+        m.load(null, "update", () -> fetch(r, o), problem -> done(r, value, problem),
+            () -> done(r, value, "Couldn't install the update. Try again later."));
+    }
+
+    private void done(Update.Release r, TextView value, String problem) {
+        loading = false;
+        if (problem != null && !m.stopped) Toast.makeText(m, problem, Toast.LENGTH_LONG).show();
+        if (value.isAttachedToWindow()) value.setText(value(r));
+        else redraw(); // the rows drawn again meanwhile
+    }
+
+    // Android's screen for letting this app install apps. Fire OS may have none, or leave this app off its list: the
+    // Toast says where the switch is either way.
+    private void allow() {
+        Toast.makeText(m, Update.ALLOW, Toast.LENGTH_LONG).show();
+        try {
+            m.startActivity(new Intent(android.provider.Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,
+                Uri.parse("package:" + m.getPackageName())));
+        } catch (ActivityNotFoundException | SecurityException e) {
+            Log.w(TAG, "no screen for installs", e);
+        }
+    }
+
+    // On the pool: download, check, then the installer's session; null when Android has the APK (it asks the user next)
+    // or nobody is looking any more, else why not, in plain words. The file is in cacheDir only for that long.
+    private String fetch(Update.Release r, Own o) {
+        if (!FETCHING.compareAndSet(false, true)) return "Already downloading.";
+        File apk = apk();
+        try {
+            if (!Net.download(r.url(), apk, r.size(), Update::github).equals(r.sha256())) {
+                return "The download doesn't match GitHub's checksum, so it wasn't installed.";
+            }
+            PackageInfo p = m.getPackageManager().getPackageArchiveInfo(apk.getPath(), PackageManager.GET_SIGNING_CERTIFICATES);
+            if (p == null) return "Couldn't read the download, so it wasn't installed.";
+            String why = Update.refusal(p.packageName, p.getLongVersionCode(), certs(p), m.getPackageName(), o.code(), o.certs());
+            if (why != null) return why;
+            if (m.stopped || m.isDestroyed()) return null; // a film plays, or Home: Android lets no one ask from there
+            commit(apk, r.size());
+            return null;
+        } catch (IOException e) {
+            Log.w(TAG, "update", e);
+            return "Couldn't download the update. Try again later.";
+        } finally {
+            //noinspection ResultOfMethodCallIgnored: gone or never there
+            apk.delete();
+            FETCHING.set(false);
+        }
+    }
+
+    // The APK copied into an install session; Android answers Status below.
+    private void commit(File apk, long size) throws IOException {
+        PackageInstaller installer = m.getPackageManager().getPackageInstaller();
+        // one left unanswered (Home pressed on Android's question, the process ended) keeps its copy of the APK for days
+        for (PackageInstaller.SessionInfo left : installer.getMySessions()) installer.abandonSession(left.getSessionId());
+        PackageInstaller.SessionParams params = new PackageInstaller.SessionParams(PackageInstaller.SessionParams.MODE_FULL_INSTALL);
+        params.setAppPackageName(m.getPackageName());
+        params.setSize(size);
+        int id = installer.createSession(params);
+        try (PackageInstaller.Session session = installer.openSession(id)) {
+            try (OutputStream out = session.openWrite("update", 0, size)) {
+                Files.copy(apk.toPath(), out);
+                session.fsync(out);
+            }
+            // explicit (our class) and mutable (the installer adds the status to it; on Android 11 all are, the bit is
+            // Android 12's)
+            session.commit(PendingIntent.getBroadcast(m, 0, new Intent(m, Status.class),
+                PendingIntent.FLAG_MUTABLE | PendingIntent.FLAG_UPDATE_CURRENT).getIntentSender());
+        } catch (IOException | RuntimeException e) {
+            installer.abandonSession(id);
+            throw e;
+        }
+    }
+
+    /** The installer's answers (not exported: only the system sends them, through the PendingIntent above). */
+    public static final class Status extends BroadcastReceiver {
+        @Override
+        @SuppressWarnings("deprecation") // getParcelableExtra(name): the typed one is Android 13
+        public void onReceive(Context c, Intent i) {
+            int status = i.getIntExtra(PackageInstaller.EXTRA_STATUS, PackageInstaller.STATUS_FAILURE);
+            String say;
+            if (status == PackageInstaller.STATUS_PENDING_USER_ACTION) { // Fire TV's "Do you want to install this update?"
+                Intent ask = i.getParcelableExtra(Intent.EXTRA_INTENT);
+                try {
+                    if (ask == null) throw new ActivityNotFoundException("no EXTRA_INTENT");
+                    c.startActivity(ask.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
+                    return;
+                } catch (ActivityNotFoundException | SecurityException e) {
+                    Log.w(TAG, "no screen to confirm", e);
+                    say = "This TV can't ask to install the update. Use adb (README, Updating).";
+                }
+            } else if (status == PackageInstaller.STATUS_SUCCESS) { // in the updated app: Android closed this one
+                say = "Lampa Native is updated. Open it again.";
+            } else {
+                say = Update.failed(status, i.getStringExtra(PackageInstaller.EXTRA_STATUS_MESSAGE));
+            }
+            if (say != null) Toast.makeText(c, say, Toast.LENGTH_LONG).show();
+        }
+    }
+}
