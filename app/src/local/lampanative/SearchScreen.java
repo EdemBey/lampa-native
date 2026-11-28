@@ -289,6 +289,8 @@ final class SearchScreen extends Main.Part {
             if (badge != null) sure.put(Timeline.card(f.card()), badge);
             cards.add(f.card());
         }
+        // a pick on one of your services first (the model's order kept within each): what you can watch now leads
+        if (a.intent().equals("recommend")) cards.sort(java.util.Comparator.comparing(c -> !sure.containsKey(Timeline.card(c))));
         show(text, cards);
         theme = t;
         if (t != null) { // a theme: Something different asks it again without these
