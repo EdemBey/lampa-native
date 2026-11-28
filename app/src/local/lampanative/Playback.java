@@ -115,7 +115,7 @@ final class Playback extends Main.Part {
                         }
                         startPlayer(l.url(), f.heading(season, episode), m.kids ? Kids.audio(m.kidsScreen.langs())
                             : Sources.audio(m.langs()), new Timeline.Playing(key, Timeline.card(c), season, episode, startMs,
-                            playlist), titles, stills, overviews, skip, m.kids ? null : Ask.film(f, c, l.stream()));
+                            playlist), titles, stills, overviews, skip, m.kids || m.homeServer.isEmpty() ? null : Ask.film(f, c, l.stream()));
 
                     });
                     return;

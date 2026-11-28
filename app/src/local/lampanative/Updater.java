@@ -11,6 +11,7 @@ import android.content.pm.PackageInstaller;
 import android.content.pm.PackageManager;
 import android.content.pm.Signature;
 import android.net.Uri;
+import android.os.Build;
 import android.text.SpannableStringBuilder;
 import android.text.Spanned;
 import android.text.style.AbsoluteSizeSpan;
@@ -222,7 +223,7 @@ final class Updater extends Main.Part {
             // explicit (our class) and mutable (the installer adds the status to it; on Android 11 all are, the bit is
             // Android 12's)
             session.commit(PendingIntent.getBroadcast(m, 0, new Intent(m, Status.class),
-                PendingIntent.FLAG_MUTABLE | PendingIntent.FLAG_UPDATE_CURRENT).getIntentSender());
+                (Build.VERSION.SDK_INT >= 31 ? PendingIntent.FLAG_MUTABLE : 0) | PendingIntent.FLAG_UPDATE_CURRENT).getIntentSender());
         } catch (IOException | RuntimeException e) {
             installer.abandonSession(id);
             throw e;
