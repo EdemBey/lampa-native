@@ -15,7 +15,7 @@ record Film(String name, String original, String line, String overview, List<Sco
             String collection, List<Home.Card> parts, String trailer, int runtime, List<Home.Card> similar,
             String where) {
 
-    // Settings → Country ("" none): /card's where to watch ("On Netflix · Disney+  (JustWatch)", "" none). Set at start;
+    // Settings → Country ("" none): /card's where to watch ("On Netflix · Disney+", "" none). Set at start;
     // a new country restarts the app. ponytail: a static as Home.worker is; a parameter if it ever changes in-process
     static String country = "";
 

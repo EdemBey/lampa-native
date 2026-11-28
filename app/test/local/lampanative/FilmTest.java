@@ -29,7 +29,7 @@ class FilmTest {
     void testWhere() throws Exception {
         String base = "{\"name\": \"F\", \"original\": \"\", \"line\": \"\", \"overview\": \"\", \"scores\": [], "
             + "\"seasons\": [], \"people\": \"\"";
-        assert Film.parse(base + ", \"where\": \"On Netflix  (JustWatch)\"}").where().equals("On Netflix  (JustWatch)");
+        assert Film.parse(base + ", \"where\": \"On Netflix\"}").where().equals("On Netflix");
         assert Film.parse(base + "}").where().isEmpty();
     }
 

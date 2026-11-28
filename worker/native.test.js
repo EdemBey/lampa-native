@@ -120,11 +120,12 @@ test('film page: where to watch it in ?country=, subscription and free services 
     BG: { flatrate: [s('SkyShowtime', 9), s('Netflix', 1), s('Amazon Prime Video', 3), s('Apple TV Amazon Channel', 6)],
       free: [s('Netflix', 1)], ads: [s('Disney Plus', 5), s('Netflix Standard with Ads', 2), s('Hulu')],
       rent: [s('Google Play Movies', 4)] },
-    US: { flatrate: [s('Peacock Premium', 1), s('Peacock Premium Plus', 2)] } } } } });
-  assert.equal((await (await card('tv/9?country=BG')).json()).where, 'On Netflix · Prime Video · Disney+ · Apple TV  (JustWatch)',
+    US: { flatrate: [s('Peacock Premium', 1), s('Peacock Premium Plus', 2), s('Paramount Plus', 3),
+      s('Paramount Plus Essential', 4), s('Paramount+ Amazon Channel', 5), s('Paramount Plus Apple TV Channel ', 6)] } } } } });
+  assert.equal((await (await card('tv/9?country=BG')).json()).where, 'On Netflix · Prime Video · Disney+ · Apple TV',
     'ad tiers and channels are their service; 4 at most; no rent or buy');
   assert.ok(asked[0].includes('recommendations,watch/providers'), 'the same TMDB call');
-  assert.equal((await (await card('tv/9?country=US')).json()).where, 'On Peacock  (JustWatch)', 'its tiers: once');
+  assert.equal((await (await card('tv/9?country=US')).json()).where, 'On Peacock · Paramount+', 'its plans and stores: once');
   assert.equal((await (await card('tv/9?country=FR')).json()).where, '', 'nothing in that country');
   asked.length = 0;
   assert.equal((await (await card('tv/9?country=bg%27')).json()).where, '', 'not a country code');

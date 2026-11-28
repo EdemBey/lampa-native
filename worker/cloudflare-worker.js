@@ -685,32 +685,36 @@ const SHOW = [['imdb', 'IMDb', (v) => v.toFixed(1)], ['tomatoes', 'RT', (v) => v
   ['letterboxd', 'LB', (v) => v.toFixed(1)]];
 
 // Where to watch it in the country (?country=BG, the stick's Settings → Country), the page's line ready to draw:
-// "On Netflix · Disney+  (JustWatch)" ("" none). TMDB's watch/providers is JustWatch's data, which TMDB asks be
-// named. Subscription and free services only (renting or buying it is what the sources are for), JustWatch's order,
-// each service once: its ad tier and its resale on another store are the same service ("Netflix Standard with Ads",
-// "Apple TV Amazon Channel", "Peacock Premium Plus": US, GB, DE, measured 2026-11-28), at most 4 (one line).
-const SERVICE_NAMES = { 'Amazon Prime Video': 'Prime Video', 'Disney Plus': 'Disney+', 'Apple TV Plus': 'Apple TV' };
-const serviceName = (n) => {
-  const s = n.replace(/ (Standard |Basic )?with Ads$| Premium( Plus)?$| Free$/i, '').replace(/ (Amazon|Apple TV|Roku Premium) Channel$/, '');
-  return SERVICE_NAMES[s] || s;
-};
+// "On Netflix · Disney+" ("" none). TMDB's watch/providers is JustWatch's data (credited in Settings → About).
+// Subscription and free services only (renting or buying it is what the sources are for), JustWatch's order, each
+// service once: its ad tier, plan or resale on another store is the same service ("Netflix Standard with Ads",
+// "Apple TV Amazon Channel", "Paramount Plus Essential", "Paramount+": US, GB, DE, measured 2026-11-28), at most 4.
+const SERVICE_NAMES = { 'Amazon Prime Video': 'Prime Video', 'Disney Plus': 'Disney+', 'Apple TV Plus': 'Apple TV',
+  'Paramount Plus': 'Paramount+' };
+const TIER = / (standard |basic )?with ads$| with showtime$| (amazon|apple tv|roku premium) channel$| premium( plus)?$| essential$| kids$| free$/;
+const serviceKey = (n) => n.toLowerCase().replace(/\+/g, ' plus').replace(/\s+/g, ' ').trim().replace(TIER, '');
 const countryOf = (request) => {
   const c = new URL(request.url).searchParams.get('country') || '';
   return /^[A-Z]{2}$/.test(c) ? c : '';
 };
-function whereToWatch(byCountry, country) {
-  const p = country ? byCountry?.[country] : null;
-  const names = [...new Set([...(p?.flatrate || []), ...(p?.free || []), ...(p?.ads || [])]
-    .sort((a, b) => (a.display_priority ?? 99) - (b.display_priority ?? 99)).map((s) => serviceName(s.provider_name)))];
-  return names.length ? `On ${names.slice(0, 4).join(' · ')}  (JustWatch)` : '';
+function whereToWatch(p) {
+  const names = new Map(); // key -> the name of its first (JustWatch's order)
+  for (const s of [...(p?.flatrate || []), ...(p?.free || []), ...(p?.ads || [])]
+    .sort((a, b) => (a.display_priority ?? 99) - (b.display_priority ?? 99))) {
+    const key = serviceKey(s.provider_name);
+    if (!names.has(key)) names.set(key, s.provider_name.trim().replace(new RegExp(TIER.source, 'i'), ''));
+  }
+  const shown = [...names.values()].slice(0, 4).map((n) => SERVICE_NAMES[n] || n);
+  return shown.length ? `On ${shown.join(' · ')}` : '';
 }
 
 async function filmCard(request, env, type, id) {
+  const country = countryOf(request);
   const mdbType = type === 'tv' ? 'show' : 'movie';
   const [res, r] = await Promise.all([
     // watch/providers: every country's (no filter in an append): only asked with a country
     tmdb(env, `${type}/${id}`, '&append_to_response=credits,external_ids,videos,recommendations'
-      + (countryOf(request) ? ',watch/providers' : '')),
+      + (country ? ',watch/providers' : '')),
     fetch(`https://api.mdblist.com/tmdb/${mdbType}/${id}?apikey=${env.MDBLIST_API_KEY}`, within())
       .then((x) => (x.ok ? x.json() : {})).then(ratingsOf).catch(() => ({})), // no scores beats no page
   ]);
@@ -773,7 +777,7 @@ async function filmCard(request, env, type, id) {
     parts,
     trailer,
     runtime: type === 'movie' && m.runtime > 0 ? m.runtime : 0,
-    where: whereToWatch(m['watch/providers']?.results, countryOf(request)),
+    where: whereToWatch(m['watch/providers']?.results?.[country]),
     similar: (m.recommendations?.results || []).filter((p) => p.poster_path && (p.vote_count || 0) >= 50
       && (p.release_date || p.first_air_date || '9') <= new Date().toISOString().slice(0, 10))
       .slice(0, 14).map((p) => cardOf(p, p.media_type || type)),
