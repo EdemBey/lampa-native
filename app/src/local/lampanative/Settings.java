@@ -171,6 +171,9 @@ final class Settings extends Main.Part {
                 showCountries();
                 if (sheet) m.overlayBack = () -> showSettings("Country");
             });
+        setting(list, help, "Kids mode", KidsScreen.prefs(m).contains("pin") ? "Off" : "Not set up", "A simpler Home with films and "
+            + "series rated for kids, in the audio you pick, for some time a day. Only a PIN leaves it. OK sets it up and starts it.",
+            v -> m.kidsScreen.setup(sheet ? () -> showSettings("Kids mode") : null));
         long now = SystemClock.elapsedRealtime();
         if (now - torboxAt < 60_000) return; // the tab's rows drawn again after a sub-sheet: no new request, no "…"
         torboxAt = now;

@@ -42,10 +42,12 @@ final class Playback extends Main.Part {
             Toast.makeText(m, "Still getting the link…", Toast.LENGTH_SHORT).show();
             return;
         }
+        if (m.kids && !m.kidsScreen.mayPlay(c)) return; // Continue's too: checked, and time left today
         m.asking = true;
         String key = Timeline.key(f, season, episode);
-        String path = Timeline.playPath(hash, fileIdx, name, key, season > 0 ? Timeline.original(f) : null)
-            + Timeline.playLog(Timeline.card(c), f.name(), season, episode);
+        // Kids mode: no point of the household's, no play log row (the worker's &kids)
+        String path = Timeline.playPath(hash, fileIdx, name, m.kids ? "" : key, season > 0 ? Timeline.original(f) : null)
+            + (m.kids ? "&kids=1" : Timeline.playLog(Timeline.card(c), f.name(), season, episode));
         Toast.makeText(m, "Getting the link…", Toast.LENGTH_SHORT).show();
         // Our DDD fork's skip times (intro, recap, credits) from the worker, asked alongside the link
         String skipPath = Timeline.segmentsPath(c, f.imdb(), season, episode, hash, fileIdx, name, Timeline.original(f));
@@ -93,14 +95,23 @@ final class Playback extends Main.Part {
                         if (m.stopped || level != null && !m.alive(level)) return;
                         // Continue plays it again (Last)
                         // ponytail: ~150 B a film played, in their own file (settings stays small); trim past ~1000
-                        m.getSharedPreferences("last", Context.MODE_PRIVATE).edit().putString(Timeline.card(c),
+                        if (m.kids && !m.kidsScreen.mayPlay(c)) return; // the time while the link came
+                        m.kept("last").edit().putString(Timeline.card(c),
                             new Timeline.Last(season, episode, hash, fileIdx, name).save()).apply();
                         m.addHistory(c);
                         String[] titles = l.playlist().stream().map(e -> f.heading(e.season(), e.episode()))
                             .toArray(String[]::new);
-                        startPlayer(l.url(), f.heading(season, episode), Sources.audio(m.langs()),
-                            new Timeline.Playing(key, Timeline.card(c), season, episode, l.startMs(), l.playlist()),
-                            titles, stills, overviews, skip);
+                        long startMs = l.startMs();
+                        List<Timeline.Episode> playlist = l.playlist();
+                        if (m.kids) {
+                            Timeline.Point at = m.kidsScreen.point(key);
+                            startMs = Timeline.startMs(at.time(), at.percent());
+                            playlist = Kids.keyed(playlist, f);
+                            m.kidsScreen.started(f, c, season, episode);
+                        }
+                        startPlayer(l.url(), f.heading(season, episode), m.kids ? Kids.audio(m.kidsScreen.langs())
+                            : Sources.audio(m.langs()), new Timeline.Playing(key, Timeline.card(c), season, episode, startMs,
+                            playlist), titles, stills, overviews, skip);
                     });
                     return;
                 }
@@ -141,16 +152,20 @@ final class Playback extends Main.Part {
         if (!audio.isEmpty()) i.putExtra("audio_lang", audio); // our DDD fork: this film's audio, "ru,uk"
         // Our DDD fork: the film's or series' tracks and speed as DDD last answered them (onActivityResult). The audio
         // key goes even empty: DDD then carries a track picked now on to the playlist's next episodes.
-        SharedPreferences tracks = m.getSharedPreferences("tracks", Context.MODE_PRIVATE);
+        SharedPreferences tracks = m.kept("tracks");
         i.putExtra("audio_track", tracks.getString(p.card() + " audio", ""));
         String sub = tracks.getString(p.card() + " sub", null);
         if (sub != null) i.putExtra("subtitle_track", sub);
         if (tracks.contains(p.card() + " speed")) i.putExtra("speed", tracks.getFloat(p.card() + " speed", 1f));
         i.putExtra("return_result", true); // else DDD sends nothing back
         i.putExtra("return_progress", true); // our DDD fork: the position while it plays too (Progress)
+        // our DDD fork: the playing time left today, then it closes with end_by "limit"
+        if (m.kids) i.putExtra("stop_after_ms", m.kidsScreen.left());
         m.playing = p;
-        m.getSharedPreferences("playing", Context.MODE_PRIVATE).edit()
-            .putString("now", p.toJson()).putString("url", url).apply();
+        SharedPreferences.Editor now = m.getSharedPreferences("playing", Context.MODE_PRIVATE).edit().clear()
+            .putString("now", p.toJson()).putString("url", url);
+        if (m.kids) m.kidsScreen.counting(now, url, p.startMs());
+        now.apply();
         try {
             m.startActivityForResult(i, PLAY);
         } catch (ActivityNotFoundException e) {
@@ -169,23 +184,30 @@ final class Playback extends Main.Part {
         m.playing = null;
         // Its answer carries the final position: the reports of Progress end with the playback (else its address
         // would stay good for any later broadcast that knew it)
+        if (request == PLAY && m.kids) m.kidsScreen.ended(data);
         if (request == PLAY) m.getSharedPreferences("playing", Context.MODE_PRIVATE).edit().clear().apply();
-        if (request != PLAY || started == null || result != Activity.RESULT_OK || data == null) return;
+        if (request != PLAY || started == null) return;
+        if (result == Activity.RESULT_OK && data != null) answered(started, data);
+        if (m.kids) m.kidsScreen.afterPlay(started.card());
+    }
+
+    private void answered(Timeline.Playing started, Intent data) {
         String at = data.getData() == null ? null : data.getData().toString();
         Timeline.Playing p = started.at(at);
         for (Timeline.Episode e : started.before(at)) {
             m.marks.put(e.key(), new Timeline.Point(0, 0, 100));
             m.played.add(e.key());
+            if (m.kids) m.kidsScreen.watched(e);
         }
         if (p != started) { // Continue goes on from the episode DDD stopped on, the same release
-            SharedPreferences last = m.getSharedPreferences("last", Context.MODE_PRIVATE);
+            SharedPreferences last = m.kept("last");
             Timeline.Last was = Timeline.Last.of(last.getString(p.card(), null));
             Timeline.Episode e = started.playlist().stream().filter(x -> x.key().equals(p.key())).findFirst().orElseThrow();
             if (was != null) last.edit().putString(p.card(), new Timeline.Last(e.season(), e.episode(), was.hash(), -1,
                 e.name()).save()).apply();
         }
         // The tracks and speed it played with, for the next time (startPlayer). No speed: DDD's default.
-        SharedPreferences.Editor tracks = m.getSharedPreferences("tracks", Context.MODE_PRIVATE).edit();
+        SharedPreferences.Editor tracks = m.kept("tracks").edit();
         String audio = data.getStringExtra("audio_track"), sub = data.getStringExtra("subtitle_track");
         if (audio != null) tracks.putString(p.card() + " audio", audio);
         if (sub != null) tracks.putString(p.card() + " sub", sub);
@@ -199,6 +221,10 @@ final class Playback extends Main.Part {
         m.marks.put(p.key(), new Timeline.Point((int) t[0], (int) t[1], (int) t[2]));
         m.played.add(p.key());
         m.filmPage.remark(); // the episode's row under the sources
+        if (m.kids) { // stays on the TV: no grade asked, nothing sent
+            KidsScreen.save(m, p, t);
+            return;
+        }
         if (p.season() == 0 && t[2] >= 90 && !m.cub.grades().containsKey(p.card()) && m.account() != null) {
             m.filmPage.askGradeFor = p.card();
             m.filmPage.askGrade();

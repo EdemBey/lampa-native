@@ -77,9 +77,21 @@ final class FilmPage extends Main.Part {
         m.pushLevel(sv, c.backdrop(), pics, sources == null);
         m.restoring = sources != null;
 
-        m.load(null, "film " + c.id(), () -> Film.parse(new String(read(Film.url(c)), StandardCharsets.UTF_8)), f -> {
+        m.load(null, "film " + c.id(), () -> {
+            String no = m.kids ? m.kidsScreen.refusal(c) : null; // every way to a title in Kids mode comes through here
+            if (no != null) return new Shown(null, no);
+            Film f = Film.parse(new String(read(Film.url(c)), StandardCharsets.UTF_8));
+            return new Shown(m.kids ? Kids.page(f) : f, null);
+        }, shown -> {
             m.restoring = false;
             if (!m.alive(sv)) return;
+            if (shown.no() != null) {
+                info.removeAllViews();
+                info.addView(m.ux.text(shown.no(), 22, Color.WHITE));
+                return;
+            }
+            Film f = shown.f();
+            if (m.kids) m.kidsScreen.allowed.add(Timeline.card(c));
             // A film's first sources into the disk cache while the page is read, so Watch shows them at
             // once (a series waits for its episode). Before the page's photos and posters on the pool.
             if (c.type().equals("movie") && !f.imdb().isEmpty() && m.pageTop == sv
@@ -98,6 +110,8 @@ final class FilmPage extends Main.Part {
         }, () -> m.restoring = false); // the page keeps what the card gave it
         // ponytail: a restore whose /card fails stays without its backdrop; Back and in again shows it
     }
+
+    record Shown(Film f, String no) {} // a page's film, or why it isn't shown (Kids mode)
 
     // The top level's backdrop: from the network the first time, from the disk cache when Back returns to it.
     void showBackdrop(long t) {
@@ -170,11 +184,11 @@ final class FilmPage extends Main.Part {
         boolean watchable = f.watchable(series); // a series with no episodes yet: none
         // Settings → Play picks: Best cached: a film's ▶ Play starts the release picked
         // for it (pickSource, under the buttons), Sources lists them all
-        boolean picks = !series && m.picks();
+        boolean picks = !series && m.picks() && !m.kids; // Kids mode finds it at OK (showSources)
         TextView plays = m.ux.text("", 15, 0xffdddddd);
         if (watchable) {
             Sources.Source[] best = new Sources.Source[1]; // ▶ Play's release, once the first sources are read
-            TextView watch = m.ux.button(picks ? "▶  Play" : "▶  Watch", v -> {
+            TextView watch = m.ux.button(picks || m.kids && !series ? "▶  Play" : "▶  Watch", v -> {
                 if (series) new Episodes(m, f, c, Timeline.resume(f.episodes(), (s, e) -> m.marks.get(Timeline.key(f, s, e)))).show();
                 else if (best[0] != null) m.playback.play(f, c, 0, 0, best[0].hash(), best[0].fileIdx(), best[0].title(), Ui.levelOf(column));
                 else m.sourcesScreen.showSources(f, c, 0, 0, null, false); // none cached, or not read yet
@@ -202,7 +216,7 @@ final class FilmPage extends Main.Part {
         }
         // Story so far: a series with episodes watched before the one Continue goes on with. Its tag shows it
         // once the marks are known (remark), as Continue's
-        if (series && loaded && watchable) {
+        if (series && loaded && watchable && !m.kids) {
             Supplier<List<int[]>> last = () -> Film.before(f.episodes(),
                 Timeline.continueTo(true, f, m.marks::get, last(c)), 3);
             TextView story = m.ux.button("Story so far", v -> {
@@ -808,13 +822,17 @@ final class FilmPage extends Main.Part {
 
     // The source last played of this film or series (play() keeps it), or null.
     Timeline.Last last(Home.Card c) {
-        return Timeline.Last.of(m.getSharedPreferences("last", Context.MODE_PRIVATE).getString(Timeline.card(c), null));
+        return Timeline.Last.of(m.kept("last").getString(Timeline.card(c), null));
     }
 
     // The worker's points for a film or a series' episodes (one D1 read, ~0.2 s, Lampa's too): the marks.
     // ponytail: each remark() hashes every episode's key again (~3000 on a 1000-episode series, a few ms, only when
     // marks come); keep the keys per film if that shows up
     void loadMarks(Film f) {
+        if (m.kids) {
+            m.kidsScreen.loadMarks();
+            return;
+        }
         m.load(null, "marks", () -> {
             Answer a = m.ask("/timeline?hash=" + Timeline.keys(f), null); // up to 1000 keys: off the UI thread
             if (a.code() != 200) throw new IOException("HTTP " + a.code());

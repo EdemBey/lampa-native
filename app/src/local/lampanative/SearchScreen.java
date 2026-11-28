@@ -65,7 +65,7 @@ final class SearchScreen extends Main.Part {
         query.setSingleLine();
         query.setEllipsize(TextUtils.TruncateAt.START); // a long query keeps its end in view
         left.addView(query, m.dp(336), m.dp(56)); // the keyboard's width: the results don't move as it grows
-        TextView hint = m.ux.text("Hold the voice button and say a title", 15, 0xff9a9a9a);
+        TextView hint = m.ux.text(m.kids ? "" : "Hold the voice button and say a title", 15, 0xff9a9a9a);
         hint.setPadding(m.dp(22), m.dp(8), 0, m.dp(12));
         left.addView(hint);
         keys.setOrientation(LinearLayout.VERTICAL);
@@ -133,7 +133,8 @@ final class SearchScreen extends Main.Part {
         m.async(() -> {
             List<Home.Card> found;
             try {
-                found = Search.parse(new String(read(Search.url(asked)), StandardCharsets.UTF_8));
+                String url = Search.url(asked);
+                found = Search.parse(new String(read(m.kids ? Kids.search(url, m.kidsScreen.langs()) : url), StandardCharsets.UTF_8));
             } catch (Exception e) {
                 Log.w(Main.TAG, "search", e);
                 found = null;
@@ -167,7 +168,7 @@ final class SearchScreen extends Main.Part {
         boolean focused = results.findFocus() != null;
         clear();
         shownFor = asked;
-        if (found == null) {
+        if (found == null && !m.kids) { // Kids mode: no themes, genres or the household's searches
             theme = null;
             results.addView(m.ux.heading("Tonight", 0));
             LinearLayout pills = null;
@@ -193,9 +194,9 @@ final class SearchScreen extends Main.Part {
                 String g = Search.GENRES.get(i);
                 line.addView(m.ux.key(g, 3, v -> m.filmPage.showGenre(g)));
             }
-        } else if (found.isEmpty()) {
+        } else if (found != null && found.isEmpty()) {
             results.addView(m.ux.text("Nothing found", 18, 0xff9a9a9a));
-        } else {
+        } else if (found != null) {
             results.addView(m.ux.heading("Top results", 0));
         }
         LinearLayout row = null;
@@ -209,7 +210,7 @@ final class SearchScreen extends Main.Part {
             card.setOnFocusChangeListener((v, on) -> m.prefetch(c, on)); // OK shows it all at once
             card.setOnClickListener(v -> {
                 m.ui.removeCallbacks(soon); // a search still pending would rebuild these under the film
-                if (theme == null) m.settings().edit().putString("searches",
+                if (theme == null && !m.kids) m.settings().edit().putString("searches",
                     Search.remember(m.settings().getString("searches", ""), asked)).apply(); // what was found
                 m.filmPage.showFilm(c, null);
             });
