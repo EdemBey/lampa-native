@@ -19,6 +19,7 @@ fi
 # Bindings added after a wrangler.toml was written (it is written once, above): SELF came in v0.2.0.
 if ! grep -q '^binding = "SELF"' wrangler.toml; then
     self=$(sed -n 's/^name = "\(.*\)"$/\1/p' wrangler.toml | head -1)
+    [ -n "$self" ] || { echo 'No name = "..." line in wrangler.toml for the SELF binding.' >&2; exit 1; }
     printf '\n[[services]]\nbinding = "SELF"\nservice = "%s"\n' "$self" >> wrangler.toml
 fi
 db=$(sed -n 's/^database_name = "\(.*\)"$/\1/p' wrangler.toml)
