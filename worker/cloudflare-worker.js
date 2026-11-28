@@ -2722,9 +2722,13 @@ async function refreshForYou(env) {
     .bind(JSON.stringify(seeds)).all()).results.map((r) => [r.key, r]));
   // a row from before names (2026-11-28) is asked again too, after the new and the week-old and at most NAMELESS a
   // run, so the backfill (240+ rows) leaves room for a new grade and for cards (name '': TMDB has none, kept the week)
-  const due = [...seeds.filter((k) => !have.has(k) || now - have.get(k).t > RECS_KEEP),
-    ...seeds.filter((k) => have.has(k) && now - have.get(k).t <= RECS_KEEP && have.get(k).name == null).slice(0, NAMELESS)]
-    .slice(0, RECS_FETCH);
+  const stale = [], nameless = [];
+  for (const k of seeds) {
+    const r = have.get(k);
+    if (!r || now - r.t > RECS_KEEP) stale.push(k);
+    else if (r.name == null) nameless.push(k);
+  }
+  const due = [...stale, ...nameless.slice(0, NAMELESS)].slice(0, RECS_FETCH);
   const got = (await Promise.all(due.map((k) => {
     const [type, id] = k.split('_');
     // the film's details with its recommendations appended: one subrequest, and its English name (Lampa's card in
@@ -2873,7 +2877,11 @@ async function extLearned(env) {
 async function mine(request, env) {
   const who = await cubUser(request, env);
   if (!who) return corsError(request, 'CUB sign-in required.', 401);
-  const db = (sql, ...args) => (env.DB ? env.DB.prepare(sql).bind(...args).all().then((r) => r.results).catch(() => []) : []);
+  // a failure reads as nothing (a part of the page, not the page), said in the log: a missed setup.sh shows there
+  const db = (sql, ...args) => (env.DB ? env.DB.prepare(sql).bind(...args).all().then((r) => r.results).catch((e) => {
+    console.warn('mine db', e.message);
+    return [];
+  }) : []);
   const [dump, ours, graded, picks, uhd, follows, told, learned] = await Promise.all([cubApi(request, 'bookmarks/dump'),
     db('SELECT card, mark FROM marks WHERE who = ?', who), env.DB ? gradeValues(env, who).catch(() => null) : null,
     db('SELECT cards, why FROM foryou WHERE who = ?', who), db('SELECT type, id, card FROM uhd WHERE card IS NOT NULL ORDER BY t DESC, pos LIMIT 100'),

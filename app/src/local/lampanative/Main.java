@@ -459,7 +459,8 @@ public class Main extends Activity {
             for (Home.Card c : row.cards()) {
                 View card = tiles ? continueTile(c, title) : card(c, title);
                 if (rate) card.setOnClickListener(v -> filmPage.rateBar(c, v, true));
-                if (forYou) because(card, title, cub.because().get(Timeline.card(c)));
+                String why = forYou ? cub.because().get(Timeline.card(c)) : null;
+                if (why != null) because(card, title, why); // one without: the card before it set the title back
                 line.addView(card);
             }
             if (tiles) line.addView(historyScreen.historyTile(title));

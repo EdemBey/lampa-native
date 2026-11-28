@@ -2690,6 +2690,23 @@ test('cron For you: the recommendations and the cards missing from the index tog
   assert.ok(calls > 20, 'the budget was used, not skipped');
 });
 
+test('cron For you: rows from before names are asked again after new seeds, NAMELESS (15) a run', async () => {
+  const seeds = Object.fromEntries(Array.from({ length: 21 }, (_, i) => [`movie_${i + 1}`, { g: 2, t: i + 1 }]));
+  const e = { ...mineEnv(), GRADES: { list: async () => ({ keys: [{ name: '42:7' }] }), get: async (k) => (k === '42:7' ? seeds : null) } };
+  e.DB.raw.prepare("INSERT INTO uhd (type, id, t, pos, card) VALUES ('movie', 99, 1, 0, null)").run();
+  for (let i = 2; i <= 21; i++) e.DB.raw.prepare('INSERT INTO recs (key, list, t) VALUES (?, ?, ?)').run(`movie_${i}`, '[]', Date.now());
+  const asked = [];
+  globalThis.fetch = async (url) => {
+    const u = new URL(url);
+    if (u.searchParams.get('append_to_response') === 'recommendations') asked.push(u.pathname.split('/')[3]);
+    else if (u.pathname.startsWith('/3/movie/')) return new Response('{}', { status: 404 }); // cards: none needed here
+    return new Response(JSON.stringify({ title: 'S', recommendations: { results: [] } }));
+  };
+  await worker.scheduled({ cron: '23 * * * *', scheduledTime: Date.UTC(2026, 9, 31, 5, 23) }, e);
+  assert.equal(asked.length, 1 + 15, 'the new seed and 15 of the 20 nameless');
+  assert.equal(asked[0], '1', 'the new seed first');
+});
+
 test('the daily run purges what nothing reads any more, and keeps the rest', async () => {
   const e = { ...env, DB: d1() };
   const day = 86400e3;
