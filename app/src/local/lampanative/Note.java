@@ -1,5 +1,6 @@
 package local.lampanative;
 
+import java.io.IOException;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.stream.Collectors;
@@ -53,6 +54,35 @@ record Note(String article, String question, List<Line> lines) {
     }
 
     static final int NO_WORKER = 0, NO_HOME = -1;
+
+    /** A request that may not be answered. */
+    interface Call {
+        Net.Answer get() throws IOException, JSONException;
+    }
+
+    /** What the sheet shows: the note, else why not (failed()'s code). */
+    record Got(Note note, int code) {}
+
+    // The worker's kept one; on its 404 (none yet) the home server writes it. Any other answer is the worker's.
+    static Got fetch(Call worker, Call home) {
+        int code = NO_WORKER;
+        try {
+            Net.Answer a = worker.get();
+            code = NO_HOME;
+            if (a.code() == 404) a = home.get();
+            code = a.code();
+            if (code == 200) return new Got(parse(a.body()), 200);
+        } catch (IOException | JSONException e) {
+            // code says whose
+        }
+        return new Got(null, code);
+    }
+
+    // After asking the home server for a parents' note (code: its answer, NO_HOME none): ask again when the page opens
+    // next unless it took it (202). Asleep, busy (429) or failing: yes.
+    static boolean askAgain(int code) {
+        return code != 202;
+    }
 
     // What the sheet says when none came; code: the last answer's, or who didn't answer. 200: it wasn't a note.
     static String failed(int code) {

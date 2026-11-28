@@ -1243,8 +1243,8 @@ public class Main extends Activity {
                 return;
             }
             try {
-                Answer a = askHome("/recap", Film.recapBody(c, upto[0], upto[1], told, lang == null ? "English"
-                    : Settings.language(lang)), 150000); // Opus: ~20-40 s the first time
+                Answer a = askHome("/recap", Film.recapBody(c, upto[0], upto[1], told, Settings.language(lang)),
+                    150000); // Opus: ~20-40 s the first time
                 if (a.code() == 200) text = new JSONObject(a.body()).getString("text");
                 else Log.w(TAG, "story so far: Claude answered " + a.code());
             } catch (IOException | JSONException e) {

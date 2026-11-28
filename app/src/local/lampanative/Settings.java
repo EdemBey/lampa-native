@@ -326,9 +326,9 @@ final class Settings extends Main.Part {
     }
 
     // A Torrentio flag's language, in English: its country's likely one, from the platform's own data (UA →
-    // Ukrainian, BR → Portuguese). EN is the worker's own (🇬🇧, or no flag).
+    // Ukrainian, BR → Portuguese). EN is the worker's own (🇬🇧, or no flag); null (Sources.storyLang's) English too.
     static String language(String code) {
-        if (code.equals("EN")) return "English";
+        if (code == null || code.equals("EN")) return "English";
         String name = ULocale.addLikelySubtags(new ULocale("und_" + code)).getDisplayLanguage(ULocale.ENGLISH);
         return name.isEmpty() || name.startsWith("Unknown") || name.equalsIgnoreCase("und") ? code : name;
     }

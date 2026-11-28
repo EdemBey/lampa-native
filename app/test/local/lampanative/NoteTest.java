@@ -63,6 +63,29 @@ class NoteTest {
         assert Note.failed(500).equals("Couldn't get it (500).");
     }
 
+    // The worker first; the home server only on its 404 (none kept yet); the sheet says whose answer failed.
+    void testFetch() {
+        Note.Call none = () -> new Net.Answer(404, "{}"), down = () -> {
+            throw new java.io.IOException("timed out");
+        }, kept = () -> new Net.Answer(200, "{\"article\": \"A\", \"none\": true}");
+        Note.Call never = () -> {
+            throw new AssertionError("the home server asked");
+        };
+        assert Note.fetch(kept, never).note().article().equals("A");
+        assert Note.fetch(none, kept).code() == 200 && Note.fetch(none, kept).note() != null;
+        assert Note.fetch(down, never).code() == Note.NO_WORKER;
+        assert Note.fetch(none, down).code() == Note.NO_HOME : "a 404, then the home server's timeout";
+        assert Note.fetch(() -> new Net.Answer(503, "{}"), never).code() == 503 : "no D1: no note written";
+        assert Note.fetch(none, () -> new Net.Answer(429, "{}")).code() == 429;
+        Note.Got bad = Note.fetch(() -> new Net.Answer(200, "[]"), never);
+        assert bad.note() == null && bad.code() == 200;
+    }
+
+    void testAskAgain() {
+        assert !Note.askAgain(202);
+        assert Note.askAgain(429) && Note.askAgain(Note.NO_HOME) && Note.askAgain(502) : "busy, asleep, failing";
+    }
+
     void testNotANote() {
         for (String bad : new String[] {"", "[]", "{\"facts\": [1]}", "{\"shows\": \"x\"}"}) {
             try {

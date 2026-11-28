@@ -157,7 +157,8 @@ Lee said the dog was never lost.
 The coats were borrowed from the crew.
 
 == Reception ==
-It sold few tickets. Some viewers took the closing scene for a dream.
+It sold few tickets.
+Some viewers took the closing scene for a dream.
 """
 
 
@@ -191,6 +192,9 @@ class Notes(unittest.TestCase):
         facts, ending, parents = (fn.excerpt(ARTICLE, k) for k in ('facts', 'ending', 'parents'))
         self.assertIn('nine days', facts)
         self.assertIn('borrowed', facts, 'a section with its sub-sections')
+        for spoiling in (facts, parents):
+            self.assertNotIn('never lost', spoiling, 'not the ending\'s sub-section')
+            self.assertNotIn('closing scene', spoiling)
         self.assertNotIn('waits at the door', facts, 'no plot: no spoilers to pick')
         self.assertTrue(all(x.startswith('The Lake is a 2010 film') for x in (facts, ending, parents)), 'the lead')
         self.assertIn('waits at the door', ending)

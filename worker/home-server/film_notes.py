@@ -100,13 +100,25 @@ def wikipedia(imdb):
     return (page['title'], text) if text else None
 
 
+def spoilerless(body):
+    """A section without its paragraphs about the ending, nor its sub-sections on it ("=== Ending ===" in Production)."""
+    out, about = [], False
+    for line in body.strip().split('\n'):
+        if line.startswith('='):
+            about = bool(ENDING.search(line))
+        if not about and not ENDING.search(line):
+            out.append(line)
+    return '\n'.join(out).strip()
+
+
 def excerpt(text, kind):
-    """What Claude reads: the lead and the kind's sections, for the ending the paragraphs about it elsewhere too."""
+    """What Claude reads: the lead and the kind's sections, for the ending the paragraphs about it elsewhere too; the
+    facts and the parents' note without them (no spoilers whatever Claude does)."""
     parts = re.split(r'^== *([^=\n]+?) *==$', text, flags=re.M)  # [lead, title, body, title, body, ...]
     got, elsewhere = [parts[0].strip()], []
     for title, body in zip(parts[1::2], parts[2::2]):
         if re.search(SECTIONS[kind], title, re.I):
-            got.append(f'== {title} ==\n{body.strip()}')
+            got.append(f'== {title} ==\n{body.strip() if kind == "ending" else spoilerless(body)}')
         elif kind == 'ending':
             heading, about = '', False
             for line in body.split('\n'):

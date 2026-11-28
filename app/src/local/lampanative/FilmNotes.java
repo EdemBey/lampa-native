@@ -54,19 +54,10 @@ final class FilmNotes extends Main.Part {
         list.addView(waiting);
         String lang = Sources.storyLang(m.langs());
         Main.thread("note", () -> { // its own thread, as Story so far's
-            Note got = null;
-            int code = Note.NO_WORKER; // the last answer's, or who didn't
-            try {
-                Answer a = m.ask(Note.path(kind, c, lang), null);
-                code = Note.NO_HOME;
-                if (a.code() == 404) a = write(kind, c, f, lang, 150000);
-                code = a.code();
-                if (code == 200) got = Note.parse(a.body());
-            } catch (IOException | JSONException e) {
-                Log.w(Main.TAG, "note", e);
-            }
-            Note note = got;
-            String why = Note.failed(code);
+            Note.Got got = Note.fetch(() -> m.ask(Note.path(kind, c, lang), null), () -> write(kind, c, f.imdb(), lang, 150000));
+            Note note = got.note();
+            String why = Note.failed(got.code());
+            if (note == null) Log.w(Main.TAG, "note: " + why);
             m.ui.post(() -> {
                 if (!list.isAttachedToWindow()) return;
                 if (note == null || note.lines().isEmpty()) list.addView(reading("", note == null ? why : note.empty(kind)));
@@ -81,9 +72,8 @@ final class FilmNotes extends Main.Part {
     }
 
     // The home server writes one and has the worker keep it: ~10 s.
-    private Answer write(String kind, Home.Card c, Film f, String lang, int timeout) throws IOException, JSONException {
-        return m.askHome("/note", Note.body(kind, c, f.imdb(), lang, lang == null ? "English" : Settings.language(lang)),
-            timeout);
+    private Answer write(String kind, Home.Card c, String imdb, String lang, int timeout) throws IOException, JSONException {
+        return m.askHome("/note", Note.body(kind, c, imdb, lang, Settings.language(lang)), timeout);
     }
 
     // The red label beside the sheet's title.
@@ -146,12 +136,13 @@ final class FilmNotes extends Main.Part {
         m.load(level, "parents' note", () -> {
             Answer a = m.ask(path, null);
             if (a.code() == 404 && asked.add(path)) Main.thread("parents' note", () -> {
+                int code = Note.NO_HOME;
                 try {
-                    // 202 at once; 429: another is being written, asked again when the page opens next
-                    if (write(Note.PARENTS, c, f, lang, 5000).code() != 202) asked.remove(path);
+                    code = write(Note.PARENTS, c, f.imdb(), lang, 5000).code(); // 202 at once
                 } catch (IOException | JSONException e) {
                     Log.w(Main.TAG, "parents' note", e);
                 }
+                if (Note.askAgain(code)) asked.remove(path);
             });
             return a.code() == 200 ? Note.parse(a.body()) : null;
         }, got -> {
