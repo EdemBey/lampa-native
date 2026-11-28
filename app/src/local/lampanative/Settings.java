@@ -147,7 +147,8 @@ final class Settings extends Main.Part {
             + "local.lampanative, then set it up again.", v -> { });
         LinearLayout about = setting(list, help, "About", "", "Lampa Native is unofficial: not made by or affiliated with "
             + "Lampa or CUB. This application uses TMDB and the TMDB APIs but is not endorsed, certified, or otherwise "
-            + "approved by TMDB. Where to watch: JustWatch.", v -> { });
+            + "approved by TMDB. Where to watch: JustWatch. Episode ratings: Information courtesy of IMDb (https://www.imdb.com). "
+            + "Used with permission.", v -> { });
         ((TextView) about.getChildAt(1)).setCompoundDrawablesRelativeWithIntrinsicBounds(drawable("tmdb"), null, null, null);
         list.addView(m.ux.divider());
         setting(list, help, "Play picks", m.picks() ? "Best cached" : "Ask each time", "Best cached: a film's ▶ Play "

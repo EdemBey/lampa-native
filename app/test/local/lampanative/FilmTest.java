@@ -88,13 +88,13 @@ class FilmTest {
 
     void testSeason() throws Exception {
         List<Film.Episode> s = Film.season("{\"episodes\":[[8,\"Better Call Saul\",47,\"Badger is arrested.\",\"/s8.jpg\","
-            + "\"2009-04-26\"],[9,\"Episode 9\",0,\"\",\"\",\"2026-11-10\"],[10,\"Episode 10\",0,\"\",\"\"]]}");
-        assert s.equals(List.of(new Film.Episode(8, "Better Call Saul", 47, "Badger is arrested.", "/s8.jpg", "2009-04-26"),
+            + "\"2009-04-26\",86],[9,\"Episode 9\",0,\"\",\"\",\"2026-11-10\"],[10,\"Episode 10\",0,\"\",\"\"]]}");
+        assert s.equals(List.of(new Film.Episode(8, "Better Call Saul", 47, "Badger is arrested.", "/s8.jpg", "2009-04-26", 86),
             new Film.Episode(9, "Episode 9", 0, "", "", "2026-11-10"),
-            new Film.Episode(10, "Episode 10", 0, "", "", ""))) : "an older answer has no date: " + s;
-        assert Film.seasonUrl(new Home.Card(1396, "tv", "n", "2008", "/p", 90, ""), 2).endsWith("/season/1396/2?v=2");
-        assert Film.seasonUrl(new Home.Card(1396, "tv", "n", "2008", "/p", 90, ""), 2, "RU").endsWith("?v=2&lang=RU");
-        assert Film.seasonUrl(new Home.Card(1396, "tv", "n", "2008", "/p", 90, ""), 2, null).endsWith("?v=2");
+            new Film.Episode(10, "Episode 10", 0, "", "", ""))) : "an older answer has no date or score: " + s;
+        assert Film.seasonUrl(new Home.Card(1396, "tv", "n", "2008", "/p", 90, ""), 2).endsWith("/season/1396/2?v=3");
+        assert Film.seasonUrl(new Home.Card(1396, "tv", "n", "2008", "/p", 90, ""), 2, "RU").endsWith("?v=3&lang=RU");
+        assert Film.seasonUrl(new Home.Card(1396, "tv", "n", "2008", "/p", 90, ""), 2, null).endsWith("?v=3");
     }
 
     // Its row: TMDB's stand-in name once; the day it airs while not out.

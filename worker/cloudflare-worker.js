@@ -802,8 +802,9 @@ const NOT_A_ROLE = /^(self|himself|herself|themselves)\b|archive footage/i;
 const TALK = [10763, 10764, 10767]; // TMDB's News, Reality, Talk
 
 // GET /season/<tv id>/<n> -> lampa-native's episode rows: {episodes: [[episode, name,
-// runtime minutes, overview, still_path]]}, TMDB's en-US, kept a day at the edge. ?lang=RU (Story so far in the audio
-// language): that language's name and overview for each episode TMDB has the overview translated for, else en-US.
+// runtime minutes, overview, still_path, air date, TMDB's vote_average x 10 (0: none)]]}, TMDB's en-US, kept a day at
+// the edge. ?lang=RU (Story so far in the audio language): that language's name and overview for each episode TMDB has
+// the overview translated for, else en-US.
 async function seasonPage(request, env, id, n) {
   const code = new URL(request.url).searchParams.get('lang') || '';
   const lang = /^[A-Z]{2}$/.test(code) && code !== 'EN' ? new Intl.Locale(`und-${code}`).maximize().language : 'en';
@@ -815,7 +816,8 @@ async function seasonPage(request, env, id, n) {
   // air_date: lampa-native's "Airs Tuesday, 10 Nov" on an episode not out yet (TMDB names it "Episode 4" till then)
   const episodes = ((await res.json()).episodes || []).map((e) => {
     const t = told.get(e.episode_number) || e;
-    return [e.episode_number, t.name || e.name || '', e.runtime || 0, t.overview || '', e.still_path || '', e.air_date || ''];
+    return [e.episode_number, t.name || e.name || '', e.runtime || 0, t.overview || '', e.still_path || '', e.air_date || '',
+      Math.round((e.vote_average || 0) * 10)];
   });
   // en-US only because the language's call failed: kept 5 minutes, not a day
   const age = lang !== 'en' && !own ? 300 : 86400;
@@ -1142,6 +1144,41 @@ function withOwnIntro(value, intro) {
   const rest = value.split(';').filter((p) => p && !p.startsWith('intro:') && !(p.startsWith('recap:') && (recap
     || Number(p.slice(6).split('-')[0]) < end && Number(p.slice(6).split('-')[1]) > start)));
   return [...recap ? [`recap:0-${recap}`] : [], `intro:${start}-${end}`, ...rest].join(';');
+}
+
+// GET /ratings/<series' IMDb id> -> {d: [[season, [rating x 10 of episode 1, 2, ...; 0: none]]]}; 404: no row (the app then
+// shows TMDB's). POST /ratings {series: [{imdb, d}]} -> 204: home-server/imdb-ratings.py, 100 a call at most; only a row
+// that changed is written. The play token on both.
+const RATINGS_SHAPE = /^\[(?:\[\d{1,4},\[(?:\d{1,2}|100)(?:,(?:\d{1,2}|100))*\]\],?)+\]$/;
+const RATINGS_BODY_MAX = 300000; // the script sends 100 KB and the series that crosses it: ~14 KB at most
+async function ratings(request, env, imdb) {
+  if (!isStick(request, env)) return corsError(request, 'Forbidden.', 403);
+  if (!env.DB) return corsError(request, 'No database.', 503);
+  if (request.method === 'GET') {
+    const row = await env.DB.prepare('SELECT data FROM ratings WHERE imdb = ?').bind(imdb).first();
+    if (!row) return corsError(request, 'No ratings.', 404);
+    return new Response(`{"d":${row.data}}`, {
+      headers: { 'Content-Type': 'application/json', 'Cache-Control': 'max-age=86400', ...corsHeaders(request) },
+    });
+  }
+  if (Number(request.headers.get('Content-Length')) > RATINGS_BODY_MAX) return corsError(request, 'Too large.', 413);
+  const text = await request.text();
+  if (text.length > RATINGS_BODY_MAX) return corsError(request, 'Too large.', 413);
+  let list = null;
+  try {
+    list = JSON.parse(text)?.series;
+  } catch {
+    // not JSON: 400
+  }
+  if (!Array.isArray(list) || list.length > 100) return corsError(request, 'Bad series.', 400);
+  const rows = list.filter((x) => /^tt\d{1,10}$/.test(x?.imdb) && Array.isArray(x.d))
+    .map((x) => ({ i: x.imdb, d: JSON.stringify(x.d) })).filter((x) => RATINGS_SHAPE.test(x.d));
+  if (rows.length) {
+    await env.DB.prepare(`INSERT INTO ratings (imdb, data, t) SELECT j.value->>'i', j.value->>'d', ? FROM json_each(?) AS j
+      WHERE true ON CONFLICT (imdb) DO UPDATE SET data = excluded.data, t = excluded.t WHERE ratings.data IS NOT excluded.data`)
+      .bind(Date.now(), JSON.stringify(rows)).run();
+  }
+  return new Response(null, { status: 204, headers: corsHeaders(request) });
 }
 
 // GET /segments/jobs -> {jobs: [{key: "<hash>/<season>/<episode>", file, name, series, have: ["1:9", …]}]}, the
@@ -3660,6 +3697,10 @@ async function route(request, env, ctx) {
     return sources(request, env, ctx, src[1], src[2], src[3], src[4]);
   }
 
+  const rated = path.match(/^\/ratings(?:\/(tt\d{1,10}))?$/);
+  if (rated && (request.method === 'GET' ? rated[1] : request.method === 'POST' && !rated[1])) {
+    return ratings(request, env, rated[1]);
+  }
   if (/^\/segments\/(jobs|own)$/.test(path) && env.DB) return introJobs(request, env);
   const skip = path.match(/^\/segments\/(movie|tv)\/(\d+)\/(tt\d+)$/);
   if (skip && request.method === 'GET') return segments(request, env, skip[1], skip[2], skip[3]);

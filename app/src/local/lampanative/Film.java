@@ -57,13 +57,18 @@ record Film(String name, String original, String line, String overview, List<Sco
 
     /**
      * An episode's row (the worker's /season): its name, runtime in minutes (0: unknown), overview, still path, and
-     * the day it airs ("2026-11-10", "" when TMDB has none).
+     * the day it airs ("2026-11-10", "" when TMDB has none), TMDB's score x 10 (0: no votes).
      */
-    record Episode(int number, String name, int runtime, String overview, String still, String airDate) {}
+    record Episode(int number, String name, int runtime, String overview, String still, String airDate, int vote) {
+        Episode(int number, String name, int runtime, String overview, String still, String airDate) {
+            this(number, name, runtime, overview, still, airDate, 0);
+        }
+    }
 
-    // v: the answer's version (2: air dates), so a day-old cached answer of an older one is never read.
+    // v: the answer's version (2: air dates; 3: TMDB's score x 10, the ratings page's fallback), so a day-old cached
+    // answer of an older one is never read.
     static String seasonUrl(Home.Card c, int season) {
-        return Home.worker + "/season/" + c.id() + "/" + season + "?v=2";
+        return Home.worker + "/season/" + c.id() + "/" + season + "?v=3";
     }
 
     // lang: an audio language ("RU"), its names and overviews where TMDB has them (Story so far); null: English
@@ -130,7 +135,7 @@ record Film(String name, String original, String line, String overview, List<Sco
         for (int i = 0; i < a.length(); i++) {
             JSONArray e = a.getJSONArray(i);
             out.add(new Episode(e.getInt(0), e.getString(1), e.getInt(2), e.getString(3), e.getString(4),
-                e.optString(5, "")));
+                e.optString(5, ""), e.optInt(6)));
         }
         return out;
     }
