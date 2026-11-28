@@ -101,6 +101,7 @@ public class Main extends Activity {
     final History historyScreen = new History(this); // Continue browsing's History tile and the History page
     final Year yearScreen = new Year(this); // and Your <year>'s, late November to January
     final Settings settingsScreen = new Settings(this); // the Settings tab, its sheets and the stats meter
+    final Updater updater = new Updater(this); // Settings' Update row: GitHub's latest release, downloaded and installed
     final SourcesScreen sourcesScreen = new SourcesScreen(this); // a film's or episode's source list
     final FilmPage filmPage = new FilmPage(this); // the film page, an actor's, marks and grades
     final Playback playback = new Playback(this); // OK on a source: the link, DDD, its answer

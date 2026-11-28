@@ -10,8 +10,11 @@ import java.net.MalformedURLException;
 import java.net.URI;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
+import java.security.MessageDigest;
+import java.security.NoSuchAlgorithmException;
 import java.util.Locale;
 import java.util.concurrent.atomic.AtomicLong;
+import java.util.function.Predicate;
 
 /** The app's HTTP: reads through the platform's disk cache, requests never cached, the worker's signed-in POSTs. */
 final class Net {
@@ -117,6 +120,44 @@ final class Net {
             }
         } finally {
             c.disconnect();
+        }
+    }
+
+    // An update's APK into to, exactly size bytes: its SHA-256 (hex). GitHub redirects to its asset host, so each address,
+    // the first too, must pass allowed; no token goes (open() adds one for the worker's addresses only).
+    static String download(String url, File to, long size, Predicate<String> allowed) throws IOException {
+        for (int hops = 0; ; hops++) {
+            if (hops > 5 || !allowed.test(url)) throw new IOException("Not an address to download from: " + url);
+            HttpURLConnection c = open(url, 20000);
+            c.setInstanceFollowRedirects(false);
+            c.setUseCaches(false);
+            try {
+                int code = c.getResponseCode();
+                if (code >= 300 && code < 400) {
+                    String next = c.getHeaderField("Location");
+                    if (next == null) throw new Status(code);
+                    url = URI.create(url).resolve(next).toString();
+                    continue;
+                }
+                if (code != 200) throw new Status(code);
+                MessageDigest sum = MessageDigest.getInstance("SHA-256");
+                long n = 0;
+                try (InputStream in = c.getInputStream(); OutputStream out = Files.newOutputStream(to.toPath())) {
+                    byte[] buf = new byte[16384];
+                    for (int r; (r = in.read(buf)) > 0; ) {
+                        n += r;
+                        if (n > size) throw new IOException("Longer than the size it should be: " + size);
+                        sum.update(buf, 0, r);
+                        out.write(buf, 0, r);
+                    }
+                }
+                if (n != size) throw new IOException("Not the size it should be: " + n + " of " + size);
+                return Update.hex(sum.digest());
+            } catch (NoSuchAlgorithmException e) {
+                throw new IllegalStateException(e); // every Java has SHA-256
+            } finally {
+                c.disconnect();
+            }
         }
     }
 

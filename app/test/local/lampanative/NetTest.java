@@ -134,4 +134,72 @@ class NetTest {
         assert Net.speedLine(8.46).equals("8.5 Mbps") : Net.speedLine(8.46);
         assert Net.speedLine(0).equals("Not reachable") : Net.speedLine(0);
     }
+
+    // The update's download: GitHub answers with a redirect to its asset host. Each hop must be one we allow (the second
+    // here is "localhost", another name for the same server), the bytes must be exactly size, and the digest comes back.
+    void testDownload() throws Exception {
+        byte[] body = "an apk".repeat(5000).getBytes(java.nio.charset.StandardCharsets.UTF_8);
+        int[] asked = {0};
+        HttpServer s = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
+        s.createContext("/b", x -> {
+            asked[0]++;
+            x.sendResponseHeaders(200, body.length);
+            try (OutputStream o = x.getResponseBody()) {
+                o.write(body);
+            }
+        });
+        s.createContext("/a", x -> {
+            x.getResponseHeaders().add("Location", "/b");
+            x.sendResponseHeaders(302, -1);
+            x.close();
+        });
+        s.createContext("/away", x -> {
+            x.getResponseHeaders().add("Location", "http://localhost:" + s.getAddress().getPort() + "/b");
+            x.sendResponseHeaders(302, -1);
+            x.close();
+        });
+        s.createContext("/gone", x -> {
+            x.sendResponseHeaders(404, -1);
+            x.close();
+        });
+        s.start();
+        java.io.File f = java.io.File.createTempFile("update", ".apk");
+        String base = "http://127.0.0.1:" + s.getAddress().getPort();
+        java.util.function.Predicate<String> mine = u -> u.startsWith(base + "/");
+        try {
+            String sum = Net.download(base + "/a", f, body.length, mine);
+            assert sum.equals(Update.hex(java.security.MessageDigest.getInstance("SHA-256").digest(body))) : sum;
+            assert java.util.Arrays.equals(java.nio.file.Files.readAllBytes(f.toPath()), body);
+            int before = asked[0];
+            try {
+                Net.download(base + "/away", f, body.length, mine);
+                assert false : "followed a redirect off the allowed hosts";
+            } catch (java.io.IOException e) {
+                assert asked[0] == before : "and asked there";
+            }
+            for (long wrong : new long[] {body.length - 1, body.length + 1}) {
+                try {
+                    Net.download(base + "/b", f, wrong, mine);
+                    assert false : "size " + wrong;
+                } catch (java.io.IOException e) {
+                    assert e.getMessage().contains("size") : e.getMessage();
+                }
+            }
+            try {
+                Net.download(base + "/gone", f, 1, mine);
+                assert false;
+            } catch (Net.Status e) {
+                assert e.code == 404;
+            }
+            try {
+                Net.download("http://elsewhere.example/x", f, 1, mine);
+                assert false : "the first address is checked too";
+            } catch (java.io.IOException e) {
+                assert true;
+            }
+        } finally {
+            s.stop(0);
+            f.delete();
+        }
+    }
 }
