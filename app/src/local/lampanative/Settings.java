@@ -167,7 +167,7 @@ final class Settings extends Main.Part {
             });
         setting(list, help, "Country", Home.countryName(m.country()), "Home's rows of what this country watches "
             + "this week: Netflix's Top 10 series and films, and what is popular on Disney+, HBO Max, Prime Video, Apple TV "
-            + "and SkyShowtime there. OK picks.", v -> {
+            + "and SkyShowtime there; a film page's where to watch it there. OK picks.", v -> {
                 showCountries();
                 if (sheet) m.overlayBack = () -> showSettings("Country");
             });
@@ -197,7 +197,7 @@ final class Settings extends Main.Part {
         // Settings → Country: Off or one of Netflix's countries, by name; OK picks and the app starts again with Home's
     // rows of that country (Netflix's Top 10, the services' popular titles: the worker's /home?country=).
     void showCountries() {
-        LinearLayout list = m.ux.sheet("Country", "Home shows what it watches this week. OK picks.", null);
+        LinearLayout list = m.ux.sheet("Country", "Home shows what it watches this week, a film page where to watch it. OK picks.", null);
         String now = m.country();
         for (String[] c : Home.COUNTRY_LIST) {
             String code = c[0];

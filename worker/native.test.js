@@ -117,7 +117,7 @@ test('film page: display-ready strings, the verdict first, then TMDB and the MDB
 test('film page: where to watch it in ?country=, subscription and free services in JustWatch\'s order, each once', async () => {
   const s = (provider_name, display_priority) => ({ provider_name, display_priority });
   tmdbAnswers({ 'tv/9': { name: 'SVU', 'watch/providers': { results: {
-    BG: { flatrate: [s('SkyShowtime', 9), s('Netflix', 1), s('Amazon Prime Video', 3), s('Apple TV Amazon Channel', 6)],
+    BG: { flatrate: [s('SkyShowtime', 9), s('Netflix', 1), s('Amazon Prime Video', 3), s('Apple TV Amazon Channel', 6), s('Apple TV Plus', 7), { display_priority: 8 }],
       free: [s('Netflix', 1)], ads: [s('Disney Plus', 5), s('Netflix Standard with Ads', 2), s('Hulu')],
       rent: [s('Google Play Movies', 4)] },
     US: { flatrate: [s('Peacock Premium', 1), s('Peacock Premium Plus', 2), s('Paramount Plus', 3),

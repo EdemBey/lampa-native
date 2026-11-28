@@ -691,21 +691,21 @@ const SHOW = [['imdb', 'IMDb', (v) => v.toFixed(1)], ['tomatoes', 'RT', (v) => v
 // "Apple TV Amazon Channel", "Paramount Plus Essential", "Paramount+": US, GB, DE, measured 2026-11-28), at most 4.
 const SERVICE_NAMES = { 'Amazon Prime Video': 'Prime Video', 'Disney Plus': 'Disney+', 'Apple TV Plus': 'Apple TV',
   'Paramount Plus': 'Paramount+' };
-const TIER = / (standard |basic )?with ads$| with showtime$| (amazon|apple tv|roku premium) channel$| premium( plus)?$| essential$| kids$| free$/;
-const serviceKey = (n) => n.toLowerCase().replace(/\+/g, ' plus').replace(/\s+/g, ' ').trim().replace(TIER, '');
+const TIER = / (standard |basic )?with ads$| with showtime$| (amazon|apple tv|roku premium) channel$| premium( plus)?$| essential$| kids$| free$/i;
 const countryOf = (request) => {
   const c = new URL(request.url).searchParams.get('country') || '';
   return /^[A-Z]{2}$/.test(c) ? c : '';
 };
 function whereToWatch(p) {
-  const names = new Map(); // key -> the name of its first (JustWatch's order)
+  const names = new Map(); // a service's key ("paramount plus") -> its name, the first in JustWatch's order
   for (const s of [...(p?.flatrate || []), ...(p?.free || []), ...(p?.ads || [])]
     .sort((a, b) => (a.display_priority ?? 99) - (b.display_priority ?? 99))) {
-    const key = serviceKey(s.provider_name);
-    if (!names.has(key)) names.set(key, s.provider_name.trim().replace(new RegExp(TIER.source, 'i'), ''));
+    const base = String(s.provider_name || '').trim().replace(TIER, '');
+    const name = SERVICE_NAMES[base] || base;
+    const key = name.toLowerCase().replace(/\+/g, ' plus');
+    if (name && !names.has(key)) names.set(key, name);
   }
-  const shown = [...names.values()].slice(0, 4).map((n) => SERVICE_NAMES[n] || n);
-  return shown.length ? `On ${shown.join(' · ')}` : '';
+  return names.size ? `On ${[...names.values()].slice(0, 4).join(' · ')}` : '';
 }
 
 async function filmCard(request, env, type, id) {
