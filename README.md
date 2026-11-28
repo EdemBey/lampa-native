@@ -26,6 +26,9 @@ Measured on the stick (the same 39 remote presses; details in [docs/measurements
 - Film and series pages: scores (TMDB, IMDb, Rotten Tomatoes, Metacritic, Letterboxd), cast, collection, trailer,
   seasons and episodes with watch marks, Story so far, More like this, a person's films, follow a person, and where
   to stream it in your country ("On Netflix · Disney+", JustWatch's data through TMDB).
+- With a home server, in a film's ⋯: Did you know (three facts of how it was made, no spoilers) and, once it is watched,
+  The ending, explained; on a family title's page its rating and a parents' note. Claude writes them from the film's
+  Wikipedia article (CC BY-SA), each claim checked against the sentence it came from, once: the worker keeps them.
 - Sources: a Torrentio-style Stremio addon's releases filtered by audio language, TorBox's cached ones marked, each
   cached one's audio per language read from its file ("RU DD+ 7.1", "EN TrueHD Atmos"); ▶ Play picks the biggest
   cached one in your languages. Bulgarian audio also from zamunda.life's index of the Bulgarian trackers (the cached
@@ -109,7 +112,7 @@ speed test server when you run Settings → Speed test, and whatever app opens Y
      (`estimate: {band, to_next}` in `/learn/status`: Hard, Weak, Good or Comfortable and the words to the next band; the
      page asks for one with `POST /learn/estimate`, which answers like the status). No extension, no button.
    - Skip times: `worker/set-theintrodb-key.sh` (TheIntroDB, more requests a day).
-   - A home server: `worker/home-server/` has Claude Code for voice search and Story so far (`voice-claude.py`) and
+   - A home server: `worker/home-server/` has Claude Code for voice search, Story so far (`voice-claude.py`) and a film's notes (`film_notes.py`, beside it) and
      an intro finder by sound (`intro-detect.py`), for a Mac at home; the plists say where the files go (the play
      token in `~/.lampa-intros/play_token`, the worker's address in `~/.lampa-intros/worker`). Voice search there
      runs Claude Code under your own sign-in, so check your plan allows it. Build the app with

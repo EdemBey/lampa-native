@@ -166,6 +166,7 @@ final class FilmPage extends Main.Part {
             lp.topMargin = m.dp(16);
             info.addView(scoreRow(scores), lp);
         }
+        if (f.family()) m.filmNotes.parents(info, c, f, Ui.levelOf(column));
         LinearLayout buttons = m.ux.line();
         boolean watchable = f.watchable(series); // a series with no episodes yet: none
         // Settings → Play picks: Best cached: a film's ▶ Play starts the release picked
@@ -218,7 +219,7 @@ final class FilmPage extends Main.Part {
         // The Miniaturist's "TV Movie" entry on TMDB has no IMDb id, so no sources, and had no ★ either)
         if (loaded && m.account() != null) {
             buttons.addView(gradeButton(c, f), buttons.getChildCount() > 0 ? m.ux.spaced() : new LinearLayout.LayoutParams(-2, -2));
-            buttons.addView(markButton(c), m.ux.spaced());
+            buttons.addView(markButton(c, f), m.ux.spaced());
             if (!watchable) buttons.getChildAt(0).requestFocus();
         }
         if (buttons.getChildCount() > 0) {
@@ -611,15 +612,17 @@ final class FilmPage extends Main.Part {
     // finish later, or not at all): Finish later, Not interested, Watched it, or none; the film's own ✓.
     // One character: the info column is half the screen and a worded button wrapped onto three lines next to
     // "Continue S1 E9". Home's rows follow.
-    TextView markButton(Home.Card c) {
-        return m.ux.round(m.ux.button("⋯", v -> marksSheet(c, true)));
+    TextView markButton(Home.Card c, Film f) {
+        return m.ux.round(m.ux.button("⋯", v -> marksSheet(c, f)));
     }
 
-    // The ⋯ sheet: My list (withList: from the film page; ≡ on a poster has its own row), then the marks.
-    void marksSheet(Home.Card c, boolean withList) {
+    // The ⋯ sheet: Claude's notes and My list (f: from the film page; null: ≡ on a poster, which has its own row for My
+    // list), then the marks.
+    void marksSheet(Home.Card c, Film f) {
         String now = m.cub.marks().get(Timeline.card(c)), name = Cub.markName(now);
         LinearLayout list = m.ux.sheet(c.name(), name == null ? null : "Marked: " + name, null);
-        if (withList) {
+        if (f != null) {
+            m.filmNotes.rows(list, c, f);
             boolean listed = m.cub.list().contains(Timeline.card(c));
             list.addView(m.ux.sheetRow(listed ? "Remove from My list" : "Add to My list", "Lampa's Bookmarks, its Later too",
                 null, r -> toggleList(c)));

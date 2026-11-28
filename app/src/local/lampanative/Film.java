@@ -13,14 +13,15 @@ import org.json.JSONObject;
 record Film(String name, String original, String line, String overview, List<Score> scores,
             List<Score> seasons, String imdb, List<Season> episodes, String people, List<Actor> cast,
             String collection, List<Home.Card> parts, String trailer, int runtime, List<Home.Card> similar,
-            String where) {
+            String where, boolean family, String cert) {
 
     // Settings → Country ("" none): /card's where to watch ("On Netflix · Disney+", "" none). Set at start;
     // a new country restarts the app. ponytail: a static as Home.worker is; a parameter if it ever changes in-process
     static String country = "";
 
     // trailer: its YouTube video ("" none); runtime: a film's minutes (0 unknown, a series); similar: More like this
-    // (TMDB's recommendations); without them: a page drawn before /card answers, the tests' films.
+    // (TMDB's recommendations); family: a family or children's title (its page has a parents' note), cert: its rating
+    // there ("PG", "" none); without them: a page drawn before /card answers, the tests' films.
     Film(String name, String original, String line, String overview, List<Score> scores, List<Score> seasons,
          String imdb, List<Season> episodes, String people, List<Actor> cast, String collection, List<Home.Card> parts) {
         this(name, original, line, overview, scores, seasons, imdb, episodes, people, cast, collection, parts, "");
@@ -36,7 +37,7 @@ record Film(String name, String original, String line, String overview, List<Sco
          String imdb, List<Season> episodes, String people, List<Actor> cast, String collection, List<Home.Card> parts,
          String trailer, int runtime) {
         this(name, original, line, overview, scores, seasons, imdb, episodes, people, cast, collection, parts, trailer,
-            runtime, List.of(), "");
+            runtime, List.of(), "", false, "");
     }
 
     // A runtime as the page's line says it: "2h 46m", "58m".
@@ -145,9 +146,10 @@ record Film(String name, String original, String line, String overview, List<Sco
 
     // v: the answer's version. The disk cache keeps an answer a day (the worker's max-age): bump it when the answer
     // changes, or films opened in the last day show the old one (2: cast and collection; 3: no cast names over
-    // the cast's photos; 4: the cast's person ids; 5: the trailer; 6: the runtime; 7: More like this; a country's where to watch is its own address).
+    // the cast's photos; 4: the cast's person ids; 5: the trailer; 6: the runtime; 7: More like this; a country's where to watch is its own address;
+    // 9: family and its rating).
     static String url(Home.Card c) {
-        return Home.worker + "/card/" + c.type() + "/" + c.id() + "?v=8" + (country.isEmpty() ? "" : "&country=" + country);
+        return Home.worker + "/card/" + c.type() + "/" + c.id() + "?v=9" + (country.isEmpty() ? "" : "&country=" + country);
     }
 
     // imdb, episodes, cast, the collection and the trailer are opt*: a /card cached on the stick from before they existed still
@@ -175,7 +177,7 @@ record Film(String name, String original, String line, String overview, List<Sco
         return new Film(o.getString("name"), o.getString("original"), o.getString("line"), o.getString("overview"),
             scores(o.getJSONArray("scores")), scores(o.getJSONArray("seasons")), o.optString("imdb"), episodes,
             o.getString("people"), cast, o.optString("collection"), parts, o.optString("trailer"), o.optInt("runtime"),
-            similar, o.optString("where"));
+            similar, o.optString("where"), o.optBoolean("family"), o.optString("cert"));
     }
 
     private static List<Score> scores(JSONArray a) throws JSONException {

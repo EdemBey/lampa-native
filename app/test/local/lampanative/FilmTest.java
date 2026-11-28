@@ -33,6 +33,16 @@ class FilmTest {
         assert Film.parse(base + "}").where().isEmpty();
     }
 
+    // A family title and its rating; neither from an older /card.
+    void testFamily() throws Exception {
+        String base = "{\"name\": \"F\", \"original\": \"\", \"line\": \"\", \"overview\": \"\", \"scores\": [], "
+            + "\"seasons\": [], \"people\": \"\"";
+        Film f = Film.parse(base + ", \"family\": true, \"cert\": \"PG\"}");
+        assert f.family() && f.cert().equals("PG");
+        f = Film.parse(base + "}");
+        assert !f.family() && f.cert().isEmpty();
+    }
+
     // A film's minutes: when it ends if started now; a series' (0) none.
     void testRuntime() throws Exception {
         assert Film.parse("{\"name\": \"F\", \"original\": \"\", \"line\": \"\", \"overview\": \"\", \"scores\": [], "
@@ -112,11 +122,11 @@ class FilmTest {
     // Film page URLs: TMDB's two types map to the worker's /card routes; v = the answer's version, so a day-old
     // cached answer of an older one is never read.
     void testCardUrl() {
-        assert Film.url(new Home.Card(693134, "movie", "n", "2024", "/p", 81, "/b")).endsWith("/card/movie/693134?v=8");
-        assert Film.url(new Home.Card(126308, "tv", "n", "2024", "/p", 84, "")).endsWith("/card/tv/126308?v=8");
+        assert Film.url(new Home.Card(693134, "movie", "n", "2024", "/p", 81, "/b")).endsWith("/card/movie/693134?v=9");
+        assert Film.url(new Home.Card(126308, "tv", "n", "2024", "/p", 84, "")).endsWith("/card/tv/126308?v=9");
         Film.country = "BG";
         try {
-            assert Film.url(new Home.Card(1, "movie", "n", "2024", "/p", 8, "")).endsWith("/card/movie/1?v=8&country=BG");
+            assert Film.url(new Home.Card(1, "movie", "n", "2024", "/p", 8, "")).endsWith("/card/movie/1?v=9&country=BG");
         } finally {
             Film.country = "";
         }
