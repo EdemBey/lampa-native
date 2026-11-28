@@ -232,7 +232,7 @@ final class FilmPage extends Main.Part {
         // ⋯ and ★ need only the sign-in: a film with nothing to watch is still marked and graded (e.g.
         // The Miniaturist's "TV Movie" entry on TMDB has no IMDb id, so no sources, and had no ★ either). A series' ⋯
         // has its episodes' ratings, signed in or not
-        boolean rated = series && watchable;
+        boolean rated = series && watchable && !m.kids;
         if (loaded && m.account() != null) {
             buttons.addView(gradeButton(c, f), buttons.getChildCount() > 0 ? m.ux.spaced() : new LinearLayout.LayoutParams(-2, -2));
         }
