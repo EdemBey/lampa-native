@@ -12,12 +12,15 @@ missing, from the film's known story up to then, saying it isn't sure.
 - The picture: one frame, by ffmpeg (the keyframe before the pause and what follows up to it).
 - The cast, from the app.
 
-Only the worker's own /stream address is taken (https, the host in ~/.lampa-intros/worker), then the link it redirects
-to: https, port 443, and the address connected to checked to be a public one. ffmpeg never opens that link itself: it
+The app sends only the file's TorBox ids ("11/5"): nothing that opens it goes over the home network's plain http. The
+worker's /stream address of it is made and signed here (the host in ~/.lampa-intros/worker, the play token), one that
+marks nothing watched; then only the link it redirects to is read: https, port 443, and the address connected to checked to be a public one. ffmpeg never opens that link itself: it
 reads through a relay on 127.0.0.1 that has a byte budget, and takes no playlist formats (a torrent's file is not ours).
 Subtitles are data from strangers: they go to Claude marked as such, and it has no tools.
 """
 import base64
+import hashlib
+import hmac
 import http.client
 import ipaddress
 import json
@@ -35,6 +38,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 HOME = os.path.expanduser('~/.lampa-intros')
 WORKER = os.path.join(HOME, 'worker')  # https://<name>.<account>.workers.dev
+TOKEN = os.path.join(HOME, 'play_token')
 OPENSUBTITLES = os.path.join(HOME, 'opensubtitles_key')  # optional
 MODEL = 'sonnet'
 ANSWER_S = 40  # Claude's own time
@@ -75,20 +79,12 @@ class Refused(Exception):
 # --- Fetching
 
 
-def worker_host():
-    try:
-        with open(WORKER, encoding='utf-8') as f:
-            return urllib.parse.urlsplit(f.read().strip()).hostname
-    except (OSError, ValueError):
-        return None
-
-
-def split(url, host=None):
-    """The parts of an address to fetch: https, port 443, no password (host: only that one); Refused otherwise."""
+def split(url):
+    """The parts of an address to fetch: https, port 443, no password; Refused otherwise."""
     try:
         u = urllib.parse.urlsplit(url)
         ok = (u.scheme == 'https' and u.hostname and u.port in (None, 443) and u.username is None and len(url) <= 4000
-              and not re.search(r'[\x00-\x20\x7f]', url) and (host is None or u.hostname == host))
+              and not re.search(r'[\x00-\x20\x7f]', url))
     except ValueError:
         ok = False
     if not ok:
@@ -110,15 +106,20 @@ def target(u):
     return (u.path or '/') + ('?' + u.query if u.query else '')
 
 
-def media(stream):
-    """The link the worker's /stream address redirects to; Refused for any other address. A range from byte 1: the
-    worker takes one from 0 for an episode's start and marks the one before it watched."""
-    host = worker_host()
-    if not host:
-        raise Refused('no worker address')
-    u = split(stream, host)
-    if not re.fullmatch(r'/stream/\d+/\d+', u.path):
-        raise Refused('not a /stream address')
+def stream_url(file):
+    """The worker's /stream address of a TorBox file ("<torrent>/<file>"), signed as its signed() does, no Lampa key."""
+    if not re.fullmatch(r'[0-9]{1,12}/[0-9]{1,12}', file):
+        raise Refused('not a file')
+    with open(WORKER, encoding='utf-8') as f:
+        worker = f.read().strip().rstrip('/')
+    with open(TOKEN, encoding='utf-8') as f:
+        sig = hmac.new(f.read().strip().encode(), f'{file}//'.encode(), hashlib.sha256).hexdigest()[:32]
+    return f'{worker}/stream/{file}?tl=&prev=&sig={sig}'
+
+
+def media(file):
+    """The link the worker redirects a file's /stream address to. A range from byte 1: from 0 is an episode's start."""
+    u = split(stream_url(file))
     c = connect(u)
     try:
         c.request('GET', target(u), headers={'Range': 'bytes=1-1', 'User-Agent': UA})

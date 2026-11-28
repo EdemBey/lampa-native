@@ -227,9 +227,11 @@ class Ask(unittest.TestCase):
         self.addCleanup(home.cleanup)
         with open(os.path.join(home.name, 'worker'), 'w') as f:
             f.write('https://w.example\n')
-        was = ask.connect, ask.WORKER, ask.OPENSUBTITLES
+        with open(os.path.join(home.name, 'token'), 'w') as f:
+            f.write('abc\n')
+        was = ask.connect, ask.WORKER, ask.OPENSUBTITLES, ask.TOKEN
         self.real_connect = was[0]
-        self.addCleanup(lambda: [setattr(ask, k, v) for k, v in zip(('connect', 'WORKER', 'OPENSUBTITLES'), was)])
+        self.addCleanup(lambda: [setattr(ask, k, v) for k, v in zip(('connect', 'WORKER', 'OPENSUBTITLES', 'TOKEN'), was)])
         self.to = []
 
         def connect(u):
@@ -237,21 +239,24 @@ class Ask(unittest.TestCase):
             return http.client.HTTPConnection('127.0.0.1', s.server_address[1], timeout=5)
         ask.connect = connect
         ask.WORKER, ask.OPENSUBTITLES = os.path.join(home.name, 'worker'), os.path.join(home.name, 'key')
+        ask.TOKEN = os.path.join(home.name, 'token')
 
-    STREAM = 'https://w.example/stream/11/5?tl=&prev=&sig=ab'
+    STREAM = '11/5'
 
     def test_only_the_workers_stream_and_its_redirect(self):
         self.assertEqual(ask.media(self.STREAM), 'https://store.example/dl/xyz?t=1')
+        self.assertEqual(self.to, ['w.example'])
+        sig = ask.hmac.new(b'abc', b'11/5//', ask.hashlib.sha256).hexdigest()[:32]
+        self.assertEqual(ask.stream_url('11/5'), f'https://w.example/stream/11/5?tl=&prev=&sig={sig}')
         self.assertEqual(self.server.asked, ['bytes=1-1'], 'not from 0: that marks the episode before it watched')
         self.to.clear()
-        for bad in ('http://w.example/stream/11/5', 'https://evil.example/stream/11/5', 'https://w.example/play/11/5',
-                    'https://w.example/stream/../play/1', 'https://w.example:8443/stream/11/5', 'file:///etc/passwd',
-                    'https://w.example@evil.example/stream/11/5', 'https://a:b@w.example/stream/11/5', '', 'https://[',
-                    'https://w.example/stream/11/5\r\nX: y', self.STREAM + 'x' * 4000):
-            with self.assertRaises((ask.Refused, ValueError), msg=bad):
+        for bad in ('https://evil.example/stream/11/5', '../play/1', '11/5?x', '11/5\r\nX: y', '11/5\n', '', '11', '/11/5', '٣/٤',
+                    '11/5/' + '1' * 4000):
+            with self.assertRaises(ask.Refused, msg=bad):
                 ask.media(bad)
         self.assertEqual(self.to, [], 'nothing asked of any of them')
-        for bad in ('http://store.example/x', 'file:///etc/passwd', 'https://store.example:22/', '', None):
+        for bad in ('http://store.example/x', 'file:///etc/passwd', 'https://store.example:22/', 'https://[', '', None,
+                    'https://a:b@store.example/', 'https://store.example/' + 'x' * 4000):
             self.server.location = bad
             with self.assertRaises(ask.Refused, msg=str(bad)):
                 ask.media(self.STREAM)

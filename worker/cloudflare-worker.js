@@ -1662,9 +1662,10 @@ async function play(request, env, ctx, hash) {
     const playlist = q.has('series')
       ? await episodesFrom(request, env, ctx, got.id, got.files, got.file, q.get('series'), got.link, q.has('probe')) : [];
     await logged;
+    // stream: the film's torrent and file, for Ask about this moment (ask.py signs its own /stream address of them)
     return new Response(JSON.stringify(playlist.length
       ? { url: playlist[0][4], ...point, playlist }
-      : { url: got.link, ...point, ...(q.has('ask') ? { stream: await streamUrl(request, env, got.id, got.file.id) } : {}) }), {
+      : { url: got.link, ...point, ...(q.has('ask') ? { stream: `${got.id}/${got.file.id}` } : {}) }), {
       headers: { 'Content-Type': 'application/json', 'Cache-Control': 'no-store', ...corsHeaders(request) },
     });
   } catch {
@@ -2351,11 +2352,6 @@ async function episodesFrom(request, env, ctx, torrent, files, file, original, l
       `${origin}/stream/${torrent}/${x.f.id}?tl=${key}&prev=${prev}&sig=${sig}`];
   }));
 }
-
-// A film's /stream address (Ask about this moment: the home server reads the file through it, and takes no other
-// address); no Lampa key, so it marks nothing. DDD plays TorBox's link itself.
-const streamUrl = async (request, env, torrent, fileId) =>
-  `${new URL(request.url).origin}/stream/${torrent}/${fileId}?tl=&prev=&sig=${await signed(env, `${torrent}/${fileId}//`)}`;
 
 // HMAC-SHA-256 of a /stream address with PLAY_TOKEN, 32 hex: only addresses /play made are answered.
 async function signed(env, text) {

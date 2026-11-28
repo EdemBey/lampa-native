@@ -46,6 +46,7 @@ public class AskActivity extends Activity {
     private LinearLayout said, keys;
     private ScrollView scroll;
     private int asks; // this question's number: an older one's answer is dropped
+    private int heard; // this recording's: a newer one, or a question asked meanwhile, drops it
     private volatile boolean recording; // the voice button held
     private boolean taken; // this press of it has recorded already (it repeats while held)
 
@@ -75,6 +76,7 @@ public class AskActivity extends Activity {
     @Override
     protected void onStop() {
         recording = false;
+        heard++; // what was being said isn't sent
         if (!isChangingConfigurations()) finish();
         super.onStop();
     }
@@ -82,7 +84,8 @@ public class AskActivity extends Activity {
     @Override
     protected void onDestroy() {
         recording = false;
-        asks++; // a late answer is dropped
+        asks++; // late answers are dropped
+        heard++;
         open--;
         UI.postDelayed(AskActivity::endAlone, 1000);
         super.onDestroy();
@@ -180,7 +183,7 @@ public class AskActivity extends Activity {
     }
 
     private void hear() {
-        if (recording || film == null || playing == null) return;
+        if (recording) return;
         if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
             hint.setText("This app may not use the microphone: allow it in Fire TV's Settings");
             return;
@@ -190,19 +193,19 @@ public class AskActivity extends Activity {
             hint.setText("No microphone");
             return;
         }
-        int ask = ++asks;
+        int at = ++heard;
         recording = true;
         hint.setText(Voice.meter(0));
         Mic.record(r, () -> recording, level -> UI.post(() -> {
-            if (ask == asks && recording) hint.setText(Voice.meter(level));
+            if (at == heard && recording) hint.setText(Voice.meter(level));
         }), pcm -> {
             recording = false;
-            UI.post(() -> heard(ask, pcm));
+            UI.post(() -> heard(at, pcm));
         });
     }
 
-    private void heard(int ask, byte[] pcm) {
-        if (ask != asks) return;
+    private void heard(int at, byte[] pcm) {
+        if (at != heard) return;
         if (pcm.length < Voice.MIN_BYTES) {
             hint.setText("Hold the button while you speak");
             return;
@@ -219,7 +222,7 @@ public class AskActivity extends Activity {
             }
             String t = text;
             UI.post(() -> {
-                if (ask != asks) return;
+                if (at != heard) return;
                 if (t == null || t.isEmpty()) hint.setText(t == null ? "Couldn't hear it: try again" : "Nothing heard: hold the button while you speak");
                 else ask(t, "");
             });
@@ -228,6 +231,7 @@ public class AskActivity extends Activity {
 
     private void ask(String question, String language) {
         int ask = ++asks;
+        heard++;
         hint.setText("Hold the mic button and ask");
         foot.setText("Claude on your Mac is looking at this moment.");
         show(question, "Thinking…");

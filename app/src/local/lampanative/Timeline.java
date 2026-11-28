@@ -263,7 +263,7 @@ final class Timeline {
     }
 
     /** The worker's /play answer: TorBox's link and where to start (ms), or what to tell the user. */
-    // stream: a film's /stream address (Ask about this moment; "" none), an episode's is its url.
+    // stream: a film's "<TorBox torrent>/<file>" (Ask about this moment; "" none); an episode's are in its url.
     record Link(String url, long startMs, String message, List<Episode> playlist, String stream) {
         Link(String url, long startMs, String message) {
             this(url, startMs, message, List.of(), "");

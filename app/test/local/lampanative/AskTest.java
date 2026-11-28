@@ -5,7 +5,7 @@ import org.json.JSONObject;
 
 class AskTest {
     static final Home.Card INCEPTION = new Home.Card(27205, "movie", "Inception", "2010", "/p.jpg", 84, "");
-    static final String FILM = "https://store.torbox.app/dl/xyz", STREAM = "https://w/stream/11/5?tl=&prev=&sig=ab";
+    static final String FILM = "https://store.torbox.app/dl/xyz", STREAM = "11/5";
     static final String E9 = "https://w/stream/11/4?tl=1&prev=&sig=a", E10 = "https://w/stream/11/5?tl=2&prev=1&sig=b";
 
     static Film film() {
@@ -20,7 +20,7 @@ class AskTest {
         assert o.getString("title").equals("Inception") && o.getString("year").equals("2010") : o;
         assert o.getString("imdb").equals("tt1375666") && o.getString("question").equals("Who is she?") : o;
         assert o.getJSONArray("cast").toString().equals("[\"Elliot Page as Ariadne\",\"Tom Hardy\"]") : o;
-        assert o.getString("stream").equals(STREAM) : "the worker's address, not TorBox's link DDD plays";
+        assert o.getString("stream").equals(STREAM) : "its torrent and file, not TorBox's link DDD plays";
         assert o.getLong("position") == 1_900_000 && o.getLong("duration") == 8_880_000 && o.getInt("season") == 0 : o;
         assert o.getString("audio").equals("en") && o.getString("subs").isEmpty() && o.getString("language").equals("English");
     }
@@ -31,10 +31,11 @@ class AskTest {
             new Timeline.Episode(1, 9, "1", "S01E09.mkv", E9), new Timeline.Episode(1, 10, "2", "S01E10.mkv", E10)));
         String f = Ask.film(film(), INCEPTION, "");
         JSONObject ten = new JSONObject(Ask.body(f, p, new Ask.Moment(E10, 60_000, -1, "ru", "en"), "x", ""));
-        assert ten.getInt("season") == 1 && ten.getInt("episode") == 10 && ten.getString("stream").equals(E10) : ten;
+        assert ten.getInt("season") == 1 && ten.getInt("episode") == 10 && ten.getString("stream").equals("11/5") : ten;
+        assert !ten.toString().contains("sig=") : "no signed address over plain http";
         assert ten.getLong("duration") == 0 : "unknown";
         JSONObject nine = new JSONObject(Ask.body(f, p, new Ask.Moment(E9, -5, 1, null, null), "x", ""));
-        assert nine.getInt("episode") == 9 && nine.getString("stream").equals(E9) && nine.getLong("position") == 0 : nine;
+        assert nine.getInt("episode") == 9 && nine.getString("stream").equals("11/4") && nine.getLong("position") == 0 : nine;
     }
 
     void testFoot() {

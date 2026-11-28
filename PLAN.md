@@ -472,7 +472,8 @@ shaping; custom-drawn rows would only save Java heap, which is 3–6 MB (log row
      drawn, so DDD gets only onPause (its onStop would stop the film). The PendingIntent has to be mutable to be filled
      in: it names our unexported activity, its own extras win, and the address told must be the one playing. One process
      (rule 7): endBehindPlayer waits while the panel is open, and a process started for the panel alone ends 1 s after it.
-     A film's /stream address comes with /play?ask=1 (DDD plays TorBox's link itself). The home server's ask.py: subtitle
+     A film's TorBox ids come with /play?ask=1 (DDD plays TorBox's link itself; an episode's are in its address); ask.py
+     signs its own /stream address of them, so nothing that opens the file crosses the plain http at home. The home server's ask.py: subtitle
      lines read one by one where Matroska's index says (measured on a 3 GB 40 Mbit/s 4K file: 80 lines, 0.4 MB, 82
      requests; reading 3 minutes of it is 0.9 GB), the frame by ffmpeg through a loopback relay with a byte budget
      (the exact one 35-54 MB, 1.1-1.9 s on an M-series Mac; the keyframe alone 11-13 MB, 0.2 s, when the exact isn't
