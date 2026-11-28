@@ -477,7 +477,7 @@ shaping; custom-drawn rows would only save Java heap, which is 3–6 MB (log row
      lines read one by one where Matroska's index says (measured on a 3 GB 40 Mbit/s 4K file: 80 lines, 0.4 MB, 82
      requests; reading 3 minutes of it is 0.9 GB), the frame by ffmpeg through a loopback relay with a byte budget
      (the exact one 35-54 MB, 1.1-1.9 s on an M-series Mac; the keyframe alone 11-13 MB, 0.2 s, when the exact isn't
-     there in 5 s), both 5 s at most; Claude (Sonnet, started meanwhile) then 1.8-2.3 s. PGS and MP4 have no lines to
+     there 1.5 s before the end), both 5 s at most; Claude (Sonnet, started meanwhile) then 1.8-2.3 s. PGS and MP4 have no lines to
      read: OpenSubtitles with a key, else the frame and the film's known story. DDD's `stop_after_ms` (playing time
      left, `end_by` "limit") came with it; nothing here sends it yet.
    - **8h. Translated subtitles** (Subs, second half) — high effort: English subtitles from OpenSubtitles (matched by
