@@ -147,7 +147,8 @@ final class FilmNotes extends Main.Part {
             Answer a = m.ask(path, null);
             if (a.code() == 404 && asked.add(path)) Main.thread("parents' note", () -> {
                 try {
-                    write(Note.PARENTS, c, f, lang, 5000); // 202 at once
+                    // 202 at once; 429: another is being written, asked again when the page opens next
+                    if (write(Note.PARENTS, c, f, lang, 5000).code() != 202) asked.remove(path);
                 } catch (IOException | JSONException e) {
                     Log.w(Main.TAG, "parents' note", e);
                 }
