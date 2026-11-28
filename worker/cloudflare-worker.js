@@ -674,7 +674,8 @@ async function home(request, env, ctx) {
 // GET /card/movie/<tmdb id> or /card/tv/<tmdb id> -> lampa-native's film page, ready to draw (native.test.js):
 // {name, original, line, overview, scores: [[label, text, 0-100]], seasons: [[label, text, 0-100]], imdb,
 //  episodes: [[season, count]], people, cast: [[name, character, profile_path]], collection, parts: [Home card], trailer,
-//  runtime, where, similar: [Home card]}
+//  runtime, where, family, cert, similar: [Home card]}
+// family: a family or children's title, the page asks for its parents' note (GET /notes); cert: its rating (certOf).
 // cast: the first 12 with a photo. parts: the other films of its collection (TMDB, one more call), oldest first;
 // a film not out yet without a poster is left out. trailer: its YouTube video ("" none). runtime: a film's minutes
 // (0 unknown, a series): the page's "ends at 23:41". similar: More like this, TMDB's recommendations of it (the same
@@ -698,6 +699,19 @@ const countryOf = (request) => {
   const c = new URL(request.url).searchParams.get('country') || '';
   return /^[A-Z]{2}$/.test(c) ? c : '';
 };
+// The rating on a family or children's title's parents' line ("PG", "TV-Y7"; "" none): the US one, else Britain's; a
+// film's cinema one before its later releases'.
+const FAMILY = [10751, 10762]; // TMDB's genres Family and (series) Kids
+function certOf(m, type) {
+  const of = (country) => {
+    const list = (type === 'tv' ? m.content_ratings : m.release_dates)?.results || [];
+    const c = list.find((x) => x.iso_3166_1 === country);
+    const all = type === 'tv' ? [c?.rating] : [...(c?.release_dates || [])].sort((a, b) => Math.abs(a.type - 3)
+      - Math.abs(b.type - 3)).map((x) => x.certification);
+    return all.find((x) => x && x !== 'NR') || '';
+  };
+  return of('US') || of('GB');
+}
 function whereToWatch(p) {
   const names = new Map(); // a service's key ("paramount plus") -> its name, the first in JustWatch's order
   for (const s of [...(p?.flatrate || []), ...(p?.free || []), ...(p?.ads || [])]
@@ -713,9 +727,11 @@ function whereToWatch(p) {
 async function filmCard(request, env, type, id) {
   const country = countryOf(request);
   const mdbType = type === 'tv' ? 'show' : 'movie';
+  // release_dates: every country's, as watch/providers (a big film's ~30 KB parses in ~0.1 ms on a Mac)
   const [res, r] = await Promise.all([
     // watch/providers: every country's (no filter in an append): only asked with a country
-    tmdb(env, `${type}/${id}`, '&append_to_response=credits,external_ids,videos,recommendations'
+    tmdb(env, `${type}/${id}`, '&append_to_response=credits,external_ids,videos,recommendations,'
+      + (type === 'tv' ? 'content_ratings' : 'release_dates')
       + (country ? ',watch/providers' : '')),
     fetch(`https://api.mdblist.com/tmdb/${mdbType}/${id}?apikey=${env.MDBLIST_API_KEY}`, within())
       .then((x) => (x.ok ? x.json() : {})).then(ratingsOf).catch(() => ({})), // no scores beats no page
@@ -740,6 +756,7 @@ async function filmCard(request, env, type, id) {
     : ['Director', names((m.credits?.crew || []).filter((p) => p.job === 'Director'))];
   const cast = names((m.credits?.cast || []).slice(0, 6));
   const name = m.title || m.name || '';
+  const family = (m.genres || []).some((g) => FAMILY.includes(g.id));
   const original = m.original_title || m.original_name || '';
   const set = m.belongs_to_collection;
   const collection = set ? await tmdb(env, `collection/${set.id}`).then((x) => (x.ok ? x.json() : {})).catch(() => ({})) : {};
@@ -780,6 +797,8 @@ async function filmCard(request, env, type, id) {
     trailer,
     runtime: type === 'movie' && m.runtime > 0 ? m.runtime : 0,
     where: whereToWatch(m['watch/providers']?.results?.[country]),
+    family,
+    cert: family ? certOf(m, type) : '',
     similar: (m.recommendations?.results || []).filter((p) => p.poster_path && (p.vote_count || 0) >= 50
       && (p.release_date || p.first_air_date || '9') <= new Date().toISOString().slice(0, 10))
       .slice(0, 14).map((p) => cardOf(p, p.media_type || type)),
@@ -1020,6 +1039,38 @@ async function torboxDrop(request, env, hash) {
   } catch {
     return corsError(request, 'TorBox unavailable.', 502);
   }
+}
+
+// GET /notes/movie/<tmdb id>/<facts|ending|parents>?lang=RU -> the note home-server/film_notes.py wrote from the film's
+// Wikipedia article (notes.sql), 404 when there is none yet (the app asks the home server then); POST: the home server
+// keeps one. For the stick and the home server (X-Play-Token).
+const NOTE_NONE_KEEP = 30 * 86400e3; // an article may come, or grow
+const NOTE_MAX = 8192; // characters
+async function notes(request, env, type, id, kind) {
+  if (!isStick(request, env)) return corsError(request, 'Forbidden.', 403);
+  if (!env.DB) return corsError(request, 'No database.', 503);
+  const lang = new URL(request.url).searchParams.get('lang') || 'EN';
+  if (!/^[A-Z]{2}$/.test(lang)) return corsError(request, 'Bad language.', 400);
+  if (request.method === 'GET') {
+    const row = await env.DB.prepare('SELECT value, t FROM notes WHERE type = ? AND id = ? AND kind = ? AND lang = ?')
+      .bind(type, Number(id), kind, lang).first();
+    if (!row || (row.t < Date.now() - NOTE_NONE_KEEP && JSON.parse(row.value).none)) return corsError(request, 'No note.', 404);
+    return new Response(row.value, { headers: { 'Content-Type': 'application/json; charset=utf-8',
+      'Cache-Control': 'no-store', ...corsHeaders(request) } });
+  }
+  const value = await request.json().catch(() => null);
+  const text = JSON.stringify(value);
+  // what the app reads of it (Note.parse): the facts' or items' texts; the ending's parts
+  const said = { facts: value?.facts, parents: value?.items,
+    ending: value?.shows && [value.shows, value.makers, value.fans].filter((x) => x !== undefined) }[kind];
+  const whole = Array.isArray(said) && said.length > 0 && said.every((x) => typeof x?.text === 'string');
+  if (typeof value?.article !== 'string' || !(whole || value.none === true) || text.length > NOTE_MAX) {
+    return corsError(request, 'Bad note.', 400);
+  }
+  await env.DB.prepare(`INSERT INTO notes (type, id, kind, lang, value, t) VALUES (?, ?, ?, ?, ?, ?)
+    ON CONFLICT (type, id, kind, lang) DO UPDATE SET value = excluded.value, t = excluded.t`)
+    .bind(type, Number(id), kind, lang, text, Date.now()).run();
+  return new Response(null, { status: 204, headers: corsHeaders(request) });
 }
 
 // GET /find/<IMDb id> -> {card: Home card | null}: the film or series with that IMDb id (TMDB's find), for
@@ -3868,6 +3919,8 @@ async function route(request, env, ctx) {
     return ratings(request, env, rated[1]);
   }
   if (/^\/segments\/(jobs|own)$/.test(path) && env.DB) return introJobs(request, env);
+  const noted = path.match(/^\/notes\/(movie|tv)\/(\d{1,10})\/(facts|ending|parents)$/);
+  if (noted && /^(GET|POST)$/.test(request.method)) return notes(request, env, noted[1], noted[2], noted[3]);
   const skip = path.match(/^\/segments\/(movie|tv)\/(\d+)\/(tt\d+)$/);
   if (skip && request.method === 'GET') return segments(request, env, skip[1], skip[2], skip[3]);
   const tracks = path.match(/^\/audio\/([0-9a-f]{40})$/);

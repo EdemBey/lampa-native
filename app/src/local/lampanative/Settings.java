@@ -153,8 +153,9 @@ final class Settings extends Main.Part {
         LinearLayout about = setting(list, help, "About", m.updater.version(), "Lampa Native is unofficial: not made by or affiliated with "
             + "Lampa or CUB. This application uses TMDB and the TMDB APIs but is not endorsed, certified, or otherwise "
             + "approved by TMDB. Where to watch: JustWatch. Episode ratings: Information courtesy of IMDb (https://www.imdb.com). "
-            + "Used with permission."
+            + "Used with permission. Claude's notes on a film: Wikipedia (CC BY-SA)."
             + (m.updater.byHand() ? " Made by hand: it isn't updated from here (README, Updating)." : ""), v -> { });
+
         ((TextView) about.getChildAt(1)).setCompoundDrawablesRelativeWithIntrinsicBounds(drawable("tmdb"), null, null, null);
         list.addView(m.ux.divider());
         setting(list, help, "Play picks", m.picks() ? "Best cached" : "Ask each time", "Best cached: a film's ▶ Play "
@@ -336,9 +337,9 @@ final class Settings extends Main.Part {
     }
 
     // A Torrentio flag's language, in English: its country's likely one, from the platform's own data (UA →
-    // Ukrainian, BR → Portuguese). EN is the worker's own (🇬🇧, or no flag).
+    // Ukrainian, BR → Portuguese). EN is the worker's own (🇬🇧, or no flag); null (Sources.storyLang's) English too.
     static String language(String code) {
-        if (code.equals("EN")) return "English";
+        if (code == null || code.equals("EN")) return "English";
         String name = ULocale.addLikelySubtags(new ULocale("und_" + code)).getDisplayLanguage(ULocale.ENGLISH);
         return name.isEmpty() || name.startsWith("Unknown") || name.equalsIgnoreCase("und") ? code : name;
     }

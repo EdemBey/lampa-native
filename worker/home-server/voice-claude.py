@@ -12,6 +12,8 @@ POST /recap (lampa-native's Story so far): {key, series, year, upto, episodes: [
 Claude's "previously on" up to that episode, written once by Opus (a one-off `claude -p`, ~20-40 s) and kept in
 ~/.lampa-intros/recaps.json under its key ("tv_1396 S2E8").
 
+POST /note (lampa-native's Did you know, The ending, explained and the parents' note): film_notes.py, beside this.
+
 launchd runs it in the user's session (voice-claude.plist): Claude Code's sign-in is in the login keychain, which
 SSH sessions can't open. Python 3.9, standard library only. Port 8790, on the Mac's home-network address only.
 
@@ -19,7 +21,7 @@ Plain http on that network, so no request carries a password: the app sends X-Ho
 HMAC-SHA256(play token, "home\n" + time + "\n" + body) (Voice.homeAuth). A request is taken within 60 s of its time
 and once (a signature seen is refused): what a neighbour sniffs can't be sent again, nor changed (the body is in it).
 One recap per episode key runs at a time, and two understandings; more get 429.
-Files in ~/lampa-intros: this, voice-prompt.json; ~/.lampa-intros: play_token (the TV's, never printed), voice.log.
+Files in ~/lampa-intros: this, film_notes.py, voice-prompt.json; ~/.lampa-intros: play_token (the TV's, never printed), voice.log.
 """
 import hashlib
 import hmac
@@ -34,6 +36,8 @@ import sys
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 HERE = os.path.dirname(os.path.abspath(__file__))
+sys.path.insert(0, HERE)  # python3 -I (the tests') leaves it out
+import film_notes  # noqa: E402
 TOKEN = os.path.expanduser('~/.lampa-intros/play_token')
 CLAUDE = os.path.expanduser('~/.local/bin/claude')
 MODEL = 'sonnet'  # 12/12 in the test of 2026-10-31 as Opus, ~2 s warm against Opus's 4.5 s
@@ -226,7 +230,7 @@ class Handler(BaseHTTPRequestHandler):
 
     def do_POST(self):
         try:
-            limit = {'/understand': 32768, '/recap': 65536}.get(self.path)
+            limit = {'/understand': 32768, '/recap': 65536, '/note': 4096}.get(self.path)
             n = int(self.headers.get('Content-Length') or 0)
             if limit is None or not 0 <= n <= limit:
                 return self.answer(403 if limit is None else 413, {'error': 'Forbidden.' if limit is None else 'Too large.'})
@@ -235,6 +239,8 @@ class Handler(BaseHTTPRequestHandler):
                 token = f.read().strip()
             if not allowed(token, self.headers, body):
                 return self.answer(403, {'error': 'Forbidden.'})
+            if self.path == '/note':
+                return film_notes.handle(json.loads(body or b'{}'), self.answer)
             if self.path == '/recap':
                 t = time.time()
                 o = json.loads(body or b'{}')

@@ -111,6 +111,7 @@ test('film page: display-ready strings, the verdict first, then TMDB and the MDB
     // More like this: TMDB's recommendations from the same call; no poster, under 50 votes, not out: left out
     similar: [[438631, 'movie', 'Dune', '2021', '/d.jpg', 78, '']],
     where: '', // no ?country=
+    family: false, cert: '',
   });
 });
 
@@ -125,7 +126,7 @@ test('film page: where to watch it in ?country=, subscription and free services 
       s('Paramount Plus Essential', 4), s('Paramount+ Amazon Channel', 5), s('Paramount Plus Apple TV Channel ', 6)] } } } } });
   assert.equal((await (await card('tv/9?country=BG')).json()).where, 'On Netflix · Prime Video · Disney+ · Apple TV',
     'ad tiers and channels are their service; 4 at most; no rent or buy');
-  assert.ok(asked[0].includes('recommendations,watch/providers'), 'the same TMDB call');
+  assert.ok(asked[0].includes('recommendations,content_ratings,watch/providers'), 'the same TMDB call');
   assert.equal((await (await card('tv/9?country=US')).json()).where, 'On Peacock · Paramount+', 'its plans and stores: once');
   assert.equal((await (await card('tv/9?country=GB')).json()).where, 'On YouTube Premium', 'a service named Premium keeps it');
   assert.equal((await (await card('tv/9?country=FR')).json()).where, '', 'nothing in that country');
@@ -218,7 +219,7 @@ test('film page without MDBList still opens; fields TMDB leaves out are empty st
   assert.equal(res.status, 200);
   assert.deepEqual(await res.json(),
     { name: 'Film', original: '', line: '', overview: '', scores: [], seasons: [], imdb: '', episodes: [], people: '',
-      cast: [], collection: '', parts: [], trailer: '', runtime: 0, where: '', similar: [] });
+      cast: [], collection: '', parts: [], trailer: '', runtime: 0, where: '', family: false, cert: '', similar: [] });
 });
 
 test('film page answers TMDB\'s 404 as 404 and other TMDB failures as 502', async () => {
@@ -646,6 +647,8 @@ function d1() {
   db.exec(readFileSync(new URL('./year.sql', import.meta.url), 'utf8'));
   db.exec(readFileSync(new URL('./ratings.sql', import.meta.url), 'utf8'));
   db.exec(readFileSync(new URL('./kids.sql', import.meta.url), 'utf8'));
+
+  db.exec(readFileSync(new URL('./notes.sql', import.meta.url), 'utf8'));
 
   const stmt = (sql, args = []) => ({
     bind: (...a) => stmt(sql, a),
@@ -3841,5 +3844,63 @@ test('kids: the hourly cron asks the worker\'s own /kids/refresh (its own 50 sub
   called.length = 0;
   for (const h of [1, 2, 3, 4]) await worker.scheduled({ cron: '23 * * * *', scheduledTime: Date.UTC(2026, 9, 31, h, 23) }, e);
   assert.ok(!called.some((u) => u.includes('kids')), called.join());
+
+});
+
+test('notes: the home server keeps one, the stick reads it; a "none" is asked again after a month', async () => {
+  const e = tlEnv();
+  const at = (path, init = {}) => worker.fetch(new Request(`https://w/notes/${path}`, { headers: stick, ...init }), e);
+  const put = (path, body, h = stick) => at(path, { method: 'POST', headers: h, body: typeof body === 'string' ? body : JSON.stringify(body) });
+  const facts = { article: 'Home Alone', facts: [{ text: 'John Candy worked a day.', quote: 'John Candy was available for only one day' }] };
+  assert.equal((await at('movie/771/facts')).status, 404);
+  assert.equal((await at('movie/771/facts', { headers: {} })).status, 403);
+  assert.equal((await put('movie/771/facts', facts, {})).status, 403);
+  assert.equal((await put('movie/771/facts', facts)).status, 204);
+  assert.deepEqual(await (await at('movie/771/facts')).json(), facts);
+  assert.equal((await at('movie/771/facts?lang=RU')).status, 404, 'another language');
+  assert.equal((await at('tv/771/facts')).status, 404, 'a series numbers apart');
+  assert.equal((await at('movie/771/ending')).status, 404);
+  assert.equal((await put('movie/771/facts', { ...facts, article: 'Home Alone (film)' })).status, 204, 'written again');
+  assert.equal((await (await at('movie/771/facts')).json()).article, 'Home Alone (film)');
+  assert.equal((await put('movie/771/ending?lang=RU', { article: 'Home Alone', question: 'x?', shows: { text: 'y', quote: 'z' } })).status, 204);
+  assert.equal((await put('tv/5/parents', { article: 'Bluey', items: [{ text: 'a', quote: 'b' }] })).status, 204);
+
+  for (const bad of ['not json', 'null', '[]', {}, { article: 'x' }, { article: 'x', facts: [] }, { facts: facts.facts },
+    { article: 'x', facts: 'text' }, { article: 'x', facts: [{ quote: 'q' }] }, { article: 'x', facts: [{ text: 'x'.repeat(9000) }] }]) {
+    assert.equal((await put('movie/1/facts', bad)).status, 400, JSON.stringify(bad).slice(0, 80));
+  }
+  assert.equal((await put('movie/1/ending', { article: 'x', shows: { text: 'y' }, fans: null })).status, 400);
+  assert.equal((await put('movie/1/ending', { article: 'x', fans: { text: 'y' } })).status, 400);
+  assert.equal((await at('movie/1/facts?lang=english')).status, 400);
+  assert.equal((await at('movie/1/plot')).status, 404);
+
+  const none = { article: '', none: true };
+  assert.equal((await put('movie/2/ending', none)).status, 204);
+  assert.deepEqual(await (await at('movie/2/ending')).json(), none);
+  e.DB.raw.prepare('UPDATE notes SET t = t - ?').run(31 * 86400e3);
+  assert.equal((await at('movie/2/ending')).status, 404);
+  assert.equal((await at('movie/771/facts')).status, 200, 'a written one stays');
+});
+
+test('film page: a family title and its rating, the US one first, a film\'s cinema one first', async () => {
+  const page = async (type, body) => {
+    tmdbAnswers({ [`${type}/7`]: body });
+    const got = await (await worker.fetch(new Request(`https://w/card/${type}/7`, { headers: tv }), env)).json();
+    return [got.family, got.cert, new URL(asked.find((u) => u.includes(`/${type}/7`))).searchParams.get('append_to_response')];
+  };
+  const dates = (...countries) => ({ results: countries.map(([iso_3166_1, ...c]) => ({ iso_3166_1,
+    release_dates: c.map(([type, certification]) => ({ type, certification })) })) });
+  const family = [{ id: 35, name: 'Comedy' }, { id: 10751, name: 'Family' }];
+  assert.deepEqual(await page('movie', { title: 'F', genres: family,
+    release_dates: dates(['GB', [3, 'U']], ['US', [4, 'G'], [1, ''], [3, 'PG']]) }),
+  [true, 'PG', 'credits,external_ids,videos,recommendations,release_dates']);
+  assert.deepEqual((await page('movie', { title: 'F', genres: family, release_dates: dates(['GB', [3, 'U']], ['US', [3, 'NR']]) })).slice(0, 2),
+    [true, 'U']);
+  assert.deepEqual((await page('movie', { title: 'F', genres: family })).slice(0, 2), [true, '']);
+  assert.deepEqual((await page('movie', { title: 'F', genres: [{ id: 27, name: 'Horror' }], release_dates: dates(['US', [3, 'R']]) })).slice(0, 2),
+    [false, ''], 'not a family film');
+  assert.deepEqual(await page('tv', { name: 'S', genres: [{ id: 10762, name: 'Kids' }],
+    content_ratings: { results: [{ iso_3166_1: 'US', rating: 'TV-Y' }] } }),
+  [true, 'TV-Y', 'credits,external_ids,videos,recommendations,content_ratings']);
 
 });

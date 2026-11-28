@@ -106,6 +106,7 @@ public class Main extends Activity {
 
     final SourcesScreen sourcesScreen = new SourcesScreen(this); // a film's or episode's source list
     final FilmPage filmPage = new FilmPage(this); // the film page, an actor's, marks and grades
+    final FilmNotes filmNotes = new FilmNotes(this); // Did you know, the ending explained, the parents' note
     final Playback playback = new Playback(this); // OK on a source: the link, DDD, its answer
     final Posters pix = new Posters(this); // pictures: window, load, drop, Pic
     final Ui ux = new Ui(this); // widgets: text, buttons, rows, sheets, tiles
@@ -173,7 +174,8 @@ public class Main extends Activity {
     final Set<String> played = new HashSet<>(); // keys DDD answered about this session: newer than the worker's
     volatile long refusedAt; // when the streams addon last refused the worker (Sources.refusedLately); 0: never
     String updateRepo; // the build's UPDATE_REPO, "owner/name" ("" made by hand): whose releases Settings → Update offers
-    String homeServer; // the build's HOME_SERVER, "host:port" ("" none): Claude for voice search and Story so far
+    String homeServer; // the build's HOME_SERVER, "host:port" ("" none): Claude for voice search, Story so far and a film's notes
+
     Optional<Cub.Account> cubAccount; // account(): null until files/cub is read
     long startedAt;
     float dp;
@@ -836,6 +838,18 @@ public class Main extends Activity {
         return a;
     }
 
+    // A signed POST to the home server (voice-claude.py). On the home network: no answer in 5 s = not there (a computer
+    // just woken or busy took over 1.5 s).
+    Answer askHome(String path, String json, int timeout) throws IOException {
+        HttpURLConnection c = open("http://" + homeServer + path, timeout);
+        c.setConnectTimeout(5000);
+        byte[] body = json.getBytes(StandardCharsets.UTF_8);
+        String[] auth = Voice.homeAuth(token(), body, System.currentTimeMillis());
+        c.setRequestProperty("X-Home-Time", auth[0]);
+        c.setRequestProperty("X-Home-Sig", auth[1]);
+        return send(c, body, "application/json");
+    }
+
     // Coming up: the next episodes of the series you follow, and My list's films not out
     // yet, four weeks ahead, by day (/mine's, drawn as it last came). OK opens one.
     void openComing(View from) {
@@ -990,7 +1004,8 @@ public class Main extends Activity {
             }));
             String marked = Cub.markName(cub.marks().get(key));
             list.addView(ux.sheetRow("Mark", null, marked == null ? "None" : marked, v -> {
-                filmPage.marksSheet(c, false, null);
+                filmPage.marksSheet(c, null);
+
                 overlayBack = () -> quick(c, card);
             }));
         }
@@ -1260,16 +1275,8 @@ public class Main extends Activity {
                 return;
             }
             try {
-                HttpURLConnection h = open("http://" + homeServer + "/recap", 150000); // Opus: ~20-40 s the first time
-                // the home network: no answer in 5 s = not there (a computer just woken or busy took over 1.5 s); the
-                // episodes are on the sheet meanwhile
-                h.setConnectTimeout(5000);
-                byte[] body = Film.recapBody(c, upto[0], upto[1], told, lang == null ? "English" : Settings.language(lang))
-                    .getBytes(StandardCharsets.UTF_8);
-                String[] auth = Voice.homeAuth(token(), body, System.currentTimeMillis());
-                h.setRequestProperty("X-Home-Time", auth[0]);
-                h.setRequestProperty("X-Home-Sig", auth[1]);
-                Answer a = send(h, body, "application/json");
+                Answer a = askHome("/recap", Film.recapBody(c, upto[0], upto[1], told, Settings.language(lang)),
+                    150000); // Opus: ~20-40 s the first time
                 if (a.code() == 200) text = new JSONObject(a.body()).getString("text");
                 else Log.w(TAG, "story so far: Claude answered " + a.code());
             } catch (IOException | JSONException e) {

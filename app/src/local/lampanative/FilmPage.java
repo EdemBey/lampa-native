@@ -180,6 +180,7 @@ final class FilmPage extends Main.Part {
             lp.topMargin = m.dp(16);
             info.addView(scoreRow(scores), lp);
         }
+        if (f.family()) m.filmNotes.parents(info, c, f, Ui.levelOf(column));
         LinearLayout buttons = m.ux.line();
         boolean watchable = f.watchable(series); // a series with no episodes yet: none
         // Settings → Play picks: Best cached: a film's ▶ Play starts the release picked
@@ -236,7 +237,8 @@ final class FilmPage extends Main.Part {
             buttons.addView(gradeButton(c, f), buttons.getChildCount() > 0 ? m.ux.spaced() : new LinearLayout.LayoutParams(-2, -2));
         }
         if (loaded && (m.account() != null || rated)) {
-            buttons.addView(m.ux.round(m.ux.button("⋯", v -> marksSheet(c, true, rated ? f : null))), m.ux.spaced());
+            buttons.addView(m.ux.round(m.ux.button("⋯", v -> marksSheet(c, f))), m.ux.spaced());
+
             if (!watchable) buttons.getChildAt(0).requestFocus();
         }
         if (buttons.getChildCount() > 0) {
@@ -627,22 +629,23 @@ final class FilmPage extends Main.Part {
         return b;
     }
 
-    // ⋯ beside Watch, a side sheet: a series' episode ratings (rated: that series, null: none), then, signed in, Add
-    // to (Remove from) My list (withList: from the film page; ≡ on a poster has its own row) and marks for leaving
-    // Continue browsing (finish later, or not at all): Finish later, Not interested, Watched it, or none; the film's
-    // own ✓. One character: a worded button has no room in the row beside "Continue S1 E9". Home's rows follow.
-    void marksSheet(Home.Card c, boolean withList, Film rated) {
+    // ⋯ beside Watch, a side sheet: a series' episode ratings (signed in or not), then, signed in, Claude's notes and Add
+    // to (Remove from) My list (f: from the film page; null: ≡ on a poster, which has its own row for My list) and marks
+    // for leaving Continue browsing (finish later, or not at all): Finish later, Not interested, Watched it, or none; the
+    // film's own ✓. One character: a worded button has no room in the row beside "Continue S1 E9". Home's rows follow.
+    void marksSheet(Home.Card c, Film f) {
         String now = m.cub.marks().get(Timeline.card(c)), name = Cub.markName(now);
         LinearLayout list = m.ux.sheet(c.name(), name == null ? null : "Marked: " + name, null);
-        if (rated != null) {
+        if (f != null && c.type().equals("tv") && f.watchable(true)) {
             list.addView(m.ux.sheetRow("Episode ratings", "Every episode's score, season by season", null, r -> {
                 m.closeOverlay();
-                new RatingsScreen(m, rated, c).show();
+                new RatingsScreen(m, f, c).show();
             }));
             if (m.account() == null) return;
             list.addView(m.ux.divider());
         }
-        if (withList) {
+        if (f != null) {
+            m.filmNotes.rows(list, c, f);
             boolean listed = m.cub.list().contains(Timeline.card(c));
             list.addView(m.ux.sheetRow(listed ? "Remove from My list" : "Add to My list", "Lampa's Bookmarks, its Later too",
                 null, r -> toggleList(c)));

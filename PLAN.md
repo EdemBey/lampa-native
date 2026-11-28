@@ -469,6 +469,20 @@ shaping; custom-drawn rows would only save Java heap, which is 3–6 MB (log row
      because you loved Up" while such a card is focused. Something different: its key two cards wide, keys one line.
    - **8l. New Year and Christmas films** (board NewYear) built 2026-11-29: Search's first theme, 1 December to 14 January
      (`Search.holiday`), asked as the others. Not on the stick yet.
+   - **8m. Did you know, The ending, explained, the parents' note** ✅ built 2026-11-29 (boards DidYouKnow, Ending).
+     `film_notes.py` beside voice-claude.py (POST /note, signed): Wikidata P345 → enwiki → the extract; Claude (Sonnet)
+     gets the lead and the kind's sections (30,000 characters at most; the ending: the plot, themes and the paragraphs
+     about it anywhere; the facts and the parents' note without any paragraph or sub-section about the ending, the
+     parents' note without the plot's last paragraph either), answers JSON with the sentence each claim rests on, and a claim whose sentence isn't in what it
+     read is dropped. D1 `notes` (notes.sql, per title, kind and language), `GET/POST /notes/<type>/<id>/<kind>?lang=`
+     (stick's token); "nothing in the article" is kept a month. The app asks the worker, then on a 404 the home server.
+     In ⋯ (so signed in to CUB), only with a home server in the build: the facts for any title; the ending for a film
+     watched to the end, marked Watched it or graded ("not mine" and given up on aren't). The parents' line: TMDB's genre
+     Family or Kids, the US rating (else Britain's) from release_dates / content_ratings appended to /card's own call;
+     the note only when the worker has it. A page without one asks the home server to write it and doesn't wait (202,
+     one at a time, not again for 6 hours). Tried 2026-11-29 (Sonnet, 7–26 s, once 58 s): Home Alone, Inception, The
+     Irony of Fate (Russian), Coco, Alien, an IMDb id with no article. Not on the stick yet.
+
    - **8h. Translated subtitles** (Subs, second half) — high effort: English subtitles from OpenSubtitles (matched by
      the release's hash; an API key, ~20 downloads a day), translated by Claude on the home server (~1 min) and
      handed to DDD as an external track. Timing has to match the release, so a hash match only.
