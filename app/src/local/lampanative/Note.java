@@ -52,12 +52,16 @@ record Note(String article, String question, List<Line> lines) {
         return "Its Wikipedia article says nothing about " + (kind.equals(ENDING) ? "the ending." : "how it was made.");
     }
 
-    // What the sheet says when none came; code: the last answer's, 0 without one (the home server off).
+    static final int NO_WORKER = 0, NO_HOME = -1;
+
+    // What the sheet says when none came; code: the last answer's, or who didn't answer. 200: it wasn't a note.
     static String failed(int code) {
         return switch (code) {
             case 429 -> "Claude is still writing this one or another: try again in a minute."; // its first ask, left, goes on
             case 502 -> "Claude wrote nothing the article backs, or didn't answer: try again.";
-            case 0 -> "Claude isn't answering (the home server).";
+            case NO_WORKER -> "The worker isn't answering: try again.";
+            case NO_HOME -> "Claude isn't answering (the home server).";
+            case 200 -> "Couldn't read the answer: try again.";
             default -> "Couldn't get it (" + code + ").";
         };
     }

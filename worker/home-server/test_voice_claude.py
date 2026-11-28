@@ -7,6 +7,7 @@ import socket
 import tempfile
 import threading
 import time
+import types
 import unittest
 import urllib.error
 import urllib.request
@@ -309,6 +310,16 @@ class Notes(unittest.TestCase):
         self.assertEqual(self.handled(kind='ending')[0][0], 502, 'there is room for this one')
         fn.busy.add(('movie', '9', 'ending', 'EN'))
         self.assertEqual(self.handled()[0][0], 429)
+
+    def test_claudes_json_out_of_the_clis_answer(self):
+        def cli(stdout):
+            fn.subprocess = types.SimpleNamespace(run=lambda *a, **k: types.SimpleNamespace(stdout=stdout, stderr='x'))
+            return self.was['claude']('rules', 'article')
+        self.addCleanup(lambda real=fn.subprocess: setattr(fn, 'subprocess', real))
+        self.assertEqual(cli(json.dumps({'result': 'Here:\n```json\n{"facts": []}\n```'})), {'facts': []})
+        for bad in ('', 'x', json.dumps({'is_error': True, 'result': '{"facts": []}'}), json.dumps({'result': 'no'}),
+                    json.dumps({'result': '{"facts": ['}), json.dumps({'result': None})):
+            self.assertIsNone(cli(bad), bad)
 
     def test_keep_posts_to_the_worker_with_the_token(self):
         posted = []

@@ -58,7 +58,8 @@ class NoteTest {
     void testWhyNone() {
         assert Note.failed(429).contains("still writing");
         assert Note.failed(502).contains("try again");
-        assert Note.failed(0).contains("home server");
+        assert Note.failed(Note.NO_HOME).contains("home server") && Note.failed(Note.NO_WORKER).contains("worker");
+        assert Note.failed(200).startsWith("Couldn't read");
         assert Note.failed(500).equals("Couldn't get it (500).");
     }
 

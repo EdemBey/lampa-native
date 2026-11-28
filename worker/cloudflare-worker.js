@@ -1057,8 +1057,11 @@ async function notes(request, env, type, id, kind) {
   }
   const value = await request.json().catch(() => null);
   const text = JSON.stringify(value);
-  const said = { facts: value?.facts?.length, ending: value?.shows?.text, parents: value?.items?.length }[kind];
-  if (typeof value?.article !== 'string' || !(said || value.none === true) || text.length > NOTE_MAX) {
+  // what the app reads of it (Note.parse): the facts' or items' texts; the ending's parts
+  const said = { facts: value?.facts, parents: value?.items,
+    ending: value?.shows && [value.shows, value.makers, value.fans].filter((x) => x !== undefined) }[kind];
+  const whole = Array.isArray(said) && said.length > 0 && said.every((x) => typeof x?.text === 'string');
+  if (typeof value?.article !== 'string' || !(whole || value.none === true) || text.length > NOTE_MAX) {
     return corsError(request, 'Bad note.', 400);
   }
   await env.DB.prepare(`INSERT INTO notes (type, id, kind, lang, value, t) VALUES (?, ?, ?, ?, ?, ?)

@@ -3630,9 +3630,11 @@ test('notes: the home server keeps one, the stick reads it; a "none" is asked ag
   assert.equal((await put('tv/5/parents', { article: 'Bluey', items: [{ text: 'a', quote: 'b' }] })).status, 204);
 
   for (const bad of ['not json', 'null', '[]', {}, { article: 'x' }, { article: 'x', facts: [] }, { facts: facts.facts },
-    { article: 'x', facts: [{ text: 'x'.repeat(9000) }] }]) {
+    { article: 'x', facts: 'text' }, { article: 'x', facts: [{ quote: 'q' }] }, { article: 'x', facts: [{ text: 'x'.repeat(9000) }] }]) {
     assert.equal((await put('movie/1/facts', bad)).status, 400, JSON.stringify(bad).slice(0, 80));
   }
+  assert.equal((await put('movie/1/ending', { article: 'x', shows: { text: 'y' }, fans: null })).status, 400);
+  assert.equal((await put('movie/1/ending', { article: 'x', fans: { text: 'y' } })).status, 400);
   assert.equal((await at('movie/1/facts?lang=english')).status, 400);
   assert.equal((await at('movie/1/plot')).status, 404);
 

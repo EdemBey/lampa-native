@@ -14,6 +14,8 @@ import android.view.View;
 import android.widget.LinearLayout;
 import android.widget.TextView;
 import java.io.IOException;
+import java.util.Set;
+import java.util.concurrent.ConcurrentHashMap;
 import org.json.JSONException;
 
 /**
@@ -25,6 +27,8 @@ final class FilmNotes extends Main.Part {
     FilmNotes(Main m) {
         super(m);
     }
+
+    final Set<String> asked = ConcurrentHashMap.newKeySet(); // parents' notes the home server was asked to write
 
     // ⋯'s rows; the ending's once the film is watched. None without a home server or an IMDb id to find the article by.
     void rows(LinearLayout list, Home.Card c, Film f) {
@@ -51,9 +55,10 @@ final class FilmNotes extends Main.Part {
         String lang = Sources.storyLang(m.langs());
         Main.thread("note", () -> { // its own thread, as Story so far's
             Note got = null;
-            int code = 0; // the last answer's; 0: none came
+            int code = Note.NO_WORKER; // the last answer's, or who didn't
             try {
                 Answer a = m.ask(Note.path(kind, c, lang), null);
+                code = Note.NO_HOME;
                 if (a.code() == 404) a = write(kind, c, f, lang, 150000);
                 code = a.code();
                 if (code == 200) got = Note.parse(a.body());
@@ -114,6 +119,8 @@ final class FilmNotes extends Main.Part {
     // A family title's line under the scores: its rating, and the parents' note once the worker has it. The page doesn't
     // wait for one: the home server writes it meanwhile, for the next time the page opens.
     void parents(LinearLayout info, Home.Card c, Film f, View level) {
+        boolean note = !m.homeServer.isEmpty() && !f.imdb().isEmpty();
+        if (!note && f.cert().isEmpty()) return;
         LinearLayout line = new LinearLayout(m);
         if (!f.cert().isEmpty()) {
             TextView cert = m.ux.text(f.cert(), 15, Color.WHITE);
@@ -133,11 +140,12 @@ final class FilmNotes extends Main.Part {
         LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-2, -2);
         lp.topMargin = m.dp(14);
         info.addView(line, lp);
-        if (m.homeServer.isEmpty() || f.imdb().isEmpty()) return;
+        if (!note) return;
         String lang = Sources.storyLang(m.langs());
+        String path = Note.path(Note.PARENTS, c, lang);
         m.load(level, "parents' note", () -> {
-            Answer a = m.ask(Note.path(Note.PARENTS, c, lang), null);
-            if (a.code() == 404) Main.thread("parents' note", () -> {
+            Answer a = m.ask(path, null);
+            if (a.code() == 404 && asked.add(path)) Main.thread("parents' note", () -> {
                 try {
                     write(Note.PARENTS, c, f, lang, 5000); // 202 at once
                 } catch (IOException | JSONException e) {
@@ -145,9 +153,9 @@ final class FilmNotes extends Main.Part {
                 }
             });
             return a.code() == 200 ? Note.parse(a.body()) : null;
-        }, note -> {
-            if (note == null || note.lines().isEmpty()) return;
-            SpannableStringBuilder s = new SpannableStringBuilder("Claude: ").append(note.sentence());
+        }, got -> {
+            if (got == null || got.lines().isEmpty()) return;
+            SpannableStringBuilder s = new SpannableStringBuilder("Claude: ").append(got.sentence());
             s.setSpan(new ForegroundColorSpan(0xff9a9a9a), 0, 7, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
             text.setText(s);
             line.setVisibility(View.VISIBLE);
