@@ -14,7 +14,6 @@ import android.view.View;
 import android.widget.LinearLayout;
 import android.widget.TextView;
 import java.io.IOException;
-import java.nio.charset.StandardCharsets;
 import org.json.JSONException;
 
 /**
@@ -52,18 +51,17 @@ final class FilmNotes extends Main.Part {
         String lang = Sources.storyLang(m.langs());
         Main.thread("note", () -> { // its own thread, as Story so far's
             Note got = null;
-            String failed = "Claude isn't answering (the home server).";
+            int code = 0; // the last answer's; 0: none came
             try {
                 Answer a = m.ask(Note.path(kind, c, lang), null);
-                if (a.code() != 200) a = write(kind, c, f, lang, 150000);
-                if (a.code() == 200) got = Note.parse(a.body());
-                else if (a.code() == 429) failed = "Claude is busy with another one: try again in a minute.";
-                else if (a.code() == 502) failed = "No answer that holds up this time: try again.";
+                if (a.code() == 404) a = write(kind, c, f, lang, 150000);
+                code = a.code();
+                if (code == 200) got = Note.parse(a.body());
             } catch (IOException | JSONException e) {
                 Log.w(Main.TAG, "note", e);
             }
             Note note = got;
-            String why = failed;
+            String why = Note.failed(code);
             m.ui.post(() -> {
                 if (!list.isAttachedToWindow()) return;
                 if (note == null || note.lines().isEmpty()) list.addView(reading("", note == null ? why : note.empty(kind)));

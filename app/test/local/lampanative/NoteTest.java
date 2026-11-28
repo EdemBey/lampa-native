@@ -55,6 +55,13 @@ class NoteTest {
         assert n.sentence().equals("cartoon-style traps and falls, some rude words.") : n.sentence();
     }
 
+    void testWhyNone() {
+        assert Note.failed(429).contains("still writing");
+        assert Note.failed(502).contains("try again");
+        assert Note.failed(0).contains("home server");
+        assert Note.failed(500).equals("Couldn't get it (500).");
+    }
+
     void testNotANote() {
         for (String bad : new String[] {"", "[]", "{\"facts\": [1]}", "{\"shows\": \"x\"}"}) {
             try {

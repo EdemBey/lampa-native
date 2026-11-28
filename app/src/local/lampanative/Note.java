@@ -52,6 +52,16 @@ record Note(String article, String question, List<Line> lines) {
         return "Its Wikipedia article says nothing about " + (kind.equals(ENDING) ? "the ending." : "how it was made.");
     }
 
+    // What the sheet says when none came; code: the last answer's, 0 without one (the home server off).
+    static String failed(int code) {
+        return switch (code) {
+            case 429 -> "Claude is still writing this one or another: try again in a minute."; // its first ask, left, goes on
+            case 502 -> "Claude wrote nothing the article backs, or didn't answer: try again.";
+            case 0 -> "Claude isn't answering (the home server).";
+            default -> "Couldn't get it (" + code + ").";
+        };
+    }
+
     // Wikipedia's attribution, the sheet's last line ("" without an article).
     String credit(String kind) {
         return article.isEmpty() ? "" : "From Wikipedia: " + article + " (CC BY-SA 4.0), shortened by Claude"
