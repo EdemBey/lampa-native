@@ -13,4 +13,4 @@ CREATE TABLE IF NOT EXISTS foryou (
   t INTEGER NOT NULL,
   why TEXT               -- JSON {"movie_603": "loved Inception"}: the graded film that gave each card most
 );
--- why and name: added 2026-11-28 to the live tables by setup.sh's ALTERs
+-- why and name: added 2026-11-28; setup.sh's ALTERs add them to tables made before (this file alone doesn't)

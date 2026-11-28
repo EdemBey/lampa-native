@@ -30,13 +30,13 @@ class HomeTest {
         assert c.score() == 0 && c.backdrop().isEmpty() : c;
     }
 
-    // Settings → Country: Off first, then by name; a code not listed reads Off; Home's address has the country only when set
     // For you's row title while a card is focused: why the card is there, from /mine's "because".
     void testForYouTitle() {
         assert Home.forYouTitle("loved Up").equals("For you · because you loved Up");
         assert Home.forYouTitle(null).equals("For you") && Home.forYouTitle("").equals("For you");
     }
 
+    // Settings → Country: Off first, then by name; a code not listed reads Off; Home's address has the country only when set
     void testCountries() {
         List<String[]> all = Home.COUNTRY_LIST;
         assert all.get(0)[0].isEmpty() && all.get(0)[1].equals("Off");

@@ -1,7 +1,8 @@
 /**
  * Lampa Native's worker (Cloudflare Workers, free plan): one small JSON answer per screen from TMDB, MDBList,
  * CUB and TorBox, the keys kept here as secrets (README: Worker). Also the Lampa plugin's pass-through (?url=).
- * Deploy: ./setup.sh once, then npx wrangler@4 deploy. Tests: node --test 'native.test.js'.
+ * Deploy: ./setup.sh (again after a .sql change: it adds new tables and columns), else npx wrangler@4 deploy.
+ * Tests: node --test 'native.test.js'.
  */
 import VOICE from './voice-prompt.json' with { type: 'json' };
 
@@ -2719,7 +2720,8 @@ async function refreshForYou(env) {
   const have = new Map((await env.DB.prepare('SELECT key, list, t, name FROM recs WHERE key IN (SELECT value FROM json_each(?))')
     .bind(JSON.stringify(seeds)).all()).results.map((r) => [r.key, r]));
   // a row from before names (2026-11-28) is asked again too: For you's "because you loved …" needs its name
-  const due = seeds.filter((k) => !have.has(k) || now - have.get(k).t > RECS_KEEP || !have.get(k).name).slice(0, RECS_FETCH);
+  const due = seeds.filter((k) => !have.has(k) || now - have.get(k).t > RECS_KEEP || have.get(k).name == null)
+    .slice(0, RECS_FETCH); // name '': TMDB has none, not asked again before the week is out
   const got = (await Promise.all(due.map((k) => {
     const [type, id] = k.split('_');
     // the film's details with its recommendations appended: one subrequest, and its English name (Lampa's card in
@@ -2754,16 +2756,16 @@ async function refreshForYou(env) {
         const part = WEIGHT[g[k].g] * (1 - at / 40);
         score.set(key, (score.get(key) || 0) + part);
         tie.set(key, rating);
-        if (part > 0 && !(why.get(key)?.[0] >= part)) why.set(key, [part, k]);
+        if (part > 0 && !(why.get(key)?.[0] >= part)) why.set(key, [part, k, WEIGHT[g[k].g] === 2 ? 'loved' : 'liked']);
       });
     }
     const top = [...score].filter(([, x]) => x > 0).sort((a, b) => b[1] - a[1] || tie.get(b[0]) - tie.get(a[0]))
       .slice(0, 60).map(([k]) => k.split('_'));
     const picked = (await englishCards(env, top.map(([type, id]) => [type, Number(id)]), top.map(() => null), cards)).filter(Boolean);
     const because = Object.fromEntries(top.map(([type, id]) => {
-      const seed = why.get(`${type}_${id}`)?.[1];
+      const [, seed, verb] = why.get(`${type}_${id}`) || [];
       const name = seed && have.get(seed)?.name; // TMDB's English
-      return [`${type}_${id}`, name && `${g[seed].g === 2 ? 'loved' : 'liked'} ${name}`];
+      return [`${type}_${id}`, name && `${verb} ${name}`];
     }).filter(([, b]) => b));
     await env.DB.prepare(`INSERT INTO foryou (who, cards, t, why) VALUES (?, ?, ?, ?)
       ON CONFLICT (who) DO UPDATE SET cards = excluded.cards, t = excluded.t, why = excluded.why`)
