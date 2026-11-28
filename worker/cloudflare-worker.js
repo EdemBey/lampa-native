@@ -691,7 +691,7 @@ const SHOW = [['imdb', 'IMDb', (v) => v.toFixed(1)], ['tomatoes', 'RT', (v) => v
 // "Apple TV Amazon Channel", "Paramount Plus Essential", "Paramount+": US, GB, DE, measured 2026-11-28), at most 4.
 const SERVICE_NAMES = { 'Amazon Prime Video': 'Prime Video', 'Disney Plus': 'Disney+', 'Apple TV Plus': 'Apple TV',
   'Paramount Plus': 'Paramount+' };
-const TIER = / (standard |basic )?with ads$| with showtime$| (amazon|apple tv|roku premium) channel$| premium( plus)?$| essential$| kids$| free$/i;
+const TIER = / (standard |basic )?with ads$| with showtime$| (amazon|apple tv|roku premium) channel$|(?<=peacock) premium( plus)?$| essential$| kids$| free$/i;
 const countryOf = (request) => {
   const c = new URL(request.url).searchParams.get('country') || '';
   return /^[A-Z]{2}$/.test(c) ? c : '';
