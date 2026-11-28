@@ -127,7 +127,7 @@ final class RatingsScreen extends Main.Part {
 
     // The next season to read (Ratings.next), while this page is the one shown: not behind its sources or DDD.
     void next() {
-        if (reading || m.pageTop != level) return;
+        if (reading || m.stopped || m.pageTop != level) return;
         boolean tmdb = source.equals("TMDB");
         int i = Ratings.next(rows, asked, grid.row, grid.firstRow, grid.lines(), tmdb);
         if (i < 0) return;

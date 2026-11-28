@@ -56,6 +56,8 @@ class RatingsTest {
         Ratings.fill(r.get(1), counted); // One Piece's seasons count on
         assert Arrays.equals(r.get(1).score(), new int[] {70, 71});
         assert Ratings.about(counted, 2).name().equals("b") && Ratings.about(counted, 3) == null && Ratings.about(List.of(), 1) == null;
+        List<Film.Episode> lacks = List.of(new Film.Episode(2, "two", 0, "", "", "", 1), new Film.Episode(3, "three", 0, "", "", "", 2));
+        assert Ratings.about(lacks, 1) == null && Ratings.about(lacks, 2).name().equals("two") : "only its first is missing";
         List<Film.Episode> zero = List.of(new Film.Episode(0, "pilot", 0, "", "", "", 1), new Film.Episode(1, "one", 0, "", "", "", 2));
         assert Ratings.about(zero, 1).name().equals("one") : "an episode 0 shifts nothing";
     }

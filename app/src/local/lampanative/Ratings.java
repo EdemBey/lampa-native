@@ -78,7 +78,8 @@ final class Ratings {
 
     // TMDB numbers some seasons on from the one before (One Piece's second starts at 62).
     private static int start(List<Film.Episode> episodes) {
-        return Math.max(1, episodes.get(0).number());
+        int first = episodes.get(0).number();
+        return first > episodes.size() ? first : 1; // not a season that only lacks its first
     }
 
     // A season's nth episode.
