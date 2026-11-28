@@ -1248,10 +1248,11 @@ test('cron other hours: For you from TMDB recommendations of graded films, ranke
   let asks = 0;
   globalThis.fetch = async (url) => {
     const u = new URL(url);
-    const r = u.pathname.match(/\/3\/movie\/(\d+)\/recommendations$/);
-    if (r) {
+    const r = u.pathname.match(/\/3\/movie\/(\d+)$/);
+    if (r && u.searchParams.get('append_to_response') === 'recommendations') { // a seed: its details, its recommendations
       asks++;
-      return new Response(JSON.stringify({ results: recs[r[1]] || [] }));
+      return new Response(JSON.stringify({ id: Number(r[1]), title: { 1: 'Up', 12: 'Heat' }[r[1]] || `S${r[1]}`,
+        recommendations: { results: recs[r[1]] || [] } }));
     }
     const m = u.pathname.match(/\/3\/(movie|tv)\/(\d+)$/);
     return m ? new Response(JSON.stringify({ id: Number(m[2]), title: `R${m[2]}`, poster_path: '/p.jpg' })) : new Response('{}', { status: 404 });
@@ -1263,11 +1264,14 @@ test('cron other hours: For you from TMDB recommendations of graded films, ranke
   assert.equal(asks, 4, 'Loved, Good, Good, Bad: OK and skip are no seeds');
   const top = JSON.parse(e.DB.raw.prepare('SELECT cards FROM foryou WHERE who = ?').get('42:7').cards).map((c) => c[0]);
   assert.deepEqual(top, [11, 10, 18], '12 graded; 13 few votes, 14 low, 15 a cartoon, 16 cancelled by Bad, 17 below 0');
-  // why: the film that gave each most, its name in Latin letters (Lampa's title is in CUB's language); 2 has no card
+  // why: the Loved or Liked film that gave each most, by TMDB's English name (the grade's card is in CUB's language)
   assert.deepEqual(JSON.parse(e.DB.raw.prepare('SELECT why FROM foryou WHERE who = ?').get('42:7').why),
     { movie_11: 'loved Up', movie_10: 'loved Up', movie_18: 'liked Heat' });
   await worker.scheduled({ cron: '23 * * * *', scheduledTime: Date.UTC(2026, 9, 31, 6, 23) }, e);
   assert.equal(asks, 4, 'kept a week');
+  e.DB.raw.prepare("UPDATE recs SET name = NULL WHERE key = 'movie_3'").run(); // a row from before names
+  await worker.scheduled({ cron: '23 * * * *', scheduledTime: Date.UTC(2026, 9, 31, 7, 23) }, e);
+  assert.equal(asks, 5, 'a row without its name is asked again');
   cub({ 'users/get': { user: { id: 42 } }, 'bookmarks/dump': cubDump([bm(1, 'history', 'movie', 1, { id: 11, title: 'Seen' })]) });
   e.GRADES.get = async (k) => grades[k] ?? null;
   const mine = await (await getMine(e)).json();
@@ -2662,10 +2666,10 @@ test('cron For you: the recommendations and the cards missing from the index tog
   globalThis.fetch = async (url) => {
     const u = new URL(url);
     calls++;
-    if (u.pathname.endsWith('/recommendations')) { // 30 recommendations each, none in the title index
+    if (u.searchParams.get('append_to_response') === 'recommendations') { // 30 each, none in the title index
       const n = Number(u.pathname.split('/')[3]);
-      return new Response(JSON.stringify({ results: Array.from({ length: 30 }, (_, i) => ({ id: 1000 + n * 30 + i,
-        title: 'R', poster_path: '/p.jpg', vote_count: 500, vote_average: 7, genre_ids: [] })) }));
+      return new Response(JSON.stringify({ title: 'S', recommendations: { results: Array.from({ length: 30 }, (_, i) => ({
+        id: 1000 + n * 30 + i, title: 'R', poster_path: '/p.jpg', vote_count: 500, vote_average: 7, genre_ids: [] })) } }));
     }
     const m = u.pathname.match(/\/3\/(movie|tv)\/(\d+)$/);
     return new Response(JSON.stringify({ id: Number(m[2]), title: 'R', poster_path: '/p.jpg' }));

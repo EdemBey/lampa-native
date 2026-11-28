@@ -4,7 +4,8 @@
 CREATE TABLE IF NOT EXISTS recs (
   key TEXT PRIMARY KEY,  -- "movie_603": a graded film
   list TEXT NOT NULL,    -- TMDB's, best first: [[type, id, votes, rating 0-100, animated 0/1], ...]
-  t INTEGER NOT NULL
+  t INTEGER NOT NULL,
+  name TEXT              -- the graded film's English name (For you's "because you loved …")
 );
 CREATE TABLE IF NOT EXISTS foryou (
   who TEXT PRIMARY KEY,  -- CUB account:profile, as the grades
@@ -12,4 +13,4 @@ CREATE TABLE IF NOT EXISTS foryou (
   t INTEGER NOT NULL,
   why TEXT               -- JSON {"movie_603": "loved Inception"}: the graded film that gave each card most
 );
--- added 2026-11-28 to the live table with: ALTER TABLE foryou ADD COLUMN why TEXT
+-- why and name: added 2026-11-28 to the live tables by setup.sh's ALTERs

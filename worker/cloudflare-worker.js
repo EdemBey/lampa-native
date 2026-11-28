@@ -2708,14 +2708,6 @@ async function refreshUhd(env, now) {
 const RECS_KEEP = 7 * 86400e3;
 const RECS_FETCH = 25;
 const WEIGHT = { 2: 2, 1: 1, '-1': -1 };
-// A graded film's name for "because you loved …": Lampa's card is in CUB's language, so its title when in Latin
-// letters, else the original when that is (Человек-паук → Spider-Man: Brand New Day), else the title as it is.
-const LATIN = /^[\p{Script=Latin}\p{N}\p{P}\p{S}\s]+$/u;
-function seedName(card) {
-  const title = card?.title || card?.name || '', original = card?.original_title || card?.original_name || '';
-  return LATIN.test(title) ? title : LATIN.test(original) ? original : title;
-}
-
 async function refreshForYou(env) {
   const now = Date.now();
   // every account with grades; the ones still only in KV (the old home, binding GRADES) move to D1 as gradesOf reads them
@@ -2724,19 +2716,25 @@ async function refreshForYou(env) {
   const graded = await Promise.all(whos.map((w) => gradesOf(env, w)));
   const seedsOf = (g) => Object.keys(g || {}).filter((k) => /^(movie|tv)_\d+$/.test(k) && WEIGHT[g[k]?.g]);
   const seeds = [...new Set(graded.flatMap(seedsOf))];
-  const have = new Map((await env.DB.prepare('SELECT key, list, t FROM recs WHERE key IN (SELECT value FROM json_each(?))')
+  const have = new Map((await env.DB.prepare('SELECT key, list, t, name FROM recs WHERE key IN (SELECT value FROM json_each(?))')
     .bind(JSON.stringify(seeds)).all()).results.map((r) => [r.key, r]));
-  const due = seeds.filter((k) => !have.has(k) || now - have.get(k).t > RECS_KEEP).slice(0, RECS_FETCH);
+  // a row from before names (2026-11-28) is asked again too: For you's "because you loved …" needs its name
+  const due = seeds.filter((k) => !have.has(k) || now - have.get(k).t > RECS_KEEP || !have.get(k).name).slice(0, RECS_FETCH);
   const got = (await Promise.all(due.map((k) => {
     const [type, id] = k.split('_');
-    return tmdb(env, `${type}/${id}/recommendations`).then((res) => (res.ok ? res.json() : null)).then((j) => j && {
-      key: k, t: now, list: JSON.stringify((j.results || []).filter((m) => m.id).map((m) => [type, m.id, m.vote_count || 0,
-        Math.round((m.vote_average || 0) * 10), (m.genre_ids || []).includes(16) ? 1 : 0])),
-    }).catch(() => null);
+    // the film's details with its recommendations appended: one subrequest, and its English name (Lampa's card in
+    // the grade is in CUB's language)
+    return tmdb(env, `${type}/${id}`, '&append_to_response=recommendations').then((res) => (res.ok ? res.json() : null))
+      .then((j) => j && {
+        key: k, t: now, name: j.title || j.name || '',
+        list: JSON.stringify((j.recommendations?.results || []).filter((m) => m.id).map((m) => [type, m.id, m.vote_count || 0,
+          Math.round((m.vote_average || 0) * 10), (m.genre_ids || []).includes(16) ? 1 : 0])),
+      }).catch(() => null);
   }))).filter(Boolean);
   if (got.length) {
-    await env.DB.prepare(`INSERT INTO recs (key, list, t) SELECT value->>'key', value->>'list', value->>'t' FROM json_each(?)
-      WHERE true ON CONFLICT (key) DO UPDATE SET list = excluded.list, t = excluded.t`).bind(JSON.stringify(got)).run();
+    await env.DB.prepare(`INSERT INTO recs (key, list, t, name) SELECT value->>'key', value->>'list', value->>'t', value->>'name'
+      FROM json_each(?) WHERE true ON CONFLICT (key) DO UPDATE SET list = excluded.list, t = excluded.t, name = excluded.name`)
+      .bind(JSON.stringify(got)).run();
   }
   for (const r of got) have.set(r.key, r);
   // The run's 50 subrequests (free plan): the recommendations asked above, then the cards the rankings still lack, all
@@ -2764,7 +2762,7 @@ async function refreshForYou(env) {
     const picked = (await englishCards(env, top.map(([type, id]) => [type, Number(id)]), top.map(() => null), cards)).filter(Boolean);
     const because = Object.fromEntries(top.map(([type, id]) => {
       const seed = why.get(`${type}_${id}`)?.[1];
-      const name = seed && seedName(g[seed].card);
+      const name = seed && have.get(seed)?.name; // TMDB's English
       return [`${type}_${id}`, name && `${g[seed].g === 2 ? 'loved' : 'liked'} ${name}`];
     }).filter(([, b]) => b));
     await env.DB.prepare(`INSERT INTO foryou (who, cards, t, why) VALUES (?, ?, ?, ?)

@@ -22,6 +22,7 @@ import android.os.Looper;
 import android.os.Process;
 import android.text.SpannableStringBuilder;
 import android.text.Spanned;
+import android.text.TextUtils;
 import android.util.Log;
 import android.view.Gravity;
 import android.view.KeyEvent;
@@ -451,6 +452,10 @@ public class Main extends Activity {
             boolean rate = row.title().equals("Rate what you watched"); // OK grades it here (rateBar)
             LinearLayout line = ux.strip(mine, title, (tiles ? dp(195) : cardW) + gap);
             boolean forYou = row.title().equals("For you");
+            if (forYou) { // its why changes with focus: one line, so the rows below never move
+                title.setSingleLine();
+                title.setEllipsize(TextUtils.TruncateAt.END);
+            }
             for (Home.Card c : row.cards()) {
                 View card = tiles ? continueTile(c, title) : card(c, title);
                 if (rate) card.setOnClickListener(v -> filmPage.rateBar(c, v, true));
