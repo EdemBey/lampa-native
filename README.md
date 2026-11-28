@@ -24,7 +24,8 @@ Measured on the stick (the same 39 remote presses; details in [docs/measurements
   (Settings → Country, from Netflix's weekly lists), what is popular there on Disney+, HBO Max, Prime Video, Apple TV
   and SkyShowtime (JustWatch's streaming charts, through its site's unofficial API) and TMDB's rows; a tab bar with Search, Coming up and Settings.
 - Film and series pages: scores (TMDB, IMDb, Rotten Tomatoes, Metacritic, Letterboxd), cast, collection, trailer,
-  seasons and episodes with watch marks, Story so far, More like this, a person's films, follow a person, and where
+  seasons and episodes with watch marks, every episode's IMDb rating on one grid (⋯ → Episode ratings; IMDb's
+  non-commercial datasets with the weekly job of a Mac at home, else TMDB's scores), Story so far, More like this, a person's films, follow a person, and where
   to stream it in your country ("On Netflix · Disney+", JustWatch's data through TMDB).
 - Sources: a Torrentio-style Stremio addon's releases filtered by audio language, TorBox's cached ones marked, each
   cached one's audio per language read from its file ("RU DD+ 7.1", "EN TrueHD Atmos"); ▶ Play picks the biggest
@@ -33,7 +34,8 @@ Measured on the stick (the same 39 remote presses; details in [docs/measurements
 - Plays in DDD player with the resume point, and keeps it in sync with Lampa (resume points through the worker,
   history, My list, marks and grades through a CUB account).
 - Voice search with the Fire TV remote's microphone button, and Search's themes (Something light, Like what I
-  loved, On my services, …, then Something different) that recommend from your grades, marks and history.
+  loved, On my services, …, New Year and Christmas films from 1 December to 14 January, then Something different) that
+  recommend from your grades, marks and history.
 - A play log (what was played, which release, how far, how it ended) and Your <year>, late November to January.
 - Settings: software or GPU drawing, a memory and CPU overlay, an internet speed test, CUB account and profile, audio languages.
 
@@ -104,13 +106,14 @@ speed test server when you run Settings → Speed test, and whatever app opens Y
      within seconds, logging to `/data/adb/grant-mic.log`.
    - Extensions: another worker of yours, bound as `EXT_<NAME>` in `wrangler.toml` (`[[services]]`, see
      `wrangler.example.toml`), is reached at `/ext/<name>/…` for the TV only, so the TV holds no token for it. With
-     `EXT_LEARN` the film page gets a Learn button (the extension's `/learn/status` and `/learn/queue`) and `/mine`
-     carries `learned` from its `/learn/progress`. The film page also shows the extension's estimate of how comfortably you'd watch the film, on a line of its own
+     `EXT_LEARN` the film page shows the extension's estimate of how comfortably you'd watch the film, on a line of its own
      (`estimate: {band, to_next}` in `/learn/status`: Hard, Weak, Good or Comfortable and the words to the next band; the
-     page asks for one with `POST /learn/estimate`, which answers like the status). No extension, no button.
+     page asks for one with `POST /learn/estimate`, which answers like the status), and `/mine` carries `learned` from its
+     `/learn/progress`. Its Learn button (`/learn/status`, `/learn/queue`) is hidden for now: `LEARN_BUTTON` in
+     `FilmPage.java`. No extension, no line.
    - Skip times: `worker/set-theintrodb-key.sh` (TheIntroDB, more requests a day).
    - A home server: `worker/home-server/` has Claude Code for voice search and Story so far (`voice-claude.py`) and
-     an intro finder by sound (`intro-detect.py`), for a Mac at home; the plists say where the files go (the play
+     an intro finder by sound (`intro-detect.py`) and the weekly episode ratings (`imdb-ratings.py`), for a Mac at home; the plists say where the files go (the play
      token in `~/.lampa-intros/play_token`, the worker's address in `~/.lampa-intros/worker`). Voice search there
      runs Claude Code under your own sign-in, so check your plan allows it. Build the app with
      `HOME_SERVER=<ip>:8790` (in `app/local.env`): it then talks plain http to that address only, signing each request
@@ -151,7 +154,7 @@ ANDROID_SERIAL=<tv>:5555 tools/measure.sh local.lampanative   # memory, CPU and 
 
 - Logic lives in classes that import nothing from `android.*` and is tested on the computer's JVM first
   (`app/test`, `tools/TestRunner.java`); `Main.java` and its screens (`FilmPage`, `SourcesScreen`, `Settings`,
-  `History`, `VoiceSearch`, `Year`, `Playback`, `Posters`, `Discover`, `Episodes`, `SearchScreen`, `SignIn`, each a `Main.Part`) are the view glue, `Net.java` the HTTP.
+  `History`, `VoiceSearch`, `Year`, `Playback`, `Posters`, `Discover`, `Episodes`, `RatingsScreen`, `SearchScreen`, `SignIn`, each a `Main.Part`) are the view glue, `Net.java` the HTTP.
 - Every change keeps to [PLAN.md](PLAN.md)'s budgets and design rules (no libraries, no animations, nothing kept in
   memory while the player plays) and is measured on a real stick. [docs/measurements.md](docs/measurements.md) is the log of every measurement.
 - The worker: `worker/cloudflare-worker.js`, tests in `worker/native.test.js` (`node --test`, fetch mocked).
@@ -170,6 +173,9 @@ login does.
 
 <img src="docs/tmdb.svg" height="14" alt="TMDB"> This application uses TMDB and the TMDB APIs but is not
 endorsed, certified, or otherwise approved by TMDB.
+
+Episode ratings: Information courtesy of IMDb (https://www.imdb.com). Used with permission. IMDb's datasets are for
+personal, non-commercial use.
 
 ## License
 

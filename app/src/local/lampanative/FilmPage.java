@@ -492,6 +492,8 @@ final class FilmPage extends Main.Part {
         });
     }
 
+    // Hidden for now (user 2026-11-29); true brings the button back. The estimate's line shows either way.
+    static final boolean LEARN_BUTTON = false;
     volatile boolean noEstimateRoute; // the extension answered 404/405 to /learn/estimate: ask the status only
 
     // Learn: asks the worker's /ext/learn extension (a service the user runs beside it) for the film's status once when
@@ -532,7 +534,7 @@ final class FilmPage extends Main.Part {
                 });
             });
         });
-        buttons.addView(b, buttons.getChildCount() > 0 ? m.ux.spaced() : new LinearLayout.LayoutParams(-2, -2));
+        if (LEARN_BUTTON) buttons.addView(b, buttons.getChildCount() > 0 ? m.ux.spaced() : new LinearLayout.LayoutParams(-2, -2));
         m.pool.execute(() -> {
             Learn.State got = null;
             try {
