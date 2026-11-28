@@ -92,7 +92,8 @@ keeps only the posters on the screen (to measure). Background (DDD playing) matt
   it at the end of every step. Both are read-only (`--tools Read,Grep,Glob`, no MCP servers, no user hooks) and
   exit 1 on `VERDICT: BLOCK`. Claude also reviews in-session before its own pushes.
 - **Releases**: a tag `v*` builds the APK signed with the release key from the repo's secrets
-  (`.github/workflows/release.yml`). The key, made once and kept safe (lost = every user reinstalls):
+  (`.github/workflows/release.yml`) into a draft release: write its notes ("## New" bullets, `setup.sh` named when the
+  worker needs it: Settings → Update reads both and keeps them for hours), then `gh release edit <tag> --draft=false`. The key, made once and kept safe (lost = every user reinstalls):
   `keytool -genkeypair -keystore release.jks -alias lampa-native -keyalg RSA -keysize 4096 -validity 36500`, then
   `base64 -i release.jks | gh secret set KEYSTORE_BASE64`, `gh secret set KS_PASS`, `gh secret set KEY_ALIAS`.
   The stick's own builds stay on the debug key (`tools/install.sh`): a release APK can't update them in place, so they have no Update row (step 12).

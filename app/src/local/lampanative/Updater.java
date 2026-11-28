@@ -91,7 +91,7 @@ final class Updater extends Main.Part {
     void check() {
         if (byHand()) return;
         //noinspection ResultOfMethodCallIgnored: mostly not there; left when the process ended in a download
-        if (!FETCHING.get()) apk().delete();
+        if (!loading && !FETCHING.get()) apk().delete();
         SharedPreferences p = m.settings();
         long now = System.currentTimeMillis();
         if (!Update.due(now, p.getLong("update_at", 0))) return;
