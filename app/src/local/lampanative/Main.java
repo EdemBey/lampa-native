@@ -580,7 +580,7 @@ public class Main extends Activity {
     void showRows(List<Home.Row> data) {
         homeRows = data;
         if (kids && data.isEmpty()) {
-            TextView none = ux.text("The worker is still looking for titles with a dub, a few an hour. Try again later.", 18, 0xff9a9a9a);
+            TextView none = ux.text("The worker is still looking for titles with a dub: the first ones a few hours after it is set up, all in about a day. Try again later.", 18, 0xff9a9a9a);
             none.setPadding(halo, dp(28), 0, 0);
             rows.addView(none);
         }

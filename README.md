@@ -40,7 +40,8 @@ Measured on the stick (the same 39 remote presses; details in [docs/measurements
   loved, On my services, …, New Year and Christmas films from 1 December to 14 January, then Something different) that
   recommend from your grades, marks and history.
 - Kids mode (Settings → Kids mode): a simple Home and Search of films and series rated G, PG, TV-Y, TV-Y7, TV-G or TV-PG
-  in the US (unrated ones aren't shown) with a Bulgarian or Russian dub, the first audio you pick first; a time limit a day,
+  in the US (unrated ones aren't shown) with a Bulgarian or Russian dub, the first audio you pick first (after the worker's
+  first deploy, the first titles come within a few hours and all of them within about a day); a time limit a day,
   counted from what really plays; kept through restarts, left only with a PIN. What is watched in it stays on the TV, off
   your history, resume points, play log, grades and For you. It can't lock the Fire TV itself: the Home button leaves the
   app, and the player and other apps open from there (and `adb shell pm clear` or the TV's own "Clear data" ends it).

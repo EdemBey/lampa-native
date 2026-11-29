@@ -611,8 +611,9 @@ shaping; custom-drawn rows would only save Java heap, which is 3–6 MB (log row
     Time: between two reports of DDD's, how far the position moved, at most the time since boot that passed; the latest day
     seen counts, so a clock moved back gives nothing (moved forward it does start a day). PIN: PBKDF2 with a salt, constant-time
     compare, a wait from the 5th wrong one (time since boot, kept through restarts). Worker: `kids_titles` (kids.sql), one
-    discover page and 6 titles an hour in calls of its own (`refreshKids`: up to ~460 titles, ~4 days from empty, again every
-    two weeks); rated by every US certification a title has, dubs as `/streams` would list them (zamunda.life cached or
+    discover page and 6 titles an hour in calls of its own, 4 pages and 24 titles (6 at once) while the table is new or a
+    row's worth was never asked (`refreshKids`: up to ~460 titles, a few hours to a useful Home and ~a day to all from empty;
+    35 subrequests at most, 27 of the cron's 32 Worker invocations; again every two weeks); rated by every US certification a title has, dubs as `/streams` would list them (zamunda.life cached or
     seeded; the addon's 🇷🇺 seeded). "PG or 12" on the board is the US rating up to PG only: TMDB's other countries aren't asked.
 
 ## Needs from you
