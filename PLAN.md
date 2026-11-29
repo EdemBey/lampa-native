@@ -376,7 +376,7 @@ shaping; custom-drawn rows would only save Java heap, which is 3–6 MB (log row
 6p. (user 2026-11-02) **Tabs.** Search, Coming up and Settings were screens over Home (Settings a side sheet half over
    the tab bar): now each has Home's tab bar on top, itself lit; OK on another tab switches to it (that page in
    place of this one), Back from any goes Home onto its tab. Settings is a page: its rows on the left, what the
-   focused one does on the right; a sub-sheet's change shows when it closes. ≡ still opens Settings as a side
+   focused one does on the right (kept at the screen's top when the rows scroll: a translation by the scroll, 2026-11-29); a sub-sheet's change shows when it closes. ≡ still opens Settings as a side
    sheet over a film (not over its own tab). Search's keys 46 dp high (from 52) to fit the bar. An episode not out
    yet says when it airs ("Episode 4 · Airs Friday, 6 Nov": the worker's /season carries TMDB's air dates, `?v=2`),
    not TMDB's stand-in "4 · Episode 4" with nothing under it.

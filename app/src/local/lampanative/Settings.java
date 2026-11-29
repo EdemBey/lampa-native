@@ -14,6 +14,7 @@ import android.view.View;
 import android.view.ViewGroup;
 import android.widget.FrameLayout;
 import android.widget.LinearLayout;
+import android.widget.ScrollView;
 import android.widget.TextView;
 import android.widget.Toast;
 import java.io.IOException;
@@ -76,6 +77,9 @@ final class Settings extends Main.Part {
         hp.topMargin = m.dp(12);
         cols.addView(settingsHelp, hp);
         tab.addView(cols);
+        // the help stays on the screen beside the rows: a long list scrolls, it doesn't
+        ((ScrollView) tab.getParent()).setOnScrollChangeListener((v, x, y, ox, oy) ->
+            settingsHelp.setTranslationY(Math.max(0, y - cols.getTop())));
         m.updater.check();
         settingsAt = "Update"; // its first row (Drawing without one), as Search's first key and Coming up's first day
         settingsRows(settingsList, settingsHelp, false);
