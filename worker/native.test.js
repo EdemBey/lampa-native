@@ -3675,6 +3675,11 @@ const kidsRefresh = async (e, at) => {
     mock.timers.reset();
   }
 };
+// 40 titles asked (in the future: never due again): the table is past filling, a run lists 1 page and asks 6
+const kidsSettled = (e) => {
+  const put = e.DB.raw.prepare("INSERT INTO kids_titles (type, id, card, words, pop, ok, checked, t) VALUES ('tv', ?, '[]', ' ', 0, 1, 9e15, 1)");
+  for (let id = 1000; id < 1040; id++) put.run(id);
+};
 const kidsRow = (e, id) => ({ ...e.DB.raw.prepare('SELECT type, ok, bg, ru, named, checked > 0 AS asked FROM kids_titles WHERE id = ?').get(id) });
 const kz = (i, title, description) => ({ title, description, size: '2 GB', source: 'z', is_bgaudio: 1,
   link: `magnet:?xt=urn:btih:${hash(i).toUpperCase()}&dn=x` });
@@ -3699,9 +3704,9 @@ test('kids: a page of films is listed, each one\'s US rating and dubs asked: Bul
   assert.deepEqual(kidsRow(e, 10), { type: 'movie', ok: 1, bg: 1, ru: 1, named: ' филмът ', asked: 1 }); // Film 2's isn't it
   assert.deepEqual(kidsRow(e, 11), { type: 'movie', ok: 1, bg: 0, ru: 0, named: ' филмът ', asked: 1 });
   assert.equal(e.DB.raw.prepare('SELECT COUNT(*) n FROM kids_titles').get().n, 2);
-  assert.ok(asked.length <= 1 + 2 * 5, String(asked.length));
-  await kidsRefresh(e, kidsHour(1)); // the next page; the others were asked within two weeks
-  assert.deepEqual(asked.map((u) => new URL(u).searchParams.get('page')), ['2']);
+  assert.ok(asked.length <= 4 + 2 * 5, String(asked.length)); // a new table: 4 pages
+  await kidsRefresh(e, kidsHour(1)); // the next 4 pages; the others were asked within two weeks
+  assert.deepEqual(asked.map((u) => new URL(u).searchParams.get('page')), ['5', '6', '7', '1']); // the next list's 1st
 });
 
 test('kids: rated for kids only: every US rating a kids\' one; none, NR, PG-13, R or TV-14 closes it, also later', async () => {
@@ -3741,6 +3746,7 @@ test('kids: what can\'t be asked stays as it was, is not shown before, and never
     '/api/torrents': [kz(40, 'Film.2016.BGAUDIO', 'Film / Филм (2016)')], // the addon fails too (no /stream answer)
   };
   withTracker(answers, null); // neither TorBox nor the tracker answers: can't tell
+  kidsSettled(e);
   await kidsRefresh(e, kidsHour(0));
   assert.deepEqual([1, 2, 3, 4, 5, 6, 7, 8].map((id) => kidsRow(e, id).asked), [1, 1, 1, 1, 1, 1, 0, 0], '6 a run, the popular first');
   assert.deepEqual(kidsRow(e, 1), { type: 'movie', ok: null, bg: null, ru: null, named: null, asked: 1 });
@@ -3754,6 +3760,45 @@ test('kids: what can\'t be asked stays as it was, is not shown before, and never
   withTracker({ ...answers, '/v1/api/torrents/checkcached': { success: true, data: [] } }, { 40: 0 }); // nobody has it any more
   await kidsRefresh(e, kidsHour(0) + 30 * 24 * HOUR);
   assert.equal(kidsRow(e, 2).bg, 0);
+});
+
+test('kids: a new table, or a row\'s worth never asked, lists 4 pages and asks 36 a run, 6 at once, 44 subrequests at most; then 1 and 6', async () => {
+  const e = kidsEnv();
+  let open = 0;
+  let most = 0;
+  const own = [];
+  e.SELF = { fetch: async (url) => {
+    own.push(String(url));
+    most = Math.max(most, ++open);
+    await new Promise((r) => setTimeout(r, 1));
+    open--;
+    return new Response(null, { status: 204 });
+  } };
+  let queries = 0;
+  const prepare = e.DB.prepare;
+  e.DB.prepare = (sql) => (queries++, prepare(sql));
+  withTracker({}, {});
+  globalThis.fetch = async (url) => { // 20 films a page, other ones on each page of each list
+    asked.push(String(url));
+    const q = new URL(url).searchParams;
+    const from = Number(q.get('page')) * 100 + (q.get('sort_by') === 'vote_count.desc' ? 50 : 0);
+    return new Response(JSON.stringify({ results: Array.from({ length: 20 }, (_, i) => listedFilm(from + i, `Film ${i}`)) }));
+  };
+  const run = async (slot) => {
+    own.length = 0;
+    queries = 0;
+    await kidsRefresh(e, kidsHour(slot));
+    return [asked.map((u) => new URL(u).searchParams.get('page')), own.length, queries];
+  };
+  assert.deepEqual(await run(0), [['1', '2', '3', '4'], 36, 4], 'empty: the first 4 pages');
+  assert.ok(asked.length + own.length + queries <= 50 && most <= 6, String(most));
+  assert.deepEqual(await run(1), [['5', '6', '7', '1'], 36, 4], '80 listed, 44 never asked: the next 4 (the list\'s 7th page, then the next list\'s)');
+  const count = e.DB.raw.prepare('SELECT COUNT(*) n, TOTAL(checked = 0) fresh FROM kids_titles');
+  assert.deepEqual({ ...count.get() }, { n: 160, fresh: 88 });
+  e.DB.raw.prepare('UPDATE kids_titles SET checked = 1 WHERE id NOT IN (SELECT id FROM kids_titles WHERE checked = 0 LIMIT 19)').run();
+  assert.deepEqual(await run(2), [['3'], 6, 4], '19 never asked: today\'s pace');
+  e.DB.raw.prepare('UPDATE kids_titles SET checked = 1').run();
+  assert.deepEqual(await run(3), [['4'], 6, 4], 'all asked again two weeks on: still 6 a run');
 });
 
 test('kids: each title is asked in a call of the worker\'s own; a listed one is written again a week on only', async () => {

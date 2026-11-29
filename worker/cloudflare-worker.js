@@ -2883,32 +2883,42 @@ async function refreshForYou(env) {
   }
 }
 
-// Kids mode (kids.sql). What it may show is worked out ahead, a few titles an hour, never at Home time (a rating and a
-// dub asked per title would pass the 50 subrequests): the hourly cron's GET /kids/refresh (the worker's own call: its
-// own 50 subrequests and 10 ms) lists one page of TMDB's discover a run, the lists in turn, and asks the rating and the
-// dubs of the KIDS_CHECKS titles waiting longest, each in a call of its own again (the streams addon's list is up to
-// ~300 KB to parse): 1 + KIDS_CHECKS subrequests here, at most 5 in each of those. D1 writes a run: the page's new or
-// week-old titles (20 at most), then 2 a title asked. Not at 01-04 UTC (dropProbeAdds and New in 4K fill those runs).
+// Kids mode (kids.sql). What it may show is worked out ahead, never at Home time (a rating and a dub asked per title
+// would pass the 50 subrequests): the hourly cron's GET /kids/refresh (the worker's own call: its own 50 subrequests and
+// 10 ms) lists pages of TMDB's discover, the lists in turn from the hour's slot, and asks the rating and the dubs of the
+// titles waiting longest, each in a call of its own again (the streams addon's list is up to ~300 KB to parse), at most
+// 5 subrequests in each of those. A run lists 1 page and asks KIDS_CHECKS titles; while the table is new (under 2 rows'
+// worth) or holds a row's worth never asked (after a deploy, a list added) it lists and asks KIDS_FILL: the ~460 titles
+// listed in 6 runs and asked in ~13 (a day, the night's hours off) instead of ~4 days. Asked KIDS_CHECKS at a time (the 6
+// connections a request holds open at once): zamunda.life, the tracker and the addon never get more than 6 titles at
+// once, as in a run of 1. Subrequests here, at most: 4 TMDB pages + 36 calls of its own + 4 D1 queries = 44 of the 50
+// (Cloudflare counts D1 and service bindings apart, but they're counted). D1 writes a run: the pages' new or week-old
+// titles (80 at most), then 2 a title asked. Not at 01-04 UTC (dropProbeAdds and New in 4K fill those runs).
 const KIDS_LISTS = [ // [type, query, pages]: films by TMDB's own certification (the lists' other ratings fall at the check)
   ['movie', '&certification_country=US&certification.lte=PG&with_genres=16%7C10751&vote_count.gte=100&sort_by=popularity.desc', 7],
   ['movie', '&certification_country=US&certification.lte=PG&with_genres=16%7C10751&sort_by=vote_count.desc', 8],
   ['tv', '&with_genres=16%7C10762%7C10751&vote_count.gte=30&sort_by=popularity.desc', 4],
   ['tv', '&with_genres=16%7C10762%7C10751&sort_by=vote_count.desc', 4]];
 const KIDS_PAGES = KIDS_LISTS.flatMap(([type, query, pages]) =>
-  Array.from({ length: pages }, (_, i) => [type, `${query}&page=${i + 1}`])); // 23: one an hour, every page at every hour in turn
+  Array.from({ length: pages }, (_, i) => [type, `${query}&page=${i + 1}`])); // 23, in turn
 const KIDS_RATINGS = new Set(['G', 'PG', 'TV-Y', 'TV-Y7', 'TV-G', 'TV-PG']); // US; unrated (none, NR): not shown
 const KIDS_CHECKS = 6;
+const KIDS_FILL = [4, 36]; // pages, titles: a run while the table fills
 const KIDS_AGAIN = 14 * 86400e3;
 const KIDS_SEEN = 7 * 86400e3;
 const KIDS_LANGS = { BG: ['bg', 'Bulgarian'], RU: ['ru', 'Russian'] };
 const KIDS_ROW = 20;
 
 async function refreshKids(env, now) {
-  const [type, query] = KIDS_PAGES[Math.floor(now / 3600e3) % KIDS_PAGES.length];
-  const res = await tmdb(env, `discover/${type}`, `${query}&include_adult=false`);
-  const listed = res.ok ? ((await res.json()).results || []).filter((m) => m.id && m.poster_path).map((m) => ({
-    type, id: m.id, card: JSON.stringify(cardOf(m, type)), pop: m.popularity || 0,
-    words: words(`${m.title || m.name} ${m.original_title || m.original_name || ''}`) })) : [];
+  const { n, fresh } = await env.DB.prepare('SELECT COUNT(*) n, TOTAL(checked = 0) fresh FROM kids_titles').first();
+  const [pages, checks] = n < 2 * KIDS_ROW || fresh >= KIDS_ROW ? KIDS_FILL : [1, KIDS_CHECKS];
+  const listed = (await Promise.all(Array.from({ length: pages }, async (_, i) => { // the hour's pages, the next hour's next
+    const [type, query] = KIDS_PAGES[(Math.floor(now / 3600e3) * pages + i) % KIDS_PAGES.length];
+    const res = await tmdb(env, `discover/${type}`, `${query}&include_adult=false`);
+    return res.ok ? ((await res.json()).results || []).filter((m) => m.id && m.poster_path).map((m) => ({
+      type, id: m.id, card: JSON.stringify(cardOf(m, type)), pop: m.popularity || 0,
+      words: words(`${m.title || m.name} ${m.original_title || m.original_name || ''}`) })) : [];
+  }))).flat();
   if (listed.length) {
     await env.DB.prepare(`INSERT INTO kids_titles (type, id, card, words, pop, t)
       SELECT value->>'type', value->>'id', value->>'card', value->>'words', value->>'pop', ?2 FROM json_each(?1) WHERE true
@@ -2916,14 +2926,16 @@ async function refreshKids(env, now) {
         WHERE kids_titles.t < ?3`).bind(JSON.stringify(listed), now, now - KIDS_SEEN).run();
   }
   const due = (await env.DB.prepare('SELECT type, id FROM kids_titles WHERE checked < ? ORDER BY checked, pop DESC LIMIT ?')
-    .bind(now - KIDS_AGAIN, KIDS_CHECKS).all()).results;
+    .bind(now - KIDS_AGAIN, checks).all()).results;
   if (!due.length) return;
   // stamped before they are asked: one that always fails (gone from TMDB, too much CPU) waits its turn too
   await env.DB.prepare(`UPDATE kids_titles SET checked = ?1 WHERE (type, id) IN
     (SELECT value->>0, value->>1 FROM json_each(?2))`).bind(now, JSON.stringify(due.map((r) => [r.type, r.id]))).run();
-  await Promise.all(due.map(({ type: kind, id }) => (env.SELF
-    ? env.SELF.fetch(`https://self/kids/refresh/${kind}/${id}`, { headers: { 'X-Play-Token': env.PLAY_TOKEN } })
-    : refreshKidsTitle(env, kind, id)).catch((e) => console.log('kids', kind, id, String(e)))));
+  for (let i = 0; i < due.length; i += KIDS_CHECKS) {
+    await Promise.all(due.slice(i, i + KIDS_CHECKS).map(({ type: kind, id }) => (env.SELF
+      ? env.SELF.fetch(`https://self/kids/refresh/${kind}/${id}`, { headers: { 'X-Play-Token': env.PLAY_TOKEN } })
+      : refreshKidsTitle(env, kind, id)).catch((e) => console.log('kids', kind, id, String(e)))));
+  }
 }
 
 // One title's rating and dubs into its row: TMDB's details (its Bulgarian name too, for search) with every US rating it

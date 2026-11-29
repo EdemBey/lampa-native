@@ -1,6 +1,6 @@
--- lampa-native's Kids mode: the films and series it may show. Listed and asked a few an hour by the hourly cron (GET
--- /kids/refresh), read by /kids/home, /kids/check and /kids/search; a title not here, not asked yet, not rated for kids or
--- without a dub in the chosen languages is not shown. Applied with:
+-- lampa-native's Kids mode: the films and series it may show. Listed and asked by the hourly cron (GET /kids/refresh;
+-- more a run while it fills), read by /kids/home, /kids/check and /kids/search; a title not here, not asked yet, not
+-- rated for kids or without a dub in the chosen languages is not shown. Applied with:
 --   npx wrangler@4 d1 execute <database> --remote --file kids.sql
 CREATE TABLE IF NOT EXISTS kids_titles (
   type TEXT NOT NULL,
