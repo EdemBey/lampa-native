@@ -610,7 +610,7 @@ shaping; custom-drawn rows would only save Java heap, which is 3–6 MB (log row
     compare, a wait from the 5th wrong one (time since boot, kept through restarts). Worker: `kids_titles` (kids.sql), one
     discover page and 6 titles an hour in calls of its own, 4 pages and 24 titles (6 at once) while the table is new or a
     row's worth was never asked (`refreshKids`: up to ~460 titles, a few hours to a useful Home and ~a day to all from empty;
-    32 subrequests at most, 27 of the cron's 32 Worker invocations; again every two weeks); rated by every US certification a title has, dubs as `/streams` would list them (zamunda.life cached or
+    35 subrequests at most, 27 of the cron's 32 Worker invocations; again every two weeks); rated by every US certification a title has, dubs as `/streams` would list them (zamunda.life cached or
     seeded; the addon's 🇷🇺 seeded). "PG or 12" on the board is the US rating up to PG only: TMDB's other countries aren't asked.
 
 ## Needs from you

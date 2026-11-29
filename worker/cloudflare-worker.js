@@ -2891,10 +2891,10 @@ async function refreshForYou(env) {
 // worth) or holds a row's worth never asked (after a deploy, a list added) it lists and asks KIDS_FILL: the ~460 titles
 // listed in 6 runs and asked in ~20 (a day, the night's hours off) instead of ~4 days. Asked KIDS_CHECKS at a time:
 // zamunda.life, the tracker and the addon never get more than 6 titles at once, as in a run of 1. Subrequests here, at
-// most: 4 TMDB pages + 24 calls of its own + 4 D1 queries = 32 of the 50 (Cloudflare counts D1 apart, but it's counted).
+// most: 4 TMDB pages + 24 calls of its own + 7 D1 queries = 35 of the 50 (Cloudflare counts D1 apart, but it's counted).
 // The bound is the 32 Worker invocations a request (the cron's, its whole tree) may make: the cron, /top10/refresh,
-// /kids/refresh and its 24 = 27 (calls past 32 throw). D1 writes a run: the pages' new or week-old
-// titles (80 at most), then 2 a title asked. Not at 01-04 UTC (dropProbeAdds and New in 4K fill those runs).
+// /kids/refresh and its 24 = 27 (calls past 32 throw). D1 writes a run: the pages' new or week-old titles (80 at
+// most), then 1 a batch of 6 and 1 a title asked. Not at 01-04 UTC (dropProbeAdds and New in 4K fill those runs).
 const KIDS_LISTS = [ // [type, query, pages]: films by TMDB's own certification (the lists' other ratings fall at the check)
   ['movie', '&certification_country=US&certification.lte=PG&with_genres=16%7C10751&vote_count.gte=100&sort_by=popularity.desc', 7],
   ['movie', '&certification_country=US&certification.lte=PG&with_genres=16%7C10751&sort_by=vote_count.desc', 8],
@@ -2928,12 +2928,13 @@ async function refreshKids(env, now) {
   }
   const due = (await env.DB.prepare('SELECT type, id FROM kids_titles WHERE checked < ? ORDER BY checked, pop DESC LIMIT ?')
     .bind(now - KIDS_AGAIN, checks).all()).results;
-  if (!due.length) return;
-  // stamped before they are asked: one that always fails (gone from TMDB, too much CPU) waits its turn too
-  await env.DB.prepare(`UPDATE kids_titles SET checked = ?1 WHERE (type, id) IN
-    (SELECT value->>0, value->>1 FROM json_each(?2))`).bind(now, JSON.stringify(due.map((r) => [r.type, r.id]))).run();
   for (let i = 0; i < due.length; i += KIDS_CHECKS) {
-    await Promise.all(due.slice(i, i + KIDS_CHECKS).map(({ type: kind, id }) => (env.SELF
+    const batch = due.slice(i, i + KIDS_CHECKS);
+    // stamped before they are asked: one that always fails (gone from TMDB, too much CPU) waits its turn too; a batch at
+    // a time, so a run cut short leaves the rest never asked (due next run), not hidden two weeks
+    await env.DB.prepare(`UPDATE kids_titles SET checked = ?1 WHERE (type, id) IN
+      (SELECT value->>0, value->>1 FROM json_each(?2))`).bind(now, JSON.stringify(batch.map((r) => [r.type, r.id]))).run();
+    await Promise.all(batch.map(({ type: kind, id }) => (env.SELF
       ? env.SELF.fetch(`https://self/kids/refresh/${kind}/${id}`, { headers: { 'X-Play-Token': env.PLAY_TOKEN } })
       : refreshKidsTitle(env, kind, id)).catch((e) => console.log('kids', kind, id, String(e)))));
   }
