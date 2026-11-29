@@ -25,7 +25,7 @@ Measured on the stick (the same 39 remote presses; details in [docs/measurements
   and SkyShowtime (JustWatch's streaming charts, through its site's unofficial API) and TMDB's rows; a tab bar with Search, Coming up and Settings.
 - Film and series pages: scores (TMDB, IMDb, Rotten Tomatoes, Metacritic, Letterboxd), cast, collection, trailer,
   seasons and episodes with watch marks, every episode's IMDb rating on one grid (⋯ → Episode ratings; IMDb's
-  non-commercial datasets with the weekly job of a Mac at home, else TMDB's scores), Story so far, More like this, a person's films, follow a person, and where
+  non-commercial datasets with the weekly job of a Mac at home, else TMDB's scores; coloured on IMDb's 9.5/9.0/8.0 steps, or by the series' own quarters when its scores sit lower), Story so far, More like this, a person's films, follow a person, and where
   to stream it in your country ("On Netflix · Disney+", JustWatch's data through TMDB).
 - With a home server, in a film's ⋯: Did you know (three facts of how it was made, no spoilers) and, once it is watched,
   The ending, explained; on a family title's page its rating and a parents' note. Claude writes them from the film's

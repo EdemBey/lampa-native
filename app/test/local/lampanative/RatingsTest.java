@@ -80,13 +80,43 @@ class RatingsTest {
 
     // The design's bands: 9.5+, 9.0+, 8.0+, below 8; the cell says 8.6, and 10 for ten.
     void testBandsAndText() {
-        assert Ratings.band(100) == 3 && Ratings.band(95) == 3 && Ratings.band(94) == 2 && Ratings.band(90) == 2;
-        assert Ratings.band(89) == 1 && Ratings.band(80) == 1 && Ratings.band(79) == 0 && Ratings.band(-1) == 0;
+        int[] f = Ratings.FIXED;
+        assert Ratings.band(100, f) == 3 && Ratings.band(95, f) == 3 && Ratings.band(94, f) == 2 && Ratings.band(90, f) == 2;
+        assert Ratings.band(89, f) == 1 && Ratings.band(80, f) == 1 && Ratings.band(79, f) == 0 && Ratings.band(-1, f) == 0;
+        assert Arrays.equals(Ratings.legend(f), new String[] {"9.5+", "9.0+", "8.0+", "below 8"});
         assert Ratings.text(86).equals("8.6") && Ratings.text(100).equals("10") && Ratings.text(90).equals("9.0");
         assert Ratings.text(0).isEmpty() && Ratings.text(-1).isEmpty();
         assert Ratings.best(rows()) == 100 && Ratings.best(List.of()) == 0;
         assert Ratings.best(List.of(new Ratings.Row(1, new int[] {90}), new Ratings.Row(2, new int[] {-1}))) == 0
             : "a season unread: nothing is called the best yet";
+    }
+
+    static List<Ratings.Row> one(int... scores) {
+        return List.of(new Ratings.Row(1, scores));
+    }
+
+    // A quarter of its episodes at 8.0 or more: the design's steps. Else the series' own quarters (Foundation on TMDB:
+    // 5.2 to 7.6), the steps' scores on the legend.
+    void testSeriesBands() {
+        assert Ratings.steps(rows()) == Ratings.FIXED : "IMDb's scale fits it";
+        List<Ratings.Row> foundation = List.of(new Ratings.Row(1, new int[] {76, 69, 65, 64, 64, 62, 64, 64, 66, 65}),
+            new Ratings.Row(2, new int[] {64, 61, 62, 62, 63, 65, 66, 70, 73, 71}),
+            new Ratings.Row(3, new int[] {61, 52, 58, 60, 65, 64, 62, 63, 64, 72}));
+        int[] s = Ratings.steps(foundation);
+        assert Arrays.equals(s, new int[] {66, 64, 62}) : Arrays.toString(s);
+        assert Ratings.band(76, s) == 3 && Ratings.band(66, s) == 3 && Ratings.band(65, s) == 2 && Ratings.band(62, s) == 1;
+        assert Ratings.band(61, s) == 0 && Ratings.band(0, s) == 0 && Ratings.band(-1, s) == 0 : "lower, none, not read";
+        assert Arrays.equals(Ratings.legend(s), new String[] {"6.6+", "6.4+", "6.2+", "lower"});
+        assert Arrays.equals(Ratings.steps(one(100, 65, 64, 63, 62, 61, 60, 59)), new int[] {65, 63, 61})
+            : "one 10 of TMDB's few votes doesn't decide the scale";
+        assert Ratings.steps(one(70, 60, 50)) == Ratings.FIXED : "too few to rank";
+        assert Ratings.steps(one(64, 64, 64, 64, 64)) == Ratings.FIXED : "all the same: nothing to rank";
+        assert Ratings.steps(List.of()) == Ratings.FIXED && Ratings.steps(one(-1, -1, -1, -1)) == Ratings.FIXED;
+        int[] ties = Ratings.steps(one(70, 70, 70, 70, 70, 60, 50, 40));
+        assert Arrays.equals(ties, new int[] {70, 70, 60}) && Ratings.band(70, ties) == 3 : "a tie takes the higher band";
+        assert Arrays.equals(Ratings.legend(ties), new String[] {"7.0+", "", "6.0+", "lower"}) : "an empty band: no chip";
+        assert Arrays.equals(Ratings.steps(List.of(new Ratings.Row(1, new int[] {0, 70, -1, 65}), new Ratings.Row(2, new int[] {60, 0, 55}))),
+            new int[] {70, 65, 60}) : "only the rated ones are ranked";
     }
 
     void testFoot() {

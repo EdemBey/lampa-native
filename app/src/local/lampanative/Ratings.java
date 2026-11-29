@@ -106,9 +106,32 @@ final class Ratings {
         return -1;
     }
 
-    // The cell's band, the design's: 0 below 8 (an outline), 1 from 8.0, 2 from 9.0, 3 from 9.5.
-    static int band(int score) {
-        return score >= 95 ? 3 : score >= 90 ? 2 : score >= 80 ? 1 : 0;
+    // The design's steps (IMDb's scale): 9.5, 9.0, 8.0.
+    static final int[] FIXED = {95, 90, 80};
+
+    // The cells' steps, best first: the design's when a quarter of the rated episodes reach 8.0 (an outlier, a TMDB 10
+    // of two votes, doesn't decide it), else the series' own quarters: on TMDB's scale most series are 5 to 7.9, all
+    // gray on the design's. Fewer than 4 rated, or all the same: the design's (nothing to rank). Equal steps: that band
+    // is empty (a tie takes the higher one). Unread seasons aren't ranked: the steps move as TMDB's come.
+    static int[] steps(List<Row> rows) {
+        int[] rated = rows.stream().flatMapToInt(r -> Arrays.stream(r.score())).filter(s -> s > 0).sorted().toArray();
+        int n = rated.length;
+        if (n < 4 || rated[0] == rated[n - 1]) return FIXED;
+        int[] q = {rated[n - (n + 3) / 4], rated[n - (n + 1) / 2], rated[n - (3 * n + 3) / 4]}; // the nth best, n a quarter
+        return q[0] >= 80 ? FIXED : q;
+    }
+
+    // The cell's band by those steps: 3 the best, 0 below the last (an outline) or no rating.
+    static int band(int score, int[] steps) {
+        return score <= 0 ? 0 : score >= steps[0] ? 3 : score >= steps[1] ? 2 : score >= steps[2] ? 1 : 0;
+    }
+
+    // The colours' key, best first: "9.5+ … below 8", or the series' "6.6+ · 6.4+ · 6.2+ · lower"; "" an empty band.
+    static String[] legend(int[] steps) {
+        String[] key = new String[4];
+        for (int i = 0; i < 3; i++) key[i] = i > 0 && steps[i] == steps[i - 1] ? "" : text(steps[i]) + "+";
+        key[3] = steps == FIXED ? "below 8" : "lower";
+        return key;
     }
 
     // "8.6", "10" (a cell is 42 dp wide), "" with no rating.

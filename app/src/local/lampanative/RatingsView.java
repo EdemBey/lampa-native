@@ -16,7 +16,7 @@ import java.util.List;
  * a cell, nothing to recycle). Left and Right stay in their row, Up and Down change season.
  */
 final class RatingsView extends View {
-    static final int[] FILL = {0, 0x22ffffff, 0xff2e7d32, 0xff21d07a}; // by Ratings.band: below 8 is an outline
+    static final int[] FILL = {0, 0x22ffffff, 0xff2e7d32, 0xff21d07a}; // by Ratings.band: the lowest is an outline
     static final int[] INK = {0xffb0b0b0, 0xffffffff, 0xffffffff, 0xff111111};
     private static final int LABEL = 100, CELL = 42, GAP = 4, HIGH = 36, ROW = 42, HEAD = 24, RING = 6; // dp
     private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
@@ -27,6 +27,7 @@ final class RatingsView extends View {
     private final int under;
     private final Runnable moved;
     private List<Ratings.Row> rows = List.of();
+    int[] steps = Ratings.FIXED; // the bands' (Ratings.steps)
     int row, firstRow;
     private int col, firstCol, longest;
 
@@ -149,13 +150,13 @@ final class RatingsView extends View {
     }
 
     private void cell(Canvas c, float x, float y, float base, int score, boolean focused) {
-        int band = Ratings.band(score);
+        int band = Ratings.band(score, steps);
         float high = HIGH * dp, wide = CELL * dp, radius = 8 * dp;
         box.set(x, y, x + wide, y + high);
         if (focused || band > 0) {
             paint.setColor(focused ? 0xffffffff : FILL[band]);
             c.drawRoundRect(box, radius, radius, paint);
-        } else { // below 8, and unrated: an outline
+        } else { // the lowest, and unrated: an outline
             paint.setStyle(Paint.Style.STROKE);
             paint.setStrokeWidth(dp);
             paint.setColor(0x26ffffff);

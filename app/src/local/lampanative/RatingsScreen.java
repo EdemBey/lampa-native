@@ -31,6 +31,8 @@ final class RatingsScreen extends Main.Part {
     String source = "IMDb";
     View level;
     RatingsView grid;
+    final TextView[] chips = new TextView[4]; // the colours' key, by band
+    TextView series; // "This series:" before it, when the bands are its own
     final TextView sub = m.ux.text("Loading…", 16, 0xff9a9a9a), title = m.ux.text("", 22, Color.WHITE),
         line = m.ux.text("", 16, 0xffdddddd);
 
@@ -55,9 +57,12 @@ final class RatingsScreen extends Main.Part {
         sub.setPadding(0, m.dp(2), 0, 0);
         words.addView(sub);
         head.addView(words, new LinearLayout.LayoutParams(0, -2, 1));
-        String[] bands = {"below 8", "8.0+", "9.0+", "9.5+"};
-        for (int b = 3; b >= 0; b--) { // the colors' key, best first
-            TextView chip = m.ux.text(bands[b], 15, RatingsView.INK[b]);
+        series = m.ux.text("This series:", 15, 0xff9a9a9a);
+        series.setVisibility(View.GONE);
+        head.addView(series);
+        String[] bands = Ratings.legend(Ratings.FIXED);
+        for (int b = 3; b >= 0; b--) { // best first
+            TextView chip = chips[b] = m.ux.text(bands[3 - b], 15, RatingsView.INK[b]);
             chip.setBackground(m.ux.shape(6 * m.dp, RatingsView.FILL[b], b == 0 ? 0x26ffffff : 0));
             chip.setPadding(m.dp(8), m.dp(2), m.dp(8), m.dp(2));
             LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-2, -2);
@@ -115,7 +120,20 @@ final class RatingsScreen extends Main.Part {
         source = from;
         sub.setText(from + " rating of every episode · OK opens its sources");
         grid.set(rows);
+        colours();
         foot();
+    }
+
+    // The bands by the scores read so far (Ratings.steps), and their key.
+    void colours() {
+        grid.steps = Ratings.steps(rows);
+        String[] key = Ratings.legend(grid.steps);
+        series.setVisibility(grid.steps == Ratings.FIXED ? View.GONE : View.VISIBLE);
+        for (int b = 0; b < 4; b++) {
+            chips[b].setText(key[3 - b]);
+            chips[b].setVisibility(key[3 - b].isEmpty() ? View.GONE : View.VISIBLE);
+        }
+        grid.invalidate();
     }
 
     // The focused episode: "S5 E14 · Ozymandias", then its score, runtime and watch mark.
@@ -148,7 +166,7 @@ final class RatingsScreen extends Main.Part {
                 about.put(r.season(), kept);
                 if (tmdb) {
                     Ratings.fill(r, got, Ratings.before(rows, r.season()));
-                    grid.invalidate();
+                    colours();
                 }
                 foot();
             }, () -> {

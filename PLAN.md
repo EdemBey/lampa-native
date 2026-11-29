@@ -553,7 +553,9 @@ shaping; custom-drawn rows would only save Java heap, which is 3–6 MB (log row
      series, 2.1 MB, at most that many D1 writes a week), one read a page. The app lays them on its own seasons
      (TMDB's); a series IMDb numbers another way (over a tenth without a place), or without a row, gets TMDB's scores,
      /season by /season for the rows on the screen. One View (`RatingsView`) draws only the cells shown: 1,180 episodes
-     (One Piece) cost what 10 do.
+     (One Piece) cost what 10 do. Colours (2026-11-29): the board's 9.5/9.0/8.0 when a quarter of the rated episodes
+     reach 8.0; else the series' own quarters (`Ratings.steps`: Foundation on TMDB, 5.2 to 7.6, was all gray), the
+     legend then "This series: 6.6+ 6.4+ 6.2+ lower". Under 4 rated or all equal: the board's.
 
 10. **Open source** (2026-11-07): README, MIT license, CI. The worker moved here (`worker/`, from lampa-torbox-en's
     `proxy/`; `setup.sh` makes its KV, D1 and tables); its streams addon is a secret (`STREAM_ADDON`), and the app
