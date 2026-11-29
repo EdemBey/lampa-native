@@ -5,6 +5,7 @@ import static local.lampanative.Net.*;
 import android.app.Activity;
 import android.app.PendingIntent;
 import android.content.ActivityNotFoundException;
+import android.content.ComponentName;
 import android.content.Context;
 import android.content.Intent;
 import android.content.SharedPreferences;
@@ -166,7 +167,11 @@ final class Playback extends Main.Part {
         i.putExtra("return_progress", true); // our DDD fork: the position while it plays too (Progress)
         // our DDD fork: the playing time left today, then it closes with end_by "limit"
         if (m.kids) i.putExtra("stop_after_ms", m.kidsScreen.left());
-        if (film != null && !m.homeServer.isEmpty()) i.putExtra("ask_intent", askIntent(film)); // our DDD fork: Ask about this moment
+        if (film != null && !m.homeServer.isEmpty()) { // our DDD fork: Ask about this moment
+            i.putExtra("ask_intent", askIntent(film));
+            // its activity that alone carries Fire TV's can_accept_voice_input: the mic key comes to it, not Alexa
+            i.setComponent(new ComponentName(DDD, DDD + ".ui.PlayerAskActivity"));
+        }
 
         m.playing = p;
         SharedPreferences.Editor now = m.getSharedPreferences("playing", Context.MODE_PRIVATE).edit().clear()
@@ -174,7 +179,12 @@ final class Playback extends Main.Part {
         if (m.kids) m.kidsScreen.counting(now, url, p.startMs());
         now.apply();
         try {
-            m.startActivityForResult(i, PLAY);
+            try {
+                m.startActivityForResult(i, PLAY);
+            } catch (ActivityNotFoundException e) { // an older DDD hasn't it (no resolveActivity: no <queries>)
+                if (i.getComponent() == null) throw e;
+                m.startActivityForResult(i.setComponent(null), PLAY);
+            }
         } catch (ActivityNotFoundException e) {
             m.playing = null;
             m.getSharedPreferences("playing", Context.MODE_PRIVATE).edit().clear().apply(); // nothing is playing

@@ -44,7 +44,7 @@ Measured on the stick (the same 39 remote presses; details in [docs/measurements
   counted from what really plays; kept through restarts, left only with a PIN. What is watched in it stays on the TV, off
   your history, resume points, play log, grades and For you. It can't lock the Fire TV itself: the Home button leaves the
   app, and the player and other apps open from there (and `adb shell pm clear` or the TV's own "Clear data" ends it).
-- Ask about this moment: with the DDD fork and a home server, a question about the film paused, spoken or ready-made
+- Ask about this moment: with the DDD fork and a home server, a question about the film paused, spoken (the remote's mic key; the app opens the fork's PlayerAskActivity for it) or ready-made
   ("What did he just say?"): Claude answers from the subtitles up to the pause, the frame and the cast, nothing after it.
 - A play log (what was played, which release, how far, how it ended) and Your <year>, late November to January.
 - Settings: software or GPU drawing, a memory and CPU overlay, an internet speed test, CUB account and profile, audio languages,

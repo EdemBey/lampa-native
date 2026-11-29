@@ -484,7 +484,8 @@ shaping; custom-drawn rows would only save Java heap, which is 3–6 MB (log row
      Irony of Fate (Russian), Coco, Alien, an IMDb id with no article. Not on the stick yet.
    - **8n. Ask about this moment** (user 2026-11-28, board AskPaused; built, not yet run on the stick): the DDD fork's `ask_intent` (branch
      ask-and-limit) puts a row on its paused screen (Down, then OK; the mic button too, so DDD no longer gives it to
-     Alexa) and starts AskActivity with the moment filled in: a panel-sized translucent window in the same task, software
+     Alexa: the app starts the fork's `.ui.PlayerAskActivity`, the one activity with Fire TV's can_accept_voice_input,
+     and plain DDD when an older fork hasn't it) and starts AskActivity with the moment filled in: a panel-sized translucent window in the same task, software
      drawn, so DDD gets only onPause (its onStop would stop the film). The PendingIntent has to be mutable to be filled
      in: it names our unexported activity, its own extras win, and the address told must be the one playing. One process
      (rule 7): endBehindPlayer waits while the panel is open, and a process started for the panel alone ends 1 s after it.
