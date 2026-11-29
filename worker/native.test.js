@@ -3762,7 +3762,7 @@ test('kids: what can\'t be asked stays as it was, is not shown before, and never
   assert.equal(kidsRow(e, 2).bg, 0);
 });
 
-test('kids: a new table, or a row\'s worth never asked, lists 4 pages and asks 36 a run, 6 at once, 44 subrequests at most; then 1 and 6', async () => {
+test('kids: a new table, or a row\'s worth never asked, lists 4 pages and asks 24 a run, 6 at once, 32 subrequests at most; then 1 and 6', async () => {
   const e = kidsEnv();
   let open = 0;
   let most = 0;
@@ -3790,11 +3790,12 @@ test('kids: a new table, or a row\'s worth never asked, lists 4 pages and asks 3
     await kidsRefresh(e, kidsHour(slot));
     return [asked.map((u) => new URL(u).searchParams.get('page')), own.length, queries];
   };
-  assert.deepEqual(await run(0), [['1', '2', '3', '4'], 36, 4], 'empty: the first 4 pages');
+  assert.deepEqual(await run(0), [['1', '2', '3', '4'], 24, 4], 'empty: the first 4 pages');
   assert.ok(asked.length + own.length + queries <= 50 && most <= 6, String(most));
-  assert.deepEqual(await run(1), [['5', '6', '7', '1'], 36, 4], '80 listed, 44 never asked: the next 4 (the list\'s 7th page, then the next list\'s)');
+  assert.ok(3 + own.length <= 32, 'the cron\'s tree: the cron, /top10/refresh, /kids/refresh and its calls');
+  assert.deepEqual(await run(1), [['5', '6', '7', '1'], 24, 4], '80 listed, 56 never asked: the next 4 (the list\'s 7th page, then the next list\'s)');
   const count = e.DB.raw.prepare('SELECT COUNT(*) n, TOTAL(checked = 0) fresh FROM kids_titles');
-  assert.deepEqual({ ...count.get() }, { n: 160, fresh: 88 });
+  assert.deepEqual({ ...count.get() }, { n: 160, fresh: 112 });
   e.DB.raw.prepare('UPDATE kids_titles SET checked = 1 WHERE id NOT IN (SELECT id FROM kids_titles WHERE checked = 0 LIMIT 19)').run();
   assert.deepEqual(await run(2), [['3'], 6, 4], '19 never asked: today\'s pace');
   e.DB.raw.prepare('UPDATE kids_titles SET checked = 1').run();

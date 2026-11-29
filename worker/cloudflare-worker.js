@@ -2889,10 +2889,11 @@ async function refreshForYou(env) {
 // titles waiting longest, each in a call of its own again (the streams addon's list is up to ~300 KB to parse), at most
 // 5 subrequests in each of those. A run lists 1 page and asks KIDS_CHECKS titles; while the table is new (under 2 rows'
 // worth) or holds a row's worth never asked (after a deploy, a list added) it lists and asks KIDS_FILL: the ~460 titles
-// listed in 6 runs and asked in ~13 (a day, the night's hours off) instead of ~4 days. Asked KIDS_CHECKS at a time (the 6
-// connections a request holds open at once): zamunda.life, the tracker and the addon never get more than 6 titles at
-// once, as in a run of 1. Subrequests here, at most: 4 TMDB pages + 36 calls of its own + 4 D1 queries = 44 of the 50
-// (Cloudflare counts D1 and service bindings apart, but they're counted). D1 writes a run: the pages' new or week-old
+// listed in 6 runs and asked in ~20 (a day, the night's hours off) instead of ~4 days. Asked KIDS_CHECKS at a time:
+// zamunda.life, the tracker and the addon never get more than 6 titles at once, as in a run of 1. Subrequests here, at
+// most: 4 TMDB pages + 24 calls of its own + 4 D1 queries = 32 of the 50 (Cloudflare counts D1 apart, but it's counted).
+// The bound is the 32 Worker invocations a request (the cron's, its whole tree) may make: the cron, /top10/refresh,
+// /kids/refresh and its 24 = 27 (calls past 32 throw). D1 writes a run: the pages' new or week-old
 // titles (80 at most), then 2 a title asked. Not at 01-04 UTC (dropProbeAdds and New in 4K fill those runs).
 const KIDS_LISTS = [ // [type, query, pages]: films by TMDB's own certification (the lists' other ratings fall at the check)
   ['movie', '&certification_country=US&certification.lte=PG&with_genres=16%7C10751&vote_count.gte=100&sort_by=popularity.desc', 7],
@@ -2903,7 +2904,7 @@ const KIDS_PAGES = KIDS_LISTS.flatMap(([type, query, pages]) =>
   Array.from({ length: pages }, (_, i) => [type, `${query}&page=${i + 1}`])); // 23, in turn
 const KIDS_RATINGS = new Set(['G', 'PG', 'TV-Y', 'TV-Y7', 'TV-G', 'TV-PG']); // US; unrated (none, NR): not shown
 const KIDS_CHECKS = 6;
-const KIDS_FILL = [4, 36]; // pages, titles: a run while the table fills
+const KIDS_FILL = [4, 24]; // pages, titles: a run while the table fills
 const KIDS_AGAIN = 14 * 86400e3;
 const KIDS_SEEN = 7 * 86400e3;
 const KIDS_LANGS = { BG: ['bg', 'Bulgarian'], RU: ['ru', 'Russian'] };
