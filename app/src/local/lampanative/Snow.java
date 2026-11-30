@@ -210,7 +210,14 @@ final class Snow extends Main.Part implements SnowModel.Sink {
             surfLeft[surf.n] = left;
             surf.n++;
         }
-        if (piles.size() > 150) piles.keySet().removeIf(p -> !p.isAttachedToWindow()); // posters of screens that went
+        forget();
+    }
+
+    // Posters of screens that went (a closed film page) must not stay reachable from here: each holds its whole page's
+    // views. Run after every drop (Posters.collect), not only while snow is drawing.
+    void forget() {
+        piles.keySet().removeIf(p -> !p.isAttachedToWindow());
+        for (int i = surf.n; i < surfPic.length; i++) surfPic[i] = null;
     }
 
     private static boolean isAncestor(View a, View v) {

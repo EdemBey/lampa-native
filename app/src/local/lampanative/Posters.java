@@ -45,6 +45,7 @@ final class Posters extends Main.Part {
     long collectedAt; // uptime of the last collect
     final Runnable collect = () -> {
         collectedAt = SystemClock.uptimeMillis();
+        m.snow.forget();
         m.async(Runtime.getRuntime()::gc); // collectSoon()
     };
     static final int DIM = 0xff606060; // the backdrop's darkening (MULTIPLY)
@@ -226,6 +227,7 @@ final class Posters extends Main.Part {
         loading.add(p);
         boolean heroBg = p == m.hero.picture;
         int level = m.shown, w = m.soft ? p.getWidth() : 0, h = m.soft ? p.getHeight() : 0;
+        int shownW = p.getWidth();
         Bitmap spare = heroBg && m.soft ? m.hero.takeSpare() : null;
         boolean shaded = !heroBg && (m.page == null && Theme.hero() // Home's cards sit over the billboard backdrop
             || m.page != null && !m.pageBackdropPath.isEmpty() // a film's pictures, over its backdrop
@@ -237,7 +239,8 @@ final class Posters extends Main.Part {
                     if (heroBg && !m.soft) {
                         b = Hero.bakedForGpu(read(url));
                     } else {
-                        b = fit(decode(read(url), !m.soft, url.startsWith(Main.TILE) ? 2 : 1), w, h, false, spare);
+                        b = fit(decode(read(url), !m.soft, url.startsWith(Main.TILE) ? 2 : 1, url.startsWith(Main.POSTER) ? shownW : 0),
+                            w, h, false, spare);
                         if (b != null && m.soft && heroBg) Hero.bakeShade(b);
                         else if (b != null && m.soft && p instanceof Pic pic) pic.bake(b, !shaded);
                     }
@@ -327,7 +330,18 @@ final class Posters extends Main.Part {
     // sample: 2 decodes at half the size (a Continue tile's w780 backdrop). Software: mutable, so Pic.bake() can
     // paint into a picture already its shown size (fit() returns it as it is).
     static Bitmap decode(byte[] data, boolean gpu, int sample) {
+        return decode(data, gpu, sample, 0);
+    }
+
+    // shownW > 0: a w300 poster shown narrower (a card is 200 px) is scaled by the decoder to its size: the GPU keeps
+    // 200×300 px (240 KB) a poster, not 300×450 (540 KB), and nothing looks smaller than it is drawn.
+    static Bitmap decode(byte[] data, boolean gpu, int sample, int shownW) {
         BitmapFactory.Options o = new BitmapFactory.Options();
+        if (gpu && shownW > 0 && shownW < 300) {
+            o.inScaled = true;
+            o.inDensity = 300;
+            o.inTargetDensity = shownW;
+        }
         o.inPreferredConfig = gpu ? Bitmap.Config.HARDWARE : Bitmap.Config.RGB_565;
         o.inMutable = !gpu;
         o.inSampleSize = sample;
