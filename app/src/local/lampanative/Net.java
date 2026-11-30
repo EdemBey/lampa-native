@@ -55,7 +55,7 @@ final class Net {
     // while signed in can be pressed after signing out from the Settings sheet; a null account would end the pool
     // thread's task with a NullPointerException, which ends the app).
     static int post(String path, Cub.Account a, byte[] body, String type) {
-        if (a == null) return 0;
+        if (a == null) return Home.worker.isEmpty() && Workerless.serves(path) ? Workerless.post(path, body) : 0; // no worker: the device's own
         try {
             return send(withCub(open(Home.worker + path, 20000), a), body, type).code();
         } catch (IOException e) {
@@ -112,6 +112,7 @@ final class Net {
     }
     // A preload: the body only goes into the disk cache, through one 16 KB buffer instead of piling up in the heap.
     static void cache(String url) throws IOException {
+        if (Home.worker.isEmpty() && Workerless.serves(url)) return; // built in the app: nothing to keep on the stick
         HttpURLConnection c = open(url, 20000);
         try (InputStream in = c.getInputStream()) {
             byte[] buf = new byte[16384];
@@ -241,6 +242,8 @@ final class Net {
     }
 
     static HttpURLConnection open(String url, int readTimeout) throws IOException {
+        // No worker set: Home.worker "" leaves these paths relative, and the app builds them from TMDB itself
+        if (Home.worker.isEmpty() && Workerless.serves(url)) return Workerless.connection(url);
         if (!url.startsWith("https://") && !url.startsWith("http://")) {
             throw new FileNotFoundException(Home.worker.isEmpty() ? "No worker set" : "Not an http(s) address: " + url);
         }

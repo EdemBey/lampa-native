@@ -182,6 +182,8 @@ const gradeOk = ([k, v]) => /^(movie|tv)_\d+$/.test(k) && v && typeof v === 'obj
 // D1 takes a bound value of 2 MB at most and the posts go to 5000 grades with their cards: GRADES_CHUNK a statement.
 const GRADES_CHUNK = 500;
 async function putGrades(env, who, entries) {
+  const now = Date.now(); // a stamp from a clock that was ahead must not win for ever
+  entries = entries.map(([k, v]) => [k, { ...v, t: Math.min(v.t, now) }]);
   for (let at = 0; at < entries.length; at += GRADES_CHUNK) {
     await env.DB.prepare(`INSERT INTO grades (who, card, t, v) SELECT ?1, value->>'k', value->>'t', value->>'v' FROM json_each(?2)
         WHERE true ON CONFLICT (who, card) DO UPDATE SET t = excluded.t, v = excluded.v WHERE excluded.t > grades.t`)
@@ -256,11 +258,16 @@ function tmdb(env, path, query = '', language = 'en-US') {
   return fetch(url, v3 ? within() : { headers: { Authorization: `Bearer ${key}` }, ...within() });
 }
 
-// A Home card: [id, type, name, year, poster_path, score, backdrop_path]. Never null: the stick's org.json turns it
+// A Home card: [id, type, name, year, poster_path, score, backdrop_path(, "anime"|"other")]. Never null: the stick's org.json turns it
 // into the text "null".
 function cardOf(m, type) {
-  return [m.id, type, m.title || m.name || '', (m.release_date || m.first_air_date || '').slice(0, 4),
+  const card = [m.id, type, m.title || m.name || '', (m.release_date || m.first_air_date || '').slice(0, 4),
     m.poster_path, Math.round((m.vote_average || 0) * 10), m.backdrop_path || ''];
+  // The optional 8th: "anime" (Japanese animation, the Shikimori rule) or "other" when the item says (a list item has
+  // original_language and genre_ids); without it the stick reads each poster's details to learn it.
+  const genres = m.genre_ids || (m.genres || []).map((g) => g.id);
+  if (m.original_language && (m.genre_ids || m.genres)) card.push(m.original_language === 'ja' && genres.includes(16) ? 'anime' : 'other');
+  return card;
 }
 
 // A GET answer kept at this Cloudflare location for its max-age (Cache API): asked again, nothing is fetched. The
@@ -2547,7 +2554,7 @@ async function timeline(request, env) {
   const int = (v) => (Number.isInteger(v) && v > 0 ? v : null);
   const rows = list.map((t) => ({
     hash: String(t.hash), time: Math.round(t.time), duration: Math.round(t.duration), percent: Math.round(t.percent),
-    updated: Math.round(t.updated ?? now), card: /^(movie|tv)_\d+$/.test(t.card) ? t.card : null,
+    updated: Math.min(now, Math.round(t.updated ?? now)), card: /^(movie|tv)_\d+$/.test(t.card) ? t.card : null,
     season: int(t.season), episode: int(t.episode),
   }));
   // One query for any number of points (D1's free plan allows 50 queries per request): the rows as one JSON.
@@ -3689,7 +3696,7 @@ async function voiceDiscover(env, d) {
     + (keywords.length ? `&with_keywords=${keywords.join('|')}` : '') + (genres.size ? `&with_genres=${[...genres].join('|')}` : '')
     + (d.family && type === 'movie' ? '&certification_country=US&certification.lte=PG' : '');
   const o = await tmdb(env, `discover/${type}`, query).then((res) => (res.ok ? res.json() : {})).catch(() => ({}));
-  return (o.results || []).filter((m) => m.poster_path).map((m) => [...cardOf(m, type), -1]);
+  return (o.results || []).filter((m) => m.poster_path).map((m) => [...cardOf(m, type).slice(0, 7), -1]);
 }
 
 async function voiceFind(request, env) {

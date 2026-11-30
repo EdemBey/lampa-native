@@ -322,7 +322,9 @@ final class KidsScreen extends Main.Part {
     @SuppressLint("ApplySharedPref") // commit: the app killed right after a wrong try still counts it
     void check(LinearLayout list, String pin, Runnable right) {
         if (checking) return;
-        TextView sub = (TextView) list.getChildAt(1);
+        // the sheet's line under the title: in the panel (Hero's look) or the list's second child
+        View under = ((ViewGroup) list.getParent().getParent()).getChildAt(1);
+        TextView sub = (TextView) (under instanceof TextView ? under : list.getChildAt(1));
         SharedPreferences p = prefs(m);
         int wrong = p.getInt("wrong", 0);
         long now = SystemClock.elapsedRealtime(), at = p.getLong("wrong_at", 0), wait = Kids.waitMs(wrong, at, now);

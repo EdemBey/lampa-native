@@ -11,20 +11,50 @@ final class Home {
     // The worker's address, "https://name.account.workers.dev": files/server, set once from a computer (Main.server)
     static volatile String worker = "";
     static final int GREEN = 0xff2ecc71, ORANGE = 0xfff39c12, RED = 0xffe74c3c;
+    // Poster rating pill colors (vote_colour.js + theme.js): green >=8.0, blue 6.0-7.9, orange 4.0-5.9, red <4.0.
+    static final int VOTE_GREEN = 0xff3ddc84, VOTE_BLUE = 0xff4da6ff, VOTE_ORANGE = 0xffff9a3c, VOTE_RED = 0xffff5d63;
 
-    record Card(int id, String type, String name, String year, String poster, int score, String backdrop) {
-        // The open film kept across process death (onSaveInstanceState).
+    record Rate(String label, int color, String value) {}
+
+    // anime: Shikimori.isAnime of the TMDB list item the card came from; null = unknown (the worker's cards, old data),
+    // only then ExtraScores asks TMDB per poster.
+    record Card(int id, String type, String name, String year, String poster, int score, String backdrop, Boolean anime) {
+        Card(int id, String type, String name, String year, String poster, int score, String backdrop) {
+            this(id, type, name, year, poster, score, backdrop, null);
+        }
+
+        // The open film kept across process death (onSaveInstanceState) and Kids' list: 7 fields, the flag is not kept.
         String[] save() {
             return new String[] {String.valueOf(id), type, name, year, poster, String.valueOf(score), backdrop};
         }
 
         static Card of(String[] a) {
-            return a == null ? null
-                : new Card(Integer.parseInt(a[0]), a[1], a[2], a[3], a[4], Integer.parseInt(a[5]), a[6]);
+            return a == null ? null : new Card(Integer.parseInt(a[0]), a[1], a[2], a[3], a[4], Integer.parseInt(a[5]), a[6]);
+        }
+
+        // A TMDB list item or details object as a card; a missing poster/backdrop is "".
+        static Card tmdb(JSONObject m, String type) {
+            boolean tv = type.equals("tv");
+            String date = m.optString(tv ? "first_air_date" : "release_date");
+            return new Card(m.optInt("id"), type, m.optString(tv ? "name" : "title"), date.substring(0, Math.min(4, date.length())),
+                path(m, "poster_path"), (int) Math.round(m.optDouble("vote_average", 0) * 10), path(m, "backdrop_path"),
+                Shikimori.flag(m));
         }
     }
 
     record Row(String title, List<Card> cards) {}
+
+    // An image path of a TMDB object, "" when it has none: optString turns a JSON null into the text "null", which then
+    // became ".../w185null" in a request.
+    static String path(JSONObject o, String key) {
+        String v = o.isNull(key) ? "" : o.optString(key);
+        return TmdbGuard.has(v) ? v : "";
+    }
+
+    // A TMDB image address with no file in it (a path "" or "null" was appended to the size): nothing to ask for.
+    static boolean noImage(String url) {
+        return url == null || url.endsWith("null") || url.matches(".*/t/p/(w\\d+|original)/?");
+    }
 
     private Home() {}
 
@@ -93,10 +123,15 @@ final class Home {
         return out;
     }
 
-    // [id, type, name, year, poster_path, score, backdrop_path]: also a film page's collection (Film.parts).
+    // [id, type, name, year, poster_path, score, backdrop_path(, "anime"|"other")]: also a film page's collection (Film.parts).
     static Card card(JSONArray m) throws JSONException {
         return new Card(m.getInt(0), m.getString(1), m.getString(2), m.getString(3), m.getString(4), m.optInt(5),
-            m.optString(6));
+            m.optString(6), flag(m.opt(7)));
+    }
+
+    // The card array's trailing "anime"/"other" (a string: Voice's answers put a number in that place); else unknown.
+    private static Boolean flag(Object o) {
+        return "anime".equals(o) ? Boolean.TRUE : "other".equals(o) ? Boolean.FALSE : null;
     }
 
     // Which of your rows' cards (the tags of the cards, null where one has none) Home focuses when /mine is drawn
@@ -112,6 +147,13 @@ final class Home {
         return !cards.isEmpty() && (was != null || atStart) ? 0 : -1;
     }
 
+    // The billboard's card (the full preset) before one of the rows has focus: the first card of the first row that has
+    // one; null when Home has none yet and the billboard shows nothing.
+    static Card hero(List<Row> rows) {
+        for (Row r : rows) if (!r.cards().isEmpty()) return r.cards().get(0);
+        return null;
+    }
+
     // Whether a /mine answer is kept on the stick for the next start: only one that differs from what was shown and
     // was drawn after (showMine drops one that isn't valid, which must not replace a good one on disk).
     static boolean keepMine(String shownBefore, String body, String shownAfter) {
@@ -121,5 +163,58 @@ final class Home {
     // Lampa's score colors: green from 70, orange from 50, red below.
     static int scoreColor(int score) {
         return score >= 70 ? GREEN : score >= 50 ? ORANGE : RED;
+    }
+
+    // Poster rating pill (theme.js .card__vote + vote_colour.js): 1-10 with one decimal, "" when unrated.
+    static String voteText(int score) {
+        return score <= 0 ? "" : (score / 10) + "." + (score % 10);
+    }
+
+    static int voteColor(int score) {
+        return score >= 80 ? VOTE_GREEN : score >= 60 ? VOTE_BLUE : score >= 40 ? VOTE_ORANGE : VOTE_RED;
+    }
+
+    static String heroChip(Card c) {
+        return "tv".equals(c.type()) ? "SERIES" : "MOVIES";
+    }
+
+    // Billboard meta line (theme.js bbMeta): year + up to 3 genres, without runtime ("1h 49m") or season count ("2 seasons").
+    static String heroMeta(String year, String cardLine) {
+        if (cardLine == null || cardLine.isEmpty()) return year;
+        List<String> out = new ArrayList<>();
+        for (String part : cardLine.split(" · ")) {
+            String p = part.trim();
+            if (p.isEmpty() || p.matches("\\d+h \\d+m|\\d+m|\\d+ seasons?")) continue;
+            if (p.contains(",")) {
+                String[] gs = p.split(",\\s*");
+                StringBuilder trimmed = new StringBuilder();
+                for (int i = 0; i < Math.min(3, gs.length); i++) {
+                    if (i > 0) trimmed.append(", ");
+                    trimmed.append(gs[i]);
+                }
+                p = trimmed.toString();
+            }
+            out.add(p);
+        }
+        return out.isEmpty() ? year : String.join(" · ", out);
+    }
+
+    // Billboard ratings (theme.js bbRatings): TMDB star first, then КП/IMDb/Shiki (or RT/MC when available).
+    static List<Rate> heroRates(int cardScore, List<Film.Score> scores) {
+        List<Rate> out = new ArrayList<>();
+        String tmdb = voteText(cardScore);
+        for (Film.Score s : scores) {
+            if ("TMDB".equals(s.label()) && !s.text().isEmpty()) tmdb = s.text();
+        }
+        if (!tmdb.isEmpty()) out.add(new Rate("★", 0xffffc83d, tmdb));
+        for (Film.Score s : scores) {
+            if (s.text().isEmpty()) continue;
+            switch (s.label()) {
+                case "KP", "КП" -> out.add(new Rate("КП", 0xffff7a1a, s.text()));
+                case "IMDb" -> out.add(new Rate("IMDb", 0xfff5c518, s.text()));
+                case "SHIKI", "Shiki" -> out.add(new Rate("Shiki", 0xff7fa8ff, s.text()));
+            }
+        }
+        return out;
     }
 }

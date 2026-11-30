@@ -8,6 +8,7 @@ import android.graphics.BitmapShader;
 import android.graphics.Canvas;
 import android.graphics.Color;
 import android.graphics.LinearGradient;
+import android.graphics.Matrix;
 import android.graphics.Outline;
 import android.graphics.Paint;
 import android.graphics.Path;
@@ -15,6 +16,7 @@ import android.graphics.PorterDuff;
 import android.graphics.PorterDuffColorFilter;
 import android.graphics.Shader;
 import android.graphics.drawable.BitmapDrawable;
+import android.os.SystemClock;
 import android.util.Log;
 import android.view.View;
 import android.view.ViewOutlineProvider;
@@ -39,7 +41,12 @@ final class Posters extends Main.Part {
     // Dropped posters are garbage that the tiny Java heap (~5 MB) rarely collects, and until then their pixels
     // (native) and GPU textures stay. One concurrent GC a second after scrolling stops (~33 ms on a pool thread,
     // 0.1 ms pause) frees them, and new posters reuse the textures. Measured by hand: native 37 → 24 MB.
-    final Runnable collect = () -> m.pool.execute(Runtime.getRuntime()::gc); // collectSoon()
+    // m.async drops it quietly once onDestroy shut the pool (Home's detach after it still asks): no exception, nothing restarted
+    long collectedAt; // uptime of the last collect
+    final Runnable collect = () -> {
+        collectedAt = SystemClock.uptimeMillis();
+        m.async(Runtime.getRuntime()::gc); // collectSoon()
+    };
     static final int DIM = 0xff606060; // the backdrop's darkening (MULTIPLY)
 
     // A Pic with its corners' radius and how far in.
@@ -61,13 +68,15 @@ final class Posters extends Main.Part {
     // to the outline and draws the bar's two rects. Not loaded: a gray stand-in in the same shape.
     // Over a film's backdrop (shaded) corners painted the ground's color would show as dark squares: software drawing
     // fills the round shape with the picture instead (a bitmap shader: about a plain draw's cost, no new memory).
-    final class Pic extends ImageView {
+    final class Pic extends FixedImage {
         final float radius;
         int percent; // an episode's still: set again when its mark changes (episodeRow)
         boolean shaded; // software drawing, over a backdrop: the shape is filled with the picture each frame
         boolean onRow; // in a row that turns white on focus (an episode's still): corners never painted, shaded too
         final Paint fill = new Paint(Paint.ANTI_ALIAS_FLAG);
         Bitmap filled; // the bitmap fill's shader is of
+        Bitmap cap; // the snow settled on its top (Snow): a mask drawn white over the picture, null: none
+        final Matrix mx = new Matrix();
 
         Pic(float radius, int percent) {
             super(m);
@@ -94,15 +103,21 @@ final class Posters extends Main.Part {
             if (blank) {
                 c.drawRoundRect(0, 0, getWidth(), getHeight(), r, r, m.gray);
             } else if (m.soft && shaded && getDrawable() instanceof BitmapDrawable d && d.getBitmap() != null) {
-                if (filled != d.getBitmap()) { // the picture at its shown size (fit()): no matrix
+                if (filled != d.getBitmap()) {
                     filled = d.getBitmap();
                     fill.setShader(new BitmapShader(filled, Shader.TileMode.CLAMP, Shader.TileMode.CLAMP));
                 }
+                // Centre-crop to the view: CLAMP alone smears the border where the bitmap is not the view's size.
+                float k = Math.max(getWidth() / (float) filled.getWidth(), getHeight() / (float) filled.getHeight());
+                mx.setScale(k, k);
+                mx.postTranslate((getWidth() - filled.getWidth() * k) / 2, (getHeight() - filled.getHeight() * k) / 2);
+                fill.getShader().setLocalMatrix(mx);
                 c.drawRoundRect(0, 0, getWidth(), getHeight(), r, r, fill);
             } else {
                 super.onDraw(c);
             }
             if (blank || !m.soft) bar(c, getWidth(), getHeight(), percent, m.dp); // software: in the bitmap
+            if (cap != null) c.drawBitmap(cap, 0, 0, Snow.WHITE);
         }
 
         // Software drawing: the bar, then (not over a backdrop) the corners painted the ground's color, into the
@@ -116,7 +131,7 @@ final class Posters extends Main.Part {
             else p.addRoundRect(0, 0, b.getWidth(), b.getHeight(), radius, radius, Path.Direction.CW);
             p.setFillType(Path.FillType.INVERSE_WINDING);
             Paint ground = new Paint(Paint.ANTI_ALIAS_FLAG);
-            ground.setColor(Main.SURFACE);
+            ground.setColor(Theme.bg());
             c.drawPath(p, ground);
         }
     }
@@ -140,12 +155,19 @@ final class Posters extends Main.Part {
     // report (0, 0) on screen, so all 160 of Home's would load under a film page (+42 MB).
     void updateWindow() {
         if (m.stopped) return;
+        m.snow.moved(); // the caps settle on where the posters are now
         boolean dropped = false;
+        var screen = m.getResources().getDisplayMetrics();
         for (ImageView p : m.page == null ? m.posters : m.pictures) {
             boolean near = near(p);
+            if (near && Layout.onScreen(m.at[0], m.at[1], p.getWidth(), p.getHeight(), screen.widthPixels,
+                screen.heightPixels)) {
+                m.seasons.want(p);
+                if (Theme.hero()) m.extra.want(p);
+            }
             if (near && p.getDrawable() == m.empty && p.getTag() != null && !loading.contains(p)) loadPicture(p);
             else if (!near && p.getDrawable() != m.empty) {
-                p.setImageDrawable(m.empty);
+                drop(p, m.page == null && p != m.hero.picture);
                 dropped = true;
             }
         }
@@ -154,19 +176,39 @@ final class Posters extends Main.Part {
 
     // A level going under (Home under a film page too) keeps only its pictures on the screen (all: none).
     void trim(List<ImageView> pics, boolean all) {
+        trim(pics, all, false);
+    }
+
+    // recycle: the pictures are Home's, no one else holds their bitmaps (a page's photos are shared with the person page).
+    void trim(List<ImageView> pics, boolean all, boolean recycle) {
         var screen = m.getResources().getDisplayMetrics();
         for (ImageView p : pics) {
             p.getLocationOnScreen(m.at);
             if (all || !Layout.onScreen(m.at[0], m.at[1], p.getWidth(), p.getHeight(), screen.widthPixels,
-                screen.heightPixels)) p.setImageDrawable(m.empty);
+                screen.heightPixels)) drop(p, recycle && p != m.hero.picture);
         }
         collectSoon();
     }
 
-    // The dropped posters' memory goes a second after the last drop, not at some later GC (collect).
+    // A picture leaves the screen window: with recycle its bitmap (native, and the GPU texture) goes now, not at some
+    // later GC: it was the one place that held it. Never a drawable another view may show (the backdrop's, a page's photo).
+    void drop(ImageView p, boolean recycle) {
+        var d = p.getDrawable();
+        p.setImageDrawable(m.empty);
+        if (recycle) free(d);
+    }
+
+    static void free(android.graphics.drawable.Drawable d) {
+        if (d instanceof BitmapDrawable b && b.getBitmap() != null) b.getBitmap().recycle();
+    }
+
+    // The dropped posters' memory goes a second after the last drop, not at some later GC (collect). GPU drawing: at most
+    // one in 5 s (each burns a pool thread 150-190 ms on the box). What is recycled needs none; this takes the rest.
     void collectSoon() {
+        if (m.pool.isShutdown()) return;
         m.ui.removeCallbacks(collect);
-        m.ui.postDelayed(collect, 1000);
+        long wait = Layout.collectDelay(m.soft, SystemClock.uptimeMillis(), collectedAt);
+        m.ui.postDelayed(collect, wait);
     }
 
     boolean near(ImageView p) {
@@ -176,17 +218,29 @@ final class Posters extends Main.Part {
     }
 
     void loadPicture(ImageView p) {
-        loading.add(p);
         String url = (String) p.getTag();
+        if (Home.noImage(url)) { // a card with no poster: the gray stays, nothing is asked for
+            p.setTag(null);
+            return;
+        }
+        loading.add(p);
+        boolean heroBg = p == m.hero.picture;
         int level = m.shown, w = m.soft ? p.getWidth() : 0, h = m.soft ? p.getHeight() : 0;
-        boolean shaded = m.page != null && !m.pageBackdropPath.isEmpty() // a film's pictures, over its backdrop
-            || p instanceof Pic pic && pic.onRow;
+        Bitmap spare = heroBg && m.soft ? m.hero.takeSpare() : null;
+        boolean shaded = !heroBg && (m.page == null && Theme.hero() // Home's cards sit over the billboard backdrop
+            || m.page != null && !m.pageBackdropPath.isEmpty() // a film's pictures, over its backdrop
+            || p instanceof Pic pic && (pic.onRow || pic.shaded)); // shaded: set by who made it (a pill's photo)
         m.async(() -> {
             Bitmap b = null;
             try {
                 if (level == m.shown) { // else its level went away
-                    b = fit(decode(read(url), !m.soft, url.startsWith(Main.TILE) ? 2 : 1), w, h, false);
-                    if (b != null && m.soft && p instanceof Pic pic) pic.bake(b, !shaded);
+                    if (heroBg && !m.soft) {
+                        b = Hero.bakedForGpu(read(url));
+                    } else {
+                        b = fit(decode(read(url), !m.soft, url.startsWith(Main.TILE) ? 2 : 1), w, h, false, spare);
+                        if (b != null && m.soft && heroBg) Hero.bakeShade(b);
+                        else if (b != null && m.soft && p instanceof Pic pic) pic.bake(b, !shaded);
+                    }
                 }
             } catch (IOException e) {
                 if (e instanceof Status st && (st.code == 404 || st.code == 410)) { // gone: gray, never asked again
@@ -212,12 +266,18 @@ final class Posters extends Main.Part {
                     if (level != m.shown) loadPicture(p); // skipped, but its level is back: Back came before this ran
                     return;
                 }
+                if (heroBg && !url.equals(p.getTag())) { // the billboard moved on while this loaded: the new one's turn
+                    done.recycle();
+                    updateWindow();
+                    return;
+                }
                 if (m.startedAt > 0) {
                     Log.i(Main.TAG, "first poster " + (System.currentTimeMillis() - m.startedAt) + " ms after start");
                     m.startedAt = 0;
                 }
                 if (p instanceof Pic pic) pic.shaded = shaded;
                 p.setImageBitmap(done);
+                if (heroBg) m.hero.backdropReady();
             });
         });
     }
@@ -227,9 +287,16 @@ final class Posters extends Main.Part {
     // dim: a film's backdrop, also faded to the ground: on the left under the info (to 72 % of the width) and at the
     // bottom (to 46 % of the height), as the design's two gradients.
     static Bitmap fit(Bitmap b, int w, int h, boolean dim) {
+        return fit(b, w, h, dim, null);
+    }
+
+    // reuse: a bitmap no longer shown (the last backdrop), drawn over instead of a 4 MB allocation; the picture covers it all.
+    static Bitmap fit(Bitmap b, int w, int h, boolean dim, Bitmap reuse) {
         if (b == null || w <= 0 || h <= 0 || !dim && b.getWidth() == w && b.getHeight() == h) return b;
         float[] crop = Layout.crop(b.getWidth(), b.getHeight(), w, h);
-        Bitmap out = Bitmap.createBitmap(w, h, Bitmap.Config.RGB_565);
+        boolean again = reuse != null && !reuse.isRecycled() && reuse.isMutable() && reuse.getWidth() == w
+            && reuse.getHeight() == h && reuse.getConfig() == Bitmap.Config.RGB_565;
+        Bitmap out = again ? reuse : Bitmap.createBitmap(w, h, Bitmap.Config.RGB_565);
         Canvas c = new Canvas(out);
         c.save();
         c.translate(crop[1], crop[2]);
@@ -239,7 +306,7 @@ final class Posters extends Main.Part {
         c.drawBitmap(b, 0, 0, p);
         c.restore();
         b.recycle(); // never shown
-        if (dim) {
+        if (dim && Theme.shadows()) {
             int clear = Main.SURFACE & 0xffffff;
             // dithered: into RGB_565 a fade steps a level at once (a hard edge ~40 dp in, where the picture's few %
             // first round up)

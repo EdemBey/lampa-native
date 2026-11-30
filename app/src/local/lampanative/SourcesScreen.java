@@ -39,6 +39,16 @@ final class SourcesScreen extends Main.Part {
             m.kidsScreen.play(f, c, season, episode);
             return;
         }
+        // No chooser: the online list opens at once (Online Mod's page). The worker's TorBox list stays when a release is
+        // to be found again (Continue), when the user last chose TorBox in the Balancer sheet, and as the default of a
+        // worker that has never been asked.
+        if (!Online.all().isEmpty() && prefer == null && !autoplay) {
+            String last = m.kept("online").getString("balancer", "");
+            if (Home.worker.isEmpty() || !last.isEmpty() && !last.equals(OnlinePicker.TORBOX)) {
+                new OnlinePicker(m).open(f, c, season, episode);
+                return;
+            }
+        }
         long t = System.currentTimeMillis();
         String title = f.heading(season, episode);
         // The head: "Sources", what for and how many under it, the audio languages on a
@@ -56,14 +66,34 @@ final class SourcesScreen extends Main.Part {
         sub.setPadding(0, m.dp(2), 0, 0);
         words.addView(sub);
         top.addView(words, new LinearLayout.LayoutParams(0, -2, 1));
-        TextView audio = m.ux.button("Audio: " + m.shownLangs().replace(",", ""), null);
-        audio.setTextSize(18);
-        audio.setMinHeight(m.dp(44));
-        audio.setPadding(m.dp(20), 0, m.dp(20), 0);
-        top.addView(audio);
+        TextView audio = null; // only with a worker: it is the list's languages the button opens
+        if (!Home.worker.isEmpty()) {
+            audio = m.ux.button("Audio: " + m.shownLangs().replace(",", ""), null);
+            audio.setTextSize(18);
+            audio.setMinHeight(m.dp(44));
+            audio.setPadding(m.dp(20), 0, m.dp(20), 0);
+            top.addView(audio);
+        }
+        // Our own balancers of the same film or episode (Online), next to TorBox's sources: their lists, each a URL
+        // straight to DDD. A button per provider Online has; none configured, none shown.
+        TextView first = null; // the balancers' first button: where focus goes without a worker
+        for (Online.Provider p : Online.all()) {
+            String label = OnlinePicker.label(p);
+            TextView b = m.ux.button(label, v -> {
+                m.kept("online").edit().putString("balancer", label).apply();
+                new OnlinePicker(m).show(f, c, season, episode, label, p);
+            });
+            if (first == null) first = b;
+            top.addView(b, m.ux.spaced());
+        }
         LinearLayout.LayoutParams under = new LinearLayout.LayoutParams(-1, -2);
         under.bottomMargin = m.dp(18);
         list.addView(top, 0, under);
+        if (Home.worker.isEmpty()) { // TorBox's list needs the worker; the balancers above don't
+            list.addView(m.ux.text("TorBox needs a worker; the sources above don't.", 16, 0xff9a9a9a));
+            if (first != null) first.requestFocus();
+            return;
+        }
         TextView status = m.ux.text("Loading sources…", 16, 0xff9a9a9a);
         list.addView(status);
         // A fast Watch waits for the preload instead of asking TorBox twice.

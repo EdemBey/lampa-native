@@ -1,0 +1,180 @@
+package local.lampanative;
+
+import java.io.IOException;
+import java.net.HttpURLConnection;
+import java.nio.charset.StandardCharsets;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Map;
+import java.util.concurrent.ConcurrentHashMap;
+import org.json.JSONArray;
+import org.json.JSONException;
+import org.json.JSONObject;
+
+/**
+ * Kodik, the plugin's balancer on kodik-api.com: the search names the title and its voices (the token comes from the
+ * owner's published plugin at run time, KpKeyLoader: never stored in the source), each voice's row is a player page,
+ * and link() walks that page down to the HLS links, which are short-lived and so asked only when OK is pressed.
+ */
+final class Kodik implements Online.Provider {
+    private static final String UA = "Mozilla/5.0";
+    private static volatile String problem;
+    private static volatile Keys keys;
+    // The player script and the links path last seen (the plugin's last_player/last_info).
+    private static volatile String lastPlayer = "", lastInfo = "";
+    // Each row's qualities (by the row's url), for the player's menu; one search's rows replace the last.
+    private static final Map<String, List<Online.Track>> KEPT = new ConcurrentHashMap<>();
+
+    // The token's source (KpKeyLoader): this class stays free of android.* for the host tests.
+    interface Keys {
+        String await(); // the token, off the UI thread; null: none
+
+        void invalidate(); // the service refused it
+    }
+
+    // Once at start (KpKeyLoader): without it the balancer says its token is missing.
+    static void install(Keys loader) {
+        keys = loader;
+    }
+
+    @Override
+    public String name() {
+        return KodikRows.NAME;
+    }
+
+    // The plugin searches by the card's ids and titles, not by a name alone.
+    @Override
+    public List<Online.Row> find(String title, int season, int episode) {
+        return List.of();
+    }
+
+    @Override
+    public List<Online.Row> find(Film film, Home.Card card, int season, int episode) {
+        problem = null;
+        List<Online.Row> rows = new ArrayList<>();
+        try {
+            String token = token();
+            if (token == null) {
+                problem = KodikRows.NO_KEY;
+                return rows;
+            }
+            int year = 0;
+            try {
+                year = Integer.parseInt(card.year().trim());
+            } catch (RuntimeException e) {
+                // no year
+            }
+            List<String> originals = film.original() == null || film.original().isEmpty() ? List.of() : List.of(film.original());
+            String imdb = film.imdb();
+            // The Kinopoisk id first, as the plugin asks; the IMDb id when it names nothing (or no id was found).
+            int kp = KpId.resolve(card.type(), card.id(), film.name(), film.original(), year, imdb);
+            String byId = KodikRows.byIdUrl(token, kp, imdb);
+            JSONArray found = byId.isEmpty() ? new JSONArray() : results(byId);
+            if (found.length() == 0 && kp > 0 && !imdb.isEmpty()) found = results(KodikRows.byImdbUrl(token, imdb));
+            KodikRows.Pick pick = KodikRows.pick(found, imdb, kp, originals, film.name(), year);
+            if (pick.media() == null && !pick.similars()) {
+                String word = KodikRows.longestWord(film.name());
+                if (!word.isEmpty()) pick = search(token, KodikRows.byTitlePartUrl(token, word), kp, imdb, originals, film.name(), year);
+            }
+            if (pick.media() == null && !pick.similars()) {
+                pick = search(token, KodikRows.byTitleUrl(token, film.name()), kp, imdb, originals, film.name(), year);
+            }
+            if (pick.media() == null) {
+                if (pick.similars()) problem = KodikRows.NO_MATCH;
+                return rows;
+            }
+            String url = KodikRows.detailUrl(token, pick.media());
+            if (url.isEmpty()) return rows;
+            List<JSONObject> its = KodikRows.ofTitle(results(url), pick.media());
+            rows = KodikRows.rows(its, season, episode, film.name());
+        } catch (IOException | JSONException e) {
+            problem = problem != null ? problem : KodikRows.DOWN; // no log here: the url holds the token
+            rows.clear();
+        }
+        return rows;
+    }
+
+    private static String token() {
+        Keys k = keys;
+        return k == null ? null : k.await();
+    }
+
+    private static KodikRows.Pick search(String token, String url, int kp, String imdb, List<String> originals, String title, int year)
+        throws IOException, JSONException {
+        if (url.isEmpty()) return new KodikRows.Pick(null, false);
+        return KodikRows.pick(results(url), imdb, kp, originals, title, year);
+    }
+
+    // A search's "results"; 401/403 drops the cached token (once per run) and says so.
+    private static JSONArray results(String url) throws IOException, JSONException {
+        Net.Answer a = ask(url, null, null, null);
+        if (a.code() == 401 || a.code() == 403) {
+            if (keys != null) keys.invalidate();
+            problem = "Kodik refused its token (HTTP " + a.code() + ")";
+            throw new IOException("HTTP " + a.code());
+        }
+        if (a.code() >= 400) throw new IOException("HTTP " + a.code());
+        JSONArray r = new JSONObject(a.body()).optJSONArray("results");
+        return r == null ? new JSONArray() : r;
+    }
+
+    private static Net.Answer ask(String url, String origin, String referer, String post) throws IOException {
+        HttpURLConnection c = Net.open(url, 15000);
+        c.setRequestProperty("User-Agent", UA);
+        if (origin != null) { // what the plugin's requests to the player carry
+            c.setRequestProperty("Origin", origin);
+            c.setRequestProperty("Referer", referer);
+        }
+        return Net.send(c, post == null ? null : post.getBytes(StandardCharsets.UTF_8), "application/x-www-form-urlencoded; charset=UTF-8");
+    }
+
+    @Override
+    public String problem() {
+        return problem;
+    }
+
+    @Override
+    public List<Online.Track> qualities(Online.Row row) {
+        List<Online.Track> k = KEPT.get(row.url());
+        return k == null ? List.of() : k;
+    }
+
+    // getStream(): the player page, its script's links path, then the links; the best one.
+    @Override
+    public String link(Online.Row row) {
+        problem = null;
+        try {
+            String url = KodikRows.https(row.url()), origin = KodikRows.origin(row.url());
+            if (!KodikRows.trusted(url)) return fail();
+            String html = ask(url, null, null, null).body();
+            KodikRows.Page page = KodikRows.page(html);
+            if (page == null) return fail();
+            String player = origin + page.playerPath();
+            if (!KodikRows.trusted(player)) return fail();
+            if (!player.equals(lastPlayer)) {
+                String path = KodikRows.linksPath(ask(player, null, null, null).body());
+                if (path == null) return fail();
+                if (!KodikRows.trusted(origin + path)) return fail();
+                lastInfo = origin + path;
+                lastPlayer = player;
+            }
+            Net.Answer a = ask(lastInfo, origin, url, page.post());
+            if (a.code() >= 400) return fail();
+            List<Online.Track> qs = new ArrayList<>();
+            for (Online.Track t : KodikRows.qualities(new JSONObject(a.body()).optJSONObject("links"))) {
+                qs.add(new Online.Track(t.label(), KodikRows.hls(t.url())));
+            }
+            if (qs.isEmpty()) return fail();
+            KEPT.clear();
+            KEPT.put(row.url(), qs);
+            return qs.get(0).url();
+        } catch (IOException | JSONException e) {
+            return fail();
+        }
+    }
+
+    private static String fail() {
+        problem = KodikRows.NO_LINK;
+        return null;
+    }
+}

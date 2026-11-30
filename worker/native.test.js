@@ -698,6 +698,17 @@ test('timeline: Lampa pushes its own (with its stamps, episodes keep season and 
   assert.deepEqual(timelines['2'], { time: 900, duration: 2400, percent: 38, updated: 3000, card: 'tv_1399', season: 1, episode: 5 });
 });
 
+test('timeline: a stamp from the future is cut to now, so a normal report after it still wins', async () => {
+  torbox(ready);
+  const e = tlEnv();
+  await postTimeline(e, [{ hash: '1', time: 100, duration: 1000, percent: 10, updated: Date.now() + 1e9 }], lampa);
+  await new Promise((r) => setTimeout(r, 5));
+  await postTimeline(e, [{ hash: '1', time: 700, duration: 1000, percent: 70 }], lampa);
+  const { timelines } = await (await getTimeline(e)).json();
+  assert.equal(timelines['1'].time, 700);
+  assert.ok(timelines['1'].updated <= Date.now());
+});
+
 test("timeline: ?hash= gives only those points (one series's episodes, for the stick)", async () => {
   torbox(ready);
   const e = tlEnv();
@@ -2784,6 +2795,16 @@ test('grades: POST merges per film (the newer t wins, null = removed is kept); s
   cub({ 'users/get': { user: { id: 9 } } });
   assert.equal((await post({})).status, 401, 'not in CUB_ACCOUNTS');
   assert.equal(e.DB.raw.prepare("SELECT count(*) n FROM grades WHERE who = '42:7'").get().n, 5);
+});
+
+test('grades: a t from the future is cut to now, so a later grade still wins', async () => {
+  const e = { ...env, DB: d1(), CUB_ACCOUNTS: '42' };
+  cub({ 'users/get': { user: { id: 42 } } });
+  const post = (grades) => worker.fetch(new Request('https://w/grades', { method: 'POST', headers: lampa, body: JSON.stringify({ grades }) }), e);
+  await post({ movie_1: { g: 1, t: Date.now() + 1e9 } });
+  await new Promise((r) => setTimeout(r, 5));
+  const out = await (await post({ movie_1: { g: 2, t: Date.now() } })).json();
+  assert.equal(out.movie_1.g, 2);
 });
 
 test('grades: an account still in KV is copied to D1 on first use and then D1 rules; the hourly run moves the others', async () => {

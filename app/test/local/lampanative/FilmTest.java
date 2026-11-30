@@ -176,4 +176,56 @@ class FilmTest {
         }
         assert Film.trailerUrl(null) == null;
     }
+
+    // Reference Film/Series card hero metadata, collection ordering, cast split and TMDB season parser.
+    void testHeroCardFormattingAndExtra() throws Exception {
+        Film movie = new Film("Iron Man", "", "2008 · 2h 6m · Action, Science Fiction, Adventure", "",
+            List.of(), List.of(), "tt0371746", List.of(), "", List.of(
+                new Film.Actor("Jon Favreau", "Director", "/jf.jpg", 15277),
+                new Film.Actor("Robert Downey Jr.", "Tony Stark", "/rdj.jpg", 3223)),
+            "Iron Man Collection", List.of(
+                new Home.Card(10138, "movie", "Iron Man 2", "2010", "/p2.jpg", 69, ""),
+                new Home.Card(68721, "movie", "Iron Man 3", "2013", "/p3.jpg", 69, "")), "", 126);
+        assert Film.clockRuntime(126).equals("02:06") && Film.clockRuntime(0).isEmpty();
+        assert Film.heroDetails(movie, false).equals("02:06 • Action | Science Fiction | Adventure");
+        assert Film.directors(movie.cast()).size() == 1 && Film.actorsOnly(movie.cast()).size() == 1;
+        Home.Card self = new Home.Card(1726, "movie", "Iron Man", "2008", "/p1.jpg", 77, "");
+        List<Home.Card> col = Film.collectionCards(self, movie.parts());
+        assert col.size() == 3 && col.get(0).id() == 1726 && col.get(1).id() == 10138 && col.get(2).id() == 68721 : col;
+
+        Film tv = Film.parse(JSON);
+        assert Film.heroDetails(tv, true).equals("Seasons: 2 • Episodes: 16 • Drama") : Film.heroDetails(tv, true);
+
+        Film.Extra ex = Film.parseExtra("""
+            {"release_date":"2008-04-30","origin_country":["US"],"tagline":"Heroes aren't born. They're built.",
+             "status":"Released","budget":140000000,"original_language":"en","genres":[{"id":28}],
+             "release_dates":{"results":[{"iso_3166_1":"US","release_dates":[{"certification":"PG-13"}]}]}}""", "movie");
+        assert ex.head().equals("2008, USA") && ex.cert().equals("PG-13") && ex.status().equals("Released") : ex;
+        assert ex.released().equals("30 April 2008") && ex.budget().equals("$ 140 000 000") && !ex.anime() : ex;
+
+        Film.Extra animeEx = Film.parseExtra("""
+            {"first_air_date":"2025-07-11","origin_country":["JP"],"status":"Returning Series",
+             "original_language":"ja","genres":[{"id":16}],"content_ratings":{"results":[{"iso_3166_1":"US","rating":"TV-MA"}]}}""", "tv");
+        assert animeEx.head().equals("2025, Japan") && animeEx.cert().equals("TV-MA") && animeEx.anime() : animeEx;
+
+        Film.SeasonDetail sd = Film.parseTmdbSeason("""
+            {"overview":"Season 2 finds Dexter...","air_date":"2025-11-01","vote_average":8.3,
+             "episodes":[{"episode_number":1,"name":"Risky Business","runtime":50,"overview":"Ep1",
+                          "still_path":"/s1.jpg","air_date":"2025-11-01","vote_average":7.9}]}""");
+        assert sd.vote() == 83 && sd.episodes().size() == 1 && sd.episodes().get(0).runtime() == 50 : sd;
+    }
+
+    // The chips' production companies and tags, and TMDB's similar (only out titles with a poster); series keep tags in "results".
+    void testExtraChipsAndSimilar() throws Exception {
+        Film.Extra ex = Film.parseExtra("""
+            {"release_date":"2008-04-30","production_companies":[{"name":"Marvel Studios"},{"name":"Paramount"}],
+             "keywords":{"keywords":[{"name":"hero"},{"name":"armor"},{"name":"war"}]},
+             "similar":{"results":[{"id":1,"title":"Holes","release_date":"2003-04-18","poster_path":"/h.jpg","vote_average":6.9},
+                                   {"id":2,"title":"No poster","release_date":"2003-04-18","poster_path":""},
+                                   {"id":3,"title":"Not out","release_date":"2999-01-01","poster_path":"/n.jpg"}]}}""", "movie");
+        assert ex.companies().equals(List.of("Marvel Studios", "Paramount")) && ex.tags().size() == 3 : ex;
+        assert ex.similar().equals(List.of(new Home.Card(1, "movie", "Holes", "2003", "/h.jpg", 69, ""))) : ex.similar();
+        Film.Extra tv = Film.parseExtra("{\"first_air_date\":\"2011-09-20\",\"keywords\":{\"results\":[{\"name\":\"sitcom\"}]}}", "tv");
+        assert tv.tags().equals(List.of("sitcom")) && tv.companies().isEmpty() && tv.similar().isEmpty() : tv;
+    }
 }

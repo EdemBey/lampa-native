@@ -25,4 +25,27 @@ class BodyTest {
     void testHugeSizeSaidIsNotAllocated() throws Exception {
         assert Body.read(new ByteArrayInputStream(bytes(10)), Integer.MAX_VALUE).length == 10;
     }
+
+    // A page that never ends (a video where HTML was expected) is an error, not an OutOfMemoryError.
+    void testBodyOverTheCapIsRefused() throws Exception {
+        java.io.InputStream endless = new java.io.InputStream() {
+            @Override
+            public int read() {
+                return 'x';
+            }
+
+            @Override
+            public int read(byte[] b, int off, int len) {
+                java.util.Arrays.fill(b, off, off + len, (byte) 'x');
+                return len;
+            }
+        };
+        try {
+            Body.read(endless, -1);
+            assert false : "no limit";
+        } catch (java.io.IOException expected) {
+            // refused
+        }
+        assert Body.read(new ByteArrayInputStream(bytes(Body.MAX)), -1).length == Body.MAX;
+    }
 }

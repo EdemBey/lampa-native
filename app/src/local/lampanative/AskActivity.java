@@ -117,7 +117,7 @@ public class AskActivity extends Activity {
         LinearLayout panel = Ui.trapped(this);
         panel.setOrientation(LinearLayout.VERTICAL);
         panel.setPadding(dp(12), dp(24), dp(12), dp(12));
-        panel.setBackground(Ui.shape(dp, 24 * dp, 0xff2a2d30, 0x26ffffff));
+        panel.setBackground(Ui.shape(dp, 24 * dp, Theme.panel(), Theme.edge()));
         TextView title = text("Ask about this moment", 24, Color.WHITE, 0);
         title.setTypeface(medium);
         panel.addView(title);

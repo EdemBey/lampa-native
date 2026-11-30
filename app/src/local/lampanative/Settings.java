@@ -3,15 +3,21 @@ package local.lampanative;
 import static local.lampanative.Net.*;
 
 import android.annotation.SuppressLint;
+import android.app.AlertDialog;
 import android.content.Intent;
+import android.content.SharedPreferences;
+import android.content.res.ColorStateList;
 import android.graphics.drawable.Drawable;
 import android.icu.util.ULocale;
 import android.net.Uri;
 import android.os.Process;
 import android.os.SystemClock;
+import android.text.InputType;
+import android.text.TextUtils;
 import android.view.Gravity;
 import android.view.View;
 import android.view.ViewGroup;
+import android.widget.EditText;
 import android.widget.FrameLayout;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
@@ -56,10 +62,61 @@ final class Settings extends Main.Part {
         if (settingsList == null || !settingsList.isAttachedToWindow()) showSettings();
     }
 
+    // Reference's .settings: the sheet lists folders; OK opens one in the same sheet (rebuilt: it is built when opened),
+    // Back goes up one level, then closes. at: a row (its folder opens, focused on it) or a folder (the list, on it).
+    static final String[][] FOLDERS = {
+        {"Interface", "Drawing", "Appearance", "Snow", "Garland", "Stats overlay"},
+        {"Player", "Play picks", "Audio languages"},
+        {"Sources", "HDrezka", "Filmix", "TorBox", "Worker"},
+        {"Account", "CUB account", "Profile"},
+        {"Other", "Speed test", "About", "Kids mode", "Country"}};
+    String sheetPage; // the folder the sheet shows, null: the tab's rows (all of them)
+
+    // Rows scrolled up under the title fade out instead of being cut at its baseline.
+    private void fade(LinearLayout rows) {
+        ScrollView sv = (ScrollView) rows.getParent();
+        sv.setVerticalFadingEdgeEnabled(true);
+        sv.setFadingEdgeLength(m.dp(14));
+    }
+
+    private static String folderOf(String row) {
+        for (String[] f : FOLDERS) if (List.of(f).subList(1, f.length).contains(row)) return f[0];
+        return null;
+    }
+
     void showSettings(String at) {
         settingsAt = at;
+        String folder = at == null ? null : folderOf(at);
+        if (folder != null) {
+            sheetPage = folder;
+            LinearLayout rows = m.ux.sheet(folder, null, null);
+            fade(rows);
+            TextView foot = m.ux.footer(rows); // what the focused row does: the rows stay title + value, 6 to a screen
+            foot.setTextSize(13);
+            foot.setMinLines(4);
+            foot.setMaxLines(7);
+            foot.setEllipsize(TextUtils.TruncateAt.END);
+            settingsRows(rows, foot, true);
+            m.overlayBack = () -> showSettings(folder);
+            return;
+        }
+        sheetPage = null;
         LinearLayout list = m.ux.sheet("Settings", null, null);
-        settingsRows(list, m.ux.footer(list), true);
+        fade(list);
+        for (int i = 0; i < FOLDERS.length; i++) {
+            String[] f = FOLDERS[i];
+            String name = f[0];
+            LinearLayout r = m.ux.sheetRow(name, null, "", v -> showSettings(f[1]));
+            r.setPadding(m.dp(18), m.dp(17), m.dp(18), m.dp(17));
+            View icon = new View(m);
+            icon.setBackground(new SettingsIcon(i, m.dp));
+            icon.setDuplicateParentStateEnabled(true);
+            LinearLayout.LayoutParams ip = new LinearLayout.LayoutParams(m.dp(23), m.dp(23));
+            ip.setMarginEnd(m.dp(17));
+            r.addView(icon, 0, ip);
+            list.addView(r);
+            if (name.equals(at)) r.requestFocus();
+        }
     }
 
     // The Settings tab (a tab, not a sheet over Home): its rows on the left, what the focused one
@@ -94,15 +151,41 @@ final class Settings extends Main.Part {
 
     // sheet: ≡'s (Back from its sub-sheets opens it again), else the tab's (shown again by settingsAgain()).
     void settingsRows(LinearLayout list, TextView help, boolean sheet) {
-        if (!sheet) {
+        if (!sheet) sheetPage = null;
+        if (!sheet || "Other".equals(sheetPage)) { // the sheet has no tab: its Update row sits in Other
             m.updater.row(list, help); // only when GitHub has a newer release
-            if (list.getChildCount() == 0 && "Update".equals(settingsAt)) settingsAt = "Drawing";
+            if (!sheet && list.getChildCount() == 0 && "Update".equals(settingsAt)) settingsAt = "Drawing";
         }
-        setting(list, help, "Drawing", drawing(), "GPU: smoothest scrolling. Software: about a third of the memory, "
-            + "~30 ms more per scroll step. OK switches and restarts the app.", v -> {
+        setting(list, help, "Drawing", drawing(), "GPU (default): smoothest scrolling, ~10% of a core on the UI thread. Software: about a third of the "
+            + "memory, but ~90% of a core while scrolling. OK switches and restarts the app.", v -> {
                 //noinspection ApplySharedPref: on disk now, this process ends below
                 m.settings().edit().putBoolean("software", !m.software()).commit();
                 restart();
+            });
+        setting(list, help, "Appearance", Theme.full ? "Full" : "Light", "Full: shadows, every 1 dp edge, and the "
+            + "billboard over Home's rows. Light: flat cards, no edges, no gradients or shadows: the lighter one to "
+            + "scroll. OK switches, and the app starts again with it (as Drawing does).", v -> {
+                Theme.set(m, Theme.full ? Theme.LIGHT : Theme.FULL);
+                restart(); // every view is built in its preset: the rows alone would leave the pages in the old one
+            });
+        for (Decor d : DECOR) {
+            setting(list, help, d.title, d.state(m.settings()), d.about, v -> decorSheet(d, sheet ? () -> showSettings(d.title) : null));
+        }
+        setting(list, help, "HDrezka", Rezka.signedIn() ? "Signed in" : "Not signed in",
+            "The HDrezka account its sources play with: the site asks for one. OK " + (Rezka.signedIn()
+                ? "signs out." : "asks for the login and password."), v -> {
+                if (Rezka.signedIn()) {
+                    m.async(() -> { // the site's /logout/ is a request
+                        Rezka.signOut();
+                        m.ui.post(this::settingsAgain);
+                    });
+                } else askRezka();
+            });
+        setting(list, help, "Filmix", Filmix.status(), "The Filmix account its sources play with; without one they play at "
+            + "480p. The token is sent without encryption: the service only speaks plain http. "
+            + "OK adds a device by a code, or a token, or signs out.", v -> {
+                Runnable back = sheet ? () -> showSettings("Filmix") : null;
+                filmixSheet(back);
             });
         setting(list, help, "Stats overlay", stats(), "Memory, CPU and frames in the top right corner.", v -> {
             boolean on = !m.settings().getBoolean("stats", false);
@@ -110,25 +193,29 @@ final class Settings extends Main.Part {
             ((TextView) ((LinearLayout) v).getChildAt(1)).setText(stats()); // the value, right
             showMeter(on);
         });
-        setting(list, help, "Speed test", speedLine, "OK downloads from Cloudflare for 8 seconds over 4 connections: "
+        setting(list, help, "Speed test", speedLine.isEmpty() && sheetPage != null ? "Not run yet" : speedLine, "OK downloads from Cloudflare for 8 seconds over 4 connections: "
             + "the speed this TV gets from the internet, the line and the Wi-Fi together.", v -> {
                 if (speedLine.equals("Testing…")) return;
                 TextView value = (TextView) ((LinearLayout) v).getChildAt(1);
                 speedLine = "Testing…";
                 value.setText(speedLine);
                 long end = Net.armSpeed(8000); // here: an onStop before the thread runs still stops it
-                new Thread(() -> { // its own: pool's 3 stay for posters meanwhile
-                    double mbps = Net.mbpsUntil(Net.SPEED, 4, end);
-                    String shown = mbps < 0 ? "" : Net.speedLine(mbps); // stopped (onStop): no result
-                    m.ui.post(() -> {
-                        speedLine = shown;
-                        if (value.isAttachedToWindow()) value.setText(shown);
-                        else if (m.overlay == null) settingsAgain(); // the tab's rows drawn again meanwhile; a sheet
-                        // open over them keeps its focus (they show the result when it closes)
-                    });
-                }).start();
+                Main.thread("speed test", () -> { // its own: pool's 3 stay for posters meanwhile
+                    double mbps = -1; // a throw leaves no result, and the line still resets below
+                    try {
+                        mbps = Net.mbpsUntil(Net.SPEED, 4, end);
+                    } finally {
+                        String shown = mbps < 0 ? "" : Net.speedLine(mbps); // stopped (onStop): no result
+                        m.ui.post(() -> {
+                            speedLine = shown;
+                            if (value.isAttachedToWindow()) value.setText(shown);
+                            else if (m.overlay == null) settingsAgain(); // the tab's rows drawn again meanwhile; a sheet
+                            // open over them keeps its focus (they show the result when it closes)
+                        });
+                    }
+                });
             });
-        list.addView(m.ux.divider());
+        if (sheetPage == null) list.addView(m.ux.divider());
         Cub.Account a = m.account();
         setting(list, help, "CUB account", a == null ? "Sign in" : "Signed in", "Lampa's account: your history on Home "
             + "and in Lampa, My list, marks and grades. OK " + (a == null ? "signs in with a code." : "signs out."), v -> {
@@ -139,7 +226,7 @@ final class Settings extends Main.Part {
                     return;
                 }
                 m.closeOverlay();
-                if (m.page == null) m.openPage(m.scroll.findFocus()); // the code needs the screen: a page over Home
+                if (m.page == null) m.openPage(m.homeView().findFocus()); // the code needs the screen: a page over Home
                 new SignIn(m, done).show();
             });
         if (a != null) {
@@ -160,8 +247,16 @@ final class Settings extends Main.Part {
             + "Used with permission. Claude's notes on a film: Wikipedia (CC BY-SA)."
             + (m.updater.byHand() ? " Made by hand: it isn't updated from here (README, Updating)." : ""), v -> { });
 
-        ((TextView) about.getChildAt(1)).setCompoundDrawablesRelativeWithIntrinsicBounds(drawable("tmdb"), null, null, null);
-        list.addView(m.ux.divider());
+        if (sheetPage != null) { // its own line between the version and the notice: beside the text it read as a bar
+            View logo = new View(m);
+            logo.setBackground(drawable("tmdb"));
+            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(m.dp(154), m.dp(20)); // the logo's 273:35.5, big enough to read
+            lp.topMargin = m.dp(8);
+            about.addView(logo, 2, lp);
+        } else {
+            ((TextView) about.getChildAt(1)).setCompoundDrawablesRelativeWithIntrinsicBounds(drawable("tmdb"), null, null, null);
+        }
+        if (sheetPage == null) list.addView(m.ux.divider());
         setting(list, help, "Play picks", m.picks() ? "Best cached" : "Ask each time", "Best cached: a film's ▶ Play "
             + "starts the biggest release TorBox has cached in your audio languages. Ask each time: the sources list.", v -> {
                 m.settings().edit().putBoolean("picks", !m.picks()).apply();
@@ -186,6 +281,7 @@ final class Settings extends Main.Part {
         setting(list, help, "Kids mode", KidsScreen.prefs(m).contains("pin") ? "Off" : "Not set up", "A simpler Home with films and "
             + "series rated for kids, in the audio you pick, for some time a day. Only a PIN leaves it. OK sets it up and starts it.",
             v -> m.kidsScreen.setup(sheet ? () -> showSettings("Kids mode") : null));
+        if (sheetPage != null && !sheetPage.equals("Sources")) return; // its row isn't shown
         long now = SystemClock.elapsedRealtime();
         if (now - torboxAt < 60_000) return; // the tab's rows drawn again after a sub-sheet: no new request, no "…"
         torboxAt = now;
@@ -238,17 +334,144 @@ final class Settings extends Main.Part {
     // A setting's row: its name and value on one line; focused, what it does at the sheet's foot.
     LinearLayout setting(LinearLayout list, TextView help, String title, CharSequence value, CharSequence does,
                                  View.OnClickListener action) {
-        LinearLayout r = m.ux.sheetRow(title, null, value, action);
-        r.setPadding(m.dp(12), m.dp(10), m.dp(12), m.dp(10));
+        boolean sheet = sheetPage != null; // the reference's .settings-param: name, value grey under it, then what it does
+        LinearLayout r = sheet ? m.ux.sheetRow(title, value, null, action) : m.ux.sheetRow(title, null, value, action);
+        r.setPadding(m.dp(sheet ? 18 : 12), m.dp(sheet ? 14 : 10), m.dp(sheet ? 18 : 12), m.dp(sheet ? 14 : 10));
         ((LinearLayout.LayoutParams) r.getLayoutParams()).bottomMargin = m.dp(2);
+        if (sheet && title.equals("About")) { // a notice, too long for the foot: it stays under its row
+            TextView d = m.ux.text(does, 13, 0xff8a8a8a);
+            d.setTextColor(new ColorStateList(new int[][] {Main.FOCUSED, {}}, new int[] {0xff666666, 0xff8a8a8a}));
+            d.setDuplicateParentStateEnabled(true);
+            d.setPadding(0, m.dp(8), 0, 0);
+            r.addView(d);
+        }
         r.setOnFocusChangeListener((v, focused) -> {
             if (!focused) return;
-            help.setText(does);
+            if (help != null) help.setText(sheet && title.equals("About") ? "" : does);
             settingsAt = title; // the tab's rows drawn again keep it
         });
-        list.addView(r);
-        if (title.equals(settingsAt)) r.requestFocus();
+        if (!sheet || sheetPage.equals(folderOf(title))) list.addView(r);
+        if (r.getParent() != null && title.equals(settingsAt)) r.requestFocus();
         return r;
+    }
+
+    // HDrezka's login and password in a dialog (the system keyboard: the search one has no symbols). The cookies
+    // the site sets are kept; the password goes to the site once and is not stored.
+    private void askRezka() {
+        LinearLayout box = new LinearLayout(m);
+        box.setOrientation(LinearLayout.VERTICAL);
+        box.setPadding(m.dp(24), m.dp(8), m.dp(24), 0);
+        EditText login = new EditText(m);
+        login.setSingleLine();
+        login.setHint("Login");
+        login.setInputType(InputType.TYPE_CLASS_TEXT);
+        EditText pass = new EditText(m);
+        pass.setSingleLine();
+        pass.setHint("Password");
+        pass.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_PASSWORD);
+        box.addView(login, new LinearLayout.LayoutParams(-1, -2));
+        box.addView(pass, new LinearLayout.LayoutParams(-1, -2));
+        new AlertDialog.Builder(m).setTitle("HDrezka").setView(box).setPositiveButton("Sign in", (d, w) -> {
+            String l = login.getText().toString().trim();
+            String p = pass.getText().toString();
+            if (l.isEmpty() || p.isEmpty()) return;
+            Toast.makeText(m, "Signing in…", Toast.LENGTH_SHORT).show();
+            m.async(() -> {
+                String error = Rezka.signIn(l, p);
+                m.ui.post(() -> {
+                    Toast.makeText(m, error == null ? "Signed in to HDrezka" : error, Toast.LENGTH_LONG).show();
+                    settingsAgain();
+                });
+            });
+        }).setNegativeButton("Cancel", null).show();
+    }
+
+    // Settings → Filmix (the plugin's "Add Device to Filmix" / "Add TOKEN from Filmix"): the status, then the three ways.
+    private void filmixSheet(Runnable back) {
+        LinearLayout list = m.ux.sheet("Filmix", Filmix.status(), null);
+        m.overlayBack = back;
+        Runnable again = () -> filmixSheet(back);
+        list.addView(m.ux.sheetRow("Add Device to Filmix", null, null, v -> {
+            filmixDevice(back);
+            m.overlayBack = again;
+        }));
+        list.addView(m.ux.sheetRow("Add TOKEN from Filmix", "Add a TOKEN to connect a subscription", null, v -> askFilmix(back)));
+        if (Filmix.signedIn()) {
+            list.addView(m.ux.sheetRow("Sign out", null, null, v -> {
+                Filmix.signOut();
+                m.closeOverlay();
+                filmixSheet(back);
+            }));
+        }
+    }
+
+    // The code to type at the site, polled every 10 s (the plugin's interval) until the site accepts it. Closing
+    // the sheet (Back, or another sheet) stops the polls: nothing is left posted.
+    private void filmixDevice(Runnable back) {
+        boolean[] open = {true};
+        Runnable[] tick = new Runnable[1];
+        LinearLayout list = m.ux.sheet("Add Device to Filmix", "", () -> {
+            open[0] = false;
+            m.ui.removeCallbacks(tick[0]);
+            Filmix.cancel();
+        });
+        m.overlayBack = back;
+        TextView code = m.ux.text("Waiting for the code...", 22, 0xffffffff);
+        code.setGravity(Gravity.CENTER);
+        code.setPadding(0, m.dp(24), 0, m.dp(12));
+        TextView how = m.ux.text(FilmixRows.DEVICE_TEXT, 16, 0xff9a9a9a);
+        how.setGravity(Gravity.CENTER);
+        list.addView(code, new LinearLayout.LayoutParams(-1, -2));
+        list.addView(how, new LinearLayout.LayoutParams(-1, -2));
+        tick[0] = () -> m.async(() -> {
+            boolean ok = Filmix.poll();
+            m.ui.post(() -> {
+                if (!open[0]) return;
+                if (!ok) {
+                    m.ui.postDelayed(tick[0], 10_000);
+                    return;
+                }
+                m.closeOverlay();
+                Toast.makeText(m, "Signed in to Filmix", Toast.LENGTH_LONG).show();
+                filmixSheet(back);
+            });
+        });
+        m.async(() -> {
+            String user = Filmix.startDevice();
+            m.ui.post(() -> {
+                if (!open[0]) return;
+                if (user == null) {
+                    code.setTextSize(18);
+                    code.setText(Filmix.lastError());
+                    return;
+                }
+                code.setTextSize(44);
+                code.setText(user);
+                m.ui.postDelayed(tick[0], 10_000);
+            });
+        });
+    }
+
+    // The token typed with the system keyboard, as askRezka's; never logged. Empty signs out (setToken's rule).
+    private void askFilmix(Runnable back) {
+        EditText token = new EditText(m);
+        token.setSingleLine();
+        token.setHint("For example: nxjekeb57385b..");
+        token.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_PASSWORD);
+        LinearLayout box = new LinearLayout(m);
+        box.setPadding(m.dp(24), m.dp(8), m.dp(24), 0);
+        box.addView(token, new LinearLayout.LayoutParams(-1, -2));
+        new AlertDialog.Builder(m).setTitle("Add TOKEN from Filmix").setView(box).setPositiveButton("OK", (d, w) -> {
+            String t = token.getText().toString().trim();
+            m.async(() -> {
+                String error = Filmix.setToken(t);
+                m.ui.post(() -> {
+                    Toast.makeText(m, error == null ? "Filmix: " + Filmix.status() : error, Toast.LENGTH_LONG).show();
+                    m.closeOverlay();
+                    filmixSheet(back);
+                });
+            });
+        }).setNegativeButton("Cancel", null).show();
     }
 
     // Settings → Profile: the account's CUB profiles (Lampa's; history, marks and grades are each one's), the one used
@@ -291,6 +514,95 @@ final class Settings extends Main.Part {
             m.showMine("");
             done.run();
         }));
+    }
+
+    // One option of the snow's or the garland's settings: the plugin's name, key, default and value list (index `first` is
+    // the first value). values null: a switch.
+    record Opt(String name, String key, String about, boolean on, String[] values, int first, int def) {
+        static Opt flag(String name, String key, String about, boolean on) {
+            return new Opt(name, key, about, on, null, 0, 0);
+        }
+
+        // The master switch: on in the full (reference-look) preset only. Read when asked: the preset loads after this class.
+        static Opt master(String name, String key, String about) {
+            return new Opt(name, key, about, false, null, 0, -1);
+        }
+
+        boolean dflt() {
+            return def < 0 ? Theme.hero() : on;
+        }
+
+        static Opt list(String name, String key, String about, int first, int def, String... values) {
+            return new Opt(name, key, about, false, values, first, def);
+        }
+
+        String value(SharedPreferences sp) {
+            if (values == null) return sp.getBoolean(key, dflt()) ? "On" : "Off";
+            int i = sp.getInt(key, def) - first;
+            return values[i < 0 || i >= values.length ? Math.max(0, def - first) : i];
+        }
+
+        void next(SharedPreferences sp) {
+            if (values == null) {
+                sp.edit().putBoolean(key, !sp.getBoolean(key, dflt())).apply();
+            } else {
+                int i = sp.getInt(key, def) - first;
+                sp.edit().putInt(key, first + (i < 0 || i >= values.length ? 0 : (i + 1) % values.length)).apply();
+            }
+        }
+    }
+
+    // Settings → Interface → Snow, Garland: the plugins' own components. The master switch is on in the full look only.
+    record Decor(String title, String about, Opt... opts) {
+        String state(SharedPreferences sp) {
+            return opts[0].value(sp);
+        }
+    }
+
+    static final String[] AUTO_SPEED = {"Auto", "Slow", "Medium", "Fast"};
+    static final Decor[] DECOR = {
+        new Decor("Snow", "Falling snow, snow settling on the posters and shaken off by the focus. OK opens its settings.",
+            Opt.master("Snow on screens", SnowModel.ENABLED, "Home / Movies / Series / Categories"),
+            Opt.flag("Snow inside cards", SnowModel.IN_CARD, "Show snow on the details page", true),
+            Opt.flag("Simpler shake-off on fast scrolling", SnowModel.FAST_LITE,
+                "The cap falls as one piece, without scattering. Needed on a TV; can be turned off on a computer", true),
+            Opt.list("Snow density", SnowModel.DENSITY, "How many flakes fall", 0, 0, "Auto", "Low", "Medium", "High"),
+            Opt.list("Flake type", SnowModel.STYLE, "Choose the flake style.", 0, 0, "Auto", "Dots", "Flakes", "Mixed"),
+            Opt.list("Flake size", SnowModel.SIZE, "Applies to all styles.", 0, 0, "Auto", "Small", "Medium", "Large", "Huge"),
+            Opt.list("Fall speed", SnowModel.FALL_SPEED, "Speed of falling flakes.", 0, 0, AUTO_SPEED),
+            Opt.flag("Settle on cards", SnowModel.SETTLE, "Settling resets while scrolling.", true),
+            Opt.list("Settle speed", SnowModel.SETTLE_SPEED,
+                "How fast settled \"snow dots\" accumulate (works only when settling is enabled).", 0, 0, AUTO_SPEED),
+            Opt.list("Settle grain size", SnowModel.PILE_SIZE,
+                "Size of the grains of snow settling on cards (applies to new grains).", 1, 3, "Small", "Medium", "Large", "Huge")),
+        new Decor("Garland", "A garland along the top of the screen. OK opens its settings.",
+            Opt.master("Garland on screens", "garlandfx_enabled",
+                "Home / Movies / TV Shows / Categories (hidden in player and overlays)"),
+            Opt.list("Render mode", "garlandfx_mode", "Auto: on TV/Tizen/mobile uses Canvas", 0, 0,
+                "Auto (recommended)", "Canvas (fast)", "DOM (pretty, heavier)"),
+            Opt.list("Effect quality", "garlandfx_quality", "Affects performance and visuals. On TV/Tizen, use Auto/Low", 0, 0,
+                "Auto", "Low", "Medium", "High"))};
+
+    // A sheet of options: OK on one flips it or takes the next value; the focused one's text at the foot.
+    private void decorSheet(Decor d, Runnable back) {
+        LinearLayout list = m.ux.sheet(d.title, null, null);
+        fade(list);
+        TextView foot = m.ux.footer(list);
+        foot.setTextSize(13);
+        foot.setMinLines(3);
+        m.overlayBack = back;
+        for (Opt o : d.opts) {
+            LinearLayout row = m.ux.sheetRow(o.name, o.value(m.settings()), null, v -> {
+                o.next(m.settings());
+                ((TextView) ((LinearLayout) v).getChildAt(1)).setText(o.value(m.settings()));
+                m.snow.refresh();
+            });
+            row.setOnFocusChangeListener((v, focused) -> {
+                if (focused) foot.setText(o.about);
+            });
+            list.addView(row);
+            if (o == d.opts[0]) row.requestFocus();
+        }
     }
 
     String drawing() {

@@ -1,0 +1,513 @@
+package local.lampanative;
+
+import java.nio.charset.StandardCharsets;
+import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.HashMap;
+import java.util.Iterator;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
+import org.json.JSONArray;
+import org.json.JSONException;
+import org.json.JSONObject;
+
+/**
+ * Your own data kept on the device, for a stick with no worker: the worker's /timeline, /mine, /mine/history,
+ * /mine/unwatch and /mine/<list>/<movie|tv>/<id> answered with the same requests and JSON (cloudflare-worker.js:
+ * timeline, mine, historyPage, unwatch, bookmark), as far as the pages read it. What the worker takes from CUB
+ * (grades, follows, Coming up, For you, What's new) stays empty in its shape. No android.* here: tested on the Mac
+ * (LocalMineTest); LocalStore keeps it in the app's private storage.
+ */
+final class LocalMine {
+    static final int POINTS_MAX = 2000; // the worker's one POST holds 2000: the store keeps no more
+    static final int HISTORY_MAX = 100; // HISTORY_MAX of the worker's page, and what Lampa keeps itself
+    static final int BOOK_MAX = 500;
+    static final int MARKS_MAX = 1000;
+    static final int CONTINUE_MAX = 19; // Lampa's Continue browsing
+    static final int MY_LIST_ROW = 40;
+    // The worker's rules (FILM_STARTED_S, TRIED_S): a film is begun after 3 min, a play under a minute is a release
+    // tried. A debug build can shorten both (shorten) so a short test play reaches Continue.
+    static final int FILM_STARTED_S = 180;
+    static final int TRIED_S = 60;
+    static final int SHOWS_MAX = 300; // series whose episode counts are kept (~100 B each)
+    private static final Pattern LIST = Pattern.compile("^/mine/(history|unhistory|book|unbook|viewed|scheduled|thrown|none)"
+        + "/(movie|tv)/(\\d+)$");
+    private static final Pattern HASH = Pattern.compile("^\\d{1,10}$");
+    private static final Pattern CARD = Pattern.compile("^(movie|tv)_\\d+$");
+
+    /** A resume point: seconds, seconds, percent, when (ms), and the card and episode it was sent with (0: none). */
+    record Pt(int time, int duration, int percent, long updated, String card, int season, int episode) {}
+
+    /** A history or My list entry: when it went in (ms) and its card. */
+    record Entry(long t, Home.Card card) {}
+
+    record Result(int code, String body) {}
+
+    private final Map<String, Pt> points = new HashMap<>();
+    private final List<Entry> history = new ArrayList<>(); // newest first
+    private final List<Entry> book = new ArrayList<>(); // newest first
+    private final Map<String, String> marks = new LinkedHashMap<>(); // "movie_603" -> viewed|scheduled|thrown
+    private final Map<Integer, Show> shows = new LinkedHashMap<>(); // series id -> its counts, oldest noted first
+    private int filmStartedS = FILM_STARTED_S, triedS = TRIED_S;
+    private boolean changed;
+
+    /** A series' episode counts as TMDB's /card gives them: {season, episodes} for each, and the last episode aired. */
+    record Show(int[][] seasons, int lastS, int lastE) {
+        int count(int season) {
+            for (int[] s : seasons) if (s[0] == season) return s[1];
+            return 0;
+        }
+
+        // The episode after (s, e), the next season's first after a season's last; null: not known to exist, or not aired
+        int[] after(int s, int e) {
+            int c = count(s);
+            if (c == 0) return null;
+            int[] next = {s, e + 1};
+            if (e >= c) {
+                int n = Integer.MAX_VALUE;
+                for (int[] x : seasons) if (x[0] > s && x[1] > 0 && x[0] < n) n = x[0];
+                if (n == Integer.MAX_VALUE) return null;
+                next = new int[] {n, 1};
+            }
+            return next[0] < lastS || next[0] == lastS && next[1] <= lastE ? next : null;
+        }
+
+        // The aired episodes after (s, e): the worker's "26 ep"
+        int left(int s, int e) {
+            int n = 0;
+            for (int[] x : seasons) {
+                if (x[0] < s) continue;
+                n += (x[0] < lastS ? x[1] : x[0] == lastS ? Math.min(lastE, x[1]) : 0) - (x[0] == s ? e : 0);
+            }
+            return Math.max(0, n);
+        }
+    }
+
+    // The debug build's shorter rule for a film begun and a release tried (seconds).
+    synchronized void shorten(int seconds) {
+        filmStartedS = triedS = seconds;
+    }
+
+    // A series' counts, from the card the page just read: kept only when they changed (a card opens often).
+    synchronized void note(int id, int[][] seasons, int lastS, int lastE) {
+        Show n = new Show(seasons, lastS, lastE), was = shows.get(id);
+        if (was != null && java.util.Arrays.deepEquals(was.seasons, seasons) && was.lastS == lastS && was.lastE == lastE) return;
+        shows.remove(id);
+        shows.put(id, n);
+        for (Iterator<Integer> i = shows.keySet().iterator(); shows.size() > SHOWS_MAX && i.hasNext(); ) {
+            i.next();
+            i.remove();
+        }
+        changed = true;
+    }
+
+    // The paths this answers beside /mine's own and /home, /search, /card/ (Workerless.serves).
+    static boolean serves(String path) {
+        return path.equals("/timeline") || path.equals("/mine") || path.equals("/mine/history") || path.equals("/mine/unwatch")
+            || LIST.matcher(path).matches();
+    }
+
+    // These two lists need the card a request does not carry (the worker asks TMDB): the caller supplies it.
+    static boolean needsCard(String path) {
+        Matcher m = LIST.matcher(path);
+        return m.matches() && (m.group(1).equals("history") || m.group(1).equals("book"));
+    }
+
+    // True once since the last call when a request changed what is kept: the caller saves it.
+    synchronized boolean takeChanged() {
+        boolean was = changed;
+        changed = false;
+        return was;
+    }
+
+    /** One request: post is whether a body was sent (a method), card the entry for history and book. */
+    synchronized Result handle(boolean post, String path, String query, byte[] body, Home.Card card, long now) {
+        try {
+            if (path.equals("/timeline")) return post ? write(body, now) : timelines(param(query, "hash"));
+            if (path.equals("/mine") && !post) return new Result(200, mine().toString());
+            if (path.equals("/mine/history") && !post) return new Result(200, page(param(query, "tz")).toString());
+            if (path.equals("/mine/unwatch") && post) return unwatch(body, now);
+            Matcher m = LIST.matcher(path);
+            if (post && m.matches()) return list(m.group(1), m.group(2), Integer.parseInt(m.group(3)), card, now);
+        } catch (JSONException | NumberFormatException e) {
+            return new Result(400, "{}");
+        }
+        return new Result(404, "{}");
+    }
+
+    // GET /timeline[?hash=a,b] -> {timelines: {hash: {time, duration, percent, updated[, card, season, episode]}}}
+    private Result timelines(String only) throws JSONException {
+        JSONObject out = new JSONObject();
+        Iterable<String> keys = points.keySet();
+        if (!only.isEmpty()) {
+            List<String> some = new ArrayList<>();
+            for (String h : only.split(",")) if (some.size() < POINTS_MAX && points.containsKey(h)) some.add(h);
+            keys = some;
+        }
+        for (String h : keys) {
+            Pt p = points.get(h);
+            JSONObject o = new JSONObject().put("time", p.time).put("duration", p.duration).put("percent", p.percent)
+                .put("updated", p.updated);
+            if (p.card != null) {
+                o.put("card", p.card);
+                if (p.season > 0) o.put("season", p.season).put("episode", p.episode);
+            }
+            out.put(h, o);
+        }
+        return new Result(200, new JSONObject().put("timelines", out).toString());
+    }
+
+    // POST /timeline {timelines: [{hash, time, duration, percent[, updated, card, season, episode]}]} -> 204. Per
+    // point the newer wins (updated, stamped now when missing); a bad one refuses the lot (400), as the worker does.
+    private Result write(byte[] body, long now) throws JSONException {
+        JSONArray list = new JSONObject(new String(body, StandardCharsets.UTF_8)).optJSONArray("timelines");
+        if (list == null || list.length() > POINTS_MAX) return new Result(400, "{}");
+        for (int i = 0; i < list.length(); i++) {
+            JSONObject t = list.optJSONObject(i);
+            if (t == null || !HASH.matcher(String.valueOf(t.opt("hash"))).matches() || !(t.opt("time") instanceof Number)
+                || !(t.opt("duration") instanceof Number) || !(t.opt("percent") instanceof Number)
+                || t.has("updated") && !(t.opt("updated") instanceof Number)) return new Result(400, "{}");
+        }
+        for (int i = 0; i < list.length(); i++) {
+            JSONObject t = list.getJSONObject(i);
+            String hash = String.valueOf(t.get("hash"));
+            // Never later than now: a stamp from a clock that was ahead would win over every later report
+            boolean stamped = !t.has("updated");
+            long updated = stamped ? now : Math.min(now, Math.round(t.getDouble("updated")));
+            Pt was = points.get(hash);
+            if (!stamped && was != null && updated <= was.updated) continue;
+            String card = CARD.matcher(t.optString("card")).matches() ? t.optString("card") : null;
+            int season = t.optInt("season"), episode = t.optInt("episode");
+            if (season <= 0) season = episode = 0;
+            if (card == null && was != null) { // COALESCE: what it came with stays
+                card = was.card;
+                season = season > 0 ? season : was.season;
+                episode = season > 0 && episode > 0 ? episode : was.episode;
+            }
+            points.put(hash, new Pt((int) Math.round(t.getDouble("time")), (int) Math.round(t.getDouble("duration")),
+                (int) Math.round(t.getDouble("percent")), updated, card, season, episode));
+            changed = true;
+        }
+        prune();
+        return new Result(204, "");
+    }
+
+    // The oldest points go first past POINTS_MAX.
+    private void prune() {
+        if (points.size() <= POINTS_MAX) return;
+        List<Map.Entry<String, Pt>> all = new ArrayList<>(points.entrySet());
+        all.sort(Comparator.comparingLong(e -> e.getValue().updated));
+        for (int i = 0; i < all.size() - POINTS_MAX; i++) points.remove(all.get(i).getKey());
+    }
+
+    // POST /mine/unwatch {hashes: [...]} -> 204: the points back to the start, stamped now.
+    private Result unwatch(byte[] body, long now) throws JSONException {
+        JSONArray hashes = new JSONObject(new String(body, StandardCharsets.UTF_8)).optJSONArray("hashes");
+        if (hashes == null || hashes.length() == 0 || hashes.length() > POINTS_MAX) return new Result(400, "{}");
+        for (int i = 0; i < hashes.length(); i++) {
+            if (!HASH.matcher(String.valueOf(hashes.opt(i))).matches()) return new Result(400, "{}");
+        }
+        for (int i = 0; i < hashes.length(); i++) {
+            String h = String.valueOf(hashes.get(i));
+            Pt p = points.get(h);
+            if (p != null) points.put(h, new Pt(0, p.duration, 0, now, p.card, p.season, p.episode));
+        }
+        changed = true;
+        return new Result(204, "");
+    }
+
+    // POST /mine/<list>/<type>/<id> -> 204. history and book move the card to the front (once each); unhistory and
+    // unbook take it out; viewed, scheduled and thrown mark it (one at a time), none clears the mark.
+    private Result list(String list, String type, int id, Home.Card card, long now) {
+        String key = type + "_" + id;
+        if (card == null && (list.equals("history") || list.equals("book"))) return new Result(502, "{}"); // no TMDB card
+        switch (list) {
+            case "history" -> add(history, card, key, now, HISTORY_MAX);
+            case "book" -> add(book, card, key, now, BOOK_MAX);
+            case "unhistory" -> history.removeIf(e -> key(e.card).equals(key));
+            case "unbook" -> book.removeIf(e -> key(e.card).equals(key));
+            case "none" -> marks.remove(key);
+            default -> {
+                marks.remove(key); // re-added last: the oldest go first
+                marks.put(key, list);
+                for (Iterator<String> i = marks.keySet().iterator(); marks.size() > MARKS_MAX && i.hasNext(); ) {
+                    i.next();
+                    i.remove();
+                }
+            }
+        }
+        changed = true;
+        return new Result(204, "");
+    }
+
+    private static void add(List<Entry> to, Home.Card card, String key, long now, int max) {
+        to.removeIf(e -> key(e.card).equals(key));
+        to.add(0, new Entry(now, card));
+        while (to.size() > max) to.remove(to.size() - 1);
+    }
+
+    private static String key(Home.Card c) {
+        return c.type() + "_" + c.id();
+    }
+
+    private boolean away(String key) {
+        String m = marks.get(key);
+        return "viewed".equals(m) || "thrown".equals(m) || "scheduled".equals(m);
+    }
+
+    // The newest point of a film or a series' episode of a card.
+    private Pt newest(String key, boolean onlyPartly) {
+        Pt best = null;
+        for (Pt p : points.values()) {
+            if (key.equals(p.card) && (!onlyPartly || p.percent < 90) && (best == null || p.updated > best.updated)) best = p;
+        }
+        return best;
+    }
+
+    // GET /mine: {rows, marks, grades, new, mylist, left, percent, seen, next, coming, follows, news, because}.
+    // Continue browsing: the history's films begun (FILM_STARTED_S in, under 90 %) and series with a point, not marked
+    // away; "next" is a series' episode to go on with ("S2 E4 · 12m left", "S2 E5 · up next"). My list: the books.
+    private JSONObject mine() throws JSONException {
+        JSONArray cont = new JSONArray();
+        JSONObject lefts = new JSONObject(), percent = new JSONObject(), next = new JSONObject();
+        JSONArray seen = new JSONArray(), mylist = new JSONArray(), mine = new JSONArray();
+        for (Entry e : history) {
+            String key = key(e.card);
+            Pt film = e.card.type().equals("movie") ? newest(key, false) : null;
+            if (film != null && film.percent >= 90) seen.put(key);
+            if (cont.length() >= CONTINUE_MAX || away(key)) continue;
+            if (film != null) {
+                if (film.time < filmStartedS || film.percent >= 90) continue;
+                lefts.put(key, Math.max(0, film.duration - film.time));
+                percent.put(key, film.percent);
+            } else {
+                String n = e.card.type().equals("tv") ? nextOf(key, e.card.id(), lefts) : null;
+                if (n == null) continue;
+                next.put(key, n);
+            }
+            cont.put(array(e.card));
+        }
+        JSONArray rows = new JSONArray();
+        if (cont.length() > 0) rows.put(new JSONArray().put("Continue browsing").put(cont));
+        for (Entry b : book) {
+            mylist.put(key(b.card));
+            if (mine.length() < MY_LIST_ROW && !"viewed".equals(marks.get(key(b.card)))) mine.put(array(b.card));
+        }
+        if (mine.length() > 0) rows.put(new JSONArray().put("My list").put(mine));
+        return new JSONObject().put("rows", rows).put("marks", new JSONObject(marks)).put("grades", new JSONObject())
+            .put("new", new JSONObject()).put("mylist", mylist).put("left", lefts).put("percent", percent).put("seen", seen)
+            .put("next", next).put("coming", new JSONArray()).put("follows", new JSONArray()).put("news", new JSONArray())
+            .put("because", new JSONObject());
+    }
+
+    // A series' episode to go on with: the one being watched past triedS after its furthest episode watched to 90 %
+    // ("S2 E4 · 12m left"), else the one after that ("S2 E5 · up next") when the counts (note) say it exists and has
+    // aired: none known, no "next". Nothing watched to 90 % yet: only an episode being watched. null: no Continue.
+    // Puts the series' aired episodes after the furthest into lefts ("26 ep", the worker's) when the counts say.
+    private String nextOf(String key, int id, JSONObject lefts) throws JSONException {
+        int ws = 0, we = 0;
+        for (Pt p : points.values()) {
+            if (key.equals(p.card) && p.season > 0 && p.percent >= 90 && (p.season > ws || p.season == ws && p.episode > we)) {
+                ws = p.season;
+                we = p.episode;
+            }
+        }
+        Show show = shows.get(id);
+        if (ws > 0 && show != null && show.count(ws) > 0 && show.left(ws, we) > 0) lefts.put(key, show.left(ws, we) + " ep");
+        Pt going = null;
+        for (Pt p : points.values()) {
+            if (key.equals(p.card) && p.season > 0 && (p.season > ws || p.season == ws && p.episode > we) && p.percent < 90
+                && p.time >= triedS && p.duration > p.time && (going == null || p.updated > going.updated)) going = p;
+        }
+        if (going != null) return "S" + going.season + " E" + going.episode + " · " + leftText(going.duration - going.time);
+        int[] n = ws == 0 || show == null ? null : show.after(ws, we);
+        return n == null ? null : "S" + n[0] + " E" + n[1] + " · up next";
+    }
+
+    static String leftText(int seconds) {
+        int m = Math.max(1, Math.round(seconds / 60f));
+        return m >= 60 ? m / 60 + "h " + m % 60 + "m left" : m + "m left";
+    }
+
+    // GET /mine/history?tz=: {items: [[t, card, what, left, lampa, [hash, ...]], ...]}, newest first, HISTORY_MAX. The
+    // worker's contract: a title once for each DAY it was played (its points of that day past triedS or finished: the
+    // episodes "S1 E6 and E7", the points Mark unwatched takes back, the newest one's seconds left: 0 watched, -1 no
+    // point); "lampa" 0: all of it was played here. A title played since its last day with a point (a try under
+    // triedS, or marked unwatched): one more row at its history time, left -1.
+    private JSONObject page(String tz) throws JSONException {
+        long offset = 0;
+        try {
+            offset = Math.max(-840, Math.min(840, Long.parseLong(tz))) * 60_000L;
+        } catch (NumberFormatException e) {
+            // UTC
+        }
+        List<Object[]> rows = new ArrayList<>(); // {t, JSONArray row}
+        for (Entry e : history) {
+            String key = key(e.card);
+            Map<Long, List<Map.Entry<String, Pt>>> days = new java.util.TreeMap<>();
+            long latest = Long.MIN_VALUE;
+            for (Map.Entry<String, Pt> x : points.entrySet()) {
+                Pt p = x.getValue();
+                if (!key.equals(p.card) || p.time < triedS && p.percent < 90) continue;
+                days.computeIfAbsent(Math.floorDiv(p.updated + offset, 86_400_000L), d -> new ArrayList<>()).add(x);
+                latest = Math.max(latest, p.updated);
+            }
+            if (days.isEmpty() || e.t > latest && !days.containsKey(Math.floorDiv(e.t + offset, 86_400_000L))) {
+                days.put(Long.MAX_VALUE, new ArrayList<>()); // the history's own row
+            }
+            for (List<Map.Entry<String, Pt>> day : days.values()) {
+                day.sort(Comparator.<Map.Entry<String, Pt>>comparingInt(x -> x.getValue().season)
+                    .thenComparingInt(x -> x.getValue().episode));
+                Pt last = null;
+                JSONArray hashes = new JSONArray(), eps = new JSONArray();
+                for (Map.Entry<String, Pt> x : day) {
+                    Pt p = x.getValue();
+                    if (last == null || p.updated > last.updated) last = p;
+                    hashes.put(x.getKey());
+                    if (e.card.type().equals("tv") && p.season > 0) eps.put(new JSONArray().put(p.season).put(p.episode));
+                }
+                long t = last == null ? e.t : last.updated;
+                int left = last == null ? -1 : last.percent >= 90 ? 0 : Math.max(0, last.duration - last.time);
+                rows.add(new Object[] {t, new JSONArray().put(t).put(array(e.card)).put(episodes(eps)).put(left).put(0)
+                    .put(hashes)});
+            }
+        }
+        rows.sort((a, b) -> Long.compare((Long) b[0], (Long) a[0]));
+        JSONArray items = new JSONArray();
+        for (Object[] r : rows) {
+            if (items.length() < HISTORY_MAX) items.put(r[1]);
+        }
+        return new JSONObject().put("items", items);
+    }
+
+    // [[season, episode], ...] in order -> "S1 E6", "S1 E6 and E7", "S1 E3 to E7" (one run), "S1 E1, E5 and S2 E1"
+    // (the worker's episodesText)
+    static String episodes(JSONArray eps) throws JSONException {
+        int n = eps.length();
+        if (n == 0) return "";
+        List<String> names = new ArrayList<>();
+        boolean run = true;
+        for (int i = 0; i < n; i++) {
+            int s = eps.getJSONArray(i).getInt(0), e = eps.getJSONArray(i).getInt(1);
+            boolean same = i > 0 && s == eps.getJSONArray(i - 1).getInt(0);
+            names.add(same ? "E" + e : "S" + s + " E" + e);
+            run &= i == 0 || same && e == eps.getJSONArray(i - 1).getInt(1) + 1;
+        }
+        if (n > 2 && run) return names.get(0) + " to E" + eps.getJSONArray(n - 1).getInt(1);
+        if (n == 1) return names.get(0);
+        return String.join(", ", names.subList(0, n - 1)) + " and " + names.get(n - 1);
+    }
+
+    // [id, type, name, year, poster_path, score, backdrop_path]: a card as Home's rows carry it
+    static JSONArray array(Home.Card c) {
+        return new JSONArray().put(c.id()).put(c.type()).put(c.name()).put(c.year()).put(c.poster()).put(c.score())
+            .put(c.backdrop());
+    }
+
+    // The store as one JSON text, and back (a damaged or empty one: nothing kept).
+    synchronized String json() {
+        try {
+            JSONObject pts = new JSONObject();
+            for (Map.Entry<String, Pt> e : points.entrySet()) {
+                Pt p = e.getValue();
+                pts.put(e.getKey(), new JSONArray().put(p.time).put(p.duration).put(p.percent).put(p.updated)
+                    .put(p.card == null ? "" : p.card).put(p.season).put(p.episode));
+            }
+            JSONObject counts = new JSONObject();
+            for (Map.Entry<Integer, Show> e : shows.entrySet()) {
+                Show sh = e.getValue();
+                JSONArray all = new JSONArray();
+                for (int[] x : sh.seasons) all.put(new JSONArray().put(x[0]).put(x[1]));
+                counts.put(String.valueOf(e.getKey()), new JSONArray().put(sh.lastS).put(sh.lastE).put(all));
+            }
+            return new JSONObject().put("points", pts).put("history", entries(history)).put("book", entries(book))
+                .put("marks", new JSONObject(marks)).put("shows", counts).toString();
+        } catch (JSONException e) {
+            throw new AssertionError(e); // numbers and strings only
+        }
+    }
+
+    private static JSONArray entries(List<Entry> list) throws JSONException {
+        JSONArray a = new JSONArray();
+        for (Entry e : list) a.put(new JSONArray().put(e.t).put(array(e.card)));
+        return a;
+    }
+
+    // A bad element is skipped, the rest kept; a text that is no JSON at all gives an empty store.
+    static LocalMine parse(String json) {
+        LocalMine s = new LocalMine();
+        JSONObject o;
+        try {
+            o = new JSONObject(json);
+        } catch (JSONException e) {
+            return s; // not kept: a start from nothing beats a crash on every launch
+        }
+        JSONObject pts = o.optJSONObject("points");
+        for (Iterator<String> i = pts == null ? List.<String>of().iterator() : pts.keys(); i.hasNext(); ) {
+            String h = i.next();
+            try {
+                JSONArray p = pts.getJSONArray(h);
+                s.points.put(h, new Pt(p.getInt(0), p.getInt(1), p.getInt(2), p.getLong(3), p.getString(4).isEmpty() ? null
+                    : p.getString(4), p.getInt(5), p.getInt(6)));
+            } catch (JSONException e) {
+                // skipped
+            }
+        }
+        read(o.optJSONArray("history"), s.history, HISTORY_MAX);
+        read(o.optJSONArray("book"), s.book, BOOK_MAX);
+        JSONObject counts = o.optJSONObject("shows");
+        for (Iterator<String> i = counts == null ? List.<String>of().iterator() : counts.keys(); i.hasNext(); ) {
+            String id = i.next();
+            try {
+                JSONArray c = counts.getJSONArray(id), all = c.getJSONArray(2);
+                int[][] seasons = new int[all.length()][];
+                for (int j = 0; j < seasons.length; j++) seasons[j] = new int[] {all.getJSONArray(j).getInt(0), all.getJSONArray(j).getInt(1)};
+                s.shows.put(Integer.parseInt(id), new Show(seasons, c.getInt(0), c.getInt(1)));
+            } catch (JSONException | NumberFormatException e) {
+                // skipped
+            }
+        }
+        JSONObject m = o.optJSONObject("marks");
+        for (Iterator<String> i = m == null ? List.<String>of().iterator() : m.keys(); i.hasNext(); ) {
+            String k = i.next();
+            try {
+                s.marks.put(k, m.getString(k));
+            } catch (JSONException e) {
+                // skipped
+            }
+        }
+        s.prune();
+        return s;
+    }
+
+    private static void read(JSONArray a, List<Entry> to, int max) {
+        for (int i = 0; a != null && i < a.length() && to.size() < max; i++) {
+            try {
+                to.add(new Entry(a.getJSONArray(i).getLong(0), Home.card(a.getJSONArray(i).getJSONArray(1))));
+            } catch (JSONException e) {
+                // skipped
+            }
+        }
+    }
+
+    // A ?name=value of a query string: "" when it has none.
+    private static String param(String query, String name) {
+        for (String p : query.split("&")) {
+            int eq = p.indexOf('=');
+            if (eq > 0 && p.substring(0, eq).equals(name)) return p.substring(eq + 1);
+        }
+        return "";
+    }
+
+    // Test access
+    synchronized Map<Integer, Show> shows() {
+        return new HashMap<>(shows);
+    }
+
+    synchronized Map<String, Pt> points() {
+        return new HashMap<>(points);
+    }
+}

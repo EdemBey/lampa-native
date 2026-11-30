@@ -29,7 +29,9 @@ done
 # Columns added to tables after their first CREATE (CREATE TABLE IF NOT EXISTS leaves an older table as it is): a
 # table made above already has them, "duplicate column" says so.
 for alter in "ALTER TABLE intros ADD COLUMN recap_ms INTEGER" "ALTER TABLE foryou ADD COLUMN why TEXT" \
-    "ALTER TABLE recs ADD COLUMN name TEXT"; do
+    "ALTER TABLE recs ADD COLUMN name TEXT" "ALTER TABLE shows ADD COLUMN imdb TEXT" "ALTER TABLE shows ADD COLUMN seasons TEXT" \
+    "ALTER TABLE shows ADD COLUMN aired TEXT" "ALTER TABLE shows ADD COLUMN status TEXT" \
+    "ALTER TABLE shows ADD COLUMN next_air TEXT"; do
     if ! out=$("${W[@]}" d1 execute "$db" --remote --yes --command "$alter" 2>&1) && ! grep -q "duplicate column" <<< "$out"; then
         echo "$out" >&2
         exit 1

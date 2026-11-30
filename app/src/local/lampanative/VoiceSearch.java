@@ -37,7 +37,7 @@ final class VoiceSearch extends Main.Part {
         m.closeOverlay(); // Search goes over the screen, not under a sheet
         SearchScreen s = m.pageTop != null && m.pageTop.getTag() instanceof SearchScreen o ? o : null;
         if (s == null) {
-            View focused = m.scroll.findFocus();
+            View focused = m.homeView().findFocus();
             if (m.page == null) m.openPage(focused != null ? focused : m.settingsButton);
             s = new SearchScreen(m);
             s.show();

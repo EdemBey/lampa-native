@@ -1,0 +1,830 @@
+package local.lampanative;
+
+import android.content.Context;
+import android.content.res.ColorStateList;
+import android.graphics.Canvas;
+import android.graphics.Color;
+import android.graphics.Paint;
+import android.graphics.Typeface;
+import android.graphics.drawable.StateListDrawable;
+import android.text.TextUtils;
+import android.view.Gravity;
+import android.view.View;
+import android.widget.FrameLayout;
+import android.widget.ImageView;
+import android.widget.LinearLayout;
+import android.widget.ScrollView;
+import android.widget.TextView;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Locale;
+
+/**
+ * "Where to watch", Online Mod's variantsScreen: an episode (or a film, season 0) asked of every source at once. At the left the episode (still,
+ * title, overview, totals), at the right a row a source as its answer comes (state bar, mono, title, chips); OK unfolds a
+ * source's voices as tiles, a voice plays through OnlinePicker.link, hold OK has the actions. Sources without the episode
+ * fold into one row at the end. Sizes are the plugin's CSS in em (1 em = 11.4 dp), its text bigger for a sofa. The logic
+ * is Where's; nothing here runs per frame (the plugin's spinner and shimmer are the words "Searching…").
+ */
+final class WhereScreen extends Main.Part {
+    WhereScreen(Main m) {
+        super(m);
+    }
+
+    private static final float EM = 11.4f; // dp
+    private static final int LOADING = 0xff5b9cff, OK = 0xff3ddc84, ERROR = 0xffff5d63, EMPTY = 0xff8a93a6;
+    private static final int[][] ON = {Main.FOCUSED, {}};
+
+    private final OnlinePicker op = new OnlinePicker(m);
+    private Film film;
+    private Home.Card card;
+    private int season, episode;
+    private Film.Episode detail;
+    private View root;
+    private LinearLayout main, failedBox;
+    private Head failedHead;
+    private LinearLayout failedWrap, resume;
+    private TextView resumeTitle, resumeLine, found, statBadge, statBest, statVoices, stopped;
+    private View barFill, barRest, stillFill, stillRest, stillBar;
+    private final List<Src> srcs = new ArrayList<>();
+    private List<String> order = List.of();
+    private boolean failedOpen;
+
+    /** A source: its answer so far, and the views of its row. */
+    private final class Src {
+        final Online.Provider p;
+        final String name;
+        boolean answered, failed;
+        String message = "";
+        List<OnlineList.Group> groups = List.of();
+        boolean open;
+        int gen;
+        LinearLayout block, box;
+        Head head;
+        final List<TextView> tags = new ArrayList<>(); // a "you watched" tag a tile (shown on the voice played last)
+        final List<OnlineList.Group> tagged = new ArrayList<>();
+
+        Src(Online.Provider p) {
+            this.p = p;
+            name = OnlinePicker.label(p);
+        }
+
+        Where.State st() {
+            return Where.state(answered, failed, groups.size());
+        }
+
+        boolean bad() {
+            return st() == Where.State.ERROR || st() == Where.State.EMPTY;
+        }
+
+        String badge() {
+            List<String> q = new ArrayList<>();
+            for (OnlineList.Group g : groups) q.addAll(OnlineList.qualities(g.rows()));
+            return Where.badge(q, 0);
+        }
+    }
+
+    // A source's row: a thin bar of its state on the left edge.
+    private static final class Head extends LinearLayout {
+        int bar = LOADING;
+        LinearLayout right;
+        TextView mono, sub, chev;
+        private final Paint paint = new Paint();
+        private final float dp;
+
+        Head(Context c, float dp) {
+            super(c);
+            this.dp = dp;
+        }
+
+        @Override
+        protected void dispatchDraw(Canvas cv) {
+            super.dispatchDraw(cv);
+            paint.setColor(bar);
+            cv.drawRect(0, EM * 0.9f * dp, 0.25f * EM * dp, getHeight() - EM * 0.9f * dp, paint);
+        }
+    }
+
+    // The episode, from its row on the season's page: detail is what that page knows of it (null: only the number; a film: null).
+    void show(Film f, Home.Card c, int season, int episode, Film.Episode detail) {
+        film = f;
+        card = c;
+        this.season = season;
+        this.episode = episode;
+        this.detail = detail;
+        int screenW = m.getResources().getDisplayMetrics().widthPixels;
+        FrameLayout top = new FrameLayout(m);
+        root = top;
+        top.setTag(new Level(c, season, episode)); // what FilmPage.where saves: the screen again after process death
+        top.setBackgroundColor(0xe0000000); // as OnlinePicker's: a plain scrim over the dimmed backdrop
+        LinearLayout both = new LinearLayout(m);
+        int left = m.dp(EM * 2.5f), right = m.dp(EM * 1.5f);
+        both.setPadding(left, Theme.hero() ? m.hero.headH() + m.dp(4) : m.dp(40), right, 0);
+        List<ImageView> pics = new ArrayList<>();
+        int heroW = (int) ((screenW - left - right) * 0.30f);
+        LinearLayout.LayoutParams hp = new LinearLayout.LayoutParams(heroW, -1);
+        hp.setMarginEnd(m.dp(EM * 3));
+        both.addView(hero(heroW, pics), hp);
+        both.addView(column(), new LinearLayout.LayoutParams(0, -1, 1));
+        top.addView(both, -1, -1);
+        m.pushLevel(top, c.backdrop(), pics, true);
+        m.hero.head(top, "Online Mod");
+        List<String> names = new ArrayList<>();
+        for (Online.Provider p : Online.all()) {
+            Src s = new Src(p);
+            srcs.add(s);
+            names.add(s.name);
+            s.head = head(s);
+            main.addView(s.block); // relist() puts them in order
+        }
+        order = Where.order(names, m.kept("online").getString("order", ""));
+        for (Src s : srcs) fill(s);
+        relist();
+        resume.setVisibility(rec() == null ? View.GONE : View.VISIBLE);
+        summary();
+        View first = resume.getVisibility() == View.VISIBLE ? resume : byName(order.get(0)).head;
+        first.requestFocus();
+        // back from a playback: the mark and the voice played are new
+        top.addOnAttachStateChangeListener(new View.OnAttachStateChangeListener() {
+            @Override
+            public void onViewAttachedToWindow(View v) {
+                progress();
+                marks();
+                summary();
+            }
+
+            @Override
+            public void onViewDetachedFromWindow(View v) { }
+        });
+        for (Src s : srcs) ask(s);
+    }
+
+    record Level(Home.Card c, int season, int episode) {}
+
+    private boolean movie() {
+        return season == 0; // a film: asked of the sources as season 0, episode 0
+    }
+
+    private Src byName(String n) {
+        for (Src s : srcs) if (s.name.equals(n)) return s;
+        return srcs.get(0);
+    }
+
+    // ---- the left column ----
+
+    private View hero(int w, List<ImageView> pics) {
+        LinearLayout col = new LinearLayout(m);
+        col.setOrientation(LinearLayout.VERTICAL);
+        col.setPadding(0, m.dp(EM), 0, 0);
+        FrameLayout still = new FrameLayout(m);
+        String img = detail != null && TmdbGuard.has(detail.still()) ? detail.still() : card.backdrop();
+        still.addView(m.pix.picture(TmdbGuard.has(img) ? Main.TILE + img : null, pics, EM * m.dp), -1, -1);
+        if (!movie()) still.addView(badgeText("S" + season + " · E" + episode), corner(Gravity.TOP | Gravity.START));
+        int minutes = movie() ? film.runtime() : detail != null ? detail.runtime() : 0;
+        if (minutes > 0) still.addView(badgeText(minutes + " min"), corner(Gravity.TOP | Gravity.END));
+        stillBar = new LinearLayout(m);
+        ((LinearLayout) stillBar).setBackgroundColor(0x33ffffff);
+        stillFill = new View(m);
+        stillFill.setBackgroundColor(Color.WHITE);
+        stillRest = new View(m);
+        ((LinearLayout) stillBar).addView(stillFill, new LinearLayout.LayoutParams(0, -1, 0));
+        ((LinearLayout) stillBar).addView(stillRest, new LinearLayout.LayoutParams(0, -1, 100));
+        still.addView(stillBar, new FrameLayout.LayoutParams(-1, Math.max(2, m.dp(EM * 0.25f)), Gravity.BOTTOM));
+        col.addView(still, new LinearLayout.LayoutParams(w, w * 9 / 16));
+        stopped = m.ux.text("", 13, 0x8cffffff);
+        stopped.setPadding(0, m.dp(EM * 0.6f), 0, 0);
+        col.addView(stopped);
+        progress();
+        // a film shows its name once, in the title: the line above is its original title, else its year
+        String small = !movie() ? film.name() : !film.original().isEmpty() && !film.original().equals(film.name()) ? film.original() : card.year();
+        TextView series = m.ux.text(small.toUpperCase(Locale.ROOT), 12, 0x99ffffff);
+        series.setLetterSpacing(0.08f);
+        series.setTypeface(m.medium);
+        series.setSingleLine();
+        series.setEllipsize(TextUtils.TruncateAt.END);
+        series.setPadding(0, m.dp(EM * 1.2f), 0, 0);
+        col.addView(series);
+        TextView title = m.ux.text(detail != null && !detail.name().isEmpty() ? detail.name() : film.heading(season, episode), 24, Color.WHITE);
+        title.setTypeface(Typeface.DEFAULT_BOLD);
+        title.setMaxLines(2);
+        title.setEllipsize(TextUtils.TruncateAt.END);
+        title.setPadding(0, m.dp(EM * 0.3f), 0, m.dp(EM * 0.5f));
+        col.addView(title);
+        LinearLayout meta = new LinearLayout(m);
+        String date = movie() ? m.filmPage.extras.getOrDefault(Timeline.card(card), Film.Extra.EMPTY).released()
+            : detail == null ? "" : Film.humanDate(detail.airDate());
+        int vote = movie() ? card.score() : detail == null ? 0 : detail.vote();
+        if (!date.isEmpty()) meta.addView(metaChip(date));
+        if (vote > 0) meta.addView(metaChip("★ " + Home.voteText(vote)));
+        col.addView(meta);
+        String about = movie() ? film.overview() : detail == null ? "" : detail.overview();
+        if (!about.isEmpty()) {
+            TextView ov = m.ux.text(about, 13, 0xaeffffff);
+            ov.setLineSpacing(0, 1.2f);
+            ov.setMaxLines(4);
+            ov.setEllipsize(TextUtils.TruncateAt.END);
+            ov.setPadding(0, m.dp(EM * 0.6f), 0, 0);
+            col.addView(ov);
+        }
+        LinearLayout stats = new LinearLayout(m);
+        statBadge = m.ux.text("—", 22, Color.WHITE);
+        statBest = m.ux.text("best", 12, 0x99ffffff);
+        stats.addView(stat(statBadge, statBest), new LinearLayout.LayoutParams(0, -2, 1));
+        statVoices = m.ux.text("0", 22, Color.WHITE);
+        LinearLayout.LayoutParams sp = new LinearLayout.LayoutParams(0, -2, 1);
+        sp.setMarginStart(m.dp(EM * 0.6f));
+        stats.addView(stat(statVoices, m.ux.text("voices found", 12, 0x99ffffff)), sp);
+        LinearLayout.LayoutParams stp = new LinearLayout.LayoutParams(-1, -2);
+        stp.topMargin = m.dp(EM * 1.2f);
+        col.addView(stats, stp);
+        col.addView(hint("OK", "open / play"), hintParams(EM * 1.5f));
+        col.addView(hint("hold OK", "actions and order"), hintParams(EM * 0.5f));
+        return col;
+    }
+
+    private FrameLayout.LayoutParams corner(int gravity) {
+        FrameLayout.LayoutParams lp = new FrameLayout.LayoutParams(-2, -2, gravity);
+        lp.setMargins(m.dp(EM * 0.8f), m.dp(EM * 0.8f), m.dp(EM * 0.8f), 0);
+        return lp;
+    }
+
+    private TextView badgeText(String s) {
+        TextView t = m.ux.text(s, 12, Color.WHITE);
+        t.setTypeface(Typeface.DEFAULT_BOLD);
+        t.setBackground(op.outline(0x99000000, 0, 0, EM * 0.4f));
+        t.setPadding(m.dp(EM * 0.6f), m.dp(EM * 0.3f), m.dp(EM * 0.6f), m.dp(EM * 0.3f));
+        return t;
+    }
+
+    private TextView metaChip(String s) {
+        TextView t = m.ux.text(s, 13, 0xe6ffffff);
+        t.setBackground(op.outline(0x14ffffff, 0, 0, EM * 0.4f));
+        t.setPadding(m.dp(EM * 0.6f), m.dp(EM * 0.25f), m.dp(EM * 0.6f), m.dp(EM * 0.25f));
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-2, -2);
+        lp.setMarginEnd(m.dp(EM * 0.4f));
+        t.setLayoutParams(lp);
+        return t;
+    }
+
+    private LinearLayout stat(TextView big, TextView small) {
+        LinearLayout t = new LinearLayout(m);
+        t.setOrientation(LinearLayout.VERTICAL);
+        t.setBackground(op.outline(0x0fffffff, 0, 0, EM * 0.8f));
+        t.setPadding(m.dp(EM), m.dp(EM * 0.8f), m.dp(EM), m.dp(EM * 0.8f));
+        big.setTypeface(Typeface.DEFAULT_BOLD);
+        small.setSingleLine();
+        small.setEllipsize(TextUtils.TruncateAt.END);
+        t.addView(big);
+        t.addView(small);
+        return t;
+    }
+
+    private LinearLayout hint(String key, String what) {
+        LinearLayout h = new LinearLayout(m);
+        h.setGravity(Gravity.CENTER_VERTICAL);
+        TextView k = m.ux.text(key, 11, 0xd9ffffff);
+        k.setTypeface(Typeface.DEFAULT_BOLD);
+        k.setBackground(op.outline(0x26ffffff, 0, 0, EM * 0.35f));
+        k.setPadding(m.dp(EM * 0.45f), m.dp(EM * 0.15f), m.dp(EM * 0.45f), m.dp(EM * 0.15f));
+        h.addView(k);
+        TextView t = m.ux.text(what, 12, 0xa6ffffff);
+        t.setPadding(m.dp(EM * 0.5f), 0, 0, 0);
+        h.addView(t);
+        return h;
+    }
+
+    private LinearLayout.LayoutParams hintParams(float top) {
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-2, -2);
+        lp.topMargin = m.dp(top);
+        return lp;
+    }
+
+    // How far in the episode or film is (one point for all voices), 0: not started; the still's bar and "Stopped at".
+    private void progress() {
+        Timeline.Point at = m.marks.get(Timeline.key(film, season, episode));
+        int pct = Timeline.state(at) == Timeline.State.NONE ? 0 : percent(at);
+        stillBar.setVisibility(pct > 0 ? View.VISIBLE : View.GONE);
+        ((LinearLayout.LayoutParams) stillFill.getLayoutParams()).weight = Math.min(pct, 100);
+        ((LinearLayout.LayoutParams) stillRest.getLayoutParams()).weight = 100 - Math.min(pct, 100);
+        stillBar.requestLayout();
+        boolean on = at != null && at.time() > 0 && at.duration() > 0;
+        stopped.setText(on ? "Stopped at " + Kids.clock(at.time()) + " of " + Kids.clock(at.duration()) : "");
+        stopped.setVisibility(on ? View.VISIBLE : View.GONE);
+    }
+
+    private static int percent(Timeline.Point at) {
+        return Math.max(1, Math.max(at.percent(), at.duration() > 0 ? at.time() * 100 / at.duration() : 0));
+    }
+
+    // ---- the right column ----
+
+    private View column() {
+        LinearLayout col = Ui.trapped(m); // Left and Right never leave it
+        col.setOrientation(LinearLayout.VERTICAL);
+        LinearLayout head = new LinearLayout(m);
+        head.setGravity(Gravity.BOTTOM);
+        head.setPadding(0, m.dp(EM), m.dp(EM), m.dp(EM * 0.8f));
+        LinearLayout where = new LinearLayout(m);
+        where.setOrientation(LinearLayout.VERTICAL);
+        TextView t = m.ux.text("Where to watch", 24, Color.WHITE);
+        t.setTypeface(Typeface.DEFAULT_BOLD);
+        where.addView(t);
+        where.addView(m.ux.text("Sources: " + Online.all().size(), 13, 0x80ffffff));
+        head.addView(where, new LinearLayout.LayoutParams(0, -2, 1));
+        LinearLayout prog = new LinearLayout(m);
+        prog.setOrientation(LinearLayout.VERTICAL);
+        found = m.ux.text("", 13, 0xccffffff);
+        found.setGravity(Gravity.END);
+        found.setPadding(0, 0, 0, m.dp(EM * 0.4f));
+        prog.addView(found);
+        LinearLayout bar = new LinearLayout(m);
+        bar.setBackground(op.outline(0x1affffff, 0, 0, EM));
+        barFill = new View(m);
+        barFill.setBackground(op.outline(LOADING, 0, 0, EM));
+        barRest = new View(m);
+        bar.addView(barFill, new LinearLayout.LayoutParams(0, -1, 0));
+        bar.addView(barRest, new LinearLayout.LayoutParams(0, -1, 1));
+        prog.addView(bar, new LinearLayout.LayoutParams(-1, Math.max(3, m.dp(EM * 0.25f))));
+        head.addView(prog, new LinearLayout.LayoutParams(m.dp(EM * 16), -2));
+        col.addView(head);
+        ScrollView sv = new ScrollView(m);
+        sv.setSmoothScrollingEnabled(false);
+        sv.setVerticalScrollBarEnabled(false);
+        sv.setClipToPadding(false);
+        LinearLayout list = new LinearLayout(m);
+        list.setOrientation(LinearLayout.VERTICAL);
+        list.setPadding(m.dp(EM * 0.3f), m.dp(EM * 0.5f), m.dp(EM), m.dp(EM * 3));
+        sv.addView(list);
+        col.addView(sv, new LinearLayout.LayoutParams(-1, 0, 1));
+        resume = resumeRow();
+        list.addView(resume);
+        main = new LinearLayout(m);
+        main.setOrientation(LinearLayout.VERTICAL);
+        list.addView(main);
+        failedBox = new LinearLayout(m);
+        failedBox.setOrientation(LinearLayout.VERTICAL);
+        failedBox.setVisibility(View.GONE);
+        LinearLayout.LayoutParams fb = new LinearLayout.LayoutParams(-1, -2);
+        fb.setMarginStart(m.dp(EM * 3.5f));
+        failedHead = row(movie() ? "Film not found" : "Episode not found", "");
+        failedHead.mono.setBackground(op.outline(0xff5a6275, 0, 0, EM * 0.6f));
+        failedHead.bar = EMPTY;
+        failedHead.setOnClickListener(v -> {
+            failedOpen = !failedOpen;
+            relist();
+        });
+        failedWrap = new LinearLayout(m);
+        failedWrap.setOrientation(LinearLayout.VERTICAL);
+        failedWrap.addView(failedHead);
+        failedWrap.addView(failedBox, fb);
+        list.addView(failedWrap);
+        if (!Home.worker.isEmpty() && !m.kids) {
+            LinearLayout utils = new LinearLayout(m);
+            utils.setPadding(0, m.dp(EM), 0, 0);
+            TextView b = m.ux.text("TorBox", 16, Color.WHITE);
+            b.setTypeface(m.medium);
+            b.setFocusable(true);
+            b.setBackground(m.ux.glass(EM * 0.8f, 0x0fffffff, 0));
+            b.setTextColor(new ColorStateList(ON, new int[] {0xff111111, Color.WHITE}));
+            b.setPadding(m.dp(EM * 1.2f), m.dp(EM * 0.8f), m.dp(EM * 1.2f), m.dp(EM * 0.8f));
+            b.setOnClickListener(v -> { // as the Balancer sheet's TorBox: its own page on top of this one
+                m.kept("online").edit().putString("balancer", OnlinePicker.TORBOX).apply();
+                m.sourcesScreen.showSources(film, card, season, episode, null, false);
+            });
+            utils.addView(b);
+            LinearLayout.LayoutParams up = new LinearLayout.LayoutParams(-1, -2);
+            up.topMargin = m.dp(EM);
+            list.addView(utils, up);
+        }
+        return col;
+    }
+
+    // The Timeline.Last of this card when it is an online source of the list, else null.
+    private Timeline.Last rec() {
+        Timeline.Last l = Timeline.Last.of(m.kept("last").getString(Timeline.card(card), ""));
+        if (l == null || !l.hash().startsWith(Playback.ONLINE)) return null;
+        String n = l.hash().substring(Playback.ONLINE.length());
+        return srcs.isEmpty() || srcs.stream().anyMatch(s -> s.name.equals(n)) ? l : null;
+    }
+
+    private boolean mine(Src s, OnlineList.Group g, Timeline.Last l) {
+        return l != null && l.hash().equals(Playback.ONLINE + s.name) && (g.voice().equals(l.name()) || l.name().isEmpty() && s.groups.size() == 1);
+    }
+
+    private LinearLayout resumeRow() {
+        LinearLayout r = new LinearLayout(m);
+        r.setGravity(Gravity.CENTER_VERTICAL);
+        r.setFocusable(true);
+        r.setBackground(m.ux.glass(EM, 0x1affffff, 0));
+        r.setPadding(m.dp(EM * 1.2f), m.dp(EM * 0.9f), m.dp(EM * 1.2f), m.dp(EM * 0.9f));
+        TextView play = m.ux.text("▶", 14, 0xff000000);
+        play.setGravity(Gravity.CENTER);
+        play.setBackground(op.outline(Color.WHITE, 0, 0, EM * 1.3f));
+        r.addView(play, new LinearLayout.LayoutParams(m.dp(EM * 2.6f), m.dp(EM * 2.6f)));
+        LinearLayout words = new LinearLayout(m);
+        words.setOrientation(LinearLayout.VERTICAL);
+        words.setPadding(m.dp(EM), 0, 0, 0);
+        words.setDuplicateParentStateEnabled(true);
+        resumeTitle = ink(m.ux.text("", 18, Color.WHITE), 0xff111111, Color.WHITE);
+        resumeTitle.setTypeface(Typeface.DEFAULT_BOLD);
+        resumeLine = ink(m.ux.text("", 13, 0xa6ffffff), 0xa6000000, 0xa6ffffff);
+        resumeLine.setPadding(0, m.dp(EM * 0.2f), 0, 0);
+        words.addView(resumeTitle);
+        words.addView(resumeLine);
+        r.addView(words, new LinearLayout.LayoutParams(0, -2, 1));
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-1, -2);
+        lp.bottomMargin = m.dp(EM * 0.9f);
+        r.setLayoutParams(lp);
+        r.setOnClickListener(v -> {
+            Timeline.Last l = rec();
+            if (l == null) return;
+            Src s = byName(l.hash().substring(Playback.ONLINE.length()));
+            OnlineList.Group g = s.groups.stream().filter(x -> mine(s, x, l)).findFirst().orElse(null);
+            if (g != null) play(s, g);
+            else if (s.st() != Where.State.LOADING) open(s);
+        });
+        return r;
+    }
+
+    private TextView ink(TextView t, int focused, int rest) {
+        t.setTextColor(new ColorStateList(ON, new int[] {focused, rest}));
+        t.setDuplicateParentStateEnabled(true);
+        return t;
+    }
+
+    // «Watch in your voice»: your source and voice, once that source has answered for this episode or film.
+    private void resume() {
+        Timeline.Last l = rec();
+        resume.setVisibility(l == null ? View.GONE : View.VISIBLE);
+        if (l == null) return;
+        Src s = byName(l.hash().substring(Playback.ONLINE.length()));
+        OnlineList.Group g = s.groups.stream().filter(x -> mine(s, x, l)).findFirst().orElse(null);
+        resume.setAlpha(g == null ? 0.7f : 1f);
+        resumeTitle.setText(g != null ? "Watch in your voice" : s.st() == Where.State.LOADING ? "Looking for your voice…" : "Your voice was not found");
+        List<String> line = new ArrayList<>();
+        if (!l.name().isEmpty()) line.add(l.name());
+        line.add(s.name);
+        if (g != null) line.add(Where.badge(OnlineList.qualities(g.rows()), 0));
+        line.removeIf(String::isEmpty);
+        resumeLine.setText(String.join(" · ", line));
+    }
+
+    // ---- a source's row ----
+
+    // A row (the plugin's .online-mod-variant): state bar, mono, title and subtitle, chips, chevron.
+    private Head row(String title, String mono) {
+        Head h = new Head(m, m.dp);
+        h.setGravity(Gravity.CENTER_VERTICAL);
+        h.setFocusable(true);
+        h.setPadding(m.dp(EM * 1.1f), m.dp(EM * 0.85f), m.dp(EM * 1.1f), m.dp(EM * 0.85f));
+        StateListDrawable bg = new StateListDrawable();
+        bg.addState(Main.FOCUSED, op.outline(Color.WHITE, 0, 0, EM * 0.9f));
+        bg.addState(new int[0], op.outline(0x0fffffff, 0, 0, EM * 0.9f));
+        h.setBackground(bg);
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-1, -2);
+        lp.bottomMargin = m.dp(EM * 0.5f);
+        h.setLayoutParams(lp);
+        TextView mn = m.ux.text(mono, 14, Color.WHITE);
+        mn.setTypeface(Typeface.DEFAULT_BOLD);
+        mn.setGravity(Gravity.CENTER);
+        mn.setBackground(op.outline(0x1fffffff, 0, 0, EM * 0.6f));
+        LinearLayout.LayoutParams mp = new LinearLayout.LayoutParams(m.dp(EM * 3), m.dp(EM * 3));
+        mp.setMarginEnd(m.dp(EM));
+        h.addView(mn, mp);
+        LinearLayout words = new LinearLayout(m);
+        words.setOrientation(LinearLayout.VERTICAL);
+        words.setDuplicateParentStateEnabled(true);
+        TextView t = ink(m.ux.text(title, 18, Color.WHITE), 0xff111111, Color.WHITE);
+        t.setTypeface(m.medium);
+        t.setSingleLine();
+        TextView sub = ink(m.ux.text("", 13, 0x99ffffff), 0x99000000, 0x99ffffff);
+        sub.setSingleLine();
+        sub.setEllipsize(TextUtils.TruncateAt.END);
+        sub.setPadding(0, m.dp(EM * 0.2f), 0, 0);
+        words.addView(t);
+        words.addView(sub);
+        h.addView(words, new LinearLayout.LayoutParams(0, -2, 1));
+        LinearLayout right = new LinearLayout(m);
+        right.setGravity(Gravity.CENTER_VERTICAL);
+        right.setDuplicateParentStateEnabled(true);
+        LinearLayout.LayoutParams rp = new LinearLayout.LayoutParams(-2, -2);
+        rp.setMarginStart(m.dp(EM * 0.8f));
+        h.addView(right, rp);
+        TextView chev = ink(m.ux.text("›", 22, 0x99ffffff), 0x99000000, 0x99ffffff);
+        LinearLayout.LayoutParams cp = new LinearLayout.LayoutParams(m.dp(EM * 1.3f), -2);
+        cp.setMarginStart(m.dp(EM * 0.8f));
+        chev.setGravity(Gravity.CENTER);
+        h.addView(chev, cp);
+        h.right = right;
+        h.mono = mn;
+        h.sub = sub;
+        h.chev = chev;
+        return h;
+    }
+
+    // The row of a source, with its (folded) voices under it.
+    private Head head(Src s) {
+        Head h = row(s.name, Where.initials(s.name));
+        h.mono.setBackground(op.outline(Color.HSVToColor(new float[] {Where.hue(Where.pluginName(s.name)), 2f / 3f, 0.6f}), 0, 0, EM * 0.6f)); // hsl(h, 50%, 40%)
+        s.box = new LinearLayout(m);
+        s.box.setOrientation(LinearLayout.VERTICAL);
+        s.box.setVisibility(View.GONE);
+        s.box.setPadding(0, m.dp(EM * 0.6f), 0, m.dp(EM * 0.3f));
+        LinearLayout.LayoutParams bp = new LinearLayout.LayoutParams(-1, -2);
+        bp.setMarginStart(m.dp(EM * 3.5f));
+        s.block = new LinearLayout(m);
+        s.block.setOrientation(LinearLayout.VERTICAL);
+        s.block.addView(h);
+        s.block.addView(s.box, bp);
+        h.setOnClickListener(v -> {
+            if (s.groups.isEmpty()) {
+                open(s);
+                return;
+            }
+            s.open = !s.open;
+            fold(s);
+        });
+        h.setOnLongClickListener(v -> {
+            actions(s);
+            return true;
+        });
+        h.setOnFocusChangeListener((v, on) -> dim(s));
+        return h;
+    }
+
+    // A source without the episode is dimmed in its folded row, bright when it has the focus.
+    private void dim(Src s) {
+        s.head.setAlpha(s.bad() && !s.head.isFocused() ? 0.6f : 1f);
+    }
+
+    private void fold(Src s) {
+        boolean ok = !s.groups.isEmpty();
+        s.box.setVisibility(ok && s.open ? View.VISIBLE : View.GONE);
+        s.head.chev.setRotation(s.open ? 90 : 0);
+        if (ok) {
+            s.head.sub.setText(s.open ? best(s) : Where.folded(s.groups.stream().map(g -> voice(g)).toList()));
+            if (s.box.hasFocus() && !s.open) s.head.requestFocus();
+        }
+    }
+
+    private String best(Src s) {
+        return s.badge().isEmpty() ? "" : "best " + s.badge();
+    }
+
+    private String voice(OnlineList.Group g) {
+        return g.voice().isEmpty() ? film.heading(season, episode) : g.voice();
+    }
+
+    // The row for the source's answer so far, and its voices as tiles, 3 to a line.
+    private void fill(Src s) {
+        boolean had = s.box.hasFocus();
+        Where.State st = s.st();
+        s.head.bar = switch (st) {
+            case LOADING -> LOADING;
+            case OK -> OK;
+            case ERROR -> ERROR;
+            case EMPTY -> EMPTY;
+        };
+        s.head.mono.setAlpha(st == Where.State.LOADING ? 0.5f : 1f);
+        s.head.right.removeAllViews();
+        s.box.removeAllViews();
+        s.tags.clear();
+        s.tagged.clear();
+        s.head.chev.setVisibility(st == Where.State.OK ? View.VISIBLE : View.GONE);
+        switch (st) {
+            case LOADING -> s.head.sub.setText("Searching…");
+            case ERROR -> {
+                s.head.sub.setText(s.message);
+                s.head.right.addView(chip("Error", "error"));
+            }
+            case EMPTY -> {
+                s.head.sub.setText(movie() ? "The source has no such film" : "The source has no such episode");
+                s.head.right.addView(chip(movie() ? "No film" : "No episode", ""));
+            }
+            case OK -> {
+                if (!s.badge().isEmpty()) s.head.right.addView(chip(s.badge(), s.badge()), chipGap());
+                s.head.right.addView(chip("voices: " + s.groups.size(), ""), chipGap());
+                LinearLayout line = null;
+                for (int i = 0; i < s.groups.size(); i++) {
+                    if (i % 3 == 0) {
+                        line = new LinearLayout(m);
+                        s.box.addView(line, new LinearLayout.LayoutParams(-1, -2));
+                    }
+                    line.addView(tile(s, s.groups.get(i)));
+                }
+                while (line != null && line.getChildCount() < 3) line.addView(new View(m), new LinearLayout.LayoutParams(0, 0, 1));
+            }
+        }
+        marks();
+        fold(s);
+        dim(s);
+        s.head.invalidate();
+        if (had) s.head.requestFocus();
+        place(s);
+        summary();
+    }
+
+    private LinearLayout.LayoutParams chipGap() {
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-2, -2);
+        lp.setMarginStart(m.dp(EM * 0.4f));
+        return lp;
+    }
+
+    // A voice: its name, its quality chip, "you watched" when it is the voice last played.
+    private View tile(Src s, OnlineList.Group g) {
+        LinearLayout t = new LinearLayout(m);
+        t.setGravity(Gravity.CENTER_VERTICAL);
+        t.setFocusable(true);
+        StateListDrawable bg = new StateListDrawable();
+        bg.addState(Main.FOCUSED, op.outline(Color.WHITE, 0, 0, EM * 0.7f));
+        bg.addState(new int[0], op.outline(0x0affffff, 0x12ffffff, 1, EM * 0.7f));
+        t.setBackground(bg);
+        t.setPadding(m.dp(EM * 0.8f), m.dp(EM * 0.7f), m.dp(EM * 0.8f), m.dp(EM * 0.7f));
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, -2, 1);
+        lp.setMargins(0, 0, m.dp(EM * 0.5f), m.dp(EM * 0.5f));
+        t.setLayoutParams(lp);
+        TextView tag = m.ux.text("you watched", 9, 0xff03210f);
+        tag.setTypeface(Typeface.DEFAULT_BOLD);
+        tag.setAllCaps(true);
+        tag.setBackground(op.outline(OK, 0, 0, EM * 0.3f));
+        tag.setPadding(m.dp(EM * 0.4f), m.dp(1), m.dp(EM * 0.4f), m.dp(1));
+        LinearLayout.LayoutParams tp = new LinearLayout.LayoutParams(-2, -2);
+        tp.setMarginEnd(m.dp(EM * 0.5f));
+        t.addView(tag, tp);
+        s.tags.add(tag);
+        s.tagged.add(g);
+        TextView name = ink(m.ux.text(voice(g), 15, Color.WHITE), 0xff111111, Color.WHITE);
+        name.setSingleLine();
+        name.setEllipsize(TextUtils.TruncateAt.END);
+        t.addView(name, new LinearLayout.LayoutParams(0, -2, 1));
+        String badge = Where.badge(OnlineList.qualities(g.rows()), 0);
+        if (!badge.isEmpty()) t.addView(chip(badge, badge), chipGap());
+        t.setOnClickListener(v -> play(s, g));
+        return t;
+    }
+
+    // The "you watched" tags: on the voice of the Last record, this source's.
+    private void marks() {
+        Timeline.Last l = rec();
+        for (Src s : srcs) for (int i = 0; i < s.tags.size(); i++) s.tags.get(i).setVisibility(mine(s, s.tagged.get(i), l) ? View.VISIBLE : View.GONE);
+    }
+
+    // A chip (the plugin's .online-mod-variants__chip): its colours for the badge, "error", or plain; white row, dark ink.
+    private TextView chip(String text, String kind) {
+        int[] c = switch (kind) {
+            case "4K" -> new int[] {0xfff5b82e, 0xff2a1a00, 0xfff5b82e, 0xff2a1a00};
+            case "FHD" -> new int[] {0x405b9cff, 0xffb5d0ff, 0xff2f6fe4, Color.WHITE};
+            case "error" -> new int[] {0x33ff5d63, 0xffff9a9e, 0xffff5d63, Color.WHITE};
+            default -> new int[] {0x1fffffff, Color.WHITE, 0x14000000, 0xff222222};
+        };
+        TextView t = m.ux.text(text, 11, c[1]);
+        t.setTypeface(Typeface.DEFAULT_BOLD);
+        t.setSingleLine();
+        t.setTextColor(new ColorStateList(ON, new int[] {c[3], c[1]}));
+        StateListDrawable bg = new StateListDrawable();
+        bg.addState(Main.FOCUSED, op.outline(c[2], 0, 0, EM * 0.4f));
+        bg.addState(new int[0], op.outline(c[0], 0, 0, EM * 0.4f));
+        t.setBackground(bg);
+        t.setPadding(m.dp(EM * 0.55f), m.dp(EM * 0.3f), m.dp(EM * 0.55f), m.dp(EM * 0.3f));
+        t.setDuplicateParentStateEnabled(true);
+        if (kind.equals("SD")) t.setAlpha(0.7f);
+        return t;
+    }
+
+    // ---- the list ----
+
+    // The blocks again, in the saved order: a source with the episode in the list, the others in the folded row.
+    private void relist() {
+        View f = root.findFocus();
+        main.removeAllViews();
+        failedBox.removeAllViews();
+        List<String> bad = new ArrayList<>();
+        for (String n : order) {
+            Src s = byName(n);
+            if (s.bad()) {
+                failedBox.addView(s.block);
+                bad.add(s.name);
+            } else {
+                main.addView(s.block);
+            }
+        }
+        failedWrap.setVisibility(bad.isEmpty() ? View.GONE : View.VISIBLE);
+        failedHead.mono.setText(String.valueOf(bad.size()));
+        failedHead.sub.setText(String.join(" · ", bad));
+        failedHead.chev.setVisibility(View.VISIBLE);
+        failedHead.chev.setRotation(failedOpen ? 90 : 0);
+        failedBox.setVisibility(failedOpen ? View.VISIBLE : View.GONE);
+        if (f == null) return;
+        if (f.isShown() && f.isFocusable()) {
+            f.requestFocus();
+            return;
+        }
+        // the focus was inside a row that is folded away now: the row that is still there
+        View to = main.getChildCount() > 0 ? ((LinearLayout) main.getChildAt(0)).getChildAt(0) : failedHead;
+        to.requestFocus();
+    }
+
+    // A source whose answer moved it between the list and the folded row.
+    private void place(Src s) {
+        if (s.block.getParent() != (s.bad() ? failedBox : main) || failedBox.getChildCount() + main.getChildCount() != srcs.size()) relist();
+        else failedHead.sub.setText(String.join(" · ", failedNames()));
+    }
+
+    private List<String> failedNames() {
+        List<String> out = new ArrayList<>();
+        for (String n : order) if (byName(n).bad()) out.add(n);
+        return out;
+    }
+
+    private void summary() {
+        if (found == null) return;
+        List<Where.Src> all = new ArrayList<>();
+        for (String n : order) {
+            Src s = byName(n);
+            all.add(new Where.Src(s.name, s.st(), s.badge(), s.groups.size()));
+        }
+        Where.Summary sum = Where.summary(all);
+        found.setText(sum.found());
+        ((LinearLayout.LayoutParams) barFill.getLayoutParams()).weight = sum.progress() * 100;
+        ((LinearLayout.LayoutParams) barRest.getLayoutParams()).weight = 100 - sum.progress() * 100;
+        barFill.requestLayout();
+        statBadge.setText(sum.best().isEmpty() ? "—" : sum.best());
+        statBest.setText("best" + (sum.bestSource().isEmpty() ? "" : " · " + sum.bestSource()));
+        statVoices.setText(String.valueOf(sum.voices()));
+        resume();
+    }
+
+    // ---- asking ----
+
+    private record Answer(List<Online.Row> rows, String problem) {}
+
+    // The source's search off the UI thread; a reload or Back drops the answer of the one before.
+    private void ask(Src s) {
+        int mine = ++s.gen;
+        s.answered = false;
+        s.failed = false;
+        s.groups = List.of();
+        fill(s);
+        m.load(root, "where " + s.name, () -> {
+            List<Online.Row> rows;
+            try {
+                rows = s.p.find(film, card, season, episode);
+            } catch (LinkageError e) { // a platform call this Android lacks: the row says it can't be reached
+                throw new IllegalStateException(e);
+            }
+            return new Answer(rows == null ? List.of() : rows, s.p.problem());
+        }, a -> {
+            if (mine != s.gen) return;
+            s.answered = true;
+            s.groups = OnlineList.group(a.rows());
+            s.failed = s.groups.isEmpty() && a.problem() != null;
+            s.message = s.failed ? a.problem() : "";
+            fill(s);
+        }, () -> {
+            if (mine != s.gen) return;
+            s.answered = true;
+            s.failed = true;
+            s.message = "Can't reach " + s.name;
+            fill(s);
+        });
+    }
+
+    // ---- doing ----
+
+    private void open(Src s) {
+        new OnlinePicker(m).show(film, card, season, episode, s.name, s.p);
+    }
+
+    // The voice's row at the quality saved by the page's Filter, as OnlinePicker.fill picks it.
+    private void play(Src s, OnlineList.Group g) {
+        op.link(OnlineList.pick(g, m.kept("online").getString("quality", "")), g.rows(), s.p, film, card, season, episode, root);
+    }
+
+    // Hold OK: the source's own page, its place in the order, a new search.
+    private void actions(Src s) {
+        List<String[]> items = new ArrayList<>();
+        List<Runnable> acts = new ArrayList<>();
+        items.add(new String[] {"Open the source", null});
+        acts.add(() -> open(s));
+        items.add(new String[] {"Move to the top", null});
+        acts.add(() -> move(s, Where.TOP));
+        items.add(new String[] {"Move up", null});
+        acts.add(() -> move(s, -1));
+        items.add(new String[] {"Move down", null});
+        acts.add(() -> move(s, 1));
+        if (s.answered) { // while it searches, a reset would be overwritten by that search's answer
+            items.add(new String[] {"Reload", null});
+            acts.add(() -> ask(s));
+        }
+        op.sheet(s.name, items, -1, i -> acts.get(i).run());
+    }
+
+    // The new order for every screen (OnlinePicker's Balancer list is the same sources); this one is laid out again from
+    // the answers it has.
+    private void move(Src s, int delta) {
+        order = Where.move(order, s.name, delta);
+        m.kept("online").edit().putString("order", Where.csv(order)).apply();
+        relist();
+        s.head.requestFocus();
+    }
+}

@@ -1,0 +1,328 @@
+package local.lampanative;
+
+import android.util.Log;
+import android.view.View;
+import android.view.ViewParent;
+import android.widget.FrameLayout;
+import android.widget.ImageView;
+import android.view.Gravity;
+import java.io.IOException;
+import java.io.InputStream;
+import java.net.HttpURLConnection;
+import java.nio.charset.StandardCharsets;
+import java.util.ArrayDeque;
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import java.util.function.Consumer;
+import org.json.JSONArray;
+import org.json.JSONObject;
+
+/**
+ * The scores next to TMDB's: КП and IMDb (KpRatings, with the key of the "kp_key" setting: none, no КП/IMDb) and, for
+ * anime, Shikimori. Asked lazily for a film that is on the screen, on the pool, KP two at a time, Shikimori one request
+ * per Shikimori.GAP; answers kept on the stick (KP a day, Shikimori a week).
+ */
+final class ExtraScores extends Main.Part {
+    private static final String KP_KEY = "kp_rating", SHIKI_KEY = "shikimori_rating", KEY_SETTING = "kp_key";
+    private static final int PARALLEL = 2, QUEUE = 8;
+    private Map<String, ScoreCache.Entry> kp, shiki; // UI thread only; null until first used
+    private final Set<String> asked = new HashSet<>(); // this run: a failed one is not asked again
+    private final ArrayDeque<Runnable> queue = new ArrayDeque<>(); // Shikimori's requests
+    private final KpKeyLoader kpKeyLoader = new KpKeyLoader(m); // the plugin's own key, when "kp_key" is unset
+    private boolean busy;
+    private long lastEnd;
+    private int active;
+
+    // The Kinopoisk ids learned (cache and answers), readable from a provider's worker thread.
+    private final Map<String, Integer> kpIds = new java.util.concurrent.ConcurrentHashMap<>();
+
+    ExtraScores(Main m) {
+        super(m);
+        KpId.source = new KpId.Source() {
+            @Override
+            public int cached(String type, int id) {
+                return kpIds.getOrDefault(type + "_" + id, 0);
+            }
+
+            @Override
+            public int resolve(String type, int id, String title, String original, int year, String imdb) {
+                return resolveKp(type, id, title, original, year, imdb);
+            }
+        };
+    }
+
+    // For a worker thread: the film's Kinopoisk id, from what is known else asked now (the route of want()'s КП call,
+    // which stores the ratings it brings too); 0: none, no key or no answer.
+    private int resolveKp(String type, int id, String title, String original, int year, String imdb) {
+        String k = type + "_" + id;
+        int known = kpIds.getOrDefault(k, 0);
+        if (known > 0) return known;
+        String explicitKey = m.settings().getString(KEY_SETTING, "");
+        String key = explicitKey.isEmpty() ? kpKeyLoader.await() : explicitKey;
+        if (key == null || key.isEmpty() || (title.isEmpty() && imdb.isEmpty())) return 0;
+        try {
+            int kpId = findKpId(key, title, original, year, imdb, true);
+            if (kpId > 0) kpIds.put(k, kpId); // the id stands even when the ratings below can't be had
+            Log.i(Main.TAG, "kp id " + k + " -> " + kpId);
+            if (kpId > 0) {
+                try {
+                    ScoreCache.Entry e = rate(key, kpId);
+                    m.ui.post(() -> {
+                        kp().put(k, e);
+                        save(KP_KEY, kp());
+                    });
+                } catch (IOException e) {
+                    Log.w(Main.TAG, "kp rating " + kpId, e);
+                }
+            }
+            return kpId;
+        } catch (Net.Status e) {
+            if ((e.code == 401 || e.code == 403) && explicitKey.isEmpty()) kpKeyLoader.invalidate();
+            return 0;
+        } catch (Exception e) {
+            Log.w(Main.TAG, "kp id " + k, e);
+            return 0;
+        }
+    }
+
+    private Map<String, ScoreCache.Entry> kp() {
+        if (kp == null) {
+            kp = new HashMap<>(ScoreCache.parse(BigCache.read(m, KP_KEY), now(), KpRatings.TTL, KpRatings.MAX));
+            kp.forEach((k, e) -> {
+                if (e.kp() > 0) kpIds.put(k, e.kp());
+            });
+        }
+        return kp;
+    }
+
+    private Map<String, ScoreCache.Entry> shiki() {
+        if (shiki == null) shiki = new HashMap<>(ScoreCache.parse(BigCache.read(m, SHIKI_KEY), now(), Shikimori.TTL, Shikimori.MAX));
+        return shiki;
+    }
+
+    private static long now() {
+        return System.currentTimeMillis();
+    }
+
+    private void save(String key, Map<String, ScoreCache.Entry> map) {
+        BigCache.write(m, key, ScoreCache.json(map));
+    }
+
+    // The scores known now, in Lampa's order: КП, IMDb, SHIKI; empty ones left out.
+    List<Film.Score> known(String type, int id) {
+        String k = type + "_" + id;
+        List<Film.Score> out = new ArrayList<>();
+        ScoreCache.Entry e = kp().get(k), s = shiki().get(k);
+        if (e != null) {
+            add(out, "КП", e.a());
+            add(out, "IMDb", e.b());
+        }
+        if (s != null) add(out, "SHIKI", s.a());
+        return out;
+    }
+
+    private static void add(List<Film.Score> out, String label, double v) {
+        if (v > 0) out.add(new Film.Score(label, ScoreCache.text(v), (int) Math.round(v * 10)));
+    }
+
+    /**
+     * The extra scores of a film: shown(known scores) runs on the UI thread at once for what is stored and again as each
+     * source answers (only with something to show). type "movie"/"tv"; anime: Shikimori.isAnime of the TMDB film;
+     * year 0 unknown; imdb "" unknown.
+     */
+    void want(String type, int id, String title, String original, int year, String imdb, boolean anime,
+              Consumer<List<Film.Score>> shown) {
+        String k = type + "_" + id;
+        List<Film.Score> now = known(type, id);
+        if (!now.isEmpty()) shown.accept(now);
+        String explicitKey = m.settings().getString(KEY_SETTING, "");
+        String key = explicitKey.isEmpty() ? kpKeyLoader.get() : explicitKey;
+        boolean tv = "tv".equals(type);
+        if (key != null && !key.isEmpty() && !kp().containsKey(k) && (!title.isEmpty() || !imdb.isEmpty()) && active < PARALLEL
+            && asked.add("kp" + k)) {
+            active++;
+            m.lookup(() -> {
+                ScoreCache.Entry r = null;
+                boolean denied = false;
+                try {
+                    r = askKp(key, title, original, year, imdb);
+                } catch (Net.Status e) {
+                    denied = e.code == 401 || e.code == 403;
+                    Log.w(Main.TAG, "kp " + k, e);
+                } catch (Exception e) {
+                    Log.w(Main.TAG, "kp " + k, e);
+                }
+                ScoreCache.Entry got = r;
+                boolean deniedF = denied;
+                m.ui.post(() -> {
+                    active--;
+                    if (deniedF && explicitKey.isEmpty()) kpKeyLoader.invalidate(); // the plugin's key, not the user's
+                    if (got == null) return;
+                    kp().put(k, got);
+                    if (got.kp() > 0) kpIds.put(k, got.kp());
+                    save(KP_KEY, kp());
+                    shown.accept(known(type, id));
+                });
+            });
+        }
+        if ((anime || animeCards.contains(k)) && !shiki().containsKey(k) && queue.size() < QUEUE && asked.add("sh" + k)) {
+            shikiAsk(k, Shikimori.names(original, title), 0, tv, year, () -> shown.accept(known(type, id)));
+        }
+    }
+
+    // One name after another, each a queued request; a hit or the last miss is stored, an error is not.
+    private void shikiAsk(String k, List<String> names, int i, boolean tv, int year, Runnable done) {
+        if (i >= names.size()) {
+            store(k, 0, done);
+            return;
+        }
+        queue.add(() -> m.lookup(() -> {
+            double score = -2;
+            try {
+                score = Shikimori.pick(new JSONArray(get(Shikimori.searchUrl(names.get(i), tv), null, 15000)), year, names.get(i));
+            } catch (Exception e) {
+                Log.w(Main.TAG, "shikimori " + k, e);
+            }
+            double s = score;
+            m.ui.post(() -> {
+                busy = false;
+                lastEnd = now();
+                if (s == -1) shikiAsk(k, names, i + 1, tv, year, done);
+                else if (s >= 0) store(k, s, done);
+                next();
+            });
+        }));
+        next();
+    }
+
+    private void store(String k, double score, Runnable done) {
+        shiki().put(k, new ScoreCache.Entry(now(), score, 0));
+        save(SHIKI_KEY, shiki());
+        done.run();
+    }
+
+    private void next() {
+        if (busy || queue.isEmpty()) return;
+        busy = true;
+        m.ui.postDelayed(() -> queue.poll().run(), Shikimori.delay(lastEnd, now()));
+    }
+
+    // The plugin's route: search (imdb id, then title), choose, the xml, else the API's film. A miss is an entry of 0s.
+    private static ScoreCache.Entry askKp(String key, String title, String original, int year, String imdb) throws IOException {
+        int id = findKpId(key, title, original, year, imdb, false);
+        return id == 0 ? new ScoreCache.Entry(now(), 0, 0) : rate(key, id);
+    }
+
+    // online_mod.js find() (line ~19890): the imdb id's search, then the title's when it gave nothing; a balancer's id wants
+    // lenient: an imdb search that fails goes on to the title's (vcdn_search_imdb, line 20086), as the plugin does.
+    private static int findKpId(String key, String title, String original, int year, String imdb, boolean lenient) throws IOException {
+        JSONArray items = new JSONArray();
+        if (!imdb.isEmpty()) {
+            try {
+                items = KpRatings.items(obj(get(KpRatings.byImdbUrl(imdb), key, 15000)));
+            } catch (IOException e) {
+                if (!lenient || title.isEmpty()) throw e;
+                Log.w(Main.TAG, "kp imdb search", e);
+            }
+        }
+        if (items.length() == 0 && !title.isEmpty()) items = KpRatings.items(obj(get(KpRatings.byTitleUrl(title), key, 15000)));
+        return KpRatings.choose(items, imdb, original, title, year);
+    }
+
+    private static ScoreCache.Entry rate(String key, int id) throws IOException {
+        double[] r = null;
+        try {
+            r = KpRatings.xml(get(KpRatings.xmlUrl(id), null, 5000));
+        } catch (IOException e) {
+            Log.w(Main.TAG, "kp xml " + id, e);
+        }
+        if (r == null) r = KpRatings.details(obj(get(KpRatings.detailsUrl(id), key, 15000)));
+        return new ScoreCache.Entry(now(), r[0], r[1], id);
+    }
+
+    private static JSONObject obj(String s) throws IOException {
+        try {
+            return new JSONObject(s);
+        } catch (org.json.JSONException e) {
+            throw new IOException("unreadable answer", e);
+        }
+    }
+
+    private static String get(String url, String apiKey, int timeout) throws IOException {
+        HttpURLConnection c = Net.open(url, timeout);
+        if (apiKey != null) c.setRequestProperty("X-API-KEY", apiKey);
+        try {
+            int code = c.getResponseCode();
+            if (code >= 400) throw new Net.Status(code);
+            try (InputStream in = c.getInputStream()) {
+                return new String(Body.read(in, c.getContentLength()), StandardCharsets.UTF_8);
+            }
+        } finally {
+            c.disconnect();
+        }
+    }
+
+    // Tiles of other screens (Discover, a film's rows) whose tag is not the card: they are not Home's cards
+    private final Map<View, Home.Card> tracked = new java.util.WeakHashMap<>();
+
+    void track(View tile, Home.Card c) {
+        tracked.put(tile, c);
+    }
+
+    private final Set<String> animeCards = new HashSet<>(); // cards seen with the anime flag: want() asks Shikimori for them
+    private int detailing; // TMDB details being read to learn whether a poster is anime
+
+    // Plugin default mode "shiki": an anime poster's Shikimori score "SH 8.3" takes the TMDB star's place.
+    void posterChip(FrameLayout frame, Home.Card c) {
+        ScoreCache.Entry s = shiki().get(c.type() + "_" + c.id());
+        if (s != null && s.a() > 0) m.chip(frame, Gravity.BOTTOM | Gravity.END, "SH " + ScoreCache.text(s.a()), 0xffffffff, 0xb3000000);
+    }
+
+    // A poster on the screen. A card of unknown anime-ness (the worker's) costs one small TMDB read (a non-anime is
+    // remembered for the run only); then Shikimori's queue (one at a time, capped).
+    void want(ImageView p) {
+        ViewParent f = p.getParent(), tile = f == null || f.getParent() == null ? null : f.getParent().getParent();
+        if (!(f instanceof FrameLayout frame) || !(tile instanceof View t)
+            || (t.getTag() instanceof Home.Card h ? h : tracked.get(t)) == null) return;
+        Home.Card c = t.getTag() instanceof Home.Card h ? h : tracked.get(t);
+        String k = c.type() + "_" + c.id();
+        if (Boolean.TRUE.equals(c.anime())) animeCards.add(k); // the billboard (Hero asks with anime false) follows
+        if (detailing >= 2 || queue.size() >= QUEUE) return;
+        if (shiki().containsKey(k) || !asked.add("po" + k)) return;
+        if (c.anime() != null) { // the card knows (TMDB's language and genres): no details read
+            if (c.anime()) want(c.type(), c.id(), c.name(), "", Shikimori.yearOf(c.year()), "", true, l -> posterChip(frame, c));
+            return;
+        }
+        detailing++;
+        boolean tv = "tv".equals(c.type());
+        m.lookup(() -> {
+            String original = "";
+            boolean anime = false;
+            try {
+                String o = Shikimori.animeOriginal(obj(get(Workerless.API + c.type() + "/" + c.id() + "?language="
+                    + Workerless.LANG + "&api_key=" + Workerless.key(), null, 10000)), tv);
+                anime = o != null;
+                original = anime ? o : "";
+            } catch (Exception e) {
+                Log.w(Main.TAG, "poster " + k, e);
+                m.ui.post(() -> {
+                    detailing--;
+                    asked.remove("po" + k); // asked again at a later window update
+                });
+                return;
+            }
+            boolean isAnime = anime;
+            String orig = original;
+            m.ui.post(() -> {
+                detailing--;
+                if (!isAnime) return; // a miss stays in `asked` for the run: not written to the persisted Shikimori cache
+                if (queue.size() >= QUEUE) asked.remove("po" + k); // asked again at a later window update
+                else want(c.type(), c.id(), c.name(), orig, Shikimori.yearOf(c.year()), "", true, l -> posterChip(frame, c));
+            });
+        });
+    }
+}

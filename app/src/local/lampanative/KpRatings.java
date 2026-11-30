@@ -1,0 +1,161 @@
+package local.lampanative;
+
+import java.util.ArrayList;
+import java.util.List;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
+import java.util.stream.Collectors;
+import org.json.JSONArray;
+import org.json.JSONObject;
+
+/**
+ * КП and IMDb ratings, ported from nb557.github.io/plugins/rating.js: kinopoiskapiunofficial.tech finds the
+ * Kinopoisk id (by imdb id, else by title), rating.kinopoisk.ru/{id}.xml gives both ratings without a key, and the
+ * API's films/{id} is the fallback. The API needs an X-API-KEY (the plugin carries one, not copied here): it comes
+ * from the "kp_key" setting. No android.* here (KpRatingsTest).
+ */
+final class KpRatings {
+    private KpRatings() {}
+
+    static final String API = "https://kinopoiskapiunofficial.tech/";
+    static final String XML = "https://rating.kinopoisk.ru/";
+    static final long TTL = 24L * 60 * 60 * 1000;
+    static final int MAX = 500;
+
+    private static final String[] ORIG = {"orig_title", "nameOriginal"}, EN = {"en_title", "nameEn"},
+        RU = {"title", "ru_title", "nameRu"}, IMDB_ID = {"imdb_id", "imdbId"}; // `c.imdb_id || c.imdbId`
+
+    // online_mod.js cleanTitle (line 19804): JS \s also holds the no-break space and its kin, which Java's \s does not.
+    static String cleanTitle(String s) {
+        return s.replaceAll("[\\t\\n\\x0B\\f\\r \\u00a0\\u1680\\u2000-\\u200a\\u2028\\u2029\\u202f\\u205f\\u3000\\ufeff.,:;’'`!?]+", " ").trim();
+    }
+
+    static String searchTitle(String s) {
+        return cleanTitle(s).replaceAll("^[ /\\\\]+", "").replaceAll("[ /\\\\]+$", "").replaceAll("\\+( *[+/\\\\])+", "+")
+            .replaceAll("([+/\\\\] *)+\\+", "+").replaceAll("( *[/\\\\]+ *)+", "+");
+    }
+
+    static String normalize(String s) {
+        return cleanTitle(s.toLowerCase(java.util.Locale.ROOT).replaceAll("[\\-\\u2010-\\u2015\\u2E3A\\u2E3B\\uFE58\\uFE63\\uFF0D]+", "-")
+            .replace('ё', 'е'));
+    }
+
+    static String byImdbUrl(String imdb) {
+        return API + "api/v2.2/films?imdbId=" + ScoreCache.enc(imdb);
+    }
+
+    static String byTitleUrl(String title) {
+        return API + "api/v2.1/films/search-by-keyword?keyword=" + ScoreCache.enc(searchTitle(title));
+    }
+
+    static String detailsUrl(int kpId) {
+        return API + "api/v2.2/films/" + kpId;
+    }
+
+    static String xmlUrl(int kpId) {
+        return XML + kpId + ".xml";
+    }
+
+    // The candidates of a search answer: its "items" (by imdb id) or "films" (by title), none: empty.
+    static JSONArray items(JSONObject answer) {
+        JSONArray a = answer.optJSONArray("items");
+        if (a != null && a.length() > 0) return a;
+        a = answer.optJSONArray("films");
+        return a != null ? a : new JSONArray();
+    }
+
+    private static String first(JSONObject o, String[] keys) {
+        for (String k : keys) {
+            if (o.opt(k) instanceof String s && !s.isEmpty()) return s;
+        }
+        return null;
+    }
+
+    private static boolean any(JSONObject o, String want, boolean equal) {
+        String w = normalize(want);
+        for (String[] keys : new String[][] {ORIG, EN, RU}) {
+            String s = first(o, keys);
+            if (s != null && (equal ? normalize(s).equals(w) : normalize(s).contains(w))) return true;
+        }
+        return false;
+    }
+
+    // postprocess() of online_mod.js (line 19916): "1969-12-31" (a zero date) counts as none, and then the year field is read.
+    private static int year(JSONObject c) {
+        String start = c.opt("start_date") instanceof String s && !s.equals("1969-12-31") ? s : "";
+        Object y = c.opt("year") == null || "1969-12-31".equals(c.opt("year")) ? "" : c.opt("year");
+        String d = !start.isEmpty() ? start : String.valueOf(y);
+        return Shikimori.yearOf(d);
+    }
+
+    private static boolean has(String s) {
+        return s != null && !s.isEmpty();
+    }
+
+    // chooseFilm of the plugin: narrow by imdb id, original title, shown title and year, and take the one left only
+    // when it is sure (found by imdb id, or a title that equals and a year within one). 0: no answer, no rating.
+    static int choose(JSONArray all, String imdb, String original, String title, int year) {
+        List<JSONObject> cards = new ArrayList<>();
+        for (int i = 0; i < all.length(); i++) {
+            if (all.optJSONObject(i) != null) cards.add(all.optJSONObject(i));
+        }
+        if (cards.isEmpty()) return 0;
+        boolean sure = false, byImdb = false;
+        if (has(imdb)) {
+            List<JSONObject> t = cards.stream().filter(c -> imdb.equals(first(c, IMDB_ID))).collect(Collectors.toList());
+            if (!t.isEmpty()) {
+                cards = t;
+                sure = byImdb = true;
+            }
+        }
+        for (String w : new String[] {original, title}) {
+            if (!has(w)) continue;
+            List<JSONObject> t = cards.stream().filter(c -> any(c, w, false)).collect(Collectors.toList());
+            if (!t.isEmpty()) {
+                cards = t;
+                sure = true;
+            }
+        }
+        if (cards.size() > 1 && year != 0) {
+            List<JSONObject> t = cards.stream().filter(c -> year(c) == year).collect(Collectors.toList());
+            if (t.isEmpty()) t = cards.stream().filter(c -> year(c) != 0 && Math.abs(year(c) - year) <= 1).collect(Collectors.toList());
+            if (!t.isEmpty()) cards = t;
+        }
+        if (cards.size() == 1 && sure && !byImdb) {
+            JSONObject c = cards.get(0);
+            if (year != 0 && year(c) != 0) sure = Math.abs(year(c) - year) <= 1;
+            if (sure) sure = (has(original) && any(c, original, true)) || (has(title) && any(c, title, true));
+        }
+        if (cards.size() != 1 || !sure) return 0;
+        JSONObject c = cards.get(0);
+        for (String k : new String[] {"kp_id", "kinopoisk_id", "kinopoiskId", "filmId"}) {
+            if (c.optInt(k) > 0) return c.optInt(k);
+        }
+        return 0;
+    }
+
+    // films/{id} -> {kp, imdb}; a missing or null rating is 0.
+    static double[] details(JSONObject d) {
+        return new double[] {num(d.opt("ratingKinopoisk")), num(d.opt("ratingImdb"))};
+    }
+
+    private static double num(Object o) {
+        return o instanceof Number n && !Double.isNaN(n.doubleValue()) ? n.doubleValue() : 0;
+    }
+
+    private static final Pattern KP = Pattern.compile("<kp_rating[^>]*>([^<]*)<"), IMDB = Pattern.compile("<imdb_rating[^>]*>([^<]*)<");
+
+    // rating.kinopoisk.ru/{id}.xml -> {kp, imdb}, or null when it is not a rating answer (then films/{id} is asked).
+    static double[] xml(String s) {
+        return s.contains("<rating>") ? new double[] {tag(KP, s), tag(IMDB, s)} : null;
+    }
+
+    private static double tag(Pattern p, String s) {
+        Matcher m = p.matcher(s);
+        try {
+            return m.find() ? Math.max(0, Double.parseDouble(m.group(1).trim())) : 0;
+        } catch (NumberFormatException e) {
+            return 0;
+        }
+    }
+}

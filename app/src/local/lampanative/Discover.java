@@ -2,11 +2,10 @@ package local.lampanative;
 
 import static local.lampanative.Net.*;
 
-import android.graphics.Color;
 import android.graphics.Typeface;
 import android.util.Log;
 import android.view.View;
-import android.widget.HorizontalScrollView;
+import android.view.ViewGroup;
 import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
@@ -15,44 +14,99 @@ import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.function.Consumer;
+import java.util.function.IntFunction;
 
 // A genre with filters: its name, the filters as pills (OK: a sheet of choices, or a
 // switch), what they show in words, then the posters 5 a line, 20 more as focus nears the end (the worker's
 // /discover; what you watched hidden here). Surprise me opens one shown, at random.
 final class Discover extends Main.Part {
-    final String genre;
+    final String title;
+    String genre;
     Person.Filters f = Person.Filters.START;
     boolean hide = true;
     final List<ImageView> pics = new ArrayList<>();
     final List<Home.Card> shown = new ArrayList<>();
-    final LinearLayout grid = new LinearLayout(m), pills = m.ux.line();
+    final LinearLayout grid = new LinearLayout(m), pills = m.ux.line(), pills2 = m.ux.line();
     final TextView words = m.ux.text("", 15, 0xff9a9a9a);
-    TextView type, years, country, score, sort, watched;
+    TextView type, genrePill, years, country, score, sort, watched;
     View level;
     LinearLayout last; // the grid's line being filled
     int page, pages, asked; // pages read and how many there are; asked: an answer for older filters is dropped
     boolean loading;
+    IntFunction<String> urls; // the Filter screen's page: its own TMDB request, no pills (the filter is its sheet)
+    boolean urlsTv;
+    boolean mixed; // films and series in one answer (Releases)
 
     Discover(Main m, String genre) {
+        this(m, genre, genre, genre.equals("Kids") ? new Person.Filters(true, "", "", "", "best") : Person.Filters.START);
+    }
+
+    Discover(Main m, String title, String genre, Person.Filters start) {
         super(m);
+        this.title = title;
         this.genre = genre;
-        if (genre.equals("Kids")) f = new Person.Filters(true, "", "", "", "best"); // TMDB's Kids: series only
+        this.f = start;
+    }
+
+    // The Filter's result: title, what it asked in words, the page → TMDB discover URL, series or films.
+    Discover(Main m, String title, String line, IntFunction<String> urls, boolean tv) {
+        super(m);
+        this.title = title;
+        this.genre = "";
+        this.urls = urls;
+        this.urlsTv = tv;
+        this.hide = false; // the core's Filter shows everything
+        words.setText(line);
+    }
+
+    // Releases: one page of mixed TMDB cards, CUB's list.
+    static Discover releases(Main m) {
+        Discover d = new Discover(m, "Releases", "New digital releases", MenuLists::releasesUrl, false);
+        d.mixed = true;
+        return d;
     }
 
     void show() {
         ScrollView sv = new ScrollView(m);
         sv.setSmoothScrollingEnabled(false);
-        sv.setTag("genre " + genre); // backTo
+        sv.setTag("genre " + title); // backTo
         LinearLayout column = new LinearLayout(m);
         column.setOrientation(LinearLayout.VERTICAL);
-        int pad = m.dp(60);
-        column.setPadding(pad - m.halo, m.dp(36), pad, pad); // the posters' halos (strip())
-        TextView head = m.ux.text(genre, 36, Color.WHITE);
-        head.setTypeface(m.medium);
-        head.setPadding(m.halo, 0, 0, 0);
-        column.addView(head);
-        pills.setPadding(m.halo, m.dp(14), 0, 0);
-        type = pill("", v -> set(new Person.Filters(!f.series(), f.years(), f.country(), f.score(), f.sort())));
+        int pad = m.dp(24); // Home's rows' margin
+        column.setPadding(pad - m.halo, m.hero.headH() + m.dp(8), pad, pad); // the posters' halos (strip())
+        column.setClipChildren(false); // a focused card grows past its place (Ui.strip does the same)
+        sv.setClipChildren(false);
+        sv.setClipToPadding(false);
+        grid.setClipChildren(false);
+        sv.setBackground(m.hero.ground());
+        m.hero.head(sv, title); // the screen's title is in the head bar
+        pills.setPadding(m.halo, m.dp(6), 0, 0);
+        pills2.setPadding(m.halo, m.dp(8), 0, 0);
+        if (urls != null) {
+            words.setPadding(m.halo + m.dp(4), m.dp(10), 0, m.dp(6));
+            column.addView(words);
+            grid.setOrientation(LinearLayout.VERTICAL);
+            column.addView(grid);
+            sv.addView(column);
+            level = sv;
+            m.pushLevel(sv, "", pics, false);
+            reload();
+            return;
+        }
+        type = pill("", v -> {
+            // no id for this genre on the other kind (Lampa lists them apart): Any on the menu's pages, no switch on a genre's own
+            if (!genre.isEmpty() && !Person.Filters.has(genre, !f.series())) {
+                if (genrePill == null) return;
+                genre = "";
+            }
+            set(new Person.Filters(!f.series(), f.years(), f.country(), f.score(), f.sort()));
+        });
+        if (genre.isEmpty()) { // Catalog / Movies / Series from the side menu: let the viewer pick a genre too
+            genrePill = pill("", v -> choose("Genre", genres(), genre, g -> {
+                genre = g;
+                set(f);
+            }));
+        }
         years = pill("", v -> choose("Years", Person.Filters.YEARS, f.years(),
             x -> set(new Person.Filters(f.series(), x, f.country(), f.score(), f.sort()))));
         String[][] countries = new String[Person.Filters.COUNTRIES.length][];
@@ -73,11 +127,8 @@ final class Discover extends Main.Part {
         pill("Surprise me", v -> {
             if (!shown.isEmpty()) m.filmPage.showFilm(shown.get((int) (Math.random() * shown.size())), null);
         });
-        HorizontalScrollView bar = new HorizontalScrollView(m); // seven pills are wider than the screen
-        bar.setHorizontalScrollBarEnabled(false);
-        bar.setSmoothScrollingEnabled(false);
-        bar.addView(pills);
-        column.addView(bar);
+        column.addView(pills);
+        column.addView(pills2); // the pills past the fifth: a second line, so none is cut at the edge
         words.setPadding(m.halo + m.dp(4), m.dp(10), 0, m.dp(6));
         column.addView(words);
         grid.setOrientation(LinearLayout.VERTICAL);
@@ -97,8 +148,9 @@ final class Discover extends Main.Part {
         p.setMinHeight(m.dp(40));
         p.setPadding(m.dp(16), 0, m.dp(16), 0);
         LinearLayout.LayoutParams lp = Ui.wrap();
-        if (pills.getChildCount() > 0) lp.setMarginStart(m.dp(8));
-        pills.addView(p, lp);
+        LinearLayout line = pills.getChildCount() < 5 ? pills : pills2;
+        if (line.getChildCount() > 0) lp.setMarginStart(m.dp(8));
+        line.addView(p, lp);
         return p;
     }
 
@@ -113,16 +165,29 @@ final class Discover extends Main.Part {
         }
     }
 
+    // The genre sheet's choices: only the ones the current kind has.
+    private String[][] genres() {
+        List<String[]> all = new ArrayList<>();
+        all.add(new String[] {"", "Any"});
+        for (String g : Search.GENRES) if (Person.Filters.has(g, f.series())) all.add(new String[] {g, g});
+        return all.toArray(new String[0][]);
+    }
+
     // New filters: the pills say them, the posters again from page 1.
     void set(Person.Filters to) {
         f = to;
         type.setText(f.series() ? "Series" : "Films");
+        if (genrePill != null) genrePill.setText("Genre: " + (genre.isEmpty() ? "Any" : genre));
         years.setText("Years: " + Person.Filters.label(Person.Filters.YEARS, f.years()));
         country.setText("Country: " + Person.Filters.country(f.country()));
         score.setText("Score: " + Person.Filters.label(Person.Filters.SCORES, f.score()));
         sort.setText("Sort: " + Person.Filters.label(Person.Filters.SORTS, f.sort()));
         watched.setText("Watched: " + (hide ? "Hidden" : "Shown"));
         words.setText(f.line(hide));
+        reload();
+    }
+
+    private void reload() {
         asked++;
         page = 0;
         pages = 1;
@@ -131,6 +196,7 @@ final class Discover extends Main.Part {
         grid.removeAllViews();
         pics.clear();
         last = null;
+        win = -1;
         m.pix.collectSoon();
         more();
     }
@@ -140,24 +206,30 @@ final class Discover extends Main.Part {
         if (loading || page >= pages) return;
         loading = true;
         int ask = asked, n = page + 1;
-        String url = f.url(genre, n);
+        boolean direct = urls != null || Home.worker.isEmpty() || genre.isEmpty();
+        String url = TmdbGuard.clean(urls != null ? urls.apply(n) : direct ? f.tmdbUrl(genre, n) : f.url(genre, n));
+        boolean tv = urls != null ? urlsTv : f.series();
         m.async(() -> {
             try {
-                Person.Found found = Person.Found.parse(new String(read(url), StandardCharsets.UTF_8));
+                String body = new String(read(url), StandardCharsets.UTF_8);
+                Person.Found found = mixed ? MenuLists.releases(body) : direct ? Person.Found.parseTmdb(body, tv) : Person.Found.parse(body);
                 m.ui.post(() -> {
                     if (ask != asked || !m.alive(level)) return;
                     loading = false;
                     page = n;
                     pages = found.pages();
                     add(found.cards());
+                    if (urls != null && level.findFocus() == null && last != null && last.getChildCount() > 0) {
+                        ((LinearLayout) grid.getChildAt(0)).getChildAt(0).requestFocus(); // no pills to take it
+                    }
                     if (grid.getChildCount() < 3) more(); // what you watched hid most: a screenful more
-                    if (shown.isEmpty() && page >= pages) words.setText(f.line(hide) + ". Nothing found.");
+                    if (shown.isEmpty() && page >= pages) words.setText(words.getText() + (urls != null ? " · Nothing found." : ". Nothing found."));
                 });
             } catch (Exception e) {
                 Log.w(Main.TAG, "discover " + url, e);
                 boolean none = e instanceof Status st && st.code == 404; // no such genre for films (Kids)
                 m.ui.post(() -> {
-                    if (ask != asked) return;
+                    if (ask != asked || !m.alive(level)) return;
                     loading = false;
                     if (shown.isEmpty()) words.setText(none ? "TMDB has no " + (f.series() ? "series" : "films")
                         + " in " + genre + "." : "TMDB didn't answer. Change a filter to try again.");
@@ -166,22 +238,76 @@ final class Discover extends Main.Part {
         });
     }
 
+    // A grid line's cards: kept on the line, and on its stub while the line's views are gone.
+    private record Cards(List<Home.Card> list) {}
+
+    private int win = -1; // the grid line the live window was last centred on
+    private static final int NEAR = 6, STEP = 3; // lines kept built either side of focus; how far focus goes before the window moves
+
     void add(List<Home.Card> cards) {
+        int perRow = Math.max(5, (m.getResources().getDisplayMetrics().widthPixels - m.dp(48)) / (m.cardW + m.gap));
         for (Home.Card c : cards) {
+            if (!TmdbGuard.has(c.poster())) continue; // no poster: no card, no request for ".../w300null"
             if (hide && m.cub.watched(Timeline.card(c))) continue;
-            if (last == null || last.getChildCount() == 5) {
-                last = m.ux.line();
-                LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-2, -2);
-                lp.topMargin = m.dp(8);
-                grid.addView(last, lp);
+            if (last == null || last.getChildCount() == perRow) {
+                last = line(new Cards(new ArrayList<>()));
+                grid.addView(last, new LinearLayout.LayoutParams(-2, -2));
             }
-            View card = m.filmPage.filmCard(c, pics);
-            LinearLayout in = last;
-            card.setOnFocusChangeListener((v, focused) -> { // near the end: the next page
-                if (focused && grid.indexOfChild(in) >= grid.getChildCount() - 2) more();
-            });
-            last.addView(card);
+            ((Cards) last.getTag()).list().add(c);
+            last.addView(card(last, c));
             shown.add(c);
+        }
+    }
+
+    private LinearLayout line(Cards held) {
+        LinearLayout line = m.ux.line();
+        line.setClipChildren(false);
+        line.setPadding(0, m.dp(8), 0, m.dp(8));
+        line.setTag(held);
+        return line;
+    }
+
+    private View card(LinearLayout in, Home.Card c) {
+        View card = m.filmPage.filmCard(c, pics);
+        card.setOnFocusChangeListener((v, focused) -> {
+            if (!focused) return;
+            int at = grid.indexOfChild(in);
+            if (at >= grid.getChildCount() - 2) more(); // near the end: the next page
+            window(at);
+        });
+        return card;
+    }
+
+    // Long grids never recycled: 3000 views and 6 MB more heap after 40 rows. Lines far from focus become an empty
+    // view of the same height (the scroll position and Back do not move) and are built again from their cards when
+    // focus comes back; focus is never inside a line that goes.
+    private void window(int at) {
+        if (win >= 0 && Math.abs(at - win) < STEP) return;
+        win = at;
+        for (int i = 0; i < grid.getChildCount(); i++) {
+            View v = grid.getChildAt(i);
+            boolean near = Math.abs(i - at) <= NEAR;
+            if (near && !(v instanceof LinearLayout) && v.getTag() instanceof Cards held) {
+                LinearLayout line = line(held);
+                for (Home.Card c : held.list()) line.addView(card(line, c));
+                grid.removeViewAt(i);
+                grid.addView(line, i, new LinearLayout.LayoutParams(-2, -2));
+            } else if (!near && v instanceof LinearLayout line && line != last && line.getHeight() > 0 && line.findFocus() == null
+                && line.getTag() instanceof Cards held) {
+                for (int k = 0; k < line.getChildCount(); k++) drop(line.getChildAt(k));
+                View stub = new View(m);
+                stub.setTag(held);
+                grid.removeViewAt(i);
+                grid.addView(stub, i, new LinearLayout.LayoutParams(1, line.getHeight()));
+            }
+        }
+    }
+
+    // A card going: its pictures leave the poster window's list.
+    private void drop(View v) {
+        if (v instanceof ImageView p) pics.remove(p);
+        else if (v instanceof ViewGroup g) {
+            for (int i = 0; i < g.getChildCount(); i++) drop(g.getChildAt(i));
         }
     }
 }

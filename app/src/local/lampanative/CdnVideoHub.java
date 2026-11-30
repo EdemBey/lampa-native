@@ -1,0 +1,86 @@
+package local.lampanative;
+
+import java.io.IOException;
+import java.net.HttpURLConnection;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Map;
+import java.util.concurrent.ConcurrentHashMap;
+import org.json.JSONException;
+import org.json.JSONObject;
+
+/**
+ * CDNVideoHub, the plugin's balancer on the public player API (no key): a playlist by the title's Kinopoisk id names
+ * the voices (and a series' episodes), a video by its id gives VK's mp4 links. A row is a voice; link() asks the video.
+ */
+final class CdnVideoHub implements Online.Provider {
+    private static volatile String problem;
+    // Each asked video's qualities (by the row's video id), for the player's menu.
+    private static final Map<String, List<Online.Track>> KEPT = new ConcurrentHashMap<>();
+
+    @Override
+    public String name() {
+        return CdnVideoHubRows.NAME;
+    }
+
+    // The plugin searches by the card's Kinopoisk id, not by a name.
+    @Override
+    public List<Online.Row> find(String title, int season, int episode) {
+        return List.of();
+    }
+
+    @Override
+    public List<Online.Row> find(Film film, Home.Card card, int season, int episode) {
+        problem = null;
+        List<Online.Row> rows = new ArrayList<>();
+        int kp = KpId.resolve(card.type(), card.id(), film.name(), film.original(), CdnVideoHubRows.year(card.year()), film.imdb());
+        if (kp <= 0) return rows; // no sure Kinopoisk id: the balancer is asked by nothing else
+        try {
+            Net.Answer a = get(CdnVideoHubRows.playlistUrl("" + kp), false);
+            rows = CdnVideoHubRows.rows(CdnVideoHubRows.playlist(a.code(), a.body()), season, episode, film.name());
+        } catch (IOException | JSONException e) {
+            problem = CdnVideoHubRows.DOWN;
+        }
+        return rows;
+    }
+
+    private static Net.Answer get(String url, boolean video) throws IOException {
+        HttpURLConnection c = Net.open(url, 10000);
+        c.setRequestProperty("User-Agent", CdnVideoHubRows.UA);
+        // line 13120: the plugin sends both empty; the video answers 403 to that, see VIDEO_ORIGIN
+        c.setRequestProperty("Origin", video ? CdnVideoHubRows.VIDEO_ORIGIN : "");
+        c.setRequestProperty("Referer", video ? CdnVideoHubRows.VIDEO_ORIGIN + "/" : "");
+        return Net.send(c, null, null);
+    }
+
+    @Override
+    public String problem() {
+        return problem;
+    }
+
+    @Override
+    public List<Online.Track> qualities(Online.Row row) {
+        List<Online.Track> k = KEPT.get(row.url());
+        return k == null ? List.of() : k;
+    }
+
+    // getStream(): the video's links, the best first; the VK CDN asks for nothing else.
+    @Override
+    public String link(Online.Row row) {
+        problem = null;
+        try {
+            Net.Answer a = get(CdnVideoHubRows.videoUrl(row.url()), true);
+            if (a.code() >= 400) throw new IOException("HTTP " + a.code());
+            List<Online.Track> q = CdnVideoHubRows.qualities(new JSONObject(a.body()));
+            if (q.isEmpty()) {
+                problem = CdnVideoHubRows.NO_LINK;
+                return null;
+            }
+            KEPT.put(row.url(), q);
+            return q.get(0).url();
+        } catch (IOException | JSONException e) {
+            problem = CdnVideoHubRows.DOWN;
+            return null;
+        }
+    }
+}

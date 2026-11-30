@@ -3,7 +3,8 @@
 An unofficial native Android TV app in the spirit of [Lampa](https://github.com/yumata/lampa): browse films and
 series from TMDB, pick a release, and play it from your TorBox account in
 [DDD player](https://github.com/usmanec/dddplayer). Built for a Fire TV Stick 4K (Android 11, 1.7 GB RAM), so it
-uses as little memory and CPU as it can: plain Java views, no libraries, no Gradle.
+uses as little memory and CPU as it can: plain Java views, no Gradle, no libraries but two small ones (okhttp and okio, for the player's edge socket; see
+[Third-party software](#third-party-software)).
 
 <p>
   <img src="docs/home.jpg" width="49%" alt="Home: TMDB rows with scores">
@@ -14,7 +15,7 @@ Measured on the stick (the same 39 remote presses; details in [docs/measurements
 
 | | Lampa (web app) | Lampa Native |
 |---|---|---|
-| Memory on Home | 386–417 MB | 25–32 MB (software drawing), 55–76 MB (GPU) |
+| Memory on Home | 386–417 MB | 55–80 MB (GPU drawing, the default), 25–32 MB (software drawing) |
 | CPU while scrolling | 6–14 % | 3–11 % |
 | CPU idle on a screen | 3–8 % | 0 % |
 
@@ -60,11 +61,18 @@ TV: Lampa Native ──https──▶ your worker (Cloudflare Workers, free plan
 ```
 
 The TV does as little as it can: the worker merges each screen into one small JSON answer and holds the API keys
-(TMDB, TorBox, MDBList), so none is on the TV or in the APK. Everything is yours: you deploy the worker to your own
-Cloudflare account. Besides it, the app talks to TMDB's image server, CUB (sign-in), the streams addon directly when
-the addon refuses the worker (so its address must carry no key), the home server if your build has one, Cloudflare's
-speed test server when you run Settings → Speed test, GitHub (an APK from Releases only: the latest release, asked when
-Settings opens at most every four hours, and its APK when you press OK on Update), and whatever app opens YouTube links for trailers.
+(TMDB, TorBox, MDBList) for the screens that use it. Without a worker the app asks TMDB directly (Workerless) with the
+TMDB key Lampa's own app carries, fetched at run time like the others (the last good one stays if the fetch fails). Keys that the source plugins' own services
+need are fetched at run time and kept in the app's preferences, and the Filmix token is kept there too. Everything
+is yours: you deploy the worker to your own Cloudflare account. Besides it, the app talks to TMDB (api and image
+servers) and tmdb.cub.best, CUB (cub.red, cub.best: sign-in, sync, reactions), the streams addon directly when the
+addon refuses the worker (so its address must carry no key), the home server if your build has one, Cloudflare's
+speed test server when you run Settings → Speed test, GitHub (api.github.com for an APK from Releases only: the latest
+release, asked when Settings opens at most every four hours, and its APK when you press OK on Update), and whatever
+app opens YouTube links for trailers. The source plugins add their own hosts: rezka.ag, filmix.gg and
+filmixapp.cyou (Filmix's app API, plain http), kodik-api.com, obrut.show, Alloha and its CDN, plapi.cdnvideohub.com,
+api.anilibria.app, api.yani.tv, shikimori.io, kinopoiskapiunofficial.tech and rating.kinopoisk.ru, nb557.github.io,
+edembey.github.io, en.wikipedia.org, arm.haglund.dev and onomovie.ru.
 
 ## You need
 
@@ -106,8 +114,9 @@ Settings opens at most every four hours, and its APK when you press OK on Update
    takes them together and only while it has neither, so another app can't point it elsewhere; if one did first,
    the answer says `setup: kept <its worker>`. To connect again: `adb shell pm clear local.lampanative` first.
    Every request the app makes to the worker carries the token. Playing, sources, resume points, voice and TorBox's
-   account need it, and the film page (it spends the MDBList key); the other TMDB screens (home, seasons, person,
-   search, genres, discover) stay open, cached at Cloudflare's edge.
+   account need it, and the film page (it spends the MDBList key); the TMDB screens (home, seasons, person,
+   search, genres, discover, kids) also need the token (the worker answers 403 without it), and are cached at
+   Cloudflare's edge.
 
 4. **Optional:**
    - CUB: Settings → CUB account shows a code to confirm at cub.red. The worker serves only the CUB accounts you list:
@@ -132,7 +141,7 @@ Settings opens at most every four hours, and its APK when you press OK on Update
      (`imdb-ratings.py`), for a Mac at home; the plists say where the files go (the play
      token in `~/.lampa-intros/play_token`, the worker's address in `~/.lampa-intros/worker`). Voice search there
      runs Claude Code under your own sign-in, so check your plan allows it. Build the app with
-     `HOME_SERVER=<ip>:8790` (in `app/local.env`): it then talks plain http to that address only, signing each request
+     `HOME_SERVER=<ip>:8790` (in `app/local.env`): it then talks plain http to that address, besides the local-network and Filmix hosts listed in `app/res/xml/net.xml`, signing each request
      (time and body) with a key made from the play token, so a copy sniffed on the network can't be sent again. The
      server listens on the Mac's home-network address only (with a VPN owning the Mac's default route, set
      `LAMPA_BIND` to the `HOME_SERVER` address in `voice-claude.plist`).
@@ -179,7 +188,7 @@ ANDROID_SERIAL=<tv>:5555 tools/measure.sh local.lampanative   # memory, CPU and 
 - Logic lives in classes that import nothing from `android.*` and is tested on the computer's JVM first
   (`app/test`, `tools/TestRunner.java`); `Main.java` and its screens (`FilmPage`, `SourcesScreen`, `Settings`,
   `History`, `VoiceSearch`, `Year`, `Playback`, `Posters`, `Discover`, `Episodes`, `RatingsScreen`, `SearchScreen`, `SignIn`, `KidsScreen`, each a `Main.Part`; `AskActivity`, over the player) are the view glue, `Net.java` the HTTP.
-- Every change keeps to [PLAN.md](PLAN.md)'s budgets and design rules (no libraries, no animations, nothing kept in
+- Every change keeps to [PLAN.md](PLAN.md)'s budgets and design rules (no libraries beyond okhttp and okio, no animations, nothing kept in
   memory while the player plays) and is measured on a real stick. [docs/measurements.md](docs/measurements.md) is the log of every measurement.
 - The worker: `worker/cloudflare-worker.js`, tests in `worker/native.test.js` (`node --test`, fetch mocked).
 - `tools/emulator.sh` runs an Android TV emulator shaped like the stick, for looking at screens.
@@ -190,7 +199,8 @@ through GitHub's security advisories, not in an issue.
 ## Disclaimer
 
 Lampa Native is not made by, affiliated with or endorsed by Lampa, CUB, TorBox, Stremio, Torrentio, DDD player or
-TMDB. It hosts no media and has no built-in source: it shows what the services you configure return, through a
+TMDB. It hosts no media and hosts no built-in stream list: it shows what the services you configure and its eight source plugins (Alloha, Kodik,
+HDrezka, Filmix, FanSerials, CDNVideoHub, AniLibria, Turbo) return, through a
 worker you deploy yourself. You are responsible for what you watch and for following the law where you live and the
 terms of the services you use. CUB's API is undocumented and may change; the app signs in to it as Lampa's device
 login does.
@@ -204,3 +214,9 @@ personal, non-commercial use.
 ## License
 
 [MIT](LICENSE)
+
+## Third-party software
+
+Every APK carries [okhttp](https://square.github.io/okhttp/) 3.12.13 and [okio](https://github.com/square/okio)
+1.17.5, both Apache-2.0 (Copyright Square, Inc.); `tools/check.sh` downloads and checks them into `tools/lib`
+(git-ignored).

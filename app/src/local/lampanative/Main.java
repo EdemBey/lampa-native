@@ -9,8 +9,15 @@ import android.content.Context;
 import android.content.Intent;
 import android.content.SharedPreferences;
 import android.content.pm.PackageManager;
+import android.graphics.Canvas;
 import android.graphics.Color;
+import android.graphics.ColorFilter;
+import android.graphics.LinearGradient;
 import android.graphics.Paint;
+import android.graphics.Rect;
+import android.graphics.Shader;
+import android.graphics.drawable.ColorDrawable;
+import android.graphics.drawable.Drawable;
 import android.graphics.PixelFormat;
 import android.graphics.Typeface;
 import android.graphics.drawable.GradientDrawable;
@@ -23,11 +30,13 @@ import android.os.Process;
 import android.text.SpannableStringBuilder;
 import android.text.Spanned;
 import android.text.TextUtils;
+import android.text.style.ForegroundColorSpan;
 import android.util.Log;
 import android.view.Gravity;
 import android.view.KeyEvent;
 import android.view.View;
 import android.view.ViewGroup;
+import android.view.ViewTreeObserver;
 import android.view.WindowManager;
 import android.widget.FrameLayout;
 import android.widget.ImageView;
@@ -78,10 +87,17 @@ public class Main extends Activity {
     static final String BACKDROP = "https://image.tmdb.org/t/p/w1280";
     static final String STILL = "https://image.tmdb.org/t/p/w300"; // an episode's 300×169 = 150×84 dp at density 2
     static final String TILE = "https://image.tmdb.org/t/p/w780"; // a Continue tile: decoded at half size, 390×219
-    static final int SURFACE = 0xff1d1f20; // the screens' ground: picture corners and the backdrop's fades go to it
+    static final int SURFACE = Theme.bg(); // the screens' ground: picture corners and the backdrop's fades go to it
     static final int[] FOCUSED = {android.R.attr.state_focused};
 
     final ExecutorService pool = Executors.newFixedThreadPool(3); // one core left for the UI thread
+    // Lookups that can wait on a slow server (the billboard's card, ratings, badges: lookup(), lookupLoad()): their own two
+    // threads, so poster decoding on the pool never queues behind them.
+    final ExecutorService lookups = Executors.newFixedThreadPool(2, r -> {
+        Thread th = new Thread(r, "lookup");
+        th.setPriority(Thread.NORM_PRIORITY - 1);
+        return th;
+    });
     // Backdrop preloads go one at a time on a low-priority thread, so posters coming on screen aren't stuck behind a
     // 300 KB download.
     final ExecutorService background = Executors.newSingleThreadExecutor(r -> {
@@ -108,7 +124,12 @@ public class Main extends Activity {
     final FilmNotes filmNotes = new FilmNotes(this); // Did you know, the ending explained, the parents' note
     final Playback playback = new Playback(this); // OK on a source: the link, DDD, its answer
     final Posters pix = new Posters(this); // pictures: window, load, drop, Pic
+    final SeasonBadges seasons = new SeasonBadges(this); // a series poster's "S2 5/10"
+    final ExtraScores extra = new ExtraScores(this); // КП / IMDb / Shiki beside TMDB's score
     final Ui ux = new Ui(this); // widgets: text, buttons, rows, sheets, tiles
+    final Snow snow = new Snow(this); // falling snow, and caps on the posters (plugin/snow.js)
+    final Hero hero = new Hero(this); // billboard over Home's rows (preset full)
+    final MenuScreens menus = new MenuScreens(this); // the side menu's Favorites, Persons and Filter
     final List<ImageView> posters = new ArrayList<>(); // Home's
     List<ImageView> pictures = List.of(); // the page's top level's: its poster, photos, collection posters
     // Bumped when another level is shown: a load queued for one not shown any more skips its download.
@@ -198,8 +219,17 @@ public class Main extends Activity {
     // is logged and the screen keeps what it has. After onDestroy (the pool is shut down) a running task's late post
     // can still reach a loader (loadMine after a grade saved): nothing is asked then.
     void async(Runnable task) {
+        run(pool, task);
+    }
+
+    // async() for a lookup: on the lookups' threads, not the posters'.
+    void lookup(Runnable task) {
+        run(lookups, task);
+    }
+
+    private void run(ExecutorService on, Runnable task) {
         if (pool.isShutdown()) return;
-        pool.execute(() -> {
+        on.execute(() -> {
             try {
                 task.run();
             } catch (Throwable t) { // NOPMD: the point
@@ -213,11 +243,20 @@ public class Main extends Activity {
     // If work throws, `what` and the exception are logged and fail runs, under the same check. Every loader wrote this
     // try, post and alive() again.
     <T> void load(View level, String what, Callable<T> work, Consumer<T> ok, Runnable fail) {
-        async(() -> {
+        load(pool, level, what, work, ok, fail);
+    }
+
+    // load() on the lookups' threads.
+    <T> void lookupLoad(View level, String what, Callable<T> work, Consumer<T> ok, Runnable fail) {
+        load(lookups, level, what, work, ok, fail);
+    }
+
+    private <T> void load(ExecutorService on, View level, String what, Callable<T> work, Consumer<T> ok, Runnable fail) {
+        run(on, () -> {
             T got;
             try {
                 got = work.call();
-            } catch (Exception e) {
+            } catch (Throwable e) { // NOPMD: an Error must still reach fail (asking flags clear there)
                 Log.w(TAG, what, e);
                 ui.post(() -> {
                     if (level == null || alive(level)) fail.run();
@@ -249,9 +288,10 @@ public class Main extends Activity {
 
     @Override
     protected void onCreate(Bundle saved) {
-        // The manifest draws in software (the default); the GPU is switched on here when Settings
-        // choose it (Android can switch a window's GPU on, never off). Software: about a third of the memory, ~30 ms
-        // more a scroll step.
+        // The manifest draws in software; the GPU (the default since 2026-11-30) is switched on here unless Settings
+        // chose software (Android can switch a window's GPU on, never off). On the owner's box (Amlogic, 4 cores):
+        // software takes ~90% of a core on the UI thread, a frame every ~300 ms; GPU ~10% and 33 ms. Software keeps
+        // about a third of the memory (PSS 74 MB GPU).
         soft = software();
         kids = settings().getBoolean("kids", false);
         if (!soft) {
@@ -263,8 +303,12 @@ public class Main extends Activity {
         // still composed by the display hardware. (The GPU renderer keeps 32-bit surfaces whatever is asked: the log.)
         if (soft) getWindow().setFormat(PixelFormat.RGB_565);
         super.onCreate(saved);
+        Theme.load(this);
+        // The ground is the window's, once: Home's own was a second full-screen fill under the backdrop (GPU drawing).
+        if (!soft) getWindow().setBackgroundDrawable(new ColorDrawable(Theme.bg()));
         alive++;
         configure(getIntent());
+        TurboCheck.debug(this, getIntent()); // debuggable builds only: the Turbo check screen on a page of our own
         server(this);
         Film.country = country();
         homeServer = homeServer(this);
@@ -282,10 +326,10 @@ public class Main extends Activity {
             Log.w(TAG, "no HTTP cache", e);
         }
         dp = getResources().getDisplayMetrics().density;
-        cardW = dp(150);
-        cardH = dp(225);
-        gap = dp(16);
-        halo = dp(6);
+        cardW = dp(Theme.hero() ? 100 : 150);
+        cardH = dp(Theme.hero() ? 150 : 225);
+        gap = dp(Theme.hero() ? 11 : 16);
+        halo = dp(Theme.hero() ? 5 : 6);
         pill = 999 * dp;
         empty = new GradientDrawable(); // no color: draws nothing
         empty.setSize(cardW, cardH);
@@ -293,24 +337,29 @@ public class Main extends Activity {
         medium = Typeface.create("sans-serif-medium", Typeface.NORMAL);
 
         scroll = new ScrollView(this);
-        scroll.setBackgroundColor(SURFACE);
+        if (Theme.hero()) scroll.setBackground(new Ground()); // the theme's ground, not a flat black
+        else scroll.setBackgroundColor(SURFACE);
         scroll.setSmoothScrollingEnabled(false);
         rows = new LinearLayout(this);
         rows.setOrientation(LinearLayout.VERTICAL);
         // a halo less on the left: the rows' titles take it back, their first card's halo shows (strip())
         rows.setPadding(dp(40) - halo, dp(24), 0, dp(40));
         scroll.addView(rows);
-        // Above the rows (up from the first one), centered: the tabs, Home lit
-        View bar = tabBar("Home");
-        bar.setPadding(0, 0, dp(40) - halo, 0); // the rows' left padding: centered on the screen
-        rows.addView(bar);
-        if (!kids) bellTab = (TextView) ((ViewGroup) bar).getChildAt(1);
-        comingTab = homeTabs.get("Coming up");
-        settingsButton = homeTabs.get("Settings");
+        if (Theme.hero()) {
+            hero.add();
+        } else {
+            // Above the rows (up from the first one), centered: the tabs, Home lit
+            View bar = tabBar("Home");
+            bar.setPadding(0, 0, dp(40) - halo, 0); // the rows' left padding: centered on the screen
+            rows.addView(bar);
+            if (!kids) bellTab = (TextView) ((ViewGroup) bar).getChildAt(1);
+            comingTab = homeTabs.get("Coming up");
+            settingsButton = homeTabs.get("Settings");
+        }
         mine = new LinearLayout(this);
         mine.setOrientation(LinearLayout.VERTICAL);
         rows.addView(mine);
-        setContentView(scroll);
+        setContentView(homeView());
         // On the window's root (attached whenever the window shows, whatever content it holds), not on Home's
         // scroll: a view not yet attached holds its listeners until it is, and a restore (killed behind DDD) opens
         // the film page before Home ever is (setContentView(page)), so the page's photos and posters never loaded
@@ -318,11 +367,40 @@ public class Main extends Activity {
         View root = getWindow().getDecorView();
         root.getViewTreeObserver().addOnScrollChangedListener(pix::updateWindow);
         root.getViewTreeObserver().addOnGlobalLayoutListener(pix::updateWindow);
+        // Nothing here is needed by the first poster: the providers and the player's proxy wait for the first frame (a
+        // provider is first used when its sources open, the proxy at Play).
+        root.getViewTreeObserver().addOnDrawListener(new ViewTreeObserver.OnDrawListener() {
+            boolean posted;
+
+            @Override
+            public void onDraw() {
+                if (posted) return;
+                posted = true;
+                ui.post(() -> {
+                    root.getViewTreeObserver().removeOnDrawListener(this);
+                    Alloha.install(Main.this);
+                    PlayProxy.start(Main.this); // its own port, once per process: the player's segments go through Alloha's signatures
+                    Rezka.install(settings());
+                    Filmix.install(FilmixPrefs.of(settings()));
+                    Turbo.install(Main.this);
+                    updater.check(); // asks GitHub only when its kept answer is old; off the UI thread
+                });
+            }
+        });
+        snow.start();
         // Killed while DDD played (or in the background): the film again, and its source list if it was open. Home
         // waits for the Back that closes the page: nothing built under it while DDD hands back.
         Home.Card film = saved == null ? null : Home.Card.of(saved.getStringArray("film"));
         if (film != null) filmPage.openFilm(film, null, kids ? null : saved.getIntArray("sources"));
         else loadHome();
+    }
+
+    // Fallback for a player that went without a result. Not during the launch: Playback.startPlayer runs while this
+    // activity is already resumed, so onResume next comes only when we are back in front, with playing already null.
+    @Override
+    protected void onResume() {
+        super.onResume();
+        if (playing == null) PlayService.stop(this);
     }
 
     @Override
@@ -348,10 +426,14 @@ public class Main extends Activity {
         if (kids) closeOverlay(); // a Grown-up sheet left open with its PIN in
         settingsScreen.showMeter(false); // back at onStart: no sampling behind DDD
         Net.stopSpeed(); // nor a speed test's downloads (it shows no result)
-        for (ImageView p : posters) p.setImageDrawable(empty);
+        for (ImageView p : posters) pix.drop(p, p != hero.picture);
         for (ImageView p : pictures) p.setImageDrawable(empty);
         for (Level l : levels) for (ImageView p : l.pictures()) p.setImageDrawable(empty); // a film under a list
-        if (page != null) pageBackdrop.setImageDrawable(null);
+        if (page != null) {
+            var old = pageBackdrop.getDrawable();
+            pageBackdrop.setImageDrawable(null);
+            Posters.free(old);
+        }
         pix.collectSoon();
         // A card rested on just before Play or Home: its preloads not started yet stay unstarted (one already
         // downloading finishes); a backdrop cancelled so is preloaded when the card is rested on after the way back
@@ -372,6 +454,7 @@ public class Main extends Activity {
         ui.removeCallbacksAndMessages(null);
         alive--;
         pool.shutdownNow();
+        lookups.shutdownNow();
         background.shutdownNow();
         audioReads.shutdownNow();
         super.onDestroy();
@@ -407,10 +490,11 @@ public class Main extends Activity {
     // A fresh /mine (the worker reads CUB: ~0.5-1 s), drawn when it differs and kept on the stick for the next start.
     void loadMine() {
         Cub.Account a = account();
-        if (a == null) return;
+        if (a == null && (kids || !Home.worker.isEmpty())) return; // no worker: your rows are the device's own
         load(null, "mine", () -> {
             // lang: Coming up's "out" is out in these audio languages (the app English, the audio Russian)
-            Answer r = send(withCub(open(Home.worker + "/mine?lang=" + langs(), 20000), a), null, null);
+            HttpURLConnection c = open(Home.worker + "/mine?lang=" + langs(), 20000);
+            Answer r = send(a == null ? c : withCub(c, a), null, null);
             if (r.code() != 200) throw new Status(r.code());
             return r;
         }, r -> {
@@ -429,6 +513,8 @@ public class Main extends Activity {
     // Your rows above the TMDB ones, drawn again only when the answer changed. Focus stays on the same film when it
     // was in them (the card a film page was opened from too), moves into them from the card Home focused at start,
     // and a row below keeps its place at the top.
+    private boolean nextUnder; // showMine is drawing Continue browsing: cardView names a series' episode under its poster
+
     void showMine(String body) {
         if (body.equals(mineShown)) return;
         List<Home.Row> data;
@@ -442,22 +528,24 @@ public class Main extends Activity {
         cub = Cub.Mine.parse(body);
         if (comingTab != null) comingTab.setText(comingLabel(cub.comingOut())); // none in Kids mode
         bell(bellTab);
-        View old = page != null ? from : overlay != null ? overlayFrom : scroll.findFocus();
+        View old = page != null ? from : overlay != null ? overlayFrom : homeView().findFocus();
         Object was = old != null && Ui.inside(old, mine) ? old.getTag() : null;
         posters.removeAll(minePosters);
         minePosters.clear();
         // Home's TMDB rows are built once: their badges follow your grades and films started (a film finished
         // mustn't keep its "53m left" for the days the app stays open)
         for (ImageView p : posters) {
-            if (p.getParent() instanceof FrameLayout f && Ui.cardOf(p).getTag() instanceof Home.Card c) badges(f, c, null);
+            if (p != hero.picture && p.getParent() instanceof FrameLayout f
+                && Ui.cardOf(p).getTag() instanceof Home.Card c) badges(f, c, null);
         }
         mine.removeAllViews();
         int before = posters.size();
         int year = Year.shown(); // Your <year>'s tile after History's (0: not this month)
         for (Home.Row row : data) {
-            TextView title = ux.text(row.title(), 22, Color.WHITE);
-            // Continue browsing as landscape tiles with how far in, the rest as posters
-            boolean tiles = row.title().equals("Continue browsing") || kids;
+            TextView title = ux.text(row.title(), 22, Theme.text());
+            // Light preset and Kids mode draw Continue browsing as landscape tiles; full theme keeps portrait posters.
+            boolean cont = row.title().equals("Continue browsing");
+            boolean tiles = (!Theme.hero() && cont) || kids;
             boolean rate = row.title().equals("Rate what you watched"); // OK grades it here (rateBar)
             LinearLayout line = ux.strip(mine, title, (tiles ? dp(195) : cardW) + gap);
             boolean forYou = row.title().equals("For you");
@@ -465,6 +553,7 @@ public class Main extends Activity {
                 title.setSingleLine();
                 title.setEllipsize(TextUtils.TruncateAt.END);
             }
+            nextUnder = cont; // only this row is drawn again with /mine: the TMDB rows' cards are made once
             for (Home.Card c : row.cards()) {
                 View card = tiles ? continueTile(c, title) : card(c, title);
                 if (rate) card.setOnClickListener(v -> filmPage.rateBar(c, v, true));
@@ -472,8 +561,9 @@ public class Main extends Activity {
                 if (why != null) because(card, title, why); // one without: the card before it set the title back
                 line.addView(card);
             }
-            if (tiles && !kids) line.addView(historyScreen.historyTile(title));
-            if (tiles && !kids && year > 0) line.addView(yearScreen.tile(title, year));
+            nextUnder = false;
+            if (cont && !kids) line.addView(historyScreen.historyTile(title));
+            if (cont && !kids && year > 0) line.addView(yearScreen.tile(title, year));
         }
         minePosters.addAll(posters.subList(before, posters.size()));
         List<Home.Card> tags = new ArrayList<>();
@@ -482,11 +572,13 @@ public class Main extends Activity {
         View target = at < 0 ? null : Ui.cardOf(minePosters.get(at));
         if (History.HISTORY.equals(was)) target = historyScreen.historyTile;
         if (Year.YEAR.equals(was) && year > 0) target = yearScreen.tile;
-        if (target == null && was != null && !posters.isEmpty()) target = Ui.cardOf(posters.get(0));
+        if (target == null && was != null) target = firstPosterCard();
         if (page != null) {
             if (was != null) from = target; // Back lands there
+            else relayout(old); // a row put above it (My list) must not leave Home scrolled to a gap
         } else if (overlay != null) {
             if (target != null) overlayFrom = target; // the sheet's close lands there
+            else relayout(old);
         } else if (target != null) {
             target.requestFocus();
         } else if (old != null) { // its row back at the top once laid out (the card's own focus listener)
@@ -494,6 +586,13 @@ public class Main extends Activity {
                 if (old.hasFocus() && old.getOnFocusChangeListener() != null) old.getOnFocusChangeListener().onFocusChange(old, true);
             });
         }
+    }
+
+    // Home's card `old` (focus is elsewhere, a page or sheet is up) back at the top of Home once laid out: a row above
+    // it was drawn, and Home keeps the scroll it had.
+    private void relayout(View old) {
+        if (old == null || !Ui.inside(old, rows) || old.getOnFocusChangeListener() == null) return;
+        scroll.post(() -> old.getOnFocusChangeListener().onFocusChange(old, true));
     }
 
     File mineFile() {
@@ -504,8 +603,12 @@ public class Main extends Activity {
     // there when it plays one: Lampa's Continue browsing and recommendations come from it.
     void addHistory(Home.Card c) {
         Cub.Account a = account();
-        if (a == null) return;
+        if (a == null && (kids || !Home.worker.isEmpty())) return;
         async(() -> {
+            if (a == null) {
+                Workerless.addHistory(c); // no worker: kept on the device
+                return;
+            }
             int code = post("/mine/history/" + c.type() + "/" + c.id(), a, new byte[0], "text/plain");
             if (code != 204) Log.w(TAG, "history: HTTP " + code); // ponytail: lost; Lampa's history misses this one
         });
@@ -541,6 +644,7 @@ public class Main extends Activity {
     // The worker's address and the play token (files/server, files/play_token): by the screen, or by Progress with the
     // app closed. Net sends the token with every request to the worker.
     static void server(Context c) {
+        LocalStore.attach(c); // your data, when there is no worker
         if (Home.worker.isEmpty()) Home.worker = readFile(new File(c.getFilesDir(), "server")).trim();
         if (Net.token == null) {
             String t = readFile(new File(c.getFilesDir(), "play_token")).trim();
@@ -580,26 +684,41 @@ public class Main extends Activity {
     void showRows(List<Home.Row> data) {
         homeRows = data;
         if (kids && data.isEmpty()) {
-            TextView none = ux.text("The worker is still looking for titles with a dub: the first ones a few hours after it is set up, all in about a day. Try again later.", 18, 0xff9a9a9a);
+            TextView none = ux.text("The worker is still looking for titles with a dub: the first ones a few hours after it is set up, all in about a day. Try again later.", 18, Theme.muted());
             none.setPadding(halo, dp(28), 0, 0);
             rows.addView(none);
         }
         int stride = cardW + gap;
         for (Home.Row row : data) {
-            TextView title = ux.text(row.title(), 22, Color.WHITE);
+            TextView title = ux.text(row.title(), 22, Theme.text());
             LinearLayout line = ux.strip(rows, title, stride);
             for (Home.Card c : row.cards()) line.addView(card(c, title));
         }
-        if (!posters.isEmpty()) {
-            firstCard = Ui.cardOf(posters.get(0));
-            firstCard.requestFocus();
-        }
+        firstCard = firstPosterCard();
+        if (firstCard != null) firstCard.requestFocus();
+    }
+
+    View homeView() {
+        return hero.home != null ? hero.home : scroll;
+    }
+
+    private View firstPosterCard() {
+        for (ImageView p : posters) if (p != hero.picture) return Ui.cardOf(p);
+        return null;
     }
 
     // A Home card: Home's poster window loads its poster; focus puts its row at the top.
     View card(Home.Card c, TextView rowTitle) {
-        ImageView poster = pix.pic(10 * dp, 0);
-        poster.setTag(POSTER + c.poster());
+        int percent = 0;
+        if (Theme.hero()) {
+            try {
+                percent = Integer.parseInt(cub.percent().getOrDefault(Timeline.card(c), "0"));
+            } catch (NumberFormatException e) {
+                percent = 0;
+            }
+        }
+        ImageView poster = pix.pic(Theme.CARD * dp, percent);
+        poster.setTag(TmdbGuard.has(c.poster()) ? POSTER + c.poster() : null);
         posters.add(poster);
         return homeCard(c, cardView(c, poster), rowTitle);
     }
@@ -615,7 +734,7 @@ public class Main extends Activity {
         } catch (NumberFormatException e) {
             percent = 0;
         }
-        Posters.Pic picture = pix.pic(12 * dp, percent);
+        Posters.Pic picture = pix.pic(Theme.CARD * dp, percent);
         picture.setTag(c.backdrop().isEmpty() ? null : TILE + c.backdrop()); // none: the gray stand-in stays
         posters.add(picture);
         FrameLayout frame = new FrameLayout(this);
@@ -623,7 +742,7 @@ public class Main extends Activity {
         String fresh = cub.fresh().get(key);
         if (fresh != null) frame.addView(ux.chip(ux.text("New · " + fresh, 15, 0xff111111), 0xff21d07a), ux.badge(Gravity.TOP | Gravity.START));
         String left = Timeline.posterLeft(cub.left().get(key)), next = cub.next().get(key); // a series: "S3 E5 · up next"
-        return homeCard(c, ux.tile(frame, w, h, 12 * dp, c.name(), next != null ? next : left != null ? left : c.year()),
+        return homeCard(c, ux.tile(frame, w, h, Theme.CARD * dp, c.name(), next != null ? next : left != null ? left : c.year()),
             rowTitle);
     }
 
@@ -676,7 +795,8 @@ public class Main extends Activity {
         FrameLayout frame = new FrameLayout(this);
         frame.addView(poster, cardW, cardH);
         badges(frame, c, sure);
-        return ux.tile(frame, cardW, cardH, 10 * dp, c.name(), c.year());
+        String next = nextUnder ? cub.next().get(Timeline.card(c)) : null; // Continue's series: "S1 E4 · 12m left"
+        return ux.tile(frame, cardW, cardH, Theme.CARD * dp, c.name(), next != null ? next : c.year());
     }
 
     // A poster's badges (all its frame holds but the picture), again when /mine changes them (showMine): each corner's
@@ -693,13 +813,35 @@ public class Main extends Activity {
         } else chip(frame, Gravity.TOP | Gravity.START, null, 0, 0);
         chip(frame, Gravity.TOP | Gravity.END, Timeline.posterLeft(cub.left().get(key)), Color.WHITE, 0xcc000000);
         int score = c.score();
-        chip(frame, Gravity.BOTTOM | Gravity.END, score > 0 ? String.valueOf(score) : null, Home.scoreColor(score),
-            0xcc000000);
+        if (Theme.hero()) {
+            CharSequence vote = null;
+            if (score > 0) {
+                SpannableStringBuilder sb = new SpannableStringBuilder("★ ");
+                sb.setSpan(new ForegroundColorSpan(Theme.accent()), 0, 1, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+                sb.append(Home.voteText(score));
+                vote = sb;
+            }
+            chip(frame, Gravity.BOTTOM | Gravity.END, vote, Home.voteColor(score), 0xd105060a);
+        } else {
+            chip(frame, Gravity.BOTTOM | Gravity.END, score > 0 ? String.valueOf(score) : null, Home.scoreColor(score),
+                0xcc000000);
+        }
+        if (Theme.hero()) {
+            seasonChip(frame, c);
+            extra.posterChip(frame, c);
+        }
+    }
+
+    // A series poster's bottom-left "S2 5/10" (amber, seasons.js) or "S1 ✓" (teal) once its season is known.
+    void seasonChip(FrameLayout frame, Home.Card c) {
+        String label = seasons.label(c);
+        boolean done = label != null && label.endsWith("\u2713");
+        chip(frame, Gravity.BOTTOM | Gravity.START, label, done ? Color.WHITE : Color.BLACK, done ? 0xcc3da18d : 0xccffc107);
     }
 
     // The chip in one corner of a frame: text null takes it off, else it is made or changed in place (its background's
     // color is its tag).
-    void chip(FrameLayout frame, int gravity, String text, int color, int background) {
+    void chip(FrameLayout frame, int gravity, CharSequence text, int color, int background) {
         TextView chip = null;
         for (int i = 1; i < frame.getChildCount() && chip == null; i++) {
             View v = frame.getChildAt(i);
@@ -710,12 +852,14 @@ public class Main extends Activity {
             return;
         }
         if (chip == null) {
-            chip = ux.chip(ux.text(text, 15, color), background);
+            TextView t = ux.text(text, Theme.hero() ? 11 : 15, color);
+            if (Theme.hero()) t.setTypeface(Typeface.DEFAULT_BOLD);
+            chip = ux.chip(t, background);
             chip.setTag(background);
             frame.addView(chip, ux.badge(gravity));
             return;
         }
-        if (!chip.getText().toString().equals(text)) chip.setText(text);
+        if (!TextUtils.equals(chip.getText(), text)) chip.setText(text);
         if (chip.getCurrentTextColor() != color) chip.setTextColor(color);
         if (!Integer.valueOf(background).equals(chip.getTag())) {
             chip.setTag(background);
@@ -744,7 +888,7 @@ public class Main extends Activity {
             });
         };
         ui.postDelayed(prefetch, 500);
-        if (c.backdrop().isEmpty()) return;
+        if (!TmdbGuard.has(c.backdrop())) return;
         prefetchBackdrop = () -> background.execute(() -> {
             try {
                 cache(BACKDROP + c.backdrop());
@@ -759,7 +903,7 @@ public class Main extends Activity {
     // A page (a film, the settings) takes Home's place in the same window. Home's views stay, so Back is instant
     // and lands on from.
     void openPage(View from) {
-        pix.trim(posters, false);
+        pix.trim(posters, false, true);
         page = new FrameLayout(this);
         page.setBackgroundColor(SURFACE);
         pageBackdrop = new ImageView(this);
@@ -841,7 +985,7 @@ public class Main extends Activity {
     }
 
     Answer ask(String path, byte[] body, String type) throws IOException {
-        token(); // read again after a refusal, or a missing one is told here (open() sends it)
+        if (!(Home.worker.isEmpty() && Workerless.serves(path))) token(); // read again after a refusal, or a missing one is told here (open() sends it)
         HttpURLConnection c = open(Home.worker + path, 30000); // TorBox can take a while
         Answer a = send(c, body, type);
         if (a.code() == 401 || a.code() == 403) Net.token = null; // set up again: read the file next time
@@ -958,7 +1102,8 @@ public class Main extends Activity {
         boolean series = c.type().equals("tv");
         String key = Timeline.card(c);
         LinearLayout list = ux.sheet(c.name(), c.year(), null);
-        TextView sub = (TextView) list.getChildAt(1);
+        // the subtitle sits in the panel in the hero theme (Ui.sheet), in the list otherwise
+        TextView sub = (TextView) (Theme.hero() ? (LinearLayout) list.getParent().getParent() : list).getChildAt(1);
         Film[] film = new Film[1];
         Sources.Source[] best = new Sources.Source[1];
         TextView playLine = null, sourcesLine = null;
@@ -1083,7 +1228,7 @@ public class Main extends Activity {
     }
 
     boolean software() {
-        return settings().getBoolean("software", true); // the lighter one
+        return settings().getBoolean("software", false); // GPU unless the user chose software
     }
 
     // What is kept of the titles played ("last", "tracks"): Kids mode's apart.
@@ -1189,7 +1334,7 @@ public class Main extends Activity {
     void back() {
         if (popLevel(true)) return;
         closePage();
-        setContentView(scroll);
+        setContentView(homeView());
         if (from != null) from.requestFocus();
         else loadHome(); // after a restore: Home now (~0.3 s from the disk cache), its first card focused
     }
@@ -1302,7 +1447,9 @@ public class Main extends Activity {
         page.addView(top, -1, -1);
         pageTop = top;
         pageBackdropPath = backdrop;
+        var old = pageBackdrop.getDrawable(); // the level left: its backdrop's texture goes now
         pageBackdrop.setImageDrawable(null);
+        Posters.free(old);
         pictures = pics;
         shown++;
     }
@@ -1313,7 +1460,8 @@ public class Main extends Activity {
         LinearLayout tabs = new LinearLayout(this);
         int p4 = dp(4);
         tabs.setPadding(p4, p4, p4, p4);
-        tabs.setBackground(ux.shape(pill, 0x14ffffff, 0x26ffffff));
+        tabs.setBackground(Theme.hero() ? ux.shape(Theme.PANEL * dp, 0xa00a0c12, Theme.edge())
+            : ux.shape(pill, 0x14ffffff, Theme.edge()));
         for (String name : kids ? List.of("Home", "Search") : List.of("Home", "Search", "Coming up", "Settings")) {
             TextView t = ux.tab(name, name.equals(here), v -> goTab(name, v));
             if (name.equals("Coming up")) t.setText(comingLabel(cub.comingOut()));
@@ -1412,7 +1560,7 @@ public class Main extends Activity {
         if (page != null) {
             boolean restored = from == null; // a page restored after process death: no Home under it yet
             closePage();
-            setContentView(scroll);
+            setContentView(homeView());
             if (restored) loadHome();
         }
         TextView at = homeTabs.get(name);
@@ -1432,13 +1580,22 @@ public class Main extends Activity {
         LinearLayout list = new LinearLayout(this);
         list.setOrientation(LinearLayout.VERTICAL);
         list.setPadding(dp(60), dp(24), dp(60), dp(36)); // Home's bar's place
-        FrameLayout bar = tabBar(here);
-        bar.setPadding(0, 0, 0, dp(24));
-        list.addView(bar);
+        View head = null;
+        if (Theme.hero()) { // the head bar carries the title and the way to Search and Settings
+            list.setPadding(dp(60), hero.headH() + dp(8), dp(60), dp(36));
+            sv.setBackground(hero.ground());
+            head = hero.head(sv, here.equals("Coming up") ? "Schedule" : here);
+        }
+        FrameLayout bar = head == null ? tabBar(here) : null;
+        if (bar != null) {
+            bar.setPadding(0, 0, 0, dp(24));
+            list.addView(bar);
+        }
         sv.addView(list);
         pushLevel(sv, "", List.of(), false);
+        View fallback = head;
         list.post(() -> {
-            if (list.findFocus() == null) ((View) bar.getChildAt(0).getTag()).requestFocus();
+            if (list.findFocus() == null) (fallback != null ? fallback : (View) bar.getChildAt(0).getTag()).requestFocus();
         });
         return list;
     }
@@ -1456,7 +1613,7 @@ public class Main extends Activity {
             if (kids) {
                 if (event.getRepeatCount() == 0 && overlay == null && !asking) kidsScreen.grownUp(); // never Settings or a sheet
             } else if (event.getRepeatCount() == 0 && overlay == null && !asking) {
-                View on = page == null ? scroll.findFocus() : page.findFocus(); // ≡ on a Home poster: its own sheet
+                View on = page == null ? homeView().findFocus() : page.findFocus(); // ≡ on a Home poster: its own sheet
                 if (page == null && on != null && on.getTag() instanceof Home.Card c) quick(c, on);
                 else if (on != null && on.getTag() instanceof Cub.Played p) historyScreen.historySheet(p); // on a History row
                 else settingsScreen.menu(); // the settings sheet, unless the tab is the screen
@@ -1466,6 +1623,15 @@ public class Main extends Activity {
         Runnable up = overlayBack;
         if (keyCode == KeyEvent.KEYCODE_BACK && closeOverlay()) {
             if (up != null) up.run();
+            return true;
+        }
+        if (keyCode == KeyEvent.KEYCODE_DPAD_LEFT && event.getRepeatCount() == 0 && page != null && overlay == null
+            && Theme.hero() && !kids && hero.leftEdge(page.findFocus())) { // Left at a page's left edge: the side menu
+            hero.openMenu();
+            return true;
+        }
+        if (keyCode == KeyEvent.KEYCODE_BACK && page == null && Theme.hero() && !kids) {
+            hero.exitSheet();
             return true;
         }
         if (keyCode != KeyEvent.KEYCODE_BACK || page == null) return super.onKeyDown(keyCode, event);
@@ -1485,6 +1651,7 @@ public class Main extends Activity {
         page = null;
         restoring = false; // Back during a restore: its /card answer finds no page
         pageTop = null;
+        if (pageBackdrop != null) Posters.free(pageBackdrop.getDrawable());
         pageBackdrop = null;
         levels.clear();
         if (preload != null) preload.cancel(true); // not started yet: no Torrentio and TorBox for nothing
@@ -1494,4 +1661,51 @@ public class Main extends Activity {
         pix.collectSoon(); // the page's bitmaps
     }
 
+    // Home's ground: the theme's vignette over bg(), a cool glow from the left and a dark one from the bottom, so the
+    // billboard's picture meets the rows without an edge. Built at its size: two shaders, three rects a frame, nothing
+    // allocated while drawing.
+    static final class Ground extends Drawable {
+        private final Paint paint = new Paint(Paint.DITHER_FLAG);
+        private Shader fromLeft, fromBottom;
+
+        Ground() {
+            paint.setColor(Theme.bg());
+        }
+
+        @Override
+        public void onBoundsChange(Rect b) {
+            fromLeft = new LinearGradient(0, 0, b.width() * 0.6f, b.height() * 0.2f, 0x40141c30, 0x00141c30,
+                Shader.TileMode.CLAMP);
+            fromBottom = new LinearGradient(0, b.height(), 0, b.height() * 0.45f, 0x9905070d, Theme.bg() & 0xffffff,
+                Shader.TileMode.CLAMP);
+        }
+
+        @Override
+        public void draw(Canvas c) {
+            if (fromLeft == null) return;
+            Rect b = getBounds();
+            c.drawRect(b, paint);
+            paint.setShader(fromLeft);
+            c.drawRect(b, paint);
+            paint.setShader(fromBottom);
+            c.drawRect(b, paint);
+            paint.setShader(null);
+        }
+
+        @Override
+        public void setAlpha(int alpha) {
+            paint.setAlpha(alpha);
+        }
+
+        @Override
+        public void setColorFilter(ColorFilter filter) {
+            paint.setColorFilter(filter);
+        }
+
+        @Override
+        @SuppressWarnings("deprecation") // Drawable's own: nothing draws through it
+        public int getOpacity() {
+            return PixelFormat.OPAQUE;
+        }
+    }
 }

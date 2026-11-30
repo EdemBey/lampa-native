@@ -19,6 +19,7 @@ import android.text.TextUtils;
 import android.text.style.CharacterStyle;
 import android.text.style.ReplacementSpan;
 import android.util.StateSet;
+import android.util.TypedValue;
 import android.view.Gravity;
 import android.view.View;
 import android.view.ViewGroup;
@@ -57,7 +58,22 @@ final class Ui {
     LinearLayout strip(LinearLayout parent, TextView title, int stride) {
         title.setPadding(m.halo, m.dp(16), 0, m.dp(8) - m.halo); // the halo's room above the pictures
         title.setTypeface(m.medium);
-        parent.addView(title);
+        boolean homeRow = parent == m.rows || parent == m.mine;
+        if (Theme.hero()) { // theme.js .items-line__title: 20 sp bold after an amber mark, "More" pill on the right
+            title.setPadding(m.halo, m.dp(homeRow ? 4 : 14), m.dp(24), 0);
+            title.setTextSize(20);
+            title.setTypeface(Typeface.DEFAULT_BOLD);
+            title.setShadowLayer(m.dp(4), 0, m.dp(1), 0x99000000);
+            GradientDrawable mark = new GradientDrawable();
+            mark.setColor(Theme.accent());
+            mark.setCornerRadius(m.dp(2));
+            mark.setBounds(0, 0, m.dp(4), m.dp(18));
+            title.setCompoundDrawablesRelative(mark, null, homeRow ? morePill() : null, null);
+            title.setCompoundDrawablePadding(m.dp(8));
+            parent.addView(title, new LinearLayout.LayoutParams(-1, -2));
+        } else {
+            parent.addView(title);
+        }
         HorizontalScrollView strip = new HorizontalScrollView(m) {
             // Every scroll the row makes for focus comes through here, so it lands on whole cards (LayoutTest).
             // A scroll in the focus listener instead would get overridden by this one.
@@ -67,11 +83,101 @@ final class Ui {
             }
         };
         strip.setHorizontalScrollBarEnabled(false);
+        if (homeRow && Theme.hero()) strip.setOnScrollChangeListener((v, x, y, ox, oy) -> m.hero.cull());
         strip.setSmoothScrollingEnabled(false); // jump: one redraw per press instead of a 15-frame animation
-        LinearLayout line = line();
+        LinearLayout line = new StripLine(homeRow);
+        // A focused card stands 8 % taller than its place (tile()): the line keeps the room for it, and nothing clips it.
+        parent.setClipChildren(false);
+        parent.setClipToPadding(false);
+        strip.setClipToPadding(false);
+        strip.setClipChildren(false);
+        line.setClipChildren(false);
+        line.setClipToPadding(false);
+        if (Theme.hero()) line.setPadding(0, m.dp(8), m.dp(24), m.dp(homeRow ? 26 : 14));
         strip.addView(line);
         parent.addView(strip);
         return line;
+    }
+
+    // A row's horizontal card strip: keeps Left/Right inside the row (except Left from card 0 on Home opens the side
+    // menu), and on vertical row changes on Home lands on the first card of the target row (reference behaviour).
+    private final class StripLine extends LinearLayout {
+        private final boolean homeRow;
+
+        StripLine(boolean homeRow) {
+            super(m);
+            this.homeRow = homeRow;
+        }
+
+        View firstCard() {
+            if (getParent() instanceof HorizontalScrollView hsv) hsv.scrollTo(0, 0);
+            return getChildCount() > 0 ? getChildAt(0) : null;
+        }
+
+        @Override
+        public View focusSearch(View focused, int direction) {
+            if (homeRow && m.page == null && Theme.hero() && direction == FOCUS_LEFT && getChildCount() > 0
+                && focused == getChildAt(0)) {
+                m.hero.openMenu();
+                return focused;
+            }
+            View next = super.focusSearch(focused, direction);
+            boolean sideways = direction == FOCUS_LEFT || direction == FOCUS_RIGHT;
+            if (sideways) return next == null || !inside(next, this) ? focused : next;
+            if (homeRow && m.page == null && Theme.hero()) {
+                if (next != null) {
+                    for (View p = next; p != null; p = p.getParent() instanceof View v ? v : null) {
+                        if (p instanceof StripLine other && other != this) {
+                            View target = other.firstCard();
+                            if (target != null) return target;
+                        }
+                    }
+                }
+                if (direction == FOCUS_UP && (next == null || !inside(next, m.scroll))) {
+                    View head = m.hero.headTarget();
+                    if (head != null) return head;
+                }
+            }
+            return next;
+        }
+    }
+
+    // The "More" pill drawn flush right on Home row titles (theme.js .items-line__more), with zero extra views.
+    private Drawable morePill() {
+        TextPaint tp = new TextPaint(Paint.ANTI_ALIAS_FLAG);
+        tp.setTextSize(TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_SP, 11, m.getResources().getDisplayMetrics()));
+        tp.setTypeface(m.medium);
+        tp.setColor(0xd9ffffff);
+        String label = "More";
+        int padX = m.dp(11), padY = m.dp(4);
+        int w = Math.round(tp.measureText(label)) + 2 * padX;
+        Paint.FontMetrics fm = tp.getFontMetrics();
+        int h = Math.round(fm.descent - fm.ascent) + 2 * padY;
+        Paint fill = new Paint(Paint.ANTI_ALIAS_FLAG), stroke = new Paint(Paint.ANTI_ALIAS_FLAG);
+        fill.setColor(0x1affffff);
+        stroke.setStyle(Paint.Style.STROKE);
+        stroke.setStrokeWidth(Math.max(1, m.dp));
+        stroke.setColor(0x14ffffff);
+        Drawable d = new Drawable() {
+            @Override
+            public void draw(Canvas c) {
+                Rect b = getBounds();
+                float r = b.height() / 2f, inset = stroke.getStrokeWidth() / 2f;
+                c.drawRoundRect(b.left, b.top, b.right, b.bottom, r, r, fill);
+                c.drawRoundRect(b.left + inset, b.top + inset, b.right - inset, b.bottom - inset, r, r, stroke);
+                float ty = b.exactCenterY() - (fm.ascent + fm.descent) / 2f;
+                c.drawText(label, b.left + padX, ty, tp);
+            }
+
+            @Override public void setAlpha(int a) {}
+            @Override public void setColorFilter(android.graphics.ColorFilter cf) {}
+
+            @Override
+            @SuppressWarnings("deprecation")
+            public int getOpacity() { return android.graphics.PixelFormat.TRANSLUCENT; }
+        };
+        d.setBounds(0, 0, w, h);
+        return d;
     }
 
     // A horizontal line of focusables (a row's cards, a film's buttons) that Left and Right never leave: at its ends
@@ -90,15 +196,20 @@ final class Ui {
 
     // A poster's badge: the text on its round background, padded.
     TextView chip(TextView t, int background) {
-        t.setBackground(shape(6 * m.dp, background, 0));
+        if (Theme.hero()) {
+            t.setBackground(shape(m.pill, background, background == 0xd105060a ? 0x29ffffff : 0));
+            t.setPadding(m.dp(6), m.dp(2), m.dp(6), m.dp(2));
+            return t;
+        }
+        t.setBackground(shape(Theme.CHIP * m.dp, background, 0));
         t.setPadding(m.dp(6), m.dp(2), m.dp(6), m.dp(2));
         return t;
     }
 
-    // Where a badge sits: in a corner, 6 dp in (clear of the picture's round corner).
+    // Where a badge sits: in a corner, 6 dp in (4 dp on compact billboard posters).
     FrameLayout.LayoutParams badge(int gravity) {
         FrameLayout.LayoutParams lp = new FrameLayout.LayoutParams(-2, -2, gravity);
-        int in = m.dp(6);
+        int in = m.dp(Theme.hero() ? 4 : 6);
         lp.setMargins(in, in, in, in);
         return lp;
     }
@@ -106,10 +217,11 @@ final class Ui {
     // A tile with a glyph or a word in place of a picture (Continue browsing's History and Your <year>): tag finds it
     // again when the row is drawn again; focus puts its row at the top, as a card's.
     View glyphTile(String glyph, int color, String name, String sub, String tag, TextView rowTitle, View.OnClickListener click) {
-        TextView picture = text(glyph, 40, color);
+        TextView picture = text(glyph, Theme.hero() ? 32 : 40, color);
         picture.setGravity(Gravity.CENTER);
-        picture.setBackground(shape(12 * m.dp, 0x14ffffff, 0x26ffffff));
-        View card = tile(picture, m.dp(195), m.dp(110), 12 * m.dp, name, sub);
+        picture.setBackground(shape(Theme.CARD * m.dp, 0x14ffffff, Theme.edge()));
+        int tw = Theme.hero() ? m.cardW : m.dp(195), th = Theme.hero() ? m.cardH : m.dp(110);
+        View card = tile(picture, tw, th, Theme.CARD * m.dp, name, sub);
         card.setTag(tag);
         card.setOnFocusChangeListener((v, focused) -> {
             if (focused) m.scroll.scrollTo(0, rowTitle.getTop());
@@ -119,38 +231,67 @@ final class Ui {
     }
 
     // A card: a picture (w × h, corners radius; < 0: a circle) in its focus halo, a name and a gray line under it, up
-    // to two lines each. The halo is a ring drawn by the card only while focused (the old frame sat inside the
-    // picture, over the badges); the card reaches a halo past the picture on each side, inside the gap.
+    // to two lines each. The halo is a ring drawn by the card only while focused; no box is drawn around the caption.
     View tile(View picture, int w, int h, float radius, String name, String sub) {
-        LinearLayout card = new LinearLayout(m);
+        boolean compact = Theme.hero() && radius >= 0 && w <= m.dp(110);
+        TextView n = text(name, compact ? 12 : 15, Theme.text());
+        TextView s = text(sub, compact ? 11 : 13, Theme.muted());
+        FrameLayout ring = new FrameLayout(m);
+        LinearLayout card = new LinearLayout(m) {
+            // Focus is the card's own state, so it can't be a listener: Main.homeCard puts its own on every card.
+            @Override
+            protected void drawableStateChanged() {
+                super.drawableStateChanged();
+                if (!Theme.hero()) return;
+                boolean on = isFocused();
+                float scale = on ? 1.07f : 1f, shift = on ? m.dp(4) : 0;
+                ring.setScaleX(scale);
+                ring.setScaleY(scale);
+                n.setTranslationY(shift);
+                s.setTranslationY(shift);
+                n.getPaint().setFakeBoldText(on); // theme.js .card.focus .card__title: white and bold; a typeface change relays out the screen
+                n.invalidate();
+            }
+        };
         card.setOrientation(LinearLayout.VERTICAL);
         card.setFocusable(true);
-        FrameLayout ring = new FrameLayout(m);
-        GradientDrawable on = shape(radius < 0 ? 0 : radius + m.halo, 0, Color.WHITE);
-        on.setStroke(m.dp(3), Color.WHITE);
+        card.setClipChildren(false);
+        card.setClipToPadding(false);
+        int stroke = m.dp(Theme.hero() ? 2 : 3);
+        GradientDrawable on = shape(radius < 0 ? 0 : radius + m.halo - m.dp(1), 0, Color.WHITE);
+        on.setStroke(stroke, Color.WHITE);
         if (radius < 0) on.setShape(GradientDrawable.OVAL);
         StateListDrawable states = new StateListDrawable();
         states.addState(Main.FOCUSED, on);
-        // Over the picture, not under it: software drawing paints a picture's corners the ground's color, and a corner
-        // square reaches past a 10-12 dp curve into the ring (dark notches in it). Over it, the ring
-        // hides them; in the 3 dp gap they are the ground's color anyway. A margin, not padding: a FrameLayout's
-        // foreground is drawn inside its padding.
+        // Over the picture, not under it: hides any AA edge; drawn on ring only, never around the caption text below.
         ring.setForeground(states);
         ring.setDuplicateParentStateEnabled(true);
+        if (Theme.hero()) { // the shadow, baked once: software drawing paints no elevation shadow
+            float r = radius < 0 ? h / 2f : radius;
+            StateListDrawable shadow = new StateListDrawable();
+            shadow.addState(Main.FOCUSED, Theme.shadow(r, m.halo, 0xd0));
+            shadow.addState(new int[0], Theme.shadow(r, m.halo, 0));
+            ring.setBackground(shadow);
+        }
         FrameLayout.LayoutParams in = new FrameLayout.LayoutParams(w, h);
         in.setMargins(m.halo, m.halo, m.halo, m.halo);
         ring.addView(picture, in);
         card.addView(ring, w + 2 * m.halo, h + 2 * m.halo);
-        TextView n = text(name, 15, Color.WHITE);
-        n.setTextColor(new ColorStateList(new int[][] {Main.FOCUSED, {}}, new int[] {Color.WHITE, 0xffdddddd}));
+        n.setTextColor(new ColorStateList(new int[][] {Main.FOCUSED, {}},
+            new int[] {Theme.text(), Theme.hero() ? 0xd9ffffff : 0xffdddddd}));
         n.setDuplicateParentStateEnabled(true);
         n.setMaxLines(2);
         n.setEllipsize(TextUtils.TruncateAt.END);
+        if (Theme.hero()) n.setShadowLayer(m.dp(3), 0, m.dp(1), 0xcc000000);
         LinearLayout.LayoutParams under = new LinearLayout.LayoutParams(w, -2);
-        under.setMargins(m.halo, m.dp(4), m.halo, 0); // 10 dp under the picture
+        under.setMargins(m.halo, m.dp(compact ? 4 : 4), m.halo, 0);
         card.addView(n, under);
-        TextView s = text(sub, 13, 0xff9a9a9a);
-        s.setMaxLines(2);
+        if (Theme.hero()) {
+            s.setTextColor(new ColorStateList(new int[][] {Main.FOCUSED, {}}, new int[] {0xb3ffffff, 0x8cffffff}));
+            s.setDuplicateParentStateEnabled(true);
+            s.setShadowLayer(m.dp(3), 0, m.dp(1), 0xcc000000);
+        }
+        s.setMaxLines(compact ? 1 : 2);
         s.setEllipsize(TextUtils.TruncateAt.END);
         LinearLayout.LayoutParams sub2 = new LinearLayout.LayoutParams(w, -2);
         sub2.setMargins(m.halo, 0, m.halo, 0);
@@ -256,7 +397,7 @@ final class Ui {
 
     // A section's title on a page (Search's): 22 sp medium, 12 dp over what it heads.
     TextView heading(String title, int top) {
-        TextView t = text(title, 22, Color.WHITE);
+        TextView t = text(title, 22, Theme.text());
         t.setTypeface(m.medium);
         t.setPadding(0, top, 0, m.dp(12));
         return t;
@@ -266,7 +407,7 @@ final class Ui {
     TextView key(String label, int wide, View.OnClickListener action) {
         TextView k = button(label, action);
         int size = m.dp(52), high = m.dp(46), space = m.dp(4); // 46: the tab bar over them
-        k.setBackground(glass(12 * m.dp, 0x22ffffff, 0)); // a rounded square, no edge
+        k.setBackground(glass(Theme.CARD * m.dp, 0x22ffffff, 0)); // a rounded square, no edge
         k.setTypeface(Typeface.DEFAULT);
         k.setMinHeight(0);
         k.setPadding(0, 0, 0, 0);
@@ -294,33 +435,60 @@ final class Ui {
         };
     }
 
-    // A side sheet (⋯, Settings, Audio languages): 392 dp on the right, its title, an optional gray line, then its
-    // rows (sheetRow, section, divider). closed: runs when it goes.
+    // A side sheet (⋯, Settings, Audio languages): flush right-edge .selectbox in hero theme, floating 392 dp otherwise.
     LinearLayout sheet(String title, String sub, Runnable closed) {
+        boolean selectbox = Theme.hero();
         LinearLayout panel = trapped();
         panel.setOrientation(LinearLayout.VERTICAL);
         int p12 = m.dp(12);
-        panel.setPadding(p12, m.dp(24), p12, p12);
-        panel.setBackground(shape(24 * m.dp, 0xff2a2d30, 0x26ffffff));
+        if (selectbox) {
+            int edgePx = Math.max(1, (int) m.dp);
+            Paint fill = new Paint(), border = new Paint();
+            fill.setColor(0xfc101218); // .selectbox__content rgba(16,18,24,.94), firmer: no scrim or blur
+            border.setColor(0x1affffff);
+            panel.setBackground(new Drawable() {
+                @Override
+                public void draw(Canvas c) {
+                    Rect b = getBounds();
+                    c.drawRect(b, fill);
+                    c.drawRect(b.left, b.top, b.left + edgePx, b.bottom, border);
+                }
+
+                @Override public void setAlpha(int a) {}
+                @Override public void setColorFilter(android.graphics.ColorFilter cf) {}
+
+                @Override
+                @SuppressWarnings("deprecation")
+                public int getOpacity() { return android.graphics.PixelFormat.TRANSLUCENT; }
+            });
+            panel.setPadding(0, m.dp(24), 0, m.dp(12));
+        } else {
+            panel.setPadding(p12, m.dp(24), p12, p12);
+            panel.setBackground(shape(Theme.PANEL * m.dp, Theme.panel(), Theme.edge()));
+        }
         LinearLayout list = new LinearLayout(m);
         list.setOrientation(LinearLayout.VERTICAL);
-        TextView head = text(title, 24, Color.WHITE);
-        head.setTypeface(m.medium);
-        head.setPadding(p12, 0, p12, sub == null ? p12 : 0);
-        list.addView(head);
+        if (selectbox) list.setPadding(p12, 0, p12, 0);
+        TextView head = text(title, selectbox ? 26 : 24, Theme.text());
+        head.setTypeface(selectbox ? Typeface.create("sans-serif-light", Typeface.NORMAL) : m.medium);
+        int headX = selectbox ? m.dp(24) : p12;
+        head.setPadding(headX, 0, headX, sub == null ? m.dp(16) : 0);
+        (selectbox ? panel : list).addView(head);
         if (sub != null) {
-            TextView s = text(sub, 15, 0xff9a9a9a);
-            s.setPadding(p12, m.dp(2), p12, p12);
-            list.addView(s);
+            TextView s = text(sub, 15, Theme.muted());
+            s.setPadding(headX, m.dp(2), headX, m.dp(16));
+            (selectbox ? panel : list).addView(s);
         }
         ScrollView sv = new ScrollView(m);
         sv.setSmoothScrollingEnabled(false);
         sv.setVerticalScrollBarEnabled(false);
         sv.addView(list);
         panel.addView(sv, new LinearLayout.LayoutParams(-1, 0, 1));
-        int margin = m.dp(16);
-        FrameLayout.LayoutParams lp = new FrameLayout.LayoutParams(m.dp(392), -1, Gravity.END);
-        lp.setMargins(margin, margin, margin, margin);
+        FrameLayout.LayoutParams lp = new FrameLayout.LayoutParams(m.dp(selectbox ? 340 : 392), -1, Gravity.END);
+        if (!selectbox) {
+            int margin = m.dp(16);
+            lp.setMargins(margin, margin, margin, margin);
+        }
         m.showOverlay(panel, lp, closed);
         return list;
     }
@@ -361,7 +529,7 @@ final class Ui {
 
     // A sheet's group heading (Settings' Display, Account, Playback).
     TextView section(String title) {
-        TextView t = text(title, 15, 0xff9a9a9a);
+        TextView t = text(title, 15, Theme.muted());
         t.setTypeface(m.medium);
         t.setPadding(m.dp(12), m.dp(16), m.dp(12), m.dp(4));
         return t;
@@ -398,13 +566,13 @@ final class Ui {
     // A focusable text button (Watch, Search, Settings, the keyboard's keys): glass, a flat round shape, white at 13 %
     // with a 1 dp edge; white with dark text under focus, so it can't be missed (a lighter gray was).
     TextView button(String label, View.OnClickListener action) {
-        TextView b = text(label, 20, Color.WHITE);
+        TextView b = text(label, 20, Theme.text());
         b.setTypeface(m.medium);
         b.setPadding(m.dp(24), 0, m.dp(24), 0);
         b.setMinHeight(m.dp(48));
         b.setGravity(Gravity.CENTER);
-        b.setBackground(glass(m.pill, 0x22ffffff, 0x26ffffff));
-        b.setTextColor(new ColorStateList(new int[][] {Main.FOCUSED, {}}, new int[] {0xff111111, Color.WHITE}));
+        b.setBackground(glass(m.pill, 0x22ffffff, Theme.edge()));
+        b.setTextColor(new ColorStateList(new int[][] {Main.FOCUSED, {}}, new int[] {0xff111111, Theme.text()}));
         b.setFocusable(true);
         b.setOnClickListener(action);
         return b;
@@ -412,7 +580,7 @@ final class Ui {
 
     // One of the tabs: the screen shown lit (here), the others plain; white under focus.
     TextView tab(String label, boolean here, View.OnClickListener action) {
-        TextView t = text(label, 18, Color.WHITE);
+        TextView t = text(label, 18, Theme.text());
         if (here) t.setTypeface(m.medium);
         t.setPadding(m.dp(22), 0, m.dp(22), 0);
         t.setMinHeight(m.dp(38));
@@ -439,8 +607,8 @@ final class Ui {
         LinearLayout r = new LinearLayout(c);
         r.setFocusable(true);
         StateListDrawable bg = new StateListDrawable();
-        bg.addState(Main.FOCUSED, shape(dp, 14 * dp, Color.WHITE, 0));
-        bg.addState(new int[] {android.R.attr.state_selected}, shape(dp, 14 * dp, 0x22ffffff, 0)); // a season shown
+        bg.addState(Main.FOCUSED, shape(dp, Theme.ROW * dp, Color.WHITE, 0));
+        bg.addState(new int[] {android.R.attr.state_selected}, shape(dp, Theme.ROW * dp, 0x22ffffff, 0)); // a season shown
         r.setBackground(bg);
         r.setPadding((int) (18 * dp), (int) (10 * dp), (int) (18 * dp), (int) (10 * dp));
         LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-1, -2);
@@ -454,8 +622,8 @@ final class Ui {
             r.addView(lines, new LinearLayout.LayoutParams(0, -2, 1));
         }
         lines.setOrientation(LinearLayout.VERTICAL);
-        TextView t = text(c, title, 18, Color.WHITE);
-        t.setTextColor(new ColorStateList(new int[][] {Main.FOCUSED, {}}, new int[] {0xff111111, Color.WHITE}));
+        TextView t = text(c, title, 18, Theme.text());
+        t.setTextColor(new ColorStateList(new int[][] {Main.FOCUSED, {}}, new int[] {0xff111111, Theme.text()}));
         t.setDuplicateParentStateEnabled(true);
         t.setSingleLine();
         t.setEllipsize(TextUtils.TruncateAt.END);
@@ -471,7 +639,7 @@ final class Ui {
             lines.addView(d);
         }
         if (end != null) {
-            TextView e = text(c, end, 18, Color.WHITE);
+            TextView e = text(c, end, 18, Theme.text());
             e.setTextColor(new ColorStateList(new int[][] {Main.FOCUSED, {}}, new int[] {0xff111111, 0xffdddddd}));
             e.setDuplicateParentStateEnabled(true);
             e.setPadding((int) (16 * dp), 0, 0, 0);
@@ -481,25 +649,26 @@ final class Ui {
         return r;
     }
 
-    // A flat round shape: fill, and a 1 dp edge when edge isn't 0.
-    GradientDrawable shape(float radius, int fill, int edge) {
+    // A flat round shape: fill, and a 1 dp edge when edge isn't 0 (Theme's: dropped in light, see Skin).
+    Theme.Skin shape(float radius, int fill, int edge) {
         return shape(m.dp, radius, fill, edge);
     }
 
-    static GradientDrawable shape(float dp, float radius, int fill, int edge) {
-        GradientDrawable d = new GradientDrawable();
-        d.setCornerRadius(radius);
-        d.setColor(fill);
-        if (edge != 0) d.setStroke(Math.max(1, (int) dp), edge);
-        return d;
+    static Theme.Skin shape(float dp, float radius, int fill, int edge) {
+        return Theme.Skin.of(dp, radius, fill, edge);
     }
 
     // A button's background: the shape in glass, white under focus.
     Drawable glass(float radius, int fill, int edge) {
-        StateListDrawable bg = new StateListDrawable();
-        bg.addState(Main.FOCUSED, shape(radius, Color.WHITE, 0));
-        bg.addState(new int[0], shape(radius, fill, edge));
-        return bg;
+        return new Glass(m.dp, radius, fill, edge);
+    }
+
+    // The two states of a button's glass.
+    static final class Glass extends StateListDrawable {
+        Glass(float dp, float radius, int fill, int edge) {
+            addState(Main.FOCUSED, Theme.Skin.of(dp, radius, Color.WHITE, 0));
+            addState(new int[0], Theme.Skin.of(dp, radius, fill, edge));
+        }
     }
 
     TextView text(CharSequence s, int sp, int color) {

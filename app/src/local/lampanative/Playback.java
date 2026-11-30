@@ -16,6 +16,7 @@ import android.view.View;
 import android.widget.Toast;
 import java.io.FileNotFoundException;
 import java.nio.charset.StandardCharsets;
+import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -36,11 +37,18 @@ final class Playback extends Main.Part {
 
     static final String DDD = "top.rootu.dddplayer";
 
+    // Timeline.Last's hash for an online play: "online:" + the balancer's name, its name field the voice ("" the film's own).
+    static final String ONLINE = "online:";
+
     // OK on a source: TorBox's link from the worker (~1 s) with the resume point (Lampa's key: the worker shares it
     // with Lampa), then DDD from there. DDD hands back where it stopped: onActivityResult.
     // level: the source list (or the film page, Continue) it was asked from: gone meanwhile, no DDD.
     void play(Film f, Home.Card c, int season, int episode, String hash, int fileIdx, String name,
                       View level) {
+        if (hash != null && hash.startsWith(ONLINE)) { // Continue on an episode played from an online source
+            new OnlinePicker(m).replay(f, c, season, episode, hash.substring(ONLINE.length()), name, level);
+            return;
+        }
         if (m.asking) { // a second OK while the link comes: one DDD, one playback
             Toast.makeText(m, "Still getting the link…", Toast.LENGTH_SHORT).show();
             return;
@@ -122,7 +130,7 @@ final class Playback extends Main.Part {
                     return;
                 }
                 message = l.message();
-            } catch (Exception e) {
+            } catch (Throwable e) { // NOPMD: an Error must still clear asking below
                 Log.w(Main.TAG, "play " + hash, e);
                 message = e instanceof FileNotFoundException ? e.getMessage() : "Can't get the link. Try again.";
             }
@@ -138,13 +146,40 @@ final class Playback extends Main.Part {
     // skips: the worker's skip times by "season:episode" ("0:0": a film). film: Ask about this moment's (Ask.film).
     void startPlayer(String url, String title, String audio, Timeline.Playing p, String[] titles,
                              String[] stills, String[] overviews, Map<String, String> skips, String film) {
+        startPlayer(url, title, audio, p, titles, stills, overviews, skips, film, Map.of());
+    }
+
+    // headers: what the CDN checks (Referer, Origin, Authorizations, User-Agent) on every request for the link:
+    // DDD takes them as "name, value" pairs in one array.
+    void startPlayer(String url, String title, String audio, Timeline.Playing p, String[] titles,
+                             String[] stills, String[] overviews, Map<String, String> skips, String film,
+                             Map<String, String> headers) {
+        startPlayer(url, title, audio, p, titles, stills, overviews, skips, film, headers, List.of(), "");
+    }
+
+    // subs: the link's subtitle files (the label, the url), thumbnail: the poster DDD shows while it loads ("" none).
+    void startPlayer(String url, String title, String audio, Timeline.Playing p, String[] titles,
+                             String[] stills, String[] overviews, Map<String, String> skips, String film,
+                             Map<String, String> headers, List<Online.Track> subs, String thumbnail) {
         Intent i = new Intent(Intent.ACTION_VIEW);
         i.setDataAndType(Uri.parse(url), "video/*");
         i.setPackage(DDD);
+        if (!headers.isEmpty()) {
+            ArrayList<String> h = new ArrayList<>(headers.size() * 2);
+            headers.forEach((k, v) -> {
+                h.add(k);
+                h.add(v);
+            });
+            i.putExtra("headers", h.toArray(new String[0])); // the official client's String[]: name, value, name, value…
+        }
         i.putExtra("title", title);
         if (titles.length > 1) { // position (below) is for the item at url, the first
             i.putExtra("video_list", p.playlist().stream().map(e -> Uri.parse(e.url())).toArray(Uri[]::new));
             i.putExtra("video_list.name", titles);
+            i.putExtra("video_list.filename", p.playlist().stream().map(e -> {
+                String f = Uri.parse(e.url()).getLastPathSegment();
+                return f == null ? "" : f;
+            }).toArray(String[]::new));
             i.putExtra("video_list.thumbnail", stills); // our DDD fork's next episode card ("" for none)
             i.putExtra("video_list.overview", overviews); // and its paused screen
             // Our DDD fork: a button to skip each one's intro, recap or credits ("" for none)
@@ -152,6 +187,15 @@ final class Playback extends Main.Part {
                 .map(e -> skips.getOrDefault(e.season() + ":" + e.episode(), "")).toArray(String[]::new));
         } else if (skips.containsKey(p.season() + ":" + p.episode())) {
             i.putExtra("segments", skips.get(p.season() + ":" + p.episode()));
+        }
+        if (titles.length <= 1) { // the official client's single-video extras (DDD reads thumbnail and subs)
+            String f = Uri.parse(url).getLastPathSegment();
+            if (f != null) i.putExtra("filename", f);
+            if (!thumbnail.isEmpty()) i.putExtra("thumbnail", thumbnail);
+            if (!subs.isEmpty()) {
+                i.putExtra("subs", subs.stream().map(t -> Uri.parse(t.url())).toArray(Uri[]::new));
+                i.putExtra("subs.name", subs.stream().map(t -> t.label().isEmpty() ? "Sub" : t.label()).toArray(String[]::new));
+            }
         }
         if (titles.length <= 1 && overviews.length > 0 && !overviews[0].isEmpty()) i.putExtra("overview", overviews[0]);
         i.putExtra("position", p.startMs()); // ms; 0: from the start
@@ -178,6 +222,9 @@ final class Playback extends Main.Part {
             .putString("now", p.toJson()).putString("url", url);
         if (m.kids) m.kidsScreen.counting(now, url, p.startMs());
         now.apply();
+        // Before the launch, while we are on screen (a foreground service may only start then); stopped in result().
+        boolean proxied = PlayProxy.owns(url);
+        if (proxied) PlayService.start(m);
         try {
             try {
                 m.startActivityForResult(i, PLAY);
@@ -186,6 +233,7 @@ final class Playback extends Main.Part {
                 m.startActivityForResult(i.setComponent(null), PLAY);
             }
         } catch (ActivityNotFoundException e) {
+            if (proxied) PlayService.stop(m);
             m.playing = null;
             m.getSharedPreferences("playing", Context.MODE_PRIVATE).edit().clear().apply(); // nothing is playing
             Toast.makeText(m, "DDD player isn't installed.", Toast.LENGTH_LONG).show();
@@ -207,6 +255,7 @@ final class Playback extends Main.Part {
     void result(int request, int result, Intent data) {
         Timeline.Playing started = m.playing;
         m.playing = null;
+        if (request == PLAY) PlayService.stop(m);
         // Its answer carries the final position: the reports of Progress end with the playback (else its address
         // would stay good for any later broadcast that knew it)
         if (request == PLAY && m.kids) m.kidsScreen.ended(data);
@@ -227,7 +276,7 @@ final class Playback extends Main.Part {
         if (p != started) { // Continue goes on from the episode DDD stopped on, the same release
             SharedPreferences last = m.kept("last");
             Timeline.Last was = Timeline.Last.of(last.getString(p.card(), null));
-            Timeline.Episode e = started.playlist().stream().filter(x -> x.key().equals(p.key())).findFirst().orElseThrow();
+            Timeline.Episode e = started.playlist().stream().filter(x -> x.key().equals(p.key())).findFirst().orElseThrow(java.util.NoSuchElementException::new);
             if (was != null) last.edit().putString(p.card(), new Timeline.Last(e.season(), e.episode(), was.hash(), -1,
                 e.name()).save()).apply();
         }
@@ -240,8 +289,10 @@ final class Playback extends Main.Part {
         else tracks.remove(p.card() + " speed");
         tracks.apply();
         // DDD puts Kotlin Longs (checked: 4030 s of The Dark Knight came back)
-        long[] t = p.saved(data.getLongExtra("position", 0), data.getLongExtra("duration", 0),
-            "completion".equals(data.getStringExtra("end_by")));
+        // Ended: DDD says so, or (the official client's rule) it stopped past 96 % of the film
+        long pos = data.getLongExtra("position", 0), dur = data.getLongExtra("duration", 0);
+        Log.i(Main.TAG, "player answered " + pos + "/" + dur + " ms, end_by " + data.getStringExtra("end_by"));
+        long[] t = p.saved(pos, dur, "completion".equals(data.getStringExtra("end_by")) || dur > 0 && pos * 100 >= dur * 96);
         if (t == null) return;
         m.marks.put(p.key(), new Timeline.Point((int) t[0], (int) t[1], (int) t[2]));
         m.played.add(p.key());

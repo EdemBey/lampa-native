@@ -1,0 +1,69 @@
+package local.lampanative;
+
+import org.json.JSONArray;
+import org.json.JSONObject;
+
+class KpRatingsTest {
+    // Recorded shape of api/v2.1/films/search-by-keyword ("films") and api/v2.2/films?imdbId= ("items").
+    static final String BY_TITLE = "{\"keyword\":\"Начало\",\"films\":[{\"filmId\":447301,\"nameRu\":\"Начало\","
+        + "\"nameEn\":\"Inception\",\"year\":\"2010\"},{\"filmId\":99,\"nameRu\":\"Начало\",\"nameEn\":\"\","
+        + "\"year\":\"1990\"}]}";
+    static final String BY_IMDB = "{\"total\":1,\"items\":[{\"kinopoiskId\":447301,\"imdbId\":\"tt1375666\","
+        + "\"nameRu\":\"Начало\",\"nameOriginal\":\"Inception\",\"year\":2010}]}";
+    static final String XML = "<?xml version=\"1.0\"?><rating><kp_rating num_vote=\"1\">8.664</kp_rating>"
+        + "<imdb_rating num_vote=\"2\">8.8</imdb_rating></rating>";
+
+    void testUrls() {
+        assert "https://kinopoiskapiunofficial.tech/api/v2.1/films/search-by-keyword?keyword=%D0%9D%D0%B0%D1%87%D0%B0%D0%BB%D0%BE"
+            .equals(KpRatings.byTitleUrl("Начало"));
+        assert "https://kinopoiskapiunofficial.tech/api/v2.2/films?imdbId=tt1375666".equals(KpRatings.byImdbUrl("tt1375666"));
+        assert "https://rating.kinopoisk.ru/447301.xml".equals(KpRatings.xmlUrl(447301));
+        assert "https://kinopoiskapiunofficial.tech/api/v2.2/films/5".equals(KpRatings.detailsUrl(5));
+    }
+
+    void testTitleCleaning() {
+        assert "Привет мир".equals(KpRatings.cleanTitle("  Привет,  мир! "));
+        assert "A+B".equals(KpRatings.searchTitle("A / B"));
+        assert "елка-палка".equals(KpRatings.normalize("Ёлка—Палка"));
+    }
+
+    void testChooseByTitleAndYear() throws Exception {
+        JSONArray items = KpRatings.items(new JSONObject(BY_TITLE));
+        assert KpRatings.choose(items, "", "Inception", "Начало", 2010) == 447301;
+        assert KpRatings.choose(items, "", "", "Начало", 1990) == 99;
+        assert KpRatings.choose(items, "", "Inception", "Начало", 2011) == 447301 : "one year off is fine";
+    }
+
+    void testChooseRefusesAGuess() throws Exception {
+        JSONArray items = KpRatings.items(new JSONObject(BY_TITLE));
+        assert KpRatings.choose(items, "", "Other", "Другое", 2010) == 0 : "no title matches";
+        assert KpRatings.choose(items, "", "Inception", "Начало", 2020) == 0 : "year too far, single match not sure";
+        assert KpRatings.choose(new JSONArray(), "", "Inception", "Начало", 2010) == 0;
+    }
+
+    void testChooseByImdbId() throws Exception {
+        JSONArray items = KpRatings.items(new JSONObject(BY_IMDB));
+        assert KpRatings.choose(items, "tt1375666", "Inception", "Начало", 2010) == 447301;
+        assert KpRatings.choose(items, "tt0000000", "Zzz", "Яяя", 2010) == 0;
+    }
+
+    void testXmlAndDetails() throws Exception {
+        double[] r = KpRatings.xml(XML);
+        assert r[0] == 8.664 && r[1] == 8.8;
+        assert KpRatings.xml("<html>not found</html>") == null;
+        assert KpRatings.xml("<rating></rating>")[0] == 0;
+        double[] d = KpRatings.details(new JSONObject("{\"ratingKinopoisk\":8.7,\"ratingImdb\":null}"));
+        assert d[0] == 8.7 && d[1] == 0;
+    }
+
+    void testLikeTheBalancersPlugin() throws Exception {
+        // JS \s holds the no-break space: "Человек<nbsp>паук" is "Человек паук"
+        assert KpRatings.normalize("Человек\u00a0паук").equals(KpRatings.normalize("Человек паук"));
+        // a zero start_date is none and the year field is read; an imdbId is read when imdb_id is empty
+        JSONArray items = new JSONArray("[{\"filmId\":7,\"nameRu\":\"Ночь\",\"start_date\":\"1969-12-31\",\"year\":\"2026\"},"
+            + "{\"filmId\":8,\"nameRu\":\"Ночь\",\"year\":\"1994\"}]");
+        assert KpRatings.choose(items, "", "", "Ночь", 2026) == 7 : "the 2026 film, not the 1994 one";
+        JSONArray byImdb = new JSONArray("[{\"kinopoiskId\":9,\"imdb_id\":\"\",\"imdbId\":\"tt1\",\"nameRu\":\"Ночь\",\"year\":2026}]");
+        assert KpRatings.choose(byImdb, "tt1", "", "Ночь", 2026) == 9;
+    }
+}

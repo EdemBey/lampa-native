@@ -15,6 +15,15 @@ cd "$(dirname "$0")"
 SDK="${ANDROID_HOME:-$HOME/Library/Android/sdk}"
 BT="$SDK/build-tools/36.1.0"
 JAR="$SDK/platforms/android-36/android.jar"
+# The jars our own code needs on top of the platform's: okhttp for the player's edge socket, and its okio.
+for j in okhttp-3.12.13 okio-1.17.5; do
+    [ -f "../tools/lib/$j.jar" ] || { echo "tools/lib/$j.jar is missing: run tools/check.sh, it downloads and checks it" >&2; exit 1; }
+done
+LIBS=(../tools/lib/*.jar)
+LIBS_CP="$JAR"
+for l in "${LIBS[@]}"; do LIBS_CP="$LIBS_CP:$l"; done
+# d8 gets only okhttp and okio: org.json is already in android.jar, a second copy would clash with it.
+D8_LIBS=(../tools/lib/okhttp-3.12.13.jar ../tools/lib/okio-1.17.5.jar)
 HOME_SERVER=${HOME_SERVER:-}
 if [ -n "$HOME_SERVER" ] && [[ ! $HOME_SERVER =~ ^[A-Za-z0-9.-]+:[0-9]{1,5}$ ]]; then
     echo "HOME_SERVER must be host:port, e.g. 192.168.1.20:8790" >&2
@@ -38,13 +47,15 @@ if [ -n "$HOME_SERVER" ]; then # plain http to the home server only; the rest st
 fi
 # Version: minutes since 2020 at the commit (its committer time: a commit dated before the last release's would
 # not update it), and its tag or hash.
+DEBUG=()
+if [ "${DEBUGGABLE:-}" = 1 ]; then DEBUG=(--debug-mode); fi
 at=$(git log -1 --format=%ct 2>/dev/null || date +%s)
 "$BT/aapt2" compile --dir build/gen/res -o build/res.zip
 "$BT/aapt2" link -o build/unsigned.apk -I "$JAR" --manifest build/gen/AndroidManifest.xml -R build/res.zip \
     --target-sdk-version 30 --replace-version --version-code $(((at - 1577836800) / 60)) \
-    --version-name "$(git describe --tags --always 2>/dev/null || echo dev)" ${DEBUGGABLE:+--debug-mode}
-javac -encoding UTF-8 --release 21 -classpath "$JAR" -d build/classes src/local/lampanative/*.java
-"$BT/d8" --release --min-api 30 --lib "$JAR" --output build build/classes/local/lampanative/*.class
+    --version-name "$(git describe --tags --always 2>/dev/null || echo dev)" ${DEBUG[@]+"${DEBUG[@]}"}
+javac -encoding UTF-8 --release 21 -classpath "$LIBS_CP" -d build/classes src/local/lampanative/*.java
+"$BT/d8" --release --min-api 30 --lib "$JAR" --output build "${D8_LIBS[@]}" build/classes/local/lampanative/*.class
 # The same commit gives the same APK: classes.dex dated at the commit, no extra file attributes, no v1 signature
 # (its entries carry the signing time). TZ: zip stores local time.
 stamp=$(date -u -r "$at" +%Y%m%d%H%M.%S 2>/dev/null || date -u -d "@$at" +%Y%m%d%H%M.%S)

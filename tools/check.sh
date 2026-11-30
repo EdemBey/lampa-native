@@ -18,9 +18,24 @@ python3 -B -c 'import ast, sys; [ast.parse(open(f, encoding="utf-8").read(), f) 
 
 # No `trap … EXIT` cleanup: in macOS's bash 3.2 an unset-variable error then exits with status 0 and the
 # hook would pass a broken check. A fixed scratch dir, wiped at the start, needs no trap.
+# okhttp and okio (what app/build.sh also takes) for Alloha's socket; tools/lib is git-ignored, so pinned the same way.
+for lib in okhttp/3.12.13/okhttp-3.12.13:com/squareup/okhttp3:508234e024ef7e270ab1a6d5b356f5b98e786511239ca986d684fd1e2cf7bc82 \
+           okio/1.17.5/okio-1.17.5:com/squareup/okio:19a7ff48d86d3cf4497f7f250fbf295f430c13a528dd5b7b203f821802b886ad; do
+    IFS=: read -r name group sha <<<"$lib"
+    jar="tools/lib/${name##*/}.jar"
+    if [ ! -f "$jar" ]; then
+        mkdir -p tools/lib
+        curl -sfL --retry 3 -o "$jar.part" "https://repo1.maven.org/maven2/$group/$name.jar"
+        echo "$sha  $jar.part" | shasum -a 256 -c --quiet
+        mv "$jar.part" "$jar"
+    fi
+    echo "$sha  $jar" | shasum -a 256 -c --quiet
+done
+OKHTTP=tools/lib/okhttp-3.12.13.jar:tools/lib/okio-1.17.5.jar
+
 out=build/check
 rm -rf "$out"
-javac --release 21 -Xlint:all -Werror -encoding UTF-8 -cp "$JAR" -d "$out/app" app/src/local/lampanative/*.java
+javac --release 21 -Xlint:all -Werror -encoding UTF-8 -cp "$JAR:$OKHTTP" -d "$out/app" app/src/local/lampanative/*.java
 
 # One file that every screen has to be read through is how Main grew to 3,700 lines: past 2000 a screen gets its own part
 for f in app/src/local/lampanative/*.java app/test/local/lampanative/*.java; do

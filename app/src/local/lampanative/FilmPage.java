@@ -6,6 +6,7 @@ import android.content.Context;
 import android.content.res.ColorStateList;
 import android.graphics.Bitmap;
 import android.graphics.Color;
+import android.graphics.Typeface;
 import android.graphics.drawable.Drawable;
 import android.os.Bundle;
 import android.text.SpannableStringBuilder;
@@ -42,6 +43,9 @@ import java.util.function.Supplier;
  * send. The marks themselves, and the levels and the overlay they are drawn into, stay in Main: every screen reads them.
  */
 final class FilmPage extends Main.Part {
+    final CardUi cardUi = new CardUi(m);
+    final Map<String, Film.Extra> extras = new HashMap<>(); // the card's TMDB extras by film, for the seasons screen
+
     FilmPage(Main m) {
         super(m);
     }
@@ -65,23 +69,47 @@ final class FilmPage extends Main.Part {
         sv.setTag(c); // the film level of this film (backTo, where())
         LinearLayout column = new LinearLayout(m);
         column.setOrientation(LinearLayout.VERTICAL);
-        int pad = m.dp(60);
-        column.setPadding(pad - m.halo, m.dp(84), pad, pad); // the info takes the halo back (strip())
+        int pad = m.dp(24), screen = m.getResources().getDisplayMetrics().heightPixels;
+        column.setPadding(m.dp(18) - m.halo, 0, pad, pad); // the info takes the halo back (strip()); the reference's thumbnail starts at 18 dp
+        column.setBackground(new CardUi.Scrim(screen));
         sv.addView(column);
+        m.hero.head(sv, null); // logo and icons over the backdrop
         List<ImageView> pics = new ArrayList<>();
+        // The hero: a screen high, the thumbnail, then the info, at the bottom left over the open backdrop
+        LinearLayout hero = new LinearLayout(m);
+        hero.setGravity(Gravity.BOTTOM);
+        hero.setPadding(m.halo, 0, 0, m.dp(28)); // theme.js .full-start-new padding-bottom 2.5 em
+        hero.setMinimumHeight(screen);
         LinearLayout info = new LinearLayout(m);
         info.setOrientation(LinearLayout.VERTICAL);
-        info.setPadding(m.halo, 0, 0, 0);
-        column.addView(info);
-        fill(column, info, Film.of(c), c, pics, false);
+        if (c.poster().isEmpty()) {
+            hero.addView(info);
+        } else {
+            View thumb = cardUi.thumb(m.pix.picture(TmdbGuard.has(c.poster()) ? Main.POSTER + c.poster() : null, pics, 10 * m.dp), c.type().equals("tv"));
+            LinearLayout.LayoutParams tp = new LinearLayout.LayoutParams(m.dp(137), m.dp(205));
+            tp.setMarginEnd(m.dp(23));
+            tp.bottomMargin = m.dp(9); // the reference's thumbnail ends above the buttons' bottom
+            hero.addView(thumb, tp);
+            hero.addView(info, new LinearLayout.LayoutParams(0, -2, 1));
+        }
+        column.addView(hero);
+        fill(column, info, Film.of(c), Film.Extra.EMPTY, c, pics, false);
         m.pushLevel(sv, c.backdrop(), pics, sources == null);
         m.restoring = sources != null;
 
         m.load(null, "film " + c.id(), () -> {
             String no = m.kids ? m.kidsScreen.refusal(c) : null; // every way to a title in Kids mode comes through here
-            if (no != null) return new Shown(null, no);
+            if (no != null) return new Shown(null, Film.Extra.EMPTY, no);
             Film f = Film.parse(new String(read(Film.url(c)), StandardCharsets.UTF_8));
-            return new Shown(m.kids ? Kids.page(f) : f, null);
+            Film.Extra x = Film.Extra.EMPTY; // the top's tagline and tags: the page is drawn without them when TMDB is out
+            if (!m.kids) {
+                try {
+                    x = Film.parseExtra(new String(read(Film.extraUrl(c)), StandardCharsets.UTF_8), c.type());
+                } catch (IOException | org.json.JSONException e) {
+                    Log.w(Main.TAG, "card extra", e);
+                }
+            }
+            return new Shown(m.kids ? Kids.page(f) : f, x, null);
         }, shown -> {
             m.restoring = false;
             if (!m.alive(sv)) return;
@@ -103,15 +131,16 @@ final class FilmPage extends Main.Part {
                     return null;
                 });
             }
-            fill(column, info, f, c, pics, true);
+            extras.put(Timeline.card(c), shown.x());
+            fill(column, info, f, shown.x(), c, pics, true);
             loadMarks(f);
             Log.i(Main.TAG, "film details " + (System.currentTimeMillis() - t) + " ms after OK");
-            if (sources != null && m.pageTop == sv) reopen(f, c, sources[0], sources[1], null, false);
+            if (sources != null && m.pageTop == sv) reopen(f, c, sources[0], sources[1], null, false, sources.length > 2);
         }, () -> m.restoring = false); // the page keeps what the card gave it
         // ponytail: a restore whose /card fails stays without its backdrop; Back and in again shows it
     }
 
-    record Shown(Film f, String no) {} // a page's film, or why it isn't shown (Kids mode)
+    record Shown(Film f, Film.Extra x, String no) {} // a page's film, or why it isn't shown (Kids mode)
 
     // The top level's backdrop: from the network the first time, from the disk cache when Back returns to it.
     void showBackdrop(long t) {
@@ -125,7 +154,8 @@ final class FilmPage extends Main.Part {
             // scales it for free), then into the GPU only.
             Bitmap raw = Posters.decode(read(Main.BACKDROP + path), false, 1);
             if (raw == null) throw new IOException("not a picture");
-            Bitmap b = Posters.fit(raw, m.soft ? sw : raw.getWidth(), m.soft ? sh : raw.getHeight(), true);
+            // Theme full: the backdrop is bright (the card's Scrim darkens it under the blocks); light: dimmed as before
+            Bitmap b = Posters.fit(raw, m.soft ? sw : raw.getWidth(), m.soft ? sh : raw.getHeight(), !Theme.hero());
             if (!m.soft) {
                 Bitmap g = b.copy(Bitmap.Config.HARDWARE, false);
                 b.recycle();
@@ -143,43 +173,72 @@ final class FilmPage extends Main.Part {
         }, () -> { });
     }
 
-    // The film's info; then its cast and its collection (but itself) under it, their pictures into pics.
-    // loaded: f is the worker's /card, not the card's name and year alone.
-    void fill(LinearLayout column, LinearLayout info, Film f, Home.Card c, List<ImageView> pics,
-                      boolean loaded) {
+    // The film's top (the info beside the thumbnail) and under it, as the reference's blocks: In detail, the chips,
+    // Producer, Actors, Collection, Recommendations, Similar; their pictures into pics.
+    // loaded: f is the worker's /card, not the card's name and year alone. x: TMDB's extras (none: EMPTY).
+    void fill(LinearLayout column, LinearLayout info, Film f, Film.Extra x, Home.Card c, List<ImageView> pics,
+              boolean loaded) {
         boolean series = c.type().equals("tv");
         info.removeAllViews();
-        int textW = m.dp(540);
-        TextView name = m.ux.text(f.name(), 44, Color.WHITE);
-        name.setTypeface(m.medium);
+        int textW = m.dp(560);
+        // "2008, USA", the title (the year alone before /card), the tagline
+        TextView head = m.ux.text(x.head().isEmpty() ? c.year() : x.head(), 13, 0x8cffffff);
+        info.addView(head, Ui.wrap());
+        TextView name = m.ux.text(f.name(), 48, Color.WHITE);
+        name.setTypeface(Typeface.DEFAULT_BOLD);
         name.setMaxWidth(textW);
-        info.addView(name, Ui.wrap()); // a max width holds only for a wrapped one
-        if (!f.original().isEmpty()) info.addView(m.ux.text(f.original(), 18, 0xff9a9a9a));
-        // a film: when it ends if started now
-        String ends = series ? "" : Film.endsAt(f.runtime(), LocalTime.now());
-        TextView line = m.ux.text(ends.isEmpty() ? f.line() : f.line() + " · " + ends, 18, 0xffdddddd);
-        line.setPadding(0, m.dp(8), 0, 0);
-        line.setMaxWidth(textW);
-        info.addView(line, Ui.wrap());
+        name.setMaxLines(2);
+        name.setEllipsize(TextUtils.TruncateAt.END);
+        name.setShadowLayer(m.dp(6), 0, m.dp(2), 0x99000000);
+        LinearLayout.LayoutParams nlp = Ui.wrap();
+        nlp.topMargin = -m.dp(9); // theme.js: line-height 1.05, the year sits close over it
+        info.addView(name, nlp); // a max width holds only for a wrapped one
+        String tagline = !x.tagline().isEmpty() ? x.tagline() : f.original();
+        if (!tagline.isEmpty()) {
+            TextView t = m.ux.text(tagline, 20, 0xa6ffffff);
+            if (!x.tagline().isEmpty()) t.setTypeface(Typeface.defaultFromStyle(Typeface.ITALIC));
+            t.setMaxWidth(textW);
+            t.setMaxLines(2);
+            LinearLayout.LayoutParams tlp = Ui.wrap();
+            tlp.topMargin = -m.dp(6);
+            info.addView(t, tlp);
+        }
+        if (!f.scores().isEmpty() || !x.cert().isEmpty() || !x.status().isEmpty()) {
+            LinearLayout.LayoutParams lp = Ui.wrap();
+            lp.topMargin = m.dp(16);
+            View rates = cardUi.rateLine(f.scores(), x.cert(), x.status());
+            info.addView(rates, lp);
+            if (loaded) { // КП / IMDb / Shiki: only this line is painted again, if the page is still this one
+                View[] line = {rates};
+                m.extra.want(c.type(), c.id(), f.name(), f.original(), Shikimori.yearOf(c.year()), f.imdb(), x.anime(), more -> {
+                    int i = info.indexOfChild(line[0]);
+                    if (i < 0) return;
+                    info.removeViewAt(i);
+                    line[0] = cardUi.rateLine(Shikimori.merge(f.scores(), more), x.cert(), x.status());
+                    info.addView(line[0], i, lp);
+                });
+            }
+        }
+        String details = Film.heroDetails(f, series);
+        if (!details.isEmpty()) {
+            TextView line = m.ux.text(details, 15, 0xc7ffffff);
+            line.setPadding(0, m.dp(5), 0, 0); // theme.js .rate-line margin-bottom .9 em
+            line.setMaxWidth(m.dp(640));
+            info.addView(line, Ui.wrap());
+        }
         if (!f.where().isEmpty()) {
-            TextView where = m.ux.text(f.where(), 18, 0xffdddddd);
+            TextView where = m.ux.text(f.where(), 15, 0xc7ffffff);
             where.setPadding(0, m.dp(4), 0, 0);
             where.setMaxWidth(textW);
             where.setMaxLines(1);
-            where.setEllipsize(android.text.TextUtils.TruncateAt.END);
+            where.setEllipsize(TextUtils.TruncateAt.END);
             info.addView(where, Ui.wrap());
         }
         // how comfortably you'd watch it in English (the learn extension's estimate; Learn fills it in)
-        TextView english = m.ux.text("", 18, 0xffdddddd);
+        TextView english = m.ux.text("", 15, 0xc7ffffff);
         english.setPadding(0, m.dp(4), 0, 0);
         english.setVisibility(View.GONE);
         info.addView(english, Ui.wrap());
-        for (List<Film.Score> scores : List.of(f.scores(), f.seasons())) {
-            if (scores.isEmpty()) continue;
-            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-2, -2);
-            lp.topMargin = m.dp(16);
-            info.addView(scoreRow(scores), lp);
-        }
         if (f.family()) m.filmNotes.parents(info, c, f, Ui.levelOf(column));
         LinearLayout buttons = m.ux.line();
         boolean watchable = f.watchable(series); // a series with no episodes yet: none
@@ -187,30 +246,43 @@ final class FilmPage extends Main.Part {
         // for it (pickSource, under the buttons), Sources lists them all
         boolean picks = !series && m.picks() && !m.kids; // Kids mode finds it at OK (showSources)
         TextView plays = m.ux.text("", 15, 0xffdddddd);
+        Runnable sources = () -> { // the film's chooser, as an episode's (Episodes.episodeRow)
+            if (!series && !m.kids && !Online.all().isEmpty()) new WhereScreen(m).show(f, c, 0, 0, null);
+            else m.sourcesScreen.showSources(f, c, 0, 0, null, false);
+        };
         if (watchable) {
             Sources.Source[] best = new Sources.Source[1]; // ▶ Play's release, once the first sources are read
-            TextView watch = m.ux.button(picks || m.kids && !series ? "▶  Play" : "▶  Watch", v -> {
-                if (series) new Episodes(m, f, c, Timeline.resume(f.episodes(), (s, e) -> m.marks.get(Timeline.key(f, s, e)))).show();
+            Runnable episodes = () -> new Episodes(m, f, c, Timeline.resume(f.episodes(), (s, e) -> m.marks.get(Timeline.key(f, s, e)))).show();
+            TextView watch = cardUi.compact(m.ux.button(picks || m.kids && !series ? "▶  Play" : "▶  Watch", v -> {
+                if (series) episodes.run();
                 else if (best[0] != null) m.playback.play(f, c, 0, 0, best[0].hash(), best[0].fileIdx(), best[0].title(), Ui.levelOf(column));
-                else m.sourcesScreen.showSources(f, c, 0, 0, null, false); // none cached, or not read yet
-            });
+                else sources.run(); // none cached, or not read yet
+            }));
             watch.setOnFocusChangeListener((v, focused) -> { // up from the rows: the whole top again
                 if (focused) ((ScrollView) column.getParent()).scrollTo(0, 0);
             });
-            View cont = continueButton(f, c, watch, column, picks);
+            View cont = cardUi.compact((TextView) continueButton(f, c, watch, column, picks));
             LinearLayout.LayoutParams before = new LinearLayout.LayoutParams(-2, -2);
-            before.setMarginEnd(m.dp(12)); // its own gap: hidden, Watch starts the row
+            before.setMarginEnd(m.dp(8)); // its own gap: hidden, Watch starts the row
             buttons.addView(cont, before); // first, as the design: the one to press
             buttons.addView(watch);
-            if (picks) buttons.addView(m.ux.button("Sources", v -> m.sourcesScreen.showSources(f, c, 0, 0, null, false)), m.ux.spaced());
             (cont.getVisibility() == View.VISIBLE ? cont : watch).requestFocus(); // marks known: Continue
             if (picks && loaded) pickSource(f, best, plays, Ui.levelOf(column));
+            // the reference's round play-in-circle: the seasons and episodes, whatever Continue plays
+            if (series && !m.kids) button(buttons, cardUi.iconButton(CardUi.Icon.EPISODES, "Seasons", v -> episodes.run()));
         }
+        // The reference's round buttons, its order: Trailers, Favorites, Reactions, sources, (Story so far, ★), Wiki, More
         // each film's trailer on its page, not a row of trailers
-        if (!f.trailer().isEmpty()) {
-            buttons.addView(m.ux.button("Trailer", v -> m.playTrailer(f.trailer())),
-                buttons.getChildCount() > 0 ? m.ux.spaced() : new LinearLayout.LayoutParams(-2, -2));
+        if (!f.trailer().isEmpty()) button(buttons, cardUi.iconButton(CardUi.Icon.TRAILER, "Trailer", v -> m.playTrailer(f.trailer())));
+        boolean web = loaded && !m.kids; // Kids mode: no accounts, no reactions, no Wikipedia
+        if (web) {
+            button(buttons, cardUi.iconButton(CardUi.Icon.BOOK, "Favorites", v -> {
+                if (m.account() == null && !Home.worker.isEmpty()) Toast.makeText(m, "Sign in to CUB in Settings to use Favorites.", Toast.LENGTH_LONG).show();
+                else favoritesSheet(c, f);
+            }, () -> m.cub.list().contains(Timeline.card(c)) || m.cub.marks().containsKey(Timeline.card(c))));
+            button(buttons, cardUi.iconButton(CardUi.Icon.REACT, "Reactions", v -> reactionsSheet(c)));
         }
+        if (picks) button(buttons, cardUi.iconButton(CardUi.Icon.CUBE, "Sources", v -> sources.run()));
         // the page's top (alive() knows it), not column: given column, the status's answer was always dropped
         if (loaded && m.cub.learnBound() && !series && !f.imdb().isEmpty()) {
             learnButton(f, c, buttons, Ui.levelOf(column), english);
@@ -220,91 +292,146 @@ final class FilmPage extends Main.Part {
         if (series && loaded && watchable && !m.kids) {
             Supplier<List<int[]>> last = () -> Film.before(f.episodes(),
                 Timeline.continueTo(true, f, m.marks::get, last(c)), 3);
-            TextView story = m.ux.button("Story so far", v -> {
+            TextView story = cardUi.compact(m.ux.button("Story so far", v -> {
                 List<int[]> now = last.get();
                 if (!now.isEmpty()) m.storySoFar(c, now);
-            });
+            }));
             Runnable mark = () -> story.setVisibility(last.get().isEmpty() ? View.GONE : View.VISIBLE);
             story.setTag(mark);
             mark.run();
-            buttons.addView(story, buttons.getChildCount() > 0 ? m.ux.spaced() : new LinearLayout.LayoutParams(-2, -2));
+            button(buttons, story);
         }
-        // ⋯ and ★ need only the sign-in: a film with nothing to watch is still marked and graded (e.g.
+        // ★ and ⋯ need only the sign-in: a film with nothing to watch is still marked and graded (e.g.
         // The Miniaturist's "TV Movie" entry on TMDB has no IMDb id, so no sources, and had no ★ either). A series' ⋯
         // has its episodes' ratings, signed in or not
-        boolean rated = series && watchable && !m.kids;
-        if (loaded && m.account() != null) {
-            buttons.addView(gradeButton(c, f), buttons.getChildCount() > 0 ? m.ux.spaced() : new LinearLayout.LayoutParams(-2, -2));
+        if (loaded && m.account() != null) button(buttons, gradeButton(c, f));
+        if (web) button(buttons, cardUi.iconButton(CardUi.Icon.WIKI, "Wiki", v -> wikiSheet(c, f)));
+        if (loaded) {
+            Runnable recs = () -> { // More's "Recommendations": the block's title to the top
+                for (int i = 0; i < column.getChildCount(); i++) {
+                    if ("recs".equals(column.getChildAt(i).getTag())) ((ScrollView) column.getParent()).scrollTo(0, column.getChildAt(i).getTop());
+                }
+            };
+            button(buttons, cardUi.iconButton(CardUi.Icon.DOTS, "More", v -> marksSheet(c, f, m.kids ? null : recs)));
         }
-        if (loaded && (m.account() != null || rated)) {
-            buttons.addView(m.ux.round(m.ux.button("⋯", v -> marksSheet(c, f))), m.ux.spaced());
-
-            if (!watchable) buttons.getChildAt(0).requestFocus();
-        }
+        if (!watchable && buttons.getChildCount() > 0) buttons.getChildAt(0).requestFocus();
         if (buttons.getChildCount() > 0) {
             LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-2, -2);
-            lp.topMargin = m.dp(20);
+            lp.topMargin = m.dp(22);
             info.addView(buttons, lp);
         }
         if (picks && watchable && loaded) {
             plays.setPadding(m.dp(4), m.dp(12), 0, 0);
+            plays.setVisibility(View.GONE); // no height until pickSource has a line: the block stays where the reference has it
             info.addView(plays);
         }
         if (loaded && !watchable) {
             TextView none = m.ux.text(f.imdb().isEmpty() ? "Nothing to watch: TMDB gives this one no IMDb id, so no sources."
-                + (!series ? " Look for it as a series too." : "") : "No episodes out yet.", 16, 0xff9a9a9a);
+                + (!series ? " Look for it as a series too." : "") : "No episodes out yet.", 16, 0xffbbbbbb);
             none.setPadding(0, m.dp(10), 0, 0);
             info.addView(none);
         }
-        TextView overview = m.ux.text(f.overview(), 18, 0xffdddddd);
-        overview.setPadding(0, m.dp(20), 0, 0);
-        overview.setLineSpacing(0, 1.5f);
-        overview.setMaxWidth(m.dp(480));
-        overview.setMaxLines(3);
-        overview.setEllipsize(TextUtils.TruncateAt.END);
-        info.addView(overview, Ui.wrap());
-        TextView people = m.ux.text(f.people(), 16, 0xff9a9a9a);
-        people.setPadding(0, m.dp(12), 0, 0);
-        people.setMaxWidth(textW);
-        people.setMaxLines(2);
-        people.setEllipsize(TextUtils.TruncateAt.END);
-        info.addView(people, Ui.wrap());
-        if (!f.cast().isEmpty()) {
-            // w185's 185×278 cut to a 184 px circle (92 dp): software drawing makes it that size once (a third less
-            // memory a photo), the GPU crops and clips it
-            int w = m.dp(92);
-            LinearLayout cast = m.ux.strip(column, m.ux.text("Cast", 22, Color.WHITE), w + m.gap);
+        if (loaded) blocks(column, f, x, c, pics);
+    }
+
+    // A button after another in the row, 8 dp between (the first Watch or Continue has its own gap).
+    void button(LinearLayout row, View b) {
+        LinearLayout.LayoutParams lp = Ui.wrap();
+        if (row.getChildCount() > 0) lp.setMarginStart(m.dp(8));
+        row.addView(b, lp);
+    }
+
+    // The blocks under the hero, each with the accent bar and its title.
+    void blocks(LinearLayout column, Film f, Film.Extra x, Home.Card c, List<ImageView> pics) {
+        // In detail: the description on a panel, then date, budget and countries
+        if (!f.overview().isEmpty()) {
+            column.addView(cardUi.title("In detail"), Ui.wrap());
+            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-1, -2);
+            lp.setMargins(m.halo, 0, 0, 0);
+            column.addView(cardUi.panel(f.overview()), lp);
+        }
+        String[][] facts = {{"date of release", x.released()}, {"Budget", x.budget()}, {"Countries", x.countries()}};
+        LinearLayout row = new LinearLayout(m);
+        row.setPadding(m.halo, m.dp(16), 0, 0);
+        for (String[] fact : facts) {
+            if (fact[1].isEmpty()) continue;
+            LinearLayout one = new LinearLayout(m);
+            one.setOrientation(LinearLayout.VERTICAL);
+            one.addView(m.ux.text(fact[0], 13, 0x8cffffff));
+            TextView v = m.ux.text(fact[1], 17, 0xd9ffffff);
+            v.setPadding(0, m.dp(6), 0, 0);
+            one.addView(v);
+            LinearLayout.LayoutParams lp = Ui.wrap();
+            lp.setMarginEnd(m.dp(48));
+            row.addView(one, lp);
+        }
+        if (row.getChildCount() > 0) column.addView(row);
+        // Genre, Production, Tags with their counters; OK lists them (a genre opens its page)
+        List<String> genres = List.of(Film.pipeGenres(f.line()).split(" \\| "));
+        if (genres.size() == 1 && genres.get(0).isEmpty()) genres = List.of();
+        LinearLayout chips = new LinearLayout(m) { // Right from the last chip stays: it never jumps to a pill beside the row
+            @Override
+            public View focusSearch(View focused, int direction) {
+                View next = super.focusSearch(focused, direction);
+                boolean sideways = direction == FOCUS_LEFT || direction == FOCUS_RIGHT;
+                return sideways && (next == null || !Ui.inside(next, this)) ? focused : next;
+            }
+        };
+        chips.setPadding(m.halo, m.dp(18), 0, 0);
+        List<String> g = genres;
+        if (!g.isEmpty()) {
+            chips.addView(cardUi.chip("Genre", g.size(), v -> listSheet("Genre", g, this::showGenreFromSheet)));
+        }
+        if (!x.companies().isEmpty()) chips.addView(cardUi.chip("Production", x.companies().size(), v -> listSheet("Production", x.companies(), null)));
+        if (!x.tags().isEmpty()) chips.addView(cardUi.chip("Tags", x.tags().size(), v -> listSheet("Tags", x.tags(), null)));
+        if (chips.getChildCount() > 0) column.addView(chips);
+        // Producer (the director) and Actors: round photo, name, role
+        int pillW = m.dp(260);
+        for (List<Film.Actor> who : List.of(Film.directors(f.cast()), Film.actorsOnly(f.cast()))) {
+            if (who.isEmpty()) continue;
+            Iterator<Film.Actor> members = who.iterator();
             // OK: their page (showPerson). A /card from before person ids (0) only scrolls the row.
-            // ponytail: a 185×278 photo replacing the 300×450 stand-in costs a layout pass per photo loaded or
-            // dropped (≤ 12); a photo-sized stand-in if gfxinfo shows it while scrolling to the Cast row
-            Iterator<Film.Actor> members = f.cast().iterator();
-            m.ux.addRows(cast, () -> {
-                if (!members.hasNext()) return null;
-                Film.Actor p = members.next();
-                ImageView photo = m.pix.picture(PHOTO + p.photo(), pics, -1);
-                View t = m.ux.tile(photo, w, w, -1, p.name(), p.character());
-                if (p.id() > 0) t.setOnClickListener(v -> showPerson(p, photo.getDrawable()));
-                return t;
-            }, 8); // 7.7 fit: built in one frame with the info, so no more than that
+            m.ux.addRows(m.ux.strip(column, cardUi.title(who.get(0).character().equals("Director") ? "Producer" : "Actors"),
+                pillW + m.dp(12)), () -> {
+                    if (!members.hasNext()) return null;
+                    Film.Actor p = members.next();
+                    ImageView photo = m.pix.picture(TmdbGuard.has(p.photo()) ? PHOTO + p.photo() : null, pics, -1);
+                    View pill = cardUi.person(photo, p.name(), p.character(), pillW);
+                    if (p.id() > 0) pill.setOnClickListener(v -> showPerson(p, photo.getDrawable()));
+                    return pill;
+                }, 6);
         }
-        Iterator<Home.Card> parts = f.parts().iterator(); // the others: the worker leaves this one out
-        if (parts.hasNext()) {
-            m.ux.addRows(m.ux.strip(column, m.ux.text(f.collection(), 22, Color.WHITE), m.cardW + m.gap),
-                () -> parts.hasNext() ? filmCard(parts.next(), pics) : null, 7); // 5.5 fit; Bond has 27
+        // Collection: all of it, this film too
+        List<Home.Card> parts = Film.collectionCards(c, f.parts());
+        Iterator<Home.Card> inCollection = parts.iterator();
+        if (inCollection.hasNext()) {
+            m.ux.addRows(m.ux.strip(column, cardUi.title(f.collection()), m.cardW + m.gap),
+                () -> inCollection.hasNext() ? filmCard(inCollection.next(), pics) : null, 7); // 5.5 fit; Bond has 27
         }
-        // More like this: TMDB's recommendations of it, without what was graded or watched already
-        Iterator<Home.Card> similar = f.similar().stream().filter(x -> !m.cub.grades().containsKey(Timeline.card(x))
-            && !m.cub.seen().contains(Timeline.card(x))).iterator();
+        // Recommendations: TMDB's, without what was graded or watched already
+        Iterator<Home.Card> similar = f.similar().stream().filter(s -> !m.cub.grades().containsKey(Timeline.card(s))
+            && !m.cub.seen().contains(Timeline.card(s))).iterator();
         if (similar.hasNext()) {
-            m.ux.addRows(m.ux.strip(column, m.ux.text("More like this", 22, Color.WHITE), m.cardW + m.gap),
+            TextView title = cardUi.title("Recommendations");
+            title.setTag("recs");
+            m.ux.addRows(m.ux.strip(column, title, m.cardW + m.gap),
                 () -> similar.hasNext() ? filmCard(similar.next(), pics) : null, 7);
+        }
+        // Similar: TMDB's /similar, what the recommendations did not have
+        Set<Integer> had = new HashSet<>();
+        for (Home.Card s : f.similar()) had.add(s.id());
+        Iterator<Home.Card> alike = x.similar().stream().filter(s -> s.id() != c.id() && !had.contains(s.id())).iterator();
+        if (alike.hasNext()) {
+            m.ux.addRows(m.ux.strip(column, cardUi.title("Similar"), m.cardW + m.gap),
+                () -> alike.hasNext() ? filmCard(alike.next(), pics) : null, 7);
         }
     }
 
     // A film's card on a page's row (a collection, an actor's): OK opens it on top, or goes back to it when it is
     // open below.
     View filmCard(Home.Card c, List<ImageView> pics) {
-        View card = m.cardView(c, m.pix.picture(Main.POSTER + c.poster(), pics, 10 * m.dp));
+        View card = m.cardView(c, m.pix.picture(TmdbGuard.has(c.poster()) ? Main.POSTER + c.poster() : null, pics, 10 * m.dp));
+        m.extra.track(card, c);
         card.setOnClickListener(v -> {
             if (!backTo(l -> isFilm(l, c))) showFilm(c, null);
         });
@@ -330,7 +457,8 @@ final class FilmPage extends Main.Part {
     // no pictures); cap it if a deep chain shows in the heap
     void showPerson(Film.Actor a, Drawable photo) {
         if (backTo(l -> l.getTag() instanceof Film.Actor o && o.id() == a.id())) return;
-        rowsPage(a, a.name(), PHOTO + a.photo(), photo, Person.url(a.id()), "OK on the photo");
+        rowsPage(a, a.name(), TmdbGuard.has(a.photo()) ? PHOTO + a.photo() : null, photo, Home.worker.isEmpty() ? Person.tmdbUrl(a.id()) : Person.url(a.id()),
+            "OK on the photo"); // no worker: TMDB's own person
     }
 
     // A genre's page (Search before typing: OK on a genre): its name, then the worker's rows (New, Popular, Best
@@ -348,8 +476,12 @@ final class FilmPage extends Main.Part {
         LinearLayout column = new LinearLayout(m);
         column.setOrientation(LinearLayout.VERTICAL);
         int pad = m.dp(60);
-        column.setPadding(pad - m.halo, m.dp(36), pad, pad); // the photo and name take the halo back (strip())
+        column.setPadding(pad - m.halo, Theme.hero() ? m.hero.headH() : m.dp(36), pad, pad); // the photo and name take the halo back (strip())
         sv.addView(column);
+        if (Theme.hero()) {
+            m.hero.head(sv, null);
+            sv.setBackground(m.hero.ground());
+        }
         List<ImageView> pics = new ArrayList<>();
         LinearLayout content = new LinearLayout(m);
         content.setPadding(m.halo, 0, 0, 0);
@@ -461,32 +593,6 @@ final class FilmPage extends Main.Part {
         return line;
     }
 
-    // Lampa's rate line on one glass pill: each score in its color, its source beside it.
-    // As many as fit the page's width (a long series' seasons: the first ones), none cut in half.
-    View scoreRow(List<Film.Score> scores) {
-        LinearLayout row = new LinearLayout(m);
-        row.setBackground(m.ux.shape(m.pill, 0x14ffffff, 0x26ffffff));
-        int side = m.dp(18), between = m.dp(20), beside = m.dp(6);
-        row.setPadding(side, m.dp(8), side, m.dp(8));
-        float room = m.getResources().getDisplayMetrics().widthPixels - 120 * m.dp - 2 * side; // the page's 60 dp sides
-        for (Film.Score s : scores) {
-            TextView score = m.ux.text(s.text(), 20, Home.scoreColor(s.score()));
-            score.setTypeface(m.medium);
-            TextView label = m.ux.text(s.label(), 13, 0xffb0b0b0);
-            float w = score.getPaint().measureText(s.text()) + beside + label.getPaint().measureText(s.label());
-            if (row.getChildCount() > 0) w += between;
-            if (w > room) break;
-            room -= w;
-            LinearLayout.LayoutParams lp = Ui.wrap();
-            if (row.getChildCount() > 0) lp.setMarginStart(between);
-            row.addView(score, lp);
-            LinearLayout.LayoutParams beside2 = Ui.wrap();
-            beside2.setMarginStart(beside);
-            row.addView(label, beside2);
-        }
-        return row;
-    }
-
     // ▶ Play's release: the biggest TorBox has cached in your languages (Sources.best), from the first sources the
     // page preloaded (read from the disk: no second ask). None: ▶ Play opens the list. level: the film's.
     void pickSource(Film f, Sources.Source[] best, TextView plays, View level) {
@@ -501,6 +607,7 @@ final class FilmPage extends Main.Part {
             return Sources.best(Sources.parse(new String(read(url), StandardCharsets.UTF_8)).streams());
         }, got -> {
             best[0] = got;
+            plays.setVisibility(View.VISIBLE);
             plays.setText(got != null ? playsLine(got) : "Nothing cached in " + m.shownLangs() + ": ▶ Play lists the sources");
         }, () -> { // ▶ Play opens the list
             best[0] = null;
@@ -619,8 +726,9 @@ final class FilmPage extends Main.Part {
             if (hides && to == null) watch.setVisibility(View.VISIBLE);
             if (to == null) return;
             String left = series ? null : Timeline.posterLeft(m.cub.left().get(Timeline.card(c)));
-            b.setText(series ? "▶  Continue S" + to[0] + " E" + to[1] : left == null ? "▶  Continue" : "▶  Continue · " + left);
+            b.setText(series ? "▶  Continue · S" + to[0] + " E" + to[1] : left == null ? "▶  Continue" : "▶  Continue · " + left);
             if (!was && watch.hasFocus()) b.requestFocus(); // shown now: the one to press
+            else if (!was) refocusBelow(Ui.levelOf(column), watch, b); // the page is under the episodes: Back lands on it
             if (hides) watch.setVisibility(View.GONE);
         };
         b.setVisibility(View.GONE);
@@ -629,13 +737,36 @@ final class FilmPage extends Main.Part {
         return b;
     }
 
+    // The film page under another level (the episodes) remembers the focus it had; when that was `old` (Watch) and
+    // `now` (Continue) has just appeared, Back lands on `now`. Focus the user moved elsewhere is left alone.
+    void refocusBelow(View page, View old, View now) {
+        List<Main.Level> all = new ArrayList<>(m.levels);
+        if (all.stream().noneMatch(l -> l.view() == page && l.focus() == old)) return;
+        m.levels.clear();
+        for (int i = all.size() - 1; i >= 0; i--) {
+            Main.Level l = all.get(i);
+            m.levels.push(l.view() == page && l.focus() == old ? new Main.Level(l.view(), now, l.backdrop(), l.pictures()) : l);
+        }
+    }
+
     // ⋯ beside Watch, a side sheet: a series' episode ratings (signed in or not), then, signed in, Claude's notes and Add
     // to (Remove from) My list (f: from the film page; null: ≡ on a poster, which has its own row for My list) and marks
     // for leaving Continue browsing (finish later, or not at all): Finish later, Not interested, Watched it, or none; the
     // film's own ✓. One character: a worded button has no room in the row beside "Continue S1 E9". Home's rows follow.
     void marksSheet(Home.Card c, Film f) {
+        marksSheet(c, f, null);
+    }
+
+    // recs: the film page's "Recommendations" row, first in the sheet (More); null: none (Home's ≡).
+    void marksSheet(Home.Card c, Film f, Runnable recs) {
         String now = m.cub.marks().get(Timeline.card(c)), name = Cub.markName(now);
-        LinearLayout list = m.ux.sheet(c.name(), name == null ? null : "Marked: " + name, null);
+        LinearLayout list = m.ux.sheet(c.name(), name == null ? null : "Marked: " + name, this::remark);
+        if (recs != null && f != null && !f.similar().isEmpty()) {
+            list.addView(m.ux.sheetRow("Recommendations", "TMDB's, under the cast", null, r -> {
+                m.closeOverlay();
+                recs.run();
+            }));
+        }
         if (f != null && c.type().equals("tv") && f.watchable(true)) {
             list.addView(m.ux.sheetRow("Episode ratings", "Every episode's score, season by season", null, r -> {
                 m.closeOverlay();
@@ -654,6 +785,154 @@ final class FilmPage extends Main.Part {
         for (String[] mark : Cub.MARKS) list.addView(m.ux.sheetRow(mark[1], mark[2], Ui.check(mark[0].equals(now)), r -> setMark(c, mark[0])));
         if (now != null) list.addView(m.ux.sheetRow("No mark", "Back in Continue browsing while it's being watched",
             null, r -> setMark(c, "none")));
+    }
+
+    // The bookmark button, signed in: My list (Lampa's Bookmarks) and the marks the app's CUB client can set, as the
+    // ⋯ sheet lists them. Their posts go through the worker (Net.post): without one they say CUB didn't take it.
+    void favoritesSheet(Home.Card c, Film f) {
+        String now = m.cub.marks().get(Timeline.card(c)), name = Cub.markName(now);
+        LinearLayout list = m.ux.sheet("Favorites", name == null ? null : "Marked: " + name, this::remark); // the bookmark's fill
+        boolean listed = m.cub.list().contains(Timeline.card(c));
+        list.addView(m.ux.sheetRow(listed ? "Remove from My list" : "Add to My list", "Lampa's Bookmarks, its Later too",
+            Ui.check(listed), r -> toggleList(c)));
+        list.addView(m.ux.divider());
+        for (String[] mark : Cub.MARKS) list.addView(m.ux.sheetRow(mark[1], mark[2], Ui.check(mark[0].equals(now)), r -> setMark(c, mark[0])));
+        if (now != null) list.addView(m.ux.sheetRow("No mark", "Back in Continue browsing while it's being watched",
+            null, r -> setMark(c, "none")));
+    }
+
+    // Reactions, a side sheet: CUB's five with their counters (read without an account, GET reactions/get/<type>_<id>);
+    // OK adds one (GET reactions/add/<type>_<id>/<kind>?uid=<this device's>), once a kind a title as the core does.
+    void reactionsSheet(Home.Card c) {
+        LinearLayout list = m.ux.sheet("Reactions", c.name(), null);
+        android.content.SharedPreferences kept = m.kept("reactions");
+        String key = Reactions.key(c);
+        TextView[] counters = new TextView[Reactions.KINDS.size()];
+        int[] count = new int[counters.length];
+        Runnable draw = () -> {
+            List<String> given = Reactions.given(kept.getString("given", ""), key);
+            for (int i = 0; i < counters.length; i++) {
+                counters[i].setText((given.contains(Reactions.KINDS.get(i).type()) ? "✓ " : "") + Reactions.shortNumber(count[i]));
+            }
+        };
+        for (int i = 0; i < counters.length; i++) {
+            Reactions.Kind k = Reactions.KINDS.get(i);
+            int at = i;
+            LinearLayout row = m.ux.sheetRow(k.emoji() + "  " + k.label(), null, "…", r -> {
+                if (Reactions.given(kept.getString("given", ""), key).contains(k.type())) {
+                    Toast.makeText(m, "You have already left a reaction", Toast.LENGTH_SHORT).show();
+                    return;
+                }
+                String uid = kept.getString("uid", null);
+                if (uid == null) {
+                    uid = java.util.UUID.randomUUID().toString().replace("-", "");
+                    kept.edit().putString("uid", uid).apply();
+                }
+                String url = Reactions.addUrl(c, k.type(), uid);
+                m.load(null, "reaction", () -> {
+                    Answer a = send(open(url, 20000), null, "text/plain");
+                    if (a.code() != 200) throw new IOException("HTTP " + a.code());
+                    return a.code();
+                }, done -> {
+                    kept.edit().putString("given", Reactions.with(kept.getString("given", ""), key, k.type())).apply();
+                    count[at]++;
+                    draw.run();
+                }, () -> Toast.makeText(m, "You have already left a reaction", Toast.LENGTH_SHORT).show());
+            });
+            counters[i] = (TextView) row.getChildAt(1);
+            list.addView(row);
+        }
+        m.load(null, "reactions " + key, () -> Reactions.counts(new String(read(Reactions.getUrl(c)), StandardCharsets.UTF_8)), got -> {
+            System.arraycopy(got, 0, count, 0, count.length);
+            draw.run();
+        }, () -> {
+            for (TextView t : counters) t.setText("");
+        });
+    }
+
+    // Wiki, a side sheet: Wikipedia's articles for this title, best first (Wiki's ranking, the WikiFind plugin's);
+    // OK reads one as plain text.
+    void wikiSheet(Home.Card c, Film f) {
+        LinearLayout list = m.ux.sheet("Wikipedia: " + f.name(), null, null);
+        TextView state = m.ux.text("Searching…", 16, 0xff9a9a9a);
+        state.setPadding(m.dp(12), m.dp(8), m.dp(12), 0);
+        list.addView(state);
+        boolean tv = c.type().equals("tv");
+        String year = c.year(), suffix = Wiki.suffix(tv, f.line().contains("Animation"));
+        m.load(null, "wiki " + c.id(), () -> {
+            List<List<Wiki.Hit>> all = new ArrayList<>();
+            for (String t : Wiki.titles(f.name(), f.original())) {
+                all.add(Wiki.rank(new String(read(Wiki.searchUrl(t, year, suffix)), StandardCharsets.UTF_8), t, year, suffix));
+            }
+            return Wiki.merge(all);
+        }, found -> {
+            if (m.overlay == null || !state.isAttachedToWindow()) return; // closed meanwhile
+            if (found.isEmpty()) {
+                state.setText("Nothing found.");
+                return;
+            }
+            list.removeView(state);
+            for (String title : found) {
+                list.addView(m.ux.sheetRow(title, null, null, r -> {
+                    wikiArticle(title, () -> wikiSheet(c, f));
+                }));
+            }
+            list.getChildAt(0).requestFocus();
+        }, () -> state.setText("Wikipedia didn't answer. Back, and try again."));
+    }
+
+    // One article as plain text (Wikipedia's extract), a wide panel; Back returns to the list.
+    void wikiArticle(String title, Runnable back) {
+        LinearLayout panel = Ui.trapped(m);
+        panel.setOrientation(LinearLayout.VERTICAL);
+        panel.setBackground(m.ux.shape(Theme.PANEL * m.dp, 0xfc101218, Theme.edge())); // near-opaque, as the sheets
+        panel.setPadding(m.dp(28), m.dp(24), m.dp(28), m.dp(16));
+        TextView head = m.ux.text(title, 24, Color.WHITE);
+        head.setTypeface(m.medium);
+        head.setPadding(0, 0, 0, m.dp(12));
+        panel.addView(head);
+        ScrollView sv = new ScrollView(m);
+        sv.setSmoothScrollingEnabled(false);
+        sv.setVerticalScrollBarEnabled(false);
+        TextView body = m.ux.text("Loading…", 17, 0xffdddddd);
+        body.setLineSpacing(0, 1.35f);
+        body.setFocusable(true); // a focused text taller than the screen: Up and Down scroll it
+        sv.addView(body);
+        panel.addView(sv, new LinearLayout.LayoutParams(-1, 0, 1));
+        FrameLayout.LayoutParams lp = new FrameLayout.LayoutParams(m.dp(720), -1, Gravity.CENTER_HORIZONTAL);
+        lp.setMargins(0, m.dp(24), 0, m.dp(24));
+        m.showOverlay(panel, lp, null);
+        m.overlayBack = back;
+        m.load(null, "wiki " + title, () -> Wiki.extract(new String(read(Wiki.extractUrl(title)), StandardCharsets.UTF_8)),
+            text -> body.setText(text.isEmpty() ? "No text in this article." : article(text)),
+            () -> body.setText("Wikipedia didn't answer. Back, and try again."));
+    }
+
+    // The article's text with its section titles as headings: bold, larger, spaced.
+    private CharSequence article(String text) {
+        android.text.SpannableStringBuilder sb = new android.text.SpannableStringBuilder();
+        for (Wiki.Part p : Wiki.parts(text)) {
+            if (sb.length() > 0) sb.append(p.level() == 0 ? "\n\n" : "\n\n\n");
+            int at = sb.length();
+            sb.append(p.text());
+            if (p.level() > 0) {
+                sb.setSpan(new android.text.style.StyleSpan(android.graphics.Typeface.BOLD), at, sb.length(), 0);
+                sb.setSpan(new android.text.style.RelativeSizeSpan(p.level() == 2 ? 1.25f : 1.1f), at, sb.length(), 0);
+                sb.setSpan(new android.text.style.ForegroundColorSpan(Color.WHITE), at, sb.length(), 0);
+            }
+        }
+        return sb;
+    }
+
+    // A chip's list (Genre, Production, Tags): one row each; open: what OK does (null: nothing).
+    void listSheet(String title, List<String> items, Consumer<String> open) {
+        LinearLayout list = m.ux.sheet(title, null, null);
+        for (String item : items) list.addView(m.ux.sheetRow(item, null, null, open == null ? null : r -> open.accept(item)));
+    }
+
+    void showGenreFromSheet(String genre) {
+        m.closeOverlay();
+        showGenre(genre);
     }
 
     // Add to (Remove from) My list: Lampa's Bookmarks (its Later too when removing).
@@ -749,7 +1028,7 @@ final class FilmPage extends Main.Part {
         bar.setOrientation(LinearLayout.VERTICAL);
         int in = m.dp(16);
         bar.setPadding(in, in, in, in);
-        bar.setBackground(m.ux.shape(24 * m.dp, 0xff2a2d30, 0x26ffffff));
+        bar.setBackground(m.ux.shape(24 * m.dp, Theme.panel(), Theme.edge()));
         if (asked != null) {
             TextView title = m.ux.text("How was " + asked + "?", 22, Color.WHITE);
             title.setPadding(m.dp(4), 0, 0, m.dp(12));
@@ -880,6 +1159,11 @@ final class FilmPage extends Main.Part {
             out.putIntArray("sources", new int[] {s.season(), s.episode()});
             return true;
         }
+        if (level.getTag() instanceof WhereScreen.Level w) { // a third number: "Where to watch", not the source list
+            out.putStringArray("film", w.c().save());
+            out.putIntArray("sources", new int[] {w.season(), w.episode(), 1});
+            return true;
+        }
         if (level.getTag() instanceof Home.Card c) {
             out.putStringArray("film", c.save());
             return true;
@@ -895,6 +1179,11 @@ final class FilmPage extends Main.Part {
     // The source list open before process death, over its film read again: Back goes the same way as before.
     // prefer: Continue's release to focus in the source list; autoplay: Continue's, it plays at once when there.
     void reopen(Film f, Home.Card c, int season, int episode, String prefer, boolean autoplay) {
+        reopen(f, c, season, episode, prefer, autoplay, false);
+    }
+
+    // where: "Where to watch" was open, not the source list (the episode comes back by its number only).
+    private void reopen(Film f, Home.Card c, int season, int episode, String prefer, boolean autoplay, boolean where) {
         if (season > 0) {
             if (f.episodes().stream().noneMatch(x -> x.number() == season)) { // the series changed meanwhile: the
                 showBackdrop(System.currentTimeMillis()); // film page, with its backdrop
@@ -902,6 +1191,7 @@ final class FilmPage extends Main.Part {
             }
             new Episodes(m, f, c, new int[] {season, episode}).show();
         }
-        m.sourcesScreen.showSources(f, c, season, episode, prefer, autoplay);
+        if (where && !Online.all().isEmpty()) new WhereScreen(m).show(f, c, season, episode, null);
+        else m.sourcesScreen.showSources(f, c, season, episode, prefer, autoplay);
     }
 }

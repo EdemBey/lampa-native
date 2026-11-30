@@ -1,0 +1,31 @@
+package local.lampanative;
+
+/**
+ * The Kinopoisk film id of a title, for the balancers that search by it (Kodik, CDNVideoHub, FanSerials): it is found
+ * on the way to the КП/IMDb ratings (ExtraScores) and kept in their cache. Both calls are safe from any thread; 0 is
+ * "none": no key, no answer, no sure match. resolve() may ask the network, so call it off the UI thread only (a
+ * provider's find() is). type is the card's own: "movie" or "tv". No android.* here.
+ */
+final class KpId {
+    private KpId() {}
+
+    interface Source {
+        int cached(String type, int id);
+
+        int resolve(String type, int id, String title, String original, int year, String imdb);
+    }
+
+    static volatile Source source; // set by ExtraScores at start
+
+    // What is known now, without asking.
+    static int cached(String type, int id) {
+        Source s = source;
+        return s == null ? 0 : s.cached(type, id);
+    }
+
+    // The id, asked when not known; blocking.
+    static int resolve(String type, int id, String title, String original, int year, String imdb) {
+        Source s = source;
+        return s == null ? 0 : s.resolve(type, id, title == null ? "" : title, original == null ? "" : original, year, imdb == null ? "" : imdb);
+    }
+}

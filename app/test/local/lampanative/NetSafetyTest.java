@@ -72,7 +72,8 @@ class NetSafetyTest {
 
     // Anything but http(s) is refused as a FileNotFoundException; a bad character is an IOException, not a crash.
     void testBadAddressesAreIOExceptions() throws Exception {
-        for (String url : new String[] {"file:///etc/passwd", "ftp://example.com/x", "/home", ""}) {
+        // /home, /mine, /search and /card/ are built in-app (Workerless) when no worker is set
+        for (String url : new String[] {"file:///etc/passwd", "ftp://example.com/x", "/season/1", ""}) {
             try {
                 Net.open(url, 1000);
                 assert false : url;
@@ -110,5 +111,18 @@ class NetSafetyTest {
     // Nobody signed in: a post says 0 (not saved) instead of throwing.
     void testPostWithoutAccount() {
         assert Net.post("/grades", null, new byte[0], "application/json") == 0;
+    }
+
+    // No worker, nobody signed in: a mine post is the device's own (204), a worker path still says 0.
+    void testPostWithoutWorkerKeepsLocally() {
+        assert Home.worker.isEmpty();
+        assert Net.post("/mine/viewed/movie/1", null, new byte[0], "text/plain") == 204;
+        String was = Home.worker;
+        Home.worker = "http://worker.invalid";
+        try {
+            assert Net.post("/mine/viewed/movie/1", null, new byte[0], "text/plain") == 0;
+        } finally {
+            Home.worker = was;
+        }
     }
 }

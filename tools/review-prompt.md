@@ -7,8 +7,8 @@ The app's whole point is to use as little CPU and memory as possible. Review in 
 ## Problems (each as `path:line — what goes wrong, and when`)
 - bugs: wrong behavior, crashes, races between the UI thread and the loader threads, leaked views, bitmaps,
   threads or connections;
-- CPU or memory regressions: a new library or framework, animations, blur, bitmaps kept off-screen or in the
-  background, work on the UI thread, background timers or services, anything that breaks a PLAN.md budget;
+- CPU or memory regressions: a new library or framework (okhttp and okio are the only ones), animations, blur, bitmaps kept off-screen or in the
+  background, work on the UI thread, background timers or services (PlayService is the only one), anything that breaks a PLAN.md budget;
 - API level: anything that does not exist on Android 11 (API 30);
 - security: secrets in code, logs or the APK; API keys leaving the worker;
 - TDD: new or changed logic without a test in app/test (view glue in Main.java is exempt).

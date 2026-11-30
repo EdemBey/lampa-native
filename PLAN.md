@@ -38,8 +38,9 @@ keeps only the posters on the screen (to measure). Background (DDD playing) matt
 
 ## Design rules (each one from a measurement or a check)
 
-1. **Java + platform Views, no Kotlin, no Compose, no libraries.** Same as lampa-home (24 MB on the stick),
-   built with plain SDK tools (`build.sh`, no Gradle). Every library adds dex, heap and class-loading CPU.
+1. **Java + platform Views, no Kotlin, no Compose, no libraries beyond okhttp and okio.** Same as lampa-home (24 MB on the stick),
+   built with plain SDK tools (`build.sh`, no Gradle). okhttp and okio (Apache-2.0) are the two exceptions, for the
+   player's edge socket (Alloha). Every library adds dex, heap and class-loading CPU.
    If rows need view recycling, write a small one instead of pulling in androidx RecyclerView.
 2. **Images are the main cost, so size them exactly.** Cards are 150×225 dp = 300×450 px → TMDB `w300`
    posters (34 KB, no scaling needed). GPU drawing decodes as HARDWARE (the picture only in the GPU: Home
@@ -62,7 +63,7 @@ keeps only the posters on the screen (to measure). Background (DDD playing) matt
    (free plan: 10 ms per request; trimming JSON is far below that).
 6. **AOT-compile after install** (`cmd package compile -m speed -f <pkg>`) so there is no JIT warm-up CPU.
    Measure against the default.
-7. **One process, no services, no timers.** Sync with CUB only on events (leaving the player, bookmarking).
+7. **One process, one foreground service, no timers.** PlayService only runs while DDD plays through PlayProxy (a cached process is frozen otherwise). Sync with CUB only on events (leaving the player, bookmarking).
 8. **A poster carries at most one badge a corner** (user ask 2026-11-01). A card is 150 dp, about a tenth of the
    screen's width; 15 sp is the smallest text read from the sofa, so a fourth badge would cover the picture. Top left:
    New · S3 E5, else a voice match's %, else your grade (Lampa's tag); top right: a started film's time left; bottom
@@ -134,7 +135,7 @@ shaping; custom-drawn rows would only save Java heap, which is 3–6 MB (log row
    episodes → sources. The Audio row opens the language picker (RU+UA by default, saved). Seeders only on rows
    TorBox doesn't have cached. Kept Torrentio: Comet, MediaFusion and AIOStreams need a server of ours or get
    the TorBox key; TorBox's own search API (`search-api.torbox.app`) no longer resolves. TorBox key: worker
-   secret `TORBOX_API_KEY`, sent as a header only. Within budget after the memory fixes (log): 78 MB at most.
+   secret `TORBOX_API_KEY`, sent as a Bearer header, except `requestdl`, whose API takes `token=` in the query. Within budget after the memory fixes (log): 78 MB at most.
    Long lists (sources, episodes) build their rows as focus nears the end, 5 at a time: an unscrolled list
    builds nothing more. A platform `ListView` that draws only the ~7 visible rows only if that measures short.
    Episodes start with 14 rows (~10 fit), so the screen is full and later rows appear out of sight (user: 8 left
@@ -155,7 +156,8 @@ shaping; custom-drawn rows would only save Java heap, which is 3–6 MB (log row
    has its backdrop. Later: OK on an
    actor → their films. Measured (log): the page with its photos 78–79 MB. **Open: back on Home after a
    collection film 85 MB, over the 80 MB budget** (the GL driver keeps its peak until Android trims); software
-   rendering (A/B in the log: 25–31 MB) closes it: the default since 2026-11-01 (the user: software is good).
+   rendering (A/B in the log: 25–31 MB) closed it, the default 2026-11-01 to 11-29; GPU is the default again since 2026-11-30
+   (see 4b: on the owner's box software took ~90% of a core on the UI thread, a frame every ~300 ms; GPU ~10%, 33 ms, PSS 74–80 MB).
 4. **Play in DDD with resume** ✅ 2026-10-31 (tested on the stick, see the log). OK on a source → worker `/play`: TorBox
    adds the torrent (or finds it), picks the file Torrentio meant, answers its link with the resume point
    (1.37 s new, 0.92 s already in TorBox) → DDD (`ACTION_VIEW`, `position` ms, `return_result`) → its
@@ -178,12 +180,12 @@ shaping; custom-drawn rows would only save Java heap, which is 3–6 MB (log row
    its own EGL context) is lighter than with RGB_565, not heavier: 58–63 MB against 84–87 MB (log).
    Done on the stick: play, Back, the same film resumes, Lampa shows it. **Open: the background is 51 MB, over
    the ≤ 40 MB budget** (GPU context kept until Android trims; 33 MB after the trim in step 1). Fix to try before
-   step 5: software rendering A/B (no GPU context at all: 24 MB): the code's default since 2026-11-01 (the user's own stick runs GPU since: log row 52). Done on the stick too: Russian
+   step 5: software rendering A/B (no GPU context at all: 24 MB): the code's default 2026-11-01 to 11-29 (the user's own stick ran GPU since: log row 52; GPU is the default again since 11-30). Done on the stick too: Russian
    audio picked, `am kill` during playback → Back lands on the sources (log).
    With GPU drawing and a film page open, the app ends its own process 5 s after DDD covers it (`Timeline.endsBehindPlayer`;
    Progress and DDD's answer need no activity, Back restores the page): to be confirmed on the stick (the background's PSS).
 4b. **Settings** (user, 2026-10-31: choose the drawing and test it). Home's Settings button (up from the first
-   row) or ≡ anywhere. Drawing: Software (the code's default since 2026-11-01; the user's own stick is set to GPU) or GPU; the manifest draws in software and Main switches the
+   row) or ≡ anywhere. Drawing: GPU (the default again since 2026-11-30: owner's box, same scroll run: software UI thread ~90% of a core, median frame gap ~300 ms, PSS ~30 MB; GPU UI ~10%, gap 33 ms, PSS 74 MB, 80 MB with snow and garland) or Software (kept for the memory); the manifest draws in software and Main switches the
    GPU on (Android can switch a window's GPU on, never off); a switch restarts the process, because the GPU's
    context stays with the process (measured: 62 → 31 MB only after a restart). Stats overlay: PSS (Java, native,
    GPU), CPU, frames/s and the slowest frame, 15 minutes of PSS and a minute of CPU as lines; Fire OS hides an

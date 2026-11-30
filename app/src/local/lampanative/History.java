@@ -7,8 +7,10 @@ import android.text.SpannableStringBuilder;
 import android.text.Spanned;
 import android.view.View;
 import android.widget.LinearLayout;
+import android.widget.ScrollView;
 import android.widget.TextView;
 import android.widget.Toast;
+import java.net.HttpURLConnection;
 import java.nio.charset.StandardCharsets;
 import java.time.Instant;
 import java.time.LocalDate;
@@ -45,6 +47,11 @@ final class History extends Main.Part {
     void openHistory(View from) {
         m.openPage(from);
         historyList = m.pushList("History");
+        historyList.getChildAt(0).setVisibility(View.GONE); // the head bar says it (index kept: fillHistory)
+        historyList.setPadding(m.dp(24), m.hero.headH() + m.dp(8), m.dp(24), m.dp(36));
+        ScrollView level = (ScrollView) historyList.getParent();
+        level.setBackground(m.hero.ground());
+        m.hero.head(level, "History");
         historyList.addView(m.ux.text("Played here and in Lampa, newest first · ≡ marks one unwatched or removes it", 16,
             0xff9a9a9a));
         fillHistory(historyList, 0);
@@ -54,15 +61,17 @@ final class History extends Main.Part {
     void fillHistory(LinearLayout list, int focus) {
         list.removeViews(2, list.getChildCount() - 2); // the title and its line stay
         Cub.Account a = m.account();
-        TextView note = m.ux.text(a == null ? "Sign in to CUB in Settings: History comes from your CUB account." : "Loading…",
+        boolean local = a == null && Home.worker.isEmpty() && !m.kids; // no worker: the device's own history
+        TextView note = m.ux.text(a == null && !local ? "Sign in to CUB in Settings: History comes from your CUB account." : "Loading…",
             18, 0xffdddddd);
         note.setPadding(0, m.dp(16), 0, 0);
         list.addView(note);
-        if (a == null) return;
+        if (a == null && !local) return;
         View level = Ui.levelOf(list);
         int tz = TimeZone.getDefault().getOffset(System.currentTimeMillis()) / 60000;
         m.load(level, "history", () -> {
-            Answer r = send(withCub(open(Home.worker + "/mine/history?tz=" + tz, 20000), a), null, null);
+            HttpURLConnection c = open(Home.worker + "/mine/history?tz=" + tz, 20000);
+            Answer r = send(a == null ? c : withCub(c, a), null, null);
             if (r.code() != 200) throw new Status(r.code());
             return Cub.history(r.body());
         }, items -> showHistory(list, note, items, focus), () -> note.setText("Can't load History. Back, then open it again."));
@@ -71,7 +80,9 @@ final class History extends Main.Part {
     void showHistory(LinearLayout list, TextView note, List<Cub.Played> items, int focus) {
         historyShown = items;
         if (items.isEmpty()) {
-            note.setText("Nothing played yet.");
+            list.removeView(note);
+            list.addView(m.hero.emptyState("It's empty here", "The list is currently empty."));
+            m.hero.keepFocus(Ui.levelOf(list));
             return;
         }
         list.removeView(note);
@@ -163,7 +174,8 @@ final class History extends Main.Part {
         Cub.Account a = m.account();
         LinearLayout list = historyList;
         Toast.makeText(m, "Saving…", Toast.LENGTH_SHORT).show();
-        m.load(null, "history change", () -> post(path, a, body, "application/json"), done -> {
+        m.load(null, "history change", () -> a == null && Home.worker.isEmpty() ? Workerless.post(path, body)
+            : post(path, a, body, "application/json"), done -> {
             if (done != 204) {
                 Toast.makeText(m, "CUB didn't take it. Try again.", Toast.LENGTH_LONG).show();
                 return;

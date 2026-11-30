@@ -277,7 +277,7 @@ final class Cub {
         }
 
         private static Map<String, String> strings(JSONObject o, String key) {
-            Map<String, String> m = new HashMap<>();
+            Map<String, String> m = new java.util.LinkedHashMap<>(); // marks keep their order: newest last
             try {
                 JSONObject v = o.optJSONObject(key);
                 if (v != null) for (Iterator<String> i = v.keys(); i.hasNext(); ) {

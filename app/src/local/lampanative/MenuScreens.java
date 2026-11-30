@@ -1,0 +1,249 @@
+package local.lampanative;
+
+import static local.lampanative.Net.*;
+
+import android.graphics.Color;
+import android.util.Log;
+import android.view.View;
+import android.widget.ImageView;
+import android.widget.LinearLayout;
+import android.widget.ScrollView;
+import android.widget.TextView;
+import java.nio.charset.StandardCharsets;
+import java.time.LocalDate;
+import java.util.ArrayList;
+import java.util.LinkedHashSet;
+import java.util.List;
+import java.util.Set;
+
+// The left menu's Favorites, Persons and Filter (Lampa's), over what the app already has: the device's or the worker's
+// /mine, TMDB's person/popular, and Discover's grid. Their logic is MenuLists'.
+final class MenuScreens extends Main.Part {
+    private static final int PER_MARK = 20; // a mark's row, as a poster row of Home's size
+    private static final int PEOPLE_PER_LINE = 3;
+    private MenuLists.Filter filter = MenuLists.Filter.START;
+    private int filterFocus;
+
+    MenuScreens(Main m) {
+        super(m);
+    }
+
+    ScrollView page(String tag, String title, LinearLayout[] column) {
+        ScrollView sv = new ScrollView(m);
+        sv.setSmoothScrollingEnabled(false);
+        sv.setTag(tag); // backTo
+        column[0] = new LinearLayout(m);
+        column[0].setOrientation(LinearLayout.VERTICAL);
+        int pad = m.dp(60);
+        if (Theme.hero()) { // the title is the head bar's
+            column[0].setPadding(pad - m.halo, m.hero.headH() + m.dp(8), pad, pad);
+            m.hero.head(sv, title);
+            sv.setBackground(m.hero.ground());
+        } else {
+            column[0].setPadding(pad - m.halo, m.dp(36), pad, pad); // the posters' halos (strip())
+            TextView head = m.ux.text(title, 36, Color.WHITE);
+            head.setTypeface(m.medium);
+            head.setPadding(m.halo, 0, 0, 0);
+            column[0].addView(head);
+        }
+        sv.addView(column[0]);
+        return sv;
+    }
+
+    // ---- Favorites ----
+
+    // One poster row per non-empty kind: My list (the rows /mine drew, held in mineShown), then each mark (Finish
+    // later, Not interested, Watched it) as /mine keeps them: the titles' own cards come from TMDB, a row at a time.
+    void favorites() {
+        LinearLayout[] c = new LinearLayout[1];
+        ScrollView sv = page("favorites", "Favorites", c);
+        LinearLayout column = c[0];
+        List<ImageView> pics = new ArrayList<>();
+        m.pushLevel(sv, "", pics, false);
+        int[] rows = {0};
+        Runnable done = () -> {
+            if (rows[0] == 0) {
+                column.addView(m.hero.emptyState("Your favorites",
+                    "Add movies and TV shows you like to favorites to quickly find them in this section."));
+                m.hero.keepFocus(sv);
+            }
+        };
+        java.util.function.Consumer<Home.Row> add = row -> {
+            LinearLayout line = m.filmPage.personRow(column, row, pics, rows[0] == 0);
+            if (rows[0]++ == 0 && sv.findFocus() == null && line.getChildCount() > 0) line.getChildAt(0).requestFocus();
+        };
+        try {
+            for (Home.Row r : m.mineShown.isEmpty() ? List.<Home.Row>of() : Home.parse(m.mineShown)) {
+                if (r.title().equals("My list") && !r.cards().isEmpty()) add.accept(r);
+            }
+        } catch (org.json.JSONException e) {
+            Log.w(Main.TAG, "favorites mine", e);
+        }
+        java.util.Map<String, String> marks = new java.util.LinkedHashMap<>(m.cub.marks());
+        m.async(() -> {
+            for (String[] kind : Cub.MARKS) {
+                List<Home.Card> cards = new ArrayList<>();
+                for (String key : MenuLists.keysOf(marks, kind[0], PER_MARK)) {
+                    if (!m.alive(sv)) return; // the user left: no more reads
+                    try {
+                        cards.add(MenuLists.card(new String(read(MenuLists.cardUrl(key)), StandardCharsets.UTF_8),
+                            key.substring(0, key.indexOf('_'))));
+                    } catch (Exception e) {
+                        Log.w(Main.TAG, "favorites " + key, e); // that one is left out
+                    }
+                }
+                cards.removeIf(x -> x.poster().isEmpty());
+                if (cards.isEmpty()) continue;
+                m.ui.post(() -> {
+                    if (m.alive(sv)) add.accept(new Home.Row(kind[1], cards));
+                });
+            }
+            m.ui.post(() -> {
+                if (m.alive(sv)) done.run();
+            });
+        });
+    }
+
+    // ---- Persons ----
+
+    // TMDB's popular people, three to a line as the cast row's pills; OK opens their page. Twenty a page, the next as
+    // focus nears the end.
+    void persons() {
+        LinearLayout[] c = new LinearLayout[1];
+        ScrollView sv = page("persons", "Persons", c);
+        LinearLayout column = c[0];
+        List<ImageView> pics = new ArrayList<>();
+        m.pushLevel(sv, "", pics, false);
+        LinearLayout grid = new LinearLayout(m);
+        grid.setOrientation(LinearLayout.VERTICAL);
+        grid.setPadding(m.halo, m.dp(16), 0, 0);
+        column.addView(grid);
+        int[] state = {0, 1, 0}; // page read, pages allowed, loading
+        LinearLayout[] last = new LinearLayout[1];
+        Runnable[] more = new Runnable[1];
+        more[0] = () -> {
+            if (state[2] == 1 || state[0] >= state[1]) return;
+            state[2] = 1;
+            int n = state[0] + 1;
+            m.load(sv, "persons " + n, () -> MenuLists.people(new String(read(MenuLists.peopleUrl(n)), StandardCharsets.UTF_8)), who -> {
+                state[0] = n;
+                state[1] = 500; // TMDB's page cap; a short page's end is the empty one
+                state[2] = 0;
+                if (who.isEmpty()) state[1] = n;
+                int pillW = (m.getResources().getDisplayMetrics().widthPixels - m.dp(120) - m.dp(12) * PEOPLE_PER_LINE) / PEOPLE_PER_LINE;
+                for (MenuLists.Who w : who) {
+                    if (last[0] == null || last[0].getChildCount() == PEOPLE_PER_LINE) {
+                        last[0] = m.ux.line();
+                        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-2, -2);
+                        lp.topMargin = m.dp(10);
+                        grid.addView(last[0], lp);
+                    }
+                    ImageView photo = m.pix.picture(TmdbGuard.has(w.photo()) ? FilmPage.PHOTO + w.photo() : null, pics, -1);
+                    View pill = m.filmPage.cardUi.person(photo, w.name(), w.role(), pillW);
+                    Film.Actor a = new Film.Actor(w.name(), w.role(), w.photo(), w.id());
+                    pill.setOnClickListener(v -> m.filmPage.showPerson(a, photo.getDrawable()));
+                    LinearLayout in = last[0];
+                    pill.setOnFocusChangeListener((v, on) -> {
+                        if (on && grid.indexOfChild(in) >= grid.getChildCount() - 2) more[0].run();
+                    });
+                    last[0].addView(pill);
+                }
+                if (sv.findFocus() == null && grid.getChildCount() > 0) ((LinearLayout) grid.getChildAt(0)).getChildAt(0).requestFocus();
+                if (grid.getChildCount() < 3) more[0].run();
+            }, () -> {
+                state[2] = 0;
+                TextView t = m.ux.text("TMDB didn't answer. Back, and open Persons again.", 18, 0xff9a9a9a);
+                column.addView(t);
+            });
+        };
+        more[0].run();
+    }
+
+    // ---- Filter ----
+
+    // The core's Filter: a side sheet, Start search first, then Type, Rating, Genre, Language, Year, each with what is
+    // chosen under it; Genre and Language are checkboxes, the others pick one. Start search: Discover's grid.
+    void filter(View from) {
+        filterMain(from, 0);
+    }
+
+    private void filterMain(View from, int at) {
+        LinearLayout list = m.ux.sheet("Filter", null, null);
+        boolean tv = filter.tv();
+        String[][] genres = tv ? MenuLists.GENRES_TV : MenuLists.GENRES_MOVIE;
+        View[] rows = {
+            m.ux.sheetRow("Start search", null, null, r -> {
+                m.closeOverlay();
+                MenuLists.Filter f = filter;
+                m.hero.fresh(); // opened over a page by the menu: Home is what it opens over
+                m.openPage(from);
+                new Discover(m, "Filter", f.line(), f::url, f.tv()).show();
+            }),
+            m.ux.sheetRow("Type", MenuLists.label(MenuLists.TYPES, filter.cat()), null, r -> pickOne("Type", MenuLists.TYPES,
+                filter.cat(), v -> {
+                    boolean was = filter.tv();
+                    Set<String> g = new LinkedHashSet<>(filter.genres());
+                    if (was != !v.contains("movie")) g.clear(); // movie and series have their own genre ids
+                    filter = filter.with(v, filter.rating(), g, filter.langs(), filter.year());
+                }, from, 1)),
+            m.ux.sheetRow("Rating", MenuLists.label(MenuLists.RATINGS, filter.rating()), null, r -> pickOne("Rating", MenuLists.RATINGS,
+                filter.rating(), v -> filter = filter.with(filter.cat(), v, filter.genres(), filter.langs(), filter.year()), from, 2)),
+            m.ux.sheetRow("Genre", none(MenuLists.names(genres, filter.genres())), null, r -> pickMany("Genre", genres, true, from, 3)),
+            m.ux.sheetRow("Original language", none(MenuLists.names(MenuLists.LANGS, filter.langs())), null,
+                r -> pickMany("Original language", MenuLists.LANGS, false, from, 4)),
+            m.ux.sheetRow("Year", filter.year().isEmpty() ? "Any" : filter.year(), null, r -> pickYear(from)),
+        };
+        for (View r : rows) list.addView(r);
+        list.post(rows[at]::requestFocus);
+    }
+
+    private static String none(String s) {
+        return s.isEmpty() ? "Nothing chosen" : s;
+    }
+
+    private void pickOne(String title, String[][] table, String now, java.util.function.Consumer<String> set, View from, int back) {
+        LinearLayout list = m.ux.sheet(title, null, () -> { });
+        for (String[] t : table) {
+            list.addView(m.ux.sheetRow(t[1], null, Ui.check(t[0].equals(now)), r -> {
+                set.accept(t[0]);
+                filterMain(from, back);
+            }));
+        }
+        m.overlayBack = () -> filterMain(from, back);
+    }
+
+    // Checkboxes: OK toggles one and the sheet stays; Back returns to the Filter.
+    private void pickMany(String title, String[][] table, boolean genre, View from, int back) {
+        pickMany(title, table, genre, from, back, 0);
+    }
+
+    private void pickMany(String title, String[][] table, boolean genre, View from, int back, int at) {
+        LinearLayout list = m.ux.sheet(title, null, () -> { });
+        Set<String> now = genre ? filter.genres() : filter.langs();
+        for (int i = 0; i < table.length; i++) {
+            String[] t = table[i];
+            int me = i;
+            list.addView(m.ux.sheetRow(t[1], null, Ui.check(now.contains(t[0])), r -> {
+                Set<String> to = new LinkedHashSet<>(now);
+                if (!to.remove(t[0])) to.add(t[0]);
+                filter = genre ? filter.with(filter.cat(), filter.rating(), to, filter.langs(), filter.year())
+                    : filter.with(filter.cat(), filter.rating(), filter.genres(), to, filter.year());
+                pickMany(title, table, genre, from, back, me);
+            }));
+        }
+        m.overlayBack = () -> filterMain(from, back);
+        list.post(() -> list.getChildAt(at).requestFocus());
+    }
+
+    private void pickYear(View from) {
+        LinearLayout list = m.ux.sheet("Year", null, () -> { });
+        for (String y : MenuLists.years(LocalDate.now().getYear())) {
+            String v = y.equals("Any") ? "" : y;
+            list.addView(m.ux.sheetRow(y, null, Ui.check(v.equals(filter.year())), r -> {
+                filter = filter.with(filter.cat(), filter.rating(), filter.genres(), filter.langs(), v);
+                filterMain(from, 5);
+            }));
+        }
+        m.overlayBack = () -> filterMain(from, 5);
+    }
+}

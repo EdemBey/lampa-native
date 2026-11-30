@@ -4,6 +4,12 @@ package local.lampanative;
 final class Layout {
     private Layout() {}
 
+    // Pictures dropped without a recycle wait for a GC: how long from now (ms), the last one `since` ms ago. Always 1.5 s
+    // after the last drop (never during a scroll: each drop moves it), and 5 s after the previous collect (GPU drawing).
+    static long collectDelay(boolean soft, long now, long collectedAt) {
+        return soft ? 1000 : Math.max(1500, collectedAt + 5_000 - now);
+    }
+
     // Where a row scrolls to show the card [left, right): only when it is cut off, and then to a card edge, so no
     // card shows cut in half (Lampa does the same).
     static int alignedScroll(int scrollX, int width, int left, int right, int stride) {
@@ -20,9 +26,26 @@ final class Layout {
         return w > 0 && x > -screenW / 4 - w && x < screenW * 5 / 4 && y > -screenH / 4 - h && y < screenH * 3 / 2;
     }
 
+    // Whether a card [left, right) of a row scrolled to scrollX is within `margin` of the row's viewport: the others are
+    // not drawn (Hero.cull). Focus only ever moves to a card inside the margin, which holds a few presses of scroll.
+    static boolean inReach(int left, int right, int scrollX, int viewW, int margin) {
+        return right > scrollX - margin && left < scrollX + viewW + margin;
+    }
+
+    // Whether a Home row `row` is drawn when the focus is in row `focused`: the viewport shows ~2, one DOWN or UP needs
+    // the next to be there (an INVISIBLE view takes no focus).
+    static boolean rowDrawn(int row, int focused) {
+        return Math.abs(row - focused) <= 2;
+    }
+
     // Whether any of it is on the screen: what a film page leaves loaded on Home underneath.
     static boolean onScreen(int x, int y, int w, int h, int screenW, int screenH) {
         return w > 0 && x > -w && x < screenW && y > -h && y < screenH;
+    }
+
+    // Where Home's rows start under the billboard on a TV screen (~49% of height, leaving room for 2-line captions).
+    static int rowsTop(int screenH) {
+        return Math.round(screenH * 0.49f);
     }
 
     // A picture (pw × ph) made the size it is shown (w × h), cropped like CENTER_CROP: {scale, dx, dy}.

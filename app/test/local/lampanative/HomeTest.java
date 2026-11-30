@@ -63,6 +63,42 @@ class HomeTest {
         assert Home.scoreColor(49) == Home.RED && Home.scoreColor(1) == Home.RED;
     }
 
+    // Poster rating pill (theme.js .card__vote + vote_colour.js): 1-10 one-decimal text, green >=8, blue 6-7.9, orange 4-5.9.
+    void testPosterVoteBadge() {
+        assert Home.voteText(77).equals("7.7") && Home.voteText(80).equals("8.0") && Home.voteText(0).isEmpty();
+        assert Home.voteColor(85) == Home.VOTE_GREEN && Home.voteColor(80) == Home.VOTE_GREEN;
+        assert Home.voteColor(79) == Home.VOTE_BLUE && Home.voteColor(60) == Home.VOTE_BLUE;
+        assert Home.voteColor(59) == Home.VOTE_ORANGE && Home.voteColor(40) == Home.VOTE_ORANGE;
+        assert Home.voteColor(39) == Home.VOTE_RED;
+    }
+
+    // Billboard header over Home's rows (theme.js .lampa-bb): chip, year + up to 3 genres (no runtime/seasons), ratings.
+    void testHeroBillboardFormatting() {
+        Home.Card movie = new Home.Card(1, "movie", "The Hunger Games", "2026", "/p.jpg", 77, "/b.jpg");
+        Home.Card tv = new Home.Card(2, "tv", "Dexter: Resurrection", "2025", "/p.jpg", 87, "/b.jpg");
+        assert Home.heroChip(movie).equals("MOVIES") && Home.heroChip(tv).equals("SERIES");
+        assert Home.heroMeta("2026", "2026 · 1h 49m · Sci-Fi, Action, Adventure, Drama")
+            .equals("2026 · Sci-Fi, Action, Adventure");
+        assert Home.heroMeta("2025", "2025 · 2 seasons · Crime, Drama, Mystery")
+            .equals("2025 · Crime, Drama, Mystery");
+        assert Home.heroMeta("2026", "2026 · 58m").equals("2026");
+        assert Home.heroMeta("2026", "").equals("2026");
+
+        List<Home.Rate> fromCardOnly = Home.heroRates(77, List.of());
+        assert fromCardOnly.equals(List.of(new Home.Rate("★", 0xffffc83d, "7.7"))) : fromCardOnly;
+        assert Home.heroRates(0, List.of()).isEmpty();
+
+        List<Home.Rate> full = Home.heroRates(77, List.of(
+            new Film.Score("Excellent", "84", 84),
+            new Film.Score("TMDB", "7.8", 78),
+            new Film.Score("IMDb", "7.5", 75),
+            new Film.Score("SHIKI", "8.3", 83)));
+        assert full.equals(List.of(
+            new Home.Rate("★", 0xffffc83d, "7.8"),
+            new Home.Rate("IMDb", 0xfff5c518, "7.5"),
+            new Home.Rate("Shiki", 0xff7fa8ff, "8.3"))) : full;
+    }
+
     // The open film survives process death (killed while DDD plays): onSaveInstanceState → onCreate.
     void testCardRoundTrip() {
         Home.Card c = new Home.Card(155, "movie", "The Dark Knight", "2008", "/p.jpg", 85, "");
@@ -100,5 +136,15 @@ class HomeTest {
         assert Home.keepMine("old", "new", "new");
         assert !Home.keepMine("same", "same", "same") : "unchanged";
         assert !Home.keepMine("old", "garbage", "old") : "not valid: not drawn, the good one stays on disk";
+    }
+
+    // A TMDB JSON null path is "", never the text "null" (it became .../w185null); an address with no file asks for nothing.
+    void testNoImagePath() throws Exception {
+        var o = new org.json.JSONObject("{\"id\":5,\"title\":\"X\",\"poster_path\":null,\"backdrop_path\":\"/b.jpg\"}");
+        Home.Card c = Home.Card.tmdb(o, "movie");
+        assert c.poster().isEmpty() && c.backdrop().equals("/b.jpg") : c;
+        assert Home.noImage("https://image.tmdb.org/t/p/w185null") && Home.noImage("https://image.tmdb.org/t/p/w300")
+            && Home.noImage(null);
+        assert !Home.noImage("https://image.tmdb.org/t/p/w300/abc.jpg");
     }
 }

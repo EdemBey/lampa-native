@@ -1,0 +1,556 @@
+package local.lampanative;
+
+import java.io.ByteArrayInputStream;
+import java.io.ByteArrayOutputStream;
+import java.io.IOException;
+import java.io.InputStream;
+import java.io.OutputStream;
+import java.net.HttpURLConnection;
+import java.net.URI;
+import java.nio.charset.StandardCharsets;
+import java.time.LocalDate;
+import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Locale;
+import java.util.Map;
+import java.util.function.Function;
+import org.json.JSONArray;
+import org.json.JSONException;
+import org.json.JSONObject;
+
+/**
+ * The worker's answers built in the app from TMDB, for a stick with no worker set (Home.worker ""): /home's rows,
+ * /card's film page and /search, in the JSON worker/cloudflare-worker.js sends, as far as the pages read it, and
+ * your own data (/timeline, /mine, /mine/history, /mine/unwatch, /mine/<list>/...) from LocalMine, kept on the device.
+ * The rest of its routes (/season, /person, /streams, /kids) still need it.
+ */
+final class Workerless {
+    private Workerless() {}
+
+    static final String API = "https://api.themoviedb.org/3/";
+    // Lampa's own TMDB key, fetched at run time (KpKeyLoader); "" while none is known (TMDB then answers 401).
+    private static volatile Kodik.Keys keys;
+
+    static void install(Kodik.Keys loader) {
+        keys = loader;
+    }
+
+    // Off the UI thread only: the first call may download it.
+    static String key() {
+        Kodik.Keys k = keys;
+        String v = k == null ? null : k.await();
+        return v == null ? "" : v;
+    }
+    static final String LANG = "en-US"; // the worker's rows and pages: English everywhere
+
+    // The worker's TMDB rows without its Netflix and JustWatch ones (those need its data), 20 cards each: TMDB's page 1
+    private static final String[][] HOME_ROWS = {
+        {"Today in trend", "trending/all/day"},
+        {"Popular films", "movie/popular"},
+        {"Popular TV shows", "tv/popular"},
+        {"Watch in cinemas", "movie/upcoming"},
+    };
+
+    // The app answers these paths itself when Home.worker is "": a request to the worker's address would be relative
+    // ("/home?country=US"), and these are the ones it builds.
+    static boolean serves(String url) {
+        int q = url.indexOf('?');
+        String path = q < 0 ? url : url.substring(0, q);
+        return path.equals("/home") || path.equals("/search") || path.startsWith("/card/") || LocalMine.serves(path);
+    }
+
+    // Your data (Home.worker ""): LocalStore.attach puts the saved one here and says how to save it.
+    private static volatile LocalMine mine = new LocalMine();
+    private static volatile Runnable save = () -> { };
+
+    static void attach(LocalMine saved, Runnable then) {
+        mine = saved;
+        save = then;
+    }
+
+    // The answer as the connection the request would have used: built now, with no address and no socket. Your
+    // data's wait for the body a POST writes first (Net.send writes it, then asks for the status).
+    static HttpURLConnection connection(String url) throws IOException {
+        int q = url.indexOf('?');
+        if (LocalMine.serves(q < 0 ? url : url.substring(0, q))) return new Local(url, body -> personal(url, body, null));
+        try {
+            LocalMine.Result r = new LocalMine.Result(200, get(url));
+            return new Local(url, body -> r);
+        } catch (JSONException e) {
+            throw new IOException("TMDB's answer unreadable", e);
+        }
+    }
+
+    // One of your data's requests: body null is a GET. card: the entry for history and book when the caller has it,
+    // else TMDB's (the worker asks TMDB too).
+    private static LocalMine.Result personal(String url, byte[] body, Home.Card card) {
+        int q = url.indexOf('?');
+        String path = q < 0 ? url : url.substring(0, q);
+        Home.Card c = card;
+        if (body != null && c == null && LocalMine.needsCard(path)) {
+            String[] p = path.split("/"); // "", mine, list, type, id
+            try {
+                c = Home.card(card(tmdb(p[3] + "/" + p[4], ""), p[3]));
+            } catch (IOException | JSONException e) {
+                // no card: the answer is a 502
+            }
+        }
+        LocalMine.Result r = mine.handle(body != null, path, q < 0 ? "" : url.substring(q + 1), body == null ? new byte[0] : body,
+            c, System.currentTimeMillis());
+        if (mine.takeChanged()) save.run();
+        return r;
+    }
+
+    // A film played here goes to the front of History (the worker's POST /mine/history/<type>/<id>).
+    static int addHistory(Home.Card c) {
+        return personal("/mine/history/" + c.type() + "/" + c.id(), new byte[0], c).code();
+    }
+
+    // A POST of your data's the caller has no account for (Net.post needs one): its status.
+    static int post(String path, byte[] body) {
+        return personal(path, body, null).code();
+    }
+
+    static String get(String url) throws IOException, JSONException {
+        int q = url.indexOf('?');
+        String path = q < 0 ? url : url.substring(0, q);
+        if (path.startsWith("/card/")) return card(url, path);
+        if (path.equals("/search")) return search(Url.dec(param(url, "q")));
+        return home();
+    }
+
+    // GET /home -> {"rows": [[title, [card, ...]], ...]}: a row that failed is left out (as the worker's), and no row
+    // at all is an error the screen's retry shows.
+    private static String home() throws IOException, JSONException {
+        JSONArray rows = new JSONArray();
+        for (String[] row : HOME_ROWS) {
+            try {
+                JSONArray cards = cards(row[1]);
+                if (cards.length() > 0) rows.put(new JSONArray().put(row[0]).put(cards));
+            } catch (IOException | JSONException e) {
+                // one row that failed doesn't blank the whole screen
+            }
+        }
+        if (rows.length() == 0) throw new IOException("TMDB gave no rows");
+        return new JSONObject().put("rows", rows).toString();
+    }
+
+    private static JSONArray cards(String path) throws IOException, JSONException {
+        // "movie", "tv"; trending's cards say their own
+        return cards(tmdb(path, "").optJSONArray("results"), path.substring(0, path.indexOf('/')));
+    }
+
+    // GET /search?q= -> {"results": [card, ...]}: TMDB's multi search, films and series with a poster, in its order
+    // (best match first, as the worker's). Its people and posterless entries are left out.
+    private static String search(String q) throws IOException, JSONException {
+        if (q.trim().isEmpty()) return "{\"results\":[]}";
+        return search(tmdb("search/multi", "&include_adult=false&query=" + Url.enc(q)));
+    }
+
+    static String search(JSONObject found) throws JSONException {
+        return new JSONObject().put("results", cards(found.optJSONArray("results"), "")).toString();
+    }
+
+    private static JSONArray cards(JSONArray results, String fallback) throws JSONException {
+        JSONArray out = new JSONArray();
+        for (int i = 0; results != null && i < results.length(); i++) {
+            JSONObject m = results.optJSONObject(i);
+            if (m == null) continue;
+            String type = m.optString("media_type");
+            if (type.isEmpty()) type = fallback;
+            if ((type.equals("movie") || type.equals("tv")) && !Home.path(m, "poster_path").isEmpty()) {
+                out.put(card(m, type));
+            }
+        }
+        return out;
+    }
+
+    // GET /card/<movie|tv>/<id>[?country=XX] -> the film page (Film.parse). TMDB only: no MDBList, so the scores are
+    // its own star alone, the verdict and the other sites' need the worker's key.
+    private static String card(String url, String path) throws IOException, JSONException {
+        String[] p = path.split("/"); // "", "card", type, id
+        String type = p.length > 2 ? p[2] : "";
+        if (p.length < 4 || !(type.equals("movie") || type.equals("tv"))) throw new Net.Status(404);
+        boolean tv = type.equals("tv");
+        String country = param(url, "country");
+        JSONObject m = tmdb(type + "/" + p[3], "&append_to_response=credits,external_ids,videos,recommendations,"
+            + (tv ? "content_ratings" : "release_dates") + (country.isEmpty() ? "" : ",watch/providers"));
+
+        String name = m.optString("title");
+        if (name.isEmpty()) name = m.optString("name");
+        String original = m.optString("original_title");
+        if (original.isEmpty()) original = m.optString("original_name");
+        String date = Film.text(m, "release_date");
+        if (date.isEmpty()) date = Film.text(m, "first_air_date");
+        String year = date.substring(0, Math.min(4, date.length()));
+        int minutes = m.optInt("runtime");
+        int seasonCount = m.optInt("number_of_seasons");
+        JSONArray genres = m.optJSONArray("genres");
+
+        List<String> line = new ArrayList<>();
+        if (!year.isEmpty()) line.add(year);
+        if (minutes > 0) line.add(Film.length(minutes));
+        if (seasonCount > 0) line.add(seasonCount + " season" + (seasonCount > 1 ? "s" : ""));
+        String genre = names(genres, 0);
+        if (!genre.isEmpty()) line.add(genre);
+
+        JSONArray scores = new JSONArray(), seasons = new JSONArray(), episodes = new JSONArray();
+        double vote = m.optDouble("vote_average", 0);
+        if (vote > 0) scores.put(new JSONArray().put("TMDB").put(one(vote)).put((int) Math.round(vote * 10)));
+        JSONArray all = m.optJSONArray("seasons");
+        for (int i = 0; all != null && i < all.length(); i++) {
+            JSONObject s = all.optJSONObject(i);
+            if (s == null) continue;
+            int number = s.optInt("season_number"), count = s.optInt("episode_count");
+            double seasonVote = s.optDouble("vote_average", 0);
+            if (number > 0 && seasonVote > 0) {
+                seasons.put(new JSONArray().put("S" + number).put(one(seasonVote)).put((int) Math.round(seasonVote * 10)));
+            }
+            if (tv && number > 0 && count > 0) episodes.put(new JSONArray().put(number).put(count));
+        }
+
+        if (tv) noteShow(Integer.parseInt(p[3]), episodes, m.optJSONObject("last_episode_to_air"));
+
+        // The director first (a person's page follows, a director too), then the cast: the first 12 with a photo.
+        // people names them only when no one has one, as the worker's page does.
+        JSONObject credits = m.optJSONObject("credits");
+        JSONArray crew = credits == null ? null : credits.optJSONArray("crew");
+        JSONArray actors = credits == null ? null : credits.optJSONArray("cast");
+        JSONArray directors = job(crew, "Director");
+        JSONArray photos = new JSONArray();
+        for (int i = 0; i < directors.length() && photos.length() < 12; i++) {
+            JSONObject d = directors.optJSONObject(i);
+            if (d != null && !Home.path(d, "profile_path").isEmpty()) {
+                photos.put(new JSONArray().put(d.optString("name")).put("Director").put(Home.path(d, "profile_path"))
+                    .put(d.optInt("id")));
+            }
+        }
+        for (int i = 0; actors != null && i < actors.length() && photos.length() < 12; i++) {
+            JSONObject a = actors.optJSONObject(i);
+            if (a == null || Home.path(a, "profile_path").isEmpty() || same(directors, a.optInt("id"))) continue;
+            photos.put(new JSONArray().put(a.optString("name")).put(a.optString("character"))
+                .put(Home.path(a, "profile_path")).put(a.optInt("id")));
+        }
+        String made = tv ? names(m.optJSONArray("created_by"), 0) : names(directors, 0);
+        List<String> people = new ArrayList<>();
+        if (!made.isEmpty()) people.add((tv ? "Created by " : "Director ") + made);
+        if (photos.length() == 0) {
+            String cast = names(actors, 6);
+            if (!cast.isEmpty()) people.add("Cast " + cast);
+        }
+
+        // Its collection's other films, oldest first, as Home's cards (one more TMDB call, as the worker's)
+        JSONObject set = m.optJSONObject("belongs_to_collection");
+        JSONArray parts = new JSONArray();
+        String collection = "";
+        if (set != null) {
+            JSONObject got = tmdb("collection/" + set.optInt("id"), "");
+            JSONArray its = got.optJSONArray("parts");
+            List<JSONObject> others = new ArrayList<>();
+            for (int i = 0; its != null && i < its.length(); i++) {
+                JSONObject part = its.optJSONObject(i);
+                if (part != null && !Home.path(part, "poster_path").isEmpty() && part.optInt("id") != Integer.parseInt(p[3])) {
+                    others.add(part);
+                }
+            }
+            others.sort(Comparator.comparing(Workerless::released));
+            for (JSONObject part : others) parts.put(card(part, "movie"));
+            if (parts.length() > 0) collection = got.optString("name");
+        }
+
+        // Its trailer: an official one first, then any, then a teaser; the newest of that kind (the page plays it)
+        JSONObject videos = m.optJSONObject("videos");
+        JSONArray results = videos == null ? null : videos.optJSONArray("results");
+        List<JSONObject> trailers = new ArrayList<>();
+        for (int i = 0; results != null && i < results.length(); i++) {
+            JSONObject v = results.optJSONObject(i);
+            if (v != null && v.optString("site").equals("YouTube") && !v.optString("key").isEmpty() && kind(v) < 9) {
+                trailers.add(v);
+            }
+        }
+        trailers.sort(Comparator.comparingInt(Workerless::kind)
+            .thenComparing((a, b) -> b.optString("published_at").compareTo(a.optString("published_at"))));
+
+        // More like this: TMDB's recommendations, out already, with a poster and 50+ votes, 14 at most
+        JSONObject rec = m.optJSONObject("recommendations");
+        JSONArray found = rec == null ? null : rec.optJSONArray("results");
+        String today = LocalDate.now().toString();
+        JSONArray similar = new JSONArray();
+        for (int i = 0; found != null && i < found.length() && similar.length() < 14; i++) {
+            JSONObject s = found.optJSONObject(i);
+            if (s == null || Home.path(s, "poster_path").isEmpty() || s.optInt("vote_count") < 50) continue;
+            if (released(s).compareTo(today) > 0) continue; // not out yet: nothing to watch
+            String t = s.optString("media_type");
+            similar.put(card(s, t.isEmpty() ? type : t));
+        }
+
+        boolean family = false;
+        for (int i = 0; genres != null && i < genres.length(); i++) {
+            JSONObject g = genres.optJSONObject(i);
+            int id = g == null ? 0 : g.optInt("id");
+            family |= id == 10751 || id == 10762; // TMDB's Family, and Kids' series
+        }
+
+        return new JSONObject()
+            .put("name", name)
+            .put("original", original.equals(name) ? "" : original)
+            .put("line", String.join(" · ", line))
+            .put("overview", m.optString("overview"))
+            .put("scores", scores)
+            .put("seasons", seasons)
+            .put("imdb", imdb(m))
+            .put("episodes", episodes)
+            .put("people", String.join(" · ", people))
+            .put("cast", photos)
+            .put("collection", collection)
+            .put("parts", parts)
+            .put("trailer", trailers.isEmpty() ? "" : trailers.get(0).optString("key"))
+            .put("runtime", tv ? 0 : minutes)
+            .put("similar", similar)
+            .put("where", country.isEmpty() ? "" : where(m.optJSONObject("watch/providers"), country))
+            .put("family", family)
+            .put("cert", family ? cert(m, type) : "")
+            .toString();
+    }
+
+    // A series' episode counts and last aired episode, kept for /mine's next episode (no request of their own).
+    static void noteShow(int id, JSONArray episodes, JSONObject last) {
+        int[][] seasons = new int[episodes.length()][];
+        for (int i = 0; i < seasons.length; i++) {
+            JSONArray e = episodes.optJSONArray(i);
+            seasons[i] = new int[] {e.optInt(0), e.optInt(1)};
+        }
+        mine.note(id, seasons, last == null ? 0 : last.optInt("season_number"), last == null ? 0 : last.optInt("episode_number"));
+        if (mine.takeChanged()) save.run();
+    }
+
+    // TMDB's answer to a path, the language as the worker's: a 4xx is a Net.Status (the screen's retry shows it).
+    private static JSONObject tmdb(String path, String query) throws IOException, JSONException {
+        try {
+            return new JSONObject(new String(Net.read(API + path + "?language=" + LANG + query + "&api_key=" + key()),
+                StandardCharsets.UTF_8));
+        } catch (Net.Status e) {
+            if (e.code == 401 && keys != null) keys.invalidate(); // the key was revoked: fetch it afresh next time
+            throw e;
+        }
+    }
+
+    // [id, type, name, year, poster_path, score, backdrop_path, "anime"/"other" when known], the worker's card: score is TMDB's × 10.
+    static JSONArray card(JSONObject m, String type) {
+        String date = Film.text(m, "release_date");
+        if (date.isEmpty()) date = Film.text(m, "first_air_date");
+        String name = m.optString("title");
+        if (name.isEmpty()) name = m.optString("name");
+        JSONArray c = new JSONArray().put(m.optInt("id")).put(type).put(name)
+            .put(date.substring(0, Math.min(4, date.length()))).put(Home.path(m, "poster_path"))
+            .put((int) Math.round(m.optDouble("vote_average", 0) * 10)).put(Home.path(m, "backdrop_path"));
+        Boolean anime = Shikimori.flag(m);
+        if (anime != null) c.put(anime ? "anime" : "other"); // after the worker's 7: its answers have none (unknown)
+        return c;
+    }
+
+    // A ?name=value of an address: "" when it has none.
+    private static String param(String url, String name) {
+        int q = url.indexOf('?');
+        if (q < 0) return "";
+        for (String p : url.substring(q + 1).split("&")) {
+            int eq = p.indexOf('=');
+            if (eq > 0 && p.substring(0, eq).equals(name)) return p.substring(eq + 1);
+        }
+        return "";
+    }
+
+    // A card's date for sorting: one without a release date after the rest ("9" is past any "2..." of this century).
+    static String released(JSONObject m) {
+        String date = Film.text(m, "release_date");
+        if (date.isEmpty()) date = Film.text(m, "first_air_date"); // a series has only this
+        return date.isEmpty() ? "9" : date;
+    }
+
+    // The names of a TMDB list of people ("A, B"), the first max of them (all when max is 0).
+    private static String names(JSONArray a, int max) {
+        StringBuilder s = new StringBuilder();
+        for (int i = 0; a != null && i < a.length() && (max <= 0 || i < max); i++) {
+            JSONObject p = a.optJSONObject(i);
+            String name = p == null ? "" : p.optString("name");
+            if (name.isEmpty()) continue;
+            if (s.length() > 0) s.append(", ");
+            s.append(name);
+        }
+        return s.toString();
+    }
+
+    // The crew with a job ("Director").
+    private static JSONArray job(JSONArray crew, String job) {
+        JSONArray out = new JSONArray();
+        for (int i = 0; crew != null && i < crew.length(); i++) {
+            JSONObject p = crew.optJSONObject(i);
+            if (p != null && p.optString("job").equals(job)) out.put(p);
+        }
+        return out;
+    }
+
+    private static boolean same(JSONArray people, int id) {
+        for (int i = 0; i < people.length(); i++) {
+            JSONObject p = people.optJSONObject(i);
+            if (p != null && p.optInt("id") == id) return true;
+        }
+        return false;
+    }
+
+    // A score's text as the worker writes it: one decimal.
+    private static String one(double v) {
+        return String.format(Locale.ROOT, "%.1f", v);
+    }
+
+    // The film's IMDb id: on a film's details, on a series' only in its external ids.
+    static String imdb(JSONObject m) {
+        String id = Film.text(m, "imdb_id");
+        JSONObject external = m.optJSONObject("external_ids");
+        return id.isEmpty() && external != null ? Film.text(external, "imdb_id") : id;
+    }
+
+    // A video's pick order: an official trailer, then any trailer, then a teaser (9: not one of those).
+    private static int kind(JSONObject v) {
+        String type = v.optString("type");
+        return type.equals("Trailer") ? (v.optBoolean("official") ? 0 : 1) : type.equals("Teaser") ? 2 : 9;
+    }
+
+    // A family or children's title's rating: the US one, else Britain's ("" none).
+    private static String cert(JSONObject m, String type) {
+        String us = cert(m, type, "US");
+        return us.isEmpty() ? cert(m, type, "GB") : us;
+    }
+
+    private static String cert(JSONObject m, String type, String iso) {
+        boolean tv = type.equals("tv");
+        JSONObject block = m.optJSONObject(tv ? "content_ratings" : "release_dates");
+        JSONArray list = block == null ? null : block.optJSONArray("results");
+        for (int i = 0; list != null && i < list.length(); i++) {
+            JSONObject c = list.optJSONObject(i);
+            if (c == null || !c.optString("iso_3166_1").equals(iso)) continue;
+            if (tv) return rated(c.optString("rating"));
+            JSONArray dates = c.optJSONArray("release_dates");
+            List<JSONObject> all = new ArrayList<>();
+            for (int j = 0; dates != null && j < dates.length(); j++) {
+                if (dates.optJSONObject(j) != null) all.add(dates.optJSONObject(j));
+            }
+            all.sort(Comparator.comparingInt(d -> Math.abs(d.optInt("type") - 3))); // the cinema release first
+            for (JSONObject d : all) {
+                if (!rated(d.optString("certification")).isEmpty()) return rated(d.optString("certification"));
+            }
+            return "";
+        }
+        return "";
+    }
+
+    private static String rated(String certification) {
+        return certification.equals("NR") ? "" : certification;
+    }
+
+    // Where to watch it in a country (TMDB's watch/providers, JustWatch's data): "On Netflix · Disney+" ("" none).
+    // Subscription, free and ad tiers only, JustWatch's order, each service once, its plan or resale dropped.
+    private static String where(JSONObject providers, String country) {
+        JSONObject results = providers == null ? null : providers.optJSONObject("results");
+        JSONObject in = results == null ? null : results.optJSONObject(country);
+        if (in == null) return "";
+        List<JSONObject> all = new ArrayList<>();
+        for (String kind : new String[] {"flatrate", "free", "ads"}) {
+            JSONArray a = in.optJSONArray(kind);
+            for (int i = 0; a != null && i < a.length(); i++) {
+                JSONObject p = a.optJSONObject(i);
+                if (p != null) all.add(p);
+            }
+        }
+        all.sort(Comparator.comparingInt(p -> p.optInt("display_priority", 99)));
+        Map<String, String> names = new LinkedHashMap<>();
+        for (JSONObject p : all) {
+            String base = p.optString("provider_name").trim().replaceAll("(?i)" + TIER, "");
+            String name = SERVICE_NAMES.getOrDefault(base, base);
+            if (!name.isEmpty()) names.putIfAbsent(name.toLowerCase(Locale.ROOT).replace("+", " plus"), name);
+        }
+        List<String> top = new ArrayList<>(names.values());
+        return top.isEmpty() ? "" : "On " + String.join(" · ", top.subList(0, Math.min(4, top.size())));
+    }
+
+    private static final Map<String, String> SERVICE_NAMES = Map.of("Amazon Prime Video", "Prime Video",
+        "Disney Plus", "Disney+", "Apple TV Plus", "Apple TV", "Paramount Plus", "Paramount+");
+
+    // A plan, resale or ad tier appended to a service's name, as the worker strips it ("Netflix Standard with Ads").
+    private static final String TIER = " (standard |basic )?with ads$| with showtime$| (amazon|apple tv|roku premium) channel$"
+        + "|(?<=peacock) premium( plus)?$| essential$| kids$| free$";
+
+    // The answer built in the app, as the connection the request would have used: 200 with the JSON, no address,
+    // no socket. Net.open hands it back, so the calls that read, preload or send a body need no branch of their own.
+    private static final class Local extends HttpURLConnection {
+        private final Function<byte[], LocalMine.Result> answer;
+        private ByteArrayOutputStream sent; // the body of a POST
+        private LocalMine.Result result;
+
+        Local(String path, Function<byte[], LocalMine.Result> answer) throws IOException {
+            super(URI.create("https://workerless.invalid" + path).toURL()); // an absolute one, never opened
+            this.answer = answer;
+        }
+
+        private LocalMine.Result result() {
+            if (result == null) result = answer.apply(sent == null ? null : sent.toByteArray());
+            return result;
+        }
+
+        private byte[] body() {
+            return result().body().getBytes(StandardCharsets.UTF_8);
+        }
+
+        @Override
+        public OutputStream getOutputStream() {
+            sent = new ByteArrayOutputStream();
+            return sent;
+        }
+
+        @Override
+        public InputStream getErrorStream() {
+            return result().code() >= 400 ? new ByteArrayInputStream(body()) : null;
+        }
+
+        @Override
+        public void connect() {
+            // nowhere to connect to
+        }
+
+        @Override
+        public void disconnect() {
+        }
+
+        @Override
+        public boolean usingProxy() {
+            return false;
+        }
+
+        @Override
+        public int getResponseCode() {
+            return result().code();
+        }
+
+        @Override
+        public String getResponseMessage() {
+            return result().code() < 400 ? "OK" : "Error";
+        }
+
+        @Override
+        public InputStream getInputStream() {
+            return new ByteArrayInputStream(body());
+        }
+
+        @Override
+        public int getContentLength() {
+            return body().length;
+        }
+
+        @Override
+        public long getContentLengthLong() {
+            return body().length;
+        }
+    }
+}

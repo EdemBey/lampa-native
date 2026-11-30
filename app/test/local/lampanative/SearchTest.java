@@ -10,6 +10,20 @@ class SearchTest {
             : Search.url("тёмный р & co");
     }
 
+    // No worker: /search is built in the app from TMDB's multi search (people and posterless entries dropped).
+    void testWorkerlessSearch() throws Exception {
+        assert Workerless.serves("/search?v=2&q=iron+man") && Workerless.serves("/search") && !Workerless.serves("/season/1");
+        String tmdb = "{\"results\": [{\"media_type\":\"movie\",\"id\":1726,\"title\":\"Iron Man\","
+            + "\"release_date\":\"2008-04-30\",\"poster_path\":\"/i.jpg\",\"vote_average\":7.65,\"backdrop_path\":\"/b.jpg\"},"
+            + "{\"media_type\":\"person\",\"id\":3223,\"name\":\"Robert Downey Jr.\",\"poster_path\":\"/p.jpg\"},"
+            + "{\"media_type\":\"tv\",\"id\":5,\"name\":\"Iron Chef\",\"first_air_date\":\"1993-10-10\",\"poster_path\":\"/c.jpg\"},"
+            + "{\"media_type\":\"movie\",\"id\":9,\"title\":\"No poster\",\"poster_path\":null}]}";
+        List<Home.Card> r = Search.parse(Workerless.search(new org.json.JSONObject(tmdb)));
+        assert r.size() == 2 : r.size();
+        assert r.get(0).id() == 1726 && r.get(0).name().equals("Iron Man") && r.get(0).year().equals("2008") : r.get(0);
+        assert r.get(1).id() == 5 && r.get(1).name().equals("Iron Chef") : r.get(1);
+    }
+
     void testParsesHomeCards() throws Exception {
         List<Home.Card> r = Search.parse("{\"results\": [[155, \"movie\", \"The Dark Knight\", \"2008\", \"/k.jpg\", 85, "
             + "\"/kb.jpg\"]]}");

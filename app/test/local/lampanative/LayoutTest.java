@@ -37,6 +37,15 @@ class LayoutTest {
         assert Layout.near(-CARD - 400, 100, CARD, 450, SW, SH); // just scrolled off the left
     }
 
+    // Hero.cull: the cards a press can reach stay drawn, the far ones and far rows not.
+    void testCullKeepsWhatFocusCanReach() {
+        assert Layout.inReach(0, CARD, 0, SW, 3 * CARD);
+        assert Layout.inReach(SW + 2 * CARD, SW + 3 * CARD, 0, SW, 3 * CARD) : "the cards just beyond the edge";
+        assert !Layout.inReach(SW + 4 * CARD, SW + 5 * CARD, 0, SW, 3 * CARD);
+        assert !Layout.inReach(0, CARD, 10 * CARD, SW, 3 * CARD) : "scrolled well past";
+        assert Layout.rowDrawn(4, 2) && Layout.rowDrawn(0, 2) && !Layout.rowDrawn(5, 2) && !Layout.rowDrawn(0, 3);
+    }
+
     // A Home row is ~650 px (title, poster, name, year). One DOWN brings on screen the row that was two below: its
     // poster starts at 2 rows + the title (~1390 px), so it must be loaded already, or it shows gray and pops in
     // (the "blinking" moving down). One UP brings the row above to the top: its poster at ~-560 px.
@@ -47,6 +56,12 @@ class LayoutTest {
     }
 
     // What a film page leaves loaded underneath: only the posters actually on the screen, so Back shows them at once.
+    void testCollectWaitsOutTheScrollAndTheLastCollect() {
+        assert Layout.collectDelay(false, 100_000, 0) == 1500;
+        assert Layout.collectDelay(false, 100_000, 98_000) == 3000; // a collect 2 s ago: 5 s between two
+        assert Layout.collectDelay(true, 100_000, 99_900) == 1000;
+    }
+
     void testOnScreen() {
         assert Layout.onScreen(100, 100, CARD, 450, SW, SH);
         assert Layout.onScreen(SW - 10, SH - 10, CARD, 450, SW, SH) : "partly on screen counts";
@@ -74,5 +89,15 @@ class LayoutTest {
         assert Math.abs(photo[1]) < 1e-4 && Math.abs(photo[2] - (300 - 278 * photo[0]) / 2) < 1e-4 : "top and bottom cut";
         float[] wide = Layout.crop(400, 100, 200, 200);
         assert wide[0] == 2 && wide[1] == -300 && wide[2] == 0;
+    }
+
+    // Billboard Home (theme.js bbSize on 1920x1080 TV): rows start at 49% height, 8 full 200 px cards + 9th peeking.
+    void testBillboardHomeRowsAndCardCount() {
+        int top = Layout.rowsTop(SH);
+        assert top == 529 : top; // Math.round(1080 * 0.49f)
+        int card = 200, gap = 22, stride = card + gap, rowW = SW - 48; // 24 dp left indent at density 2
+        assert Layout.alignedScroll(0, rowW, 7 * stride, 7 * stride + card, stride) == 0 : "8 full cards fit";
+        assert Layout.alignedScroll(0, rowW, 8 * stride, 8 * stride + card, stride) == stride : "9th peeks at the edge";
+        assert Layout.near(48, top + 490 + 68, card, 300, SW, SH) : "next row below billboard is preloaded";
     }
 }
