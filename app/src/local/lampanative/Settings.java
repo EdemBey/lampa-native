@@ -241,7 +241,7 @@ final class Settings extends Main.Part {
         setting(list, help, "Worker", Home.worker.isEmpty() ? "Not set" : Uri.parse(Home.worker).getHost(), "The worker "
             + "this app talks to, set once from a computer (README, Setup). To change it: adb shell pm clear "
             + "local.lampanative, then set it up again.", v -> { });
-        LinearLayout about = setting(list, help, "About", m.updater.version(), "Lampa Native is unofficial: not made by or affiliated with "
+        LinearLayout about = setting(list, help, "About", m.updater.version(), "LampaX is unofficial: not made by or affiliated with "
             + "Lampa or CUB. This application uses TMDB and the TMDB APIs but is not endorsed, certified, or otherwise "
             + "approved by TMDB. Where to watch: JustWatch. Episode ratings: Information courtesy of IMDb (https://www.imdb.com). "
             + "Used with permission. Claude's notes on a film: Wikipedia (CC BY-SA)."

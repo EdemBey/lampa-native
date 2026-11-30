@@ -1,4 +1,4 @@
-# Lampa Native — plan
+# LampaX — plan
 
 > The build log this app grew from, kept as it was written: each step's plan, measurements and decisions. "User"
 > is the owner who asked for a change. Commit hashes are from the history before the first public commit, and the
@@ -382,10 +382,10 @@ shaping; custom-drawn rows would only save Java heap, which is 3–6 MB (log row
    sheet over a film (not over its own tab). Search's keys 46 dp high (from 52) to fit the bar. An episode not out
    yet says when it airs ("Episode 4 · Airs Friday, 6 Nov": the worker's /season carries TMDB's air dates, `?v=2`),
    not TMDB's stand-in "4 · Episode 4" with nothing under it.
-7. **Launcher.** ✅ 2026-11-02 (user): Lampa Native is the default. lampa-home opens it at boot (once the network is
+7. **Launcher.** ✅ 2026-11-02 (user): LampaX is the default. lampa-home opens it at boot (once the network is
    up) and on the Home key since 2026-11-01; Lampa, Nuvio and Fire TV settings stay in lampa-home's menu (Back out
-   of Lampa Native). lampa-home stays the Home app: 107 lines that can't break, so a broken Lampa Native never
-   traps the stick, and Lampa Native in the background stays killable while DDD plays 4K (a Home app's process is
+   of LampaX). lampa-home stays the Home app: 107 lines that can't break, so a broken LampaX never
+   traps the stick, and LampaX in the background stays killable while DDD plays 4K (a Home app's process is
    kept). Reboot test passed 2026-11-01 (with Lampa as the default then).
 8. (user 2026-11-02) **Canvas v4: late 2026 and the player** (canvas "Lampa Native 2026", rows "New for late 2026"
    and "Player (DDD) and the way back"). Researched 2026-11-02; each a text sheet or row, so memory stays as is

@@ -19,7 +19,7 @@ final class Update {
 
     static final long EVERY_MS = 4 * 3_600_000L; // Settings asks GitHub at most this often (60 requests an hour per address)
     static final String HAND = "Your build was made by hand (another signature), so it can't be updated from here. See README, Updating.";
-    static final String ALLOW = "Let Lampa Native install apps (Fire TV: Settings > My Fire TV > Developer options > "
+    static final String ALLOW = "Let LampaX install apps (Fire TV: Settings > My Fire TV > Developer options > "
         + "Install unknown apps), then press OK on Update again.";
     static final long MAX_BYTES = 20 << 20; // an APK of ours is a few hundred KB
     static final int NOTES_CHARS = 80; // three lines beside the rows
@@ -176,7 +176,7 @@ final class Update {
 
     static String warn(Release r, boolean askInstall) {
         String setup = r.setup() ? "Your worker first: this release needs ./setup.sh run again (README, Updating)." : "";
-        String ask = askInstall ? "The first time, Fire TV asks to let Lampa Native install apps." : "";
+        String ask = askInstall ? "The first time, Fire TV asks to let LampaX install apps." : "";
         return setup.isEmpty() || ask.isEmpty() ? setup + ask : setup + "\n" + ask;
     }
 
@@ -187,7 +187,7 @@ final class Update {
     // Why the downloaded APK must not be installed, null when it may: it is ours, signed by whoever signed this build
     // (else Android refuses the update in place), and newer.
     static String refusal(String pkg, long code, Set<?> certs, String ownPkg, long ownCode, Set<?> ownCerts) {
-        if (!pkg.equals(ownPkg)) return "That isn't Lampa Native, so it wasn't installed.";
+        if (!pkg.equals(ownPkg)) return "That isn't LampaX, so it wasn't installed.";
         if (certs.isEmpty()) return "Couldn't tell who signed the download, so it wasn't installed.";
         if (!certs.equals(ownCerts)) return HAND;
         return code > ownCode ? null : "That isn't newer than what you have.";

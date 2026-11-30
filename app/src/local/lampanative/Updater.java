@@ -248,7 +248,7 @@ final class Updater extends Main.Part {
                     say = "This TV can't ask to install the update. Use adb (README, Updating).";
                 }
             } else if (status == PackageInstaller.STATUS_SUCCESS) { // in the updated app: Android closed this one
-                say = "Lampa Native is updated. Open it again.";
+                say = "LampaX is updated. Open it again.";
             } else {
                 say = Update.failed(status, i.getStringExtra(PackageInstaller.EXTRA_STATUS_MESSAGE));
             }

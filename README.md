@@ -1,4 +1,4 @@
-# Lampa Native
+# LampaX
 
 An unofficial native Android TV app in the spirit of [Lampa](https://github.com/yumata/lampa): browse films and
 series from TMDB, pick a release, and play it from your TorBox account in
@@ -13,7 +13,7 @@ uses as little memory and CPU as it can: plain Java views, no Gradle, no librari
 
 Measured on the stick (the same 39 remote presses; details in [docs/measurements.md](docs/measurements.md)):
 
-| | Lampa (web app) | Lampa Native |
+| | Lampa (web app) | LampaX |
 |---|---|---|
 | Memory on Home | 386–417 MB | 55–80 MB (GPU drawing, the default), 25–32 MB (software drawing) |
 | CPU while scrolling | 6–14 % | 3–11 % |
@@ -55,7 +55,7 @@ Measured on the stick (the same 39 remote presses; details in [docs/measurements
 ## How it works
 
 ```
-TV: Lampa Native ──https──▶ your worker (Cloudflare Workers, free plan) ──▶ TMDB, MDBList, CUB, TorBox,
+TV: LampaX ──https──▶ your worker (Cloudflare Workers, free plan) ──▶ TMDB, MDBList, CUB, TorBox,
         │                     KV + D1, cron jobs, keys kept as secrets        a streams addon
         └── intent ──▶ DDD player ──▶ TorBox's link
 ```
@@ -151,7 +151,7 @@ edembey.github.io, en.wikipedia.org, arm.haglund.dev and onomovie.ru.
    (the first after v0.2.0 or later), Settings shows an **Update** row ("0.2.1 is out", with the notes, and whether the
    worker needs `./setup.sh` first) when there is a newer one: OK downloads it from GitHub, checks its size, checksum
    and signature, and Fire TV asks to install it. Your settings and history stay; the app closes, open it again. The
-   first time, Lampa Native has to be allowed to install apps: Settings > My Fire TV > Developer options > Install
+   first time, LampaX has to be allowed to install apps: Settings > My Fire TV > Developer options > Install
    unknown apps (some Fire OS 8 builds leave apps off that list: `adb shell appops set local.lampanative
    REQUEST_INSTALL_PACKAGES allow`). Or `adb install -r` the new APK. An APK you built yourself has no Update row:
    build the new one and `tools/install.sh` it. The two are signed with different keys, so Android refuses one over
@@ -198,7 +198,7 @@ through GitHub's security advisories, not in an issue.
 
 ## Disclaimer
 
-Lampa Native is not made by, affiliated with or endorsed by Lampa, CUB, TorBox, Stremio, Torrentio, DDD player or
+LampaX is not made by, affiliated with or endorsed by Lampa, CUB, TorBox, Stremio, Torrentio, DDD player or
 TMDB. It hosts no media and hosts no built-in stream list: it shows what the services you configure and its eight source plugins (Alloha, Kodik,
 HDrezka, Filmix, FanSerials, CDNVideoHub, AniLibria, Turbo) return, through a
 worker you deploy yourself. You are responsible for what you watch and for following the law where you live and the

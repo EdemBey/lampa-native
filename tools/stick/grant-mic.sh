@@ -1,5 +1,5 @@
 #!/system/bin/sh
-# Magisk boot script (/data/adb/service.d/, 755): keeps Lampa Native's microphone granted on a rooted Fire TV stick.
+# Magisk boot script (/data/adb/service.d/, 755): keeps LampaX's microphone granted on a rooted Fire TV stick.
 # Cause: Fire OS (AudioRecordPermissionEnforcer in fosservices.jar) revokes RECORD_AUDIO from every app that is not a
 # system app or an Appstore app on Amazon's allowlist, at every boot and at each daily Arcus config sync
 # (RecordAudioPermissionRevoked; seen 2026-11-01 and again 2026-11-23, when a boot-only grant had been undone). Nothing

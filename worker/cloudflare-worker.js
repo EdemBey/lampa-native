@@ -1,5 +1,5 @@
 /**
- * Lampa Native's worker (Cloudflare Workers, free plan): one small JSON answer per screen from TMDB, MDBList,
+ * LampaX's worker (Cloudflare Workers, free plan): one small JSON answer per screen from TMDB, MDBList,
  * CUB and TorBox, the keys kept here as secrets (README: Worker). Also the Lampa plugin's pass-through (?url=).
  * Deploy: ./setup.sh (again after a .sql change: it adds new tables and columns), else npx wrangler@4 deploy.
  * Tests: node --test 'native.test.js'.

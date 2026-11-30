@@ -46,7 +46,7 @@ final class VoiceSearch extends Main.Part {
             s.say("No microphone");
             s.clear();
             s.results.addView(m.ux.text("This app may not use the microphone. Allow it in Fire TV's Settings → Applications"
-                + " → Manage Installed Applications → Lampa Native.", 18, 0xff9a9a9a));
+                + " → Manage Installed Applications → LampaX.", 18, 0xff9a9a9a));
             return;
         }
         AudioRecord r = Mic.open(m);

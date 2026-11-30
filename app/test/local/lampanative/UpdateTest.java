@@ -101,7 +101,7 @@ class UpdateTest {
         assert Update.detail(bare).length == 1 && Update.detail(bare)[0].equals(d[1]);
         assert Update.size(5_700_000).equals("5.4 MB") : Update.size(5_700_000);
         assert Update.warn(r, false).startsWith("Your worker first") && Update.warn(r, false).contains("./setup.sh");
-        assert Update.warn(bare, true).equals("The first time, Fire TV asks to let Lampa Native install apps.");
+        assert Update.warn(bare, true).equals("The first time, Fire TV asks to let LampaX install apps.");
         assert Update.warn(r, true).split("\n").length == 2 && Update.warn(bare, false).isEmpty();
     }
 

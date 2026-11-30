@@ -24,7 +24,7 @@
     <uses-feature android:name="android.hardware.microphone" android:required="false" /> <!-- voice: the remote's -->
 
     <application
-        android:label="Lampa Native"
+        android:label="LampaX"
         android:icon="@drawable/icon"
         android:banner="@drawable/banner"
         android:allowBackup="false"

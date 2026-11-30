@@ -35,7 +35,7 @@ public final class PlayService extends Service {
         // Entered startForeground first even when about to stop: startForegroundService requires it.
         // The icon is the manifest's @drawable/icon (there is no R class in this build).
         startForeground(1, new Notification.Builder(this, CHANNEL).setSmallIcon(getApplicationInfo().icon)
-            .setContentTitle("Lampa Native").setContentText("Playing").setOngoing(true).build());
+            .setContentTitle("LampaX").setContentText("Playing").setOngoing(true).build());
         if (!on) stopSelf();
         return START_NOT_STICKY;
     }

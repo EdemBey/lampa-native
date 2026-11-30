@@ -1,4 +1,4 @@
-# Lampa Native — measurement log
+# LampaX — measurement log
 
 Every measurement made on the stick, newest last; the steps and budgets they belong to are in [PLAN.md](../PLAN.md).
 
