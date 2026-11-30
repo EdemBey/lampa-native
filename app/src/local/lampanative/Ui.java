@@ -19,7 +19,6 @@ import android.text.TextUtils;
 import android.text.style.CharacterStyle;
 import android.text.style.ReplacementSpan;
 import android.util.StateSet;
-import android.util.TypedValue;
 import android.view.Gravity;
 import android.view.View;
 import android.view.ViewGroup;
@@ -56,11 +55,17 @@ final class Ui {
     // The strip starts a halo left of the title (its parent's padding is a halo less), so the pictures line up with
     // the title and the first card's halo isn't cut by the parent's padding.
     LinearLayout strip(LinearLayout parent, TextView title, int stride) {
+        return strip(parent, title, stride, parent == m.rows || parent == m.mine);
+    }
+
+    // homeLook: the spacing of Home's rows (a section page under its billboard has them too); only Home's own rows are
+    // also the ones that keep Left and Up/Down to themselves (StripLine).
+    LinearLayout strip(LinearLayout parent, TextView title, int stride, boolean homeLook) {
         title.setPadding(m.halo, m.dp(16), 0, m.dp(8) - m.halo); // the halo's room above the pictures
         title.setTypeface(m.medium);
         boolean homeRow = parent == m.rows || parent == m.mine;
-        if (Theme.hero()) { // theme.js .items-line__title: 20 sp bold after an amber mark, "More" pill on the right
-            title.setPadding(m.halo, m.dp(homeRow ? 4 : 14), m.dp(24), 0);
+        if (Theme.hero()) { // theme.js .items-line__title: 20 sp bold after an amber mark
+            title.setPadding(m.halo, m.dp(homeLook ? 4 : 14), m.dp(24), 0);
             title.setTextSize(20);
             title.setTypeface(Typeface.DEFAULT_BOLD);
             title.setShadowLayer(m.dp(4), 0, m.dp(1), 0x99000000);
@@ -68,7 +73,7 @@ final class Ui {
             mark.setColor(Theme.accent());
             mark.setCornerRadius(m.dp(2));
             mark.setBounds(0, 0, m.dp(4), m.dp(18));
-            title.setCompoundDrawablesRelative(mark, null, homeRow ? morePill() : null, null);
+            title.setCompoundDrawablesRelative(mark, null, null, null);
             title.setCompoundDrawablePadding(m.dp(8));
             parent.addView(title, new LinearLayout.LayoutParams(-1, -2));
         } else {
@@ -93,7 +98,7 @@ final class Ui {
         strip.setClipChildren(false);
         line.setClipChildren(false);
         line.setClipToPadding(false);
-        if (Theme.hero()) line.setPadding(0, m.dp(8), m.dp(24), m.dp(homeRow ? 26 : 14));
+        if (Theme.hero()) line.setPadding(0, m.dp(8), m.dp(24), m.dp(homeLook ? 26 : 14));
         strip.addView(line);
         parent.addView(strip);
         return line;
@@ -142,42 +147,21 @@ final class Ui {
         }
     }
 
-    // The "More" pill drawn flush right on Home row titles (theme.js .items-line__more), with zero extra views.
-    private Drawable morePill() {
-        TextPaint tp = new TextPaint(Paint.ANTI_ALIAS_FLAG);
-        tp.setTextSize(TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_SP, 11, m.getResources().getDisplayMetrics()));
-        tp.setTypeface(m.medium);
-        tp.setColor(0xd9ffffff);
-        String label = "More";
-        int padX = m.dp(11), padY = m.dp(4);
-        int w = Math.round(tp.measureText(label)) + 2 * padX;
-        Paint.FontMetrics fm = tp.getFontMetrics();
-        int h = Math.round(fm.descent - fm.ascent) + 2 * padY;
-        Paint fill = new Paint(Paint.ANTI_ALIAS_FLAG), stroke = new Paint(Paint.ANTI_ALIAS_FLAG);
-        fill.setColor(0x1affffff);
-        stroke.setStyle(Paint.Style.STROKE);
-        stroke.setStrokeWidth(Math.max(1, m.dp));
-        stroke.setColor(0x14ffffff);
-        Drawable d = new Drawable() {
-            @Override
-            public void draw(Canvas c) {
-                Rect b = getBounds();
-                float r = b.height() / 2f, inset = stroke.getStrokeWidth() / 2f;
-                c.drawRoundRect(b.left, b.top, b.right, b.bottom, r, r, fill);
-                c.drawRoundRect(b.left + inset, b.top + inset, b.right - inset, b.bottom - inset, r, r, stroke);
-                float ty = b.exactCenterY() - (fm.ascent + fm.descent) / 2f;
-                c.drawText(label, b.left + padX, ty, tp);
-            }
+    // The tag of a More tile: it is not a film (the billboard keeps its card), and the snow and posters skip it.
+    static final Object MORE = new Object();
 
-            @Override public void setAlpha(int a) {}
-            @Override public void setColorFilter(android.graphics.ColorFilter cf) {}
-
-            @Override
-            @SuppressWarnings("deprecation")
-            public int getOpacity() { return android.graphics.PixelFormat.TRANSLUCENT; }
-        };
-        d.setBounds(0, 0, w, h);
-        return d;
+    // Lampa's More card (templates/more.js, app.css .card-more): a poster-sized box of 30 % black, "More" centred at
+    // 1.8 em light, the same white ring as a poster on focus. The last item of a row that has a full list; OK opens it.
+    View moreTile(java.util.function.Consumer<View> open) {
+        TextView box = text("More", 20, Theme.text());
+        box.setTypeface(Typeface.create("sans-serif-light", Typeface.NORMAL));
+        box.setGravity(Gravity.CENTER);
+        float radius = Theme.CARD * m.dp;
+        box.setBackground(shape(Theme.full ? radius : 0, 0x4d000000, 0));
+        View tile = tile(box, m.cardW, m.cardH, radius, "", "");
+        tile.setTag(MORE);
+        tile.setOnClickListener(open::accept);
+        return tile;
     }
 
     // A horizontal line of focusables (a row's cards, a film's buttons) that Left and Right never leave: at its ends

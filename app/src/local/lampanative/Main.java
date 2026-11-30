@@ -426,7 +426,7 @@ public class Main extends Activity {
         if (kids) closeOverlay(); // a Grown-up sheet left open with its PIN in
         settingsScreen.showMeter(false); // back at onStart: no sampling behind DDD
         Net.stopSpeed(); // nor a speed test's downloads (it shows no result)
-        for (ImageView p : posters) pix.drop(p, p != hero.picture);
+        for (ImageView p : posters) pix.drop(p, !(p instanceof Billboard.Back));
         for (ImageView p : pictures) p.setImageDrawable(empty);
         for (Level l : levels) for (ImageView p : l.pictures()) p.setImageDrawable(empty); // a film under a list
         if (page != null) {
@@ -535,7 +535,7 @@ public class Main extends Activity {
         // Home's TMDB rows are built once: their badges follow your grades and films started (a film finished
         // mustn't keep its "53m left" for the days the app stays open)
         for (ImageView p : posters) {
-            if (p != hero.picture && p.getParent() instanceof FrameLayout f
+            if (!(p instanceof Billboard.Back) && p.getParent() instanceof FrameLayout f
                 && Ui.cardOf(p).getTag() instanceof Home.Card c) badges(f, c, null);
         }
         mine.removeAllViews();
@@ -693,6 +693,8 @@ public class Main extends Activity {
             TextView title = ux.text(row.title(), 22, Theme.text());
             LinearLayout line = ux.strip(rows, title, stride);
             for (Home.Card c : row.cards()) line.addView(card(c, title));
+            Categories.Cat more = row.cards().isEmpty() ? null : Categories.home(row.title()); // a row that is one TMDB list
+            if (more != null) line.addView(ux.moreTile(v -> menus.more(more, row.title(), row.title(), v)));
         }
         firstCard = firstPosterCard();
         if (firstCard != null) firstCard.requestFocus();
@@ -703,7 +705,7 @@ public class Main extends Activity {
     }
 
     private View firstPosterCard() {
-        for (ImageView p : posters) if (p != hero.picture) return Ui.cardOf(p);
+        for (ImageView p : posters) if (!(p instanceof Billboard.Back)) return Ui.cardOf(p);
         return null;
     }
 

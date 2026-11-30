@@ -168,7 +168,7 @@ final class Posters extends Main.Part {
             }
             if (near && p.getDrawable() == m.empty && p.getTag() != null && !loading.contains(p)) loadPicture(p);
             else if (!near && p.getDrawable() != m.empty) {
-                drop(p, m.page == null && p != m.hero.picture);
+                drop(p, m.page == null && !(p instanceof Billboard.Back));
                 dropped = true;
             }
         }
@@ -186,7 +186,7 @@ final class Posters extends Main.Part {
         for (ImageView p : pics) {
             p.getLocationOnScreen(m.at);
             if (all || !Layout.onScreen(m.at[0], m.at[1], p.getWidth(), p.getHeight(), screen.widthPixels,
-                screen.heightPixels)) drop(p, recycle && p != m.hero.picture);
+                screen.heightPixels)) drop(p, recycle && !(p instanceof Billboard.Back));
         }
         collectSoon();
     }
@@ -225,12 +225,13 @@ final class Posters extends Main.Part {
             return;
         }
         loading.add(p);
-        boolean heroBg = p == m.hero.picture;
+        Billboard board = p instanceof Billboard.Back b ? b.owner : null;
+        boolean heroBg = board != null;
         int level = m.shown, w = m.soft ? p.getWidth() : 0, h = m.soft ? p.getHeight() : 0;
         int shownW = p.getWidth();
-        Bitmap spare = heroBg && m.soft ? m.hero.takeSpare() : null;
+        Bitmap spare = heroBg && m.soft ? board.takeSpare() : null;
         boolean shaded = !heroBg && (m.page == null && Theme.hero() // Home's cards sit over the billboard backdrop
-            || m.page != null && !m.pageBackdropPath.isEmpty() // a film's pictures, over its backdrop
+            || m.page != null && (!m.pageBackdropPath.isEmpty() || m.pageTop instanceof Section.Root) // a film's pictures, a section's, over a backdrop
             || p instanceof Pic pic && (pic.onRow || pic.shaded)); // shaded: set by who made it (a pill's photo)
         m.async(() -> {
             Bitmap b = null;
@@ -280,7 +281,7 @@ final class Posters extends Main.Part {
                 }
                 if (p instanceof Pic pic) pic.shaded = shaded;
                 p.setImageBitmap(done);
-                if (heroBg) m.hero.backdropReady();
+                if (heroBg) board.backdropReady();
             });
         });
     }

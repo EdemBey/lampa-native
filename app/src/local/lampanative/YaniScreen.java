@@ -47,6 +47,7 @@ final class YaniScreen extends Main.Part {
     private final List<Sec> secs = new ArrayList<>();
     private final Queue<Runnable> jobs = new ArrayDeque<>();
     private int active, rowFocus, cardsAll;
+    private final Yani.Section only; // a section's whole list as a grid (a row's More tile); null: the rows
     private final Runnable save = () -> {
         try {
             BigCache.write(m, Yani.STORE, Yani.encode(hits));
@@ -56,7 +57,12 @@ final class YaniScreen extends Main.Part {
     };
 
     YaniScreen(Main m) {
+        this(m, null);
+    }
+
+    YaniScreen(Main m, Yani.Section only) {
         super(m);
+        this.only = only;
     }
 
     // One section's row: the answers of yani, then each anime's find in order, as far as limit says.
@@ -70,6 +76,7 @@ final class YaniScreen extends Main.Part {
         int page = 1, limit = FIRST, queued, shown, cards, skipped, failed;
         boolean started, loading, last, firstDone;
         LinearLayout line;
+        View tile; // the row's More tile, always its last card
 
         Sec(Yani.Section def, int at) {
             this.def = def;
@@ -81,10 +88,16 @@ final class YaniScreen extends Main.Part {
     void show() {
         hits = Yani.decode(BigCache.read(m, Yani.STORE));
         LinearLayout[] c = new LinearLayout[1];
-        sv = m.menus.page("yummyani", "YummyAnime", c);
+        sv = m.menus.page(only == null ? "yummyani" : "yummyani " + only.title(), only == null ? "YummyAnime" : only.title(), c);
         column = c[0];
         m.pushLevel(sv, "", pics, false);
-        for (int i = 0; i < Yani.SECTIONS.size(); i++) secs.add(new Sec(Yani.SECTIONS.get(i), i));
+        if (only != null) {
+            Sec s = new Sec(only, 0);
+            s.limit = 3 * perRow();
+            secs.add(s);
+        } else {
+            for (int i = 0; i < Yani.SECTIONS.size(); i++) secs.add(new Sec(Yani.SECTIONS.get(i), i));
+        }
         tryStart();
     }
 
@@ -223,12 +236,28 @@ final class YaniScreen extends Main.Part {
         }
     }
 
+    // Cards of a grid's line, as Discover's
+    private int perRow() {
+        return Math.max(5, (m.getResources().getDisplayMetrics().widthPixels - m.dp(120)) / (m.cardW + m.gap)); // the page's 60 dp margins
+    }
+
     private void add(Sec s, Home.Card c) {
+        if (only != null) {
+            addGrid(s, c);
+            return;
+        }
         if (s.line == null) {
             TextView title = m.ux.text(s.def.title(), 22, Color.WHITE);
             s.line = m.ux.strip(column, title, m.cardW + m.gap);
             s.line.setTag(title);
             if (s.def.random()) s.line.addView(dice());
+            if (!s.def.random()) { // the section's whole list; the random row has none
+                s.tile = m.ux.moreTile(v -> new YaniScreen(m, s.def).show());
+                s.tile.setOnFocusChangeListener((v, on) -> {
+                    if (on) sv.scrollTo(0, column.indexOfChild(title) <= 1 ? 0 : title.getTop());
+                });
+                s.line.addView(s.tile);
+            }
         }
         View card = m.filmPage.filmCard(c, pics);
         card.setOnFocusChangeListener((v, on) -> {
@@ -242,7 +271,28 @@ final class YaniScreen extends Main.Part {
                 pull(s);
             }
         });
-        s.line.addView(card);
+        s.line.addView(card, s.line.getChildCount() - (s.tile != null ? 1 : 0)); // before the More tile
+        s.cards++;
+        if (cardsAll++ == 0 && sv.findFocus() == null) card.requestFocus();
+    }
+
+    // The whole list: lines of perRow cards, the next anime found as focus nears the last two lines
+    private void addGrid(Sec s, Home.Card c) {
+        if (s.line == null || s.line.getChildCount() == perRow()) {
+            s.line = m.ux.line();
+            s.line.setClipChildren(false);
+            s.line.setPadding(0, m.dp(8), 0, m.dp(8));
+            column.addView(s.line);
+        }
+        LinearLayout in = s.line;
+        View card = m.filmPage.filmCard(c, pics);
+        card.setOnFocusChangeListener((v, on) -> {
+            if (on && column.indexOfChild(in) >= column.getChildCount() - 2 && s.limit < s.shown + 2 * STEP) {
+                s.limit = s.shown + 2 * STEP;
+                pull(s);
+            }
+        });
+        in.addView(card);
         s.cards++;
         if (cardsAll++ == 0 && sv.findFocus() == null) card.requestFocus();
     }

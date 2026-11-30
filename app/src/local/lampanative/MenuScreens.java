@@ -50,6 +50,16 @@ final class MenuScreens extends Main.Part {
         return sv;
     }
 
+    // ---- More ----
+
+    // A row's More tile (Lampa's category_full): the whole list as a grid of posters, a page at a time. Back returns to `from`.
+    void more(Categories.Cat c, String title, String line, View from) {
+        if (m.page == null) m.openPage(from); // from Home; over a section page it is one more level
+        Discover d = new Discover(m, title, line, p -> c.url(p) + "&api_key=" + Workerless.key(), c.tv());
+        d.mixed = c.mixed();
+        d.show();
+    }
+
     // ---- Favorites ----
 
     // One poster row per non-empty kind: My list (the rows /mine drew, held in mineShown), then each mark (Finish
