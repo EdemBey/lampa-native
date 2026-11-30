@@ -162,12 +162,10 @@ final class Settings extends Main.Part {
                 m.settings().edit().putBoolean("software", !m.software()).commit();
                 restart();
             });
-        setting(list, help, "Appearance", Theme.full ? "Full" : "Light", "Full: shadows, every 1 dp edge, and the "
-            + "billboard over Home's rows. Light: flat cards, no edges, no gradients or shadows: the lighter one to "
-            + "scroll. OK switches, and the app starts again with it (as Drawing does).", v -> {
-                Theme.set(m, Theme.full ? Theme.LIGHT : Theme.FULL);
-                restart(); // every view is built in its preset: the rows alone would leave the pages in the old one
-            });
+        setting(list, help, "Appearance", ThemePreset.label(Theme.preset), "Full: shadows, every 1 dp edge, and the "
+            + "billboard over Home's rows. Medium: the same without the billboard and its backdrop: the rows start under "
+            + "the head bar. Light: flat cards, no edges, no gradients or shadows: the lighter one to scroll. OK picks, "
+            + "and the app starts again with it (as Drawing does).", v -> showAppearance());
         for (Decor d : DECOR) {
             setting(list, help, d.title, d.state(m.settings()), d.about, v -> decorSheet(d, sheet ? () -> showSettings(d.title) : null));
         }
@@ -323,6 +321,24 @@ final class Settings extends Main.Part {
             });
             list.addView(row);
             if (code.equals(now)) row.requestFocus(); // the checked one: Ukraine is ~90 presses from Off
+        }
+    }
+
+    // Settings → Appearance: the three looks, the current one checked; picking one starts the app again with it (every
+    // view is built in its preset: the rows alone would leave the pages in the old one).
+    void showAppearance() {
+        LinearLayout list = m.ux.sheet("Appearance", null, null);
+        for (String p : ThemePreset.ALL) {
+            LinearLayout row = m.ux.sheetRow(ThemePreset.label(p), null, Ui.check(p.equals(Theme.preset)), v -> {
+                if (p.equals(Theme.preset)) {
+                    m.closeOverlay();
+                    return;
+                }
+                Theme.set(m, p);
+                restart();
+            });
+            list.addView(row);
+            if (p.equals(Theme.preset)) row.requestFocus();
         }
     }
 

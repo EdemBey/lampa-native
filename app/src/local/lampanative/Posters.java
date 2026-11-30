@@ -81,11 +81,11 @@ final class Posters extends Main.Part {
 
         Pic(float radius, int percent) {
             super(m);
-            this.radius = radius;
+            this.radius = Theme.full ? radius : 0; // light: square, so no outline clip and no corners baked in
             this.percent = percent;
             setScaleType(ScaleType.CENTER_CROP);
             setImageDrawable(m.empty);
-            if (!m.soft) {
+            if (!m.soft && this.radius != 0) {
                 setOutlineProvider(new ViewOutlineProvider() {
                     @Override
                     public void getOutline(View v, Outline o) {
@@ -126,7 +126,7 @@ final class Posters extends Main.Part {
         void bake(Bitmap b, boolean corners) {
             Canvas c = new Canvas(b);
             bar(c, b.getWidth(), b.getHeight(), percent, m.dp);
-            if (!corners) return;
+            if (!corners || radius == 0) return;
             Path p = new Path();
             if (radius < 0) p.addOval(0, 0, b.getWidth(), b.getHeight(), Path.Direction.CW);
             else p.addRoundRect(0, 0, b.getWidth(), b.getHeight(), radius, radius, Path.Direction.CW);

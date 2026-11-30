@@ -1626,7 +1626,7 @@ public class Main extends Activity {
             return true;
         }
         if (keyCode == KeyEvent.KEYCODE_DPAD_LEFT && event.getRepeatCount() == 0 && page != null && overlay == null
-            && Theme.hero() && !kids && hero.leftEdge(page.findFocus())) { // Left at a page's left edge: the side menu
+            && !kids && hero.leftEdge(page.findFocus())) { // Left at a page's left edge: the side menu (every preset)
             hero.openMenu();
             return true;
         }

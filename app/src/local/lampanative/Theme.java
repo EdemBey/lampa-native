@@ -20,16 +20,16 @@ import java.util.Map;
  * The app's one look: the palette, the corner radii and what a preset keeps. Shapes and screens ask here instead of
  * spelling a hex, so a preset changes the whole app in one place.
  *
- * full (the default) draws everything. light is the same palette with nothing painted twice: no 1 dp edge on a
- * filled shape, no shadows, no gradients, no billboard (hero()), which is the cheapest frame on the stick.
+ * full (the default) draws everything; medium is full without Home's billboard and backdrop. light is the same palette with nothing painted twice: no 1 dp edge on a
+ * filled shape, no shadows, no gradients, no billboard, which is the cheapest frame on the stick.
  */
 final class Theme {
     private Theme() {}
 
-    static final String FULL = "full", LIGHT = "light";
     private static final String KEY = "files/theme"; // settings: the preset kept on the stick
 
-    // The preset the views are built with (load, set): true: full.
+    // The preset the views are built with (load, set): chrome is everything but light; billboard is full only.
+    static String preset = ThemePreset.FULL;
     static boolean full = true;
 
     // The palette: a near-black ground, an amber mark, white and gray text, the panel a sheet sits on.
@@ -46,20 +46,27 @@ final class Theme {
     // A card's shadow, in dp of elevation (the theme's .card__view box-shadow, as close as the platform gets).
     static final float SHADOW = 7;
 
-    // What only full draws: a shadow under a card, Home's billboard over the rows.
+    // What full and medium draw: a shadow under a card, the head bar, the side menu (hero(): the name is older than medium).
     static boolean shadows() { return full; }
     static boolean hero() { return full; }
+    // What only full draws: Home's billboard over the rows, and the backdrop behind them.
+    static boolean billboard() { return ThemePreset.billboard(preset); }
 
     // The preset on the stick: full when it isn't set.
     static void load(Context c) {
-        full = !LIGHT.equals(prefs(c).getString(KEY, FULL));
+        apply(prefs(c).getString(KEY, ThemePreset.FULL));
+    }
+
+    private static void apply(String stored) {
+        preset = ThemePreset.of(stored);
+        full = ThemePreset.chrome(preset);
     }
 
     // Saved now, not later: the switch restarts the app (Settings), as Drawing's and Country's do.
     static void set(Context c, String preset) {
-        full = !LIGHT.equals(preset);
+        apply(preset);
         //noinspection ApplySharedPref: on disk now, this process ends below
-        prefs(c).edit().putString(KEY, full ? FULL : LIGHT).commit();
+        prefs(c).edit().putString(KEY, Theme.preset).commit();
     }
 
     private static SharedPreferences prefs(Context c) {

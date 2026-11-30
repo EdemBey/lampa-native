@@ -52,8 +52,8 @@ final class Hero extends Main.Part {
         ICON_FILM = 5, ICON_TV = 6, ICON_CARTOON = 7, ICON_CATALOG = 8, ICON_HISTORY = 9, ICON_EXIT = 10,
         ICON_PERSONS = 11, ICON_FILTER = 12, ICON_STAR = 13, ICON_RELEASES = 14, ICON_YANI = 15, ICON_INFO = 16;
 
-    FrameLayout home; // Home's root in the full preset; null in the light preset
-    ImageView picture; // full-screen backdrop: registered in m.posters so the window loads/drops it
+    FrameLayout home; // Home's root in the full and medium presets; null in the light preset
+    ImageView picture; // full-screen backdrop, null in medium: registered in m.posters so the window loads/drops it
     private ImageView under; // the backdrop going out: stays whole under `picture` until the new one is decoded
     private LinearLayout box, headActions;
     private TextView chip, name, meta, rate, text, headFocus;
@@ -108,14 +108,17 @@ final class Hero extends Main.Part {
             }
         });
 
-        picture = new FixedImage(m);
-        picture.setScaleType(ImageView.ScaleType.CENTER_CROP);
-        picture.setImageDrawable(m.empty);
-        m.posters.add(picture);
-        under = new FixedImage(m);
-        under.setScaleType(ImageView.ScaleType.CENTER_CROP);
-        home.addView(under, -1, -1);
-        home.addView(picture, -1, -1);
+        boolean board = Theme.billboard(); // medium: no backdrop, no billboard, nothing of it built or fetched
+        if (board) {
+            picture = new FixedImage(m);
+            picture.setScaleType(ImageView.ScaleType.CENTER_CROP);
+            picture.setImageDrawable(m.empty);
+            m.posters.add(picture);
+            under = new FixedImage(m);
+            under.setScaleType(ImageView.ScaleType.CENTER_CROP);
+            home.addView(under, -1, -1);
+            home.addView(picture, -1, -1);
+        }
 
         // Rows sit in the lower half so scrolling between rows keeps the active row under the fixed billboard.
         m.scroll.setBackground(null);
@@ -124,10 +127,27 @@ final class Hero extends Main.Part {
         m.scroll.setClipChildren(false);
         m.rows.setClipToPadding(false);
         m.rows.setClipChildren(false);
-        m.rows.setPadding(m.dp(24) - m.halo, 0, 0, m.dp(40));
+        m.rows.setPadding(m.dp(24) - m.halo, board ? 0 : m.dp(8), 0, m.dp(40));
+        if (!board) rowsTop = headH; // medium: the rows start right under the head bar
         FrameLayout.LayoutParams rowsLp = new FrameLayout.LayoutParams(-1, h - rowsTop);
         rowsLp.topMargin = rowsTop;
         home.addView(m.scroll, rowsLp);
+        if (!board) {
+            home.addView(buildHead(m.kids ? "Kids" : "Home - TMDB", true), new FrameLayout.LayoutParams(-1, headH));
+            home.addOnAttachStateChangeListener(new View.OnAttachStateChangeListener() {
+                @Override
+                public void onViewAttachedToWindow(View v) {
+                    m.pix.updateWindow();
+                }
+
+                @Override
+                public void onViewDetachedFromWindow(View v) {}
+            });
+            m.rows.addOnLayoutChangeListener((v, l, t, r, b, wl, wt, wr, wb) -> {
+                if (m.page == null) cull();
+            });
+            return;
+        }
 
         // Billboard text block (pointer-events: none): bottom-aligned just above rowsTop, left-aligned with row titles.
         box = new LinearLayout(m);
@@ -450,8 +470,8 @@ final class Hero extends Main.Part {
 
     // Where Back from a section lands: the card the user came from, not the head icon that opened it. Null: the caller's own.
     View returnTarget() {
-        View f = m.page != null ? m.from : home != null ? home.findFocus() : null;
-        boolean card = f != null && home != null && Ui.inside(f, m.scroll);
+        View f = m.page != null ? m.from : m.homeView().findFocus(); // light: no frame, Home is the scroll
+        boolean card = f != null && Ui.inside(f, m.scroll);
         return card || lastCard == null || !lastCard.isAttachedToWindow() ? f : lastCard;
     }
 
@@ -486,7 +506,7 @@ final class Hero extends Main.Part {
     void openMenu() {
         if (m.overlay != null) return;
         View from = returnTarget(); // Back from the entry opened lands there
-        int w = m.dp(186), headH = m.dp(48);
+        int w = m.dp(186), headH = headH(); // light: no bar, the menu from the top
         LinearLayout panel = new LinearLayout(m) {
             @Override
             public boolean dispatchKeyEvent(KeyEvent event) {
@@ -645,6 +665,7 @@ final class Hero extends Main.Part {
     }
 
     private void focused(Home.Card c) {
+        if (!Theme.billboard()) return;
         long now = System.currentTimeMillis();
         boolean fast = now - focusedAt < FAST_MS;
         focusedAt = now;
@@ -654,7 +675,7 @@ final class Hero extends Main.Part {
     }
 
     private void show(Home.Card c) {
-        if (c == null || same(c, card)) return;
+        if (!Theme.billboard() || c == null || same(c, card)) return;
         card = c;
         box.setVisibility(View.VISIBLE);
         chip.setText(Home.heroChip(c));

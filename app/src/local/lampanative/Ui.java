@@ -116,7 +116,7 @@ final class Ui {
 
         @Override
         public View focusSearch(View focused, int direction) {
-            if (homeRow && m.page == null && Theme.hero() && direction == FOCUS_LEFT && getChildCount() > 0
+            if (homeRow && m.page == null && direction == FOCUS_LEFT && getChildCount() > 0
                 && focused == getChildAt(0)) {
                 m.hero.openMenu();
                 return focused;
@@ -219,7 +219,7 @@ final class Ui {
     View glyphTile(String glyph, int color, String name, String sub, String tag, TextView rowTitle, View.OnClickListener click) {
         TextView picture = text(glyph, Theme.hero() ? 32 : 40, color);
         picture.setGravity(Gravity.CENTER);
-        picture.setBackground(shape(Theme.CARD * m.dp, 0x14ffffff, Theme.edge()));
+        picture.setBackground(shape(Theme.full ? Theme.CARD * m.dp : 0, 0x14ffffff, Theme.edge()));
         int tw = Theme.hero() ? m.cardW : m.dp(195), th = Theme.hero() ? m.cardH : m.dp(110);
         View card = tile(picture, tw, th, Theme.CARD * m.dp, name, sub);
         card.setTag(tag);
@@ -233,6 +233,7 @@ final class Ui {
     // A card: a picture (w × h, corners radius; < 0: a circle) in its focus halo, a name and a gray line under it, up
     // to two lines each. The halo is a ring drawn by the card only while focused; no box is drawn around the caption.
     View tile(View picture, int w, int h, float radius, String name, String sub) {
+        if (!Theme.full) radius = 0; // light: square pictures, a square ring (Posters.Pic)
         boolean compact = Theme.hero() && radius >= 0 && w <= m.dp(110);
         TextView n = text(name, compact ? 12 : 15, Theme.text());
         TextView s = text(sub, compact ? 11 : 13, Theme.muted());
@@ -258,7 +259,7 @@ final class Ui {
         card.setClipChildren(false);
         card.setClipToPadding(false);
         int stroke = m.dp(Theme.hero() ? 2 : 3);
-        GradientDrawable on = shape(radius < 0 ? 0 : radius + m.halo - m.dp(1), 0, Color.WHITE);
+        GradientDrawable on = shape(radius <= 0 ? 0 : radius + m.halo - m.dp(1), 0, Color.WHITE);
         on.setStroke(stroke, Color.WHITE);
         if (radius < 0) on.setShape(GradientDrawable.OVAL);
         StateListDrawable states = new StateListDrawable();
