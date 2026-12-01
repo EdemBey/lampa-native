@@ -47,6 +47,7 @@ final class Billboard extends Main.Part {
     private Home.Card card, waiting;
     private Bitmap spare;
     private long focusedAt;
+    private int cap = 3; // most overview lines the box has room for under the head bar
 
     private final Runnable settle = () -> show(waiting);
     private final Runnable fetch = () -> { // the card still shown has rested: its overview, genres and extra ratings
@@ -107,7 +108,11 @@ final class Billboard extends Main.Part {
         host.addView(box, new FrameLayout.LayoutParams(w * 64 / 100, rowsTop));
 
         box.addOnLayoutChangeListener((v, l, t, r, b, wl, wt, wr, wb) -> {
-            int want = name.getLineCount() > 1 ? 2 : 3;
+            int want = Math.min(cap, name.getLineCount() > 1 ? 2 : 3);
+            // the block grows upward: when the chip would reach the head bar's band, the overview gives a line up
+            if (text.getVisibility() == View.VISIBLE && text.getMaxLines() == want && want > 1
+                && chip.getTop() < m.hero.headH() + m.dp(24)) want--;
+            cap = want;
             if (text.getMaxLines() != want) text.setMaxLines(want);
         });
     }
@@ -158,6 +163,7 @@ final class Billboard extends Main.Part {
         chip.setText(Home.heroChip(c));
         name.setText(c.name());
         text.setMaxLines(3);
+        cap = 3;
         meta.setText(c.year());
         meta.setVisibility(c.year().isEmpty() ? View.GONE : View.VISIBLE);
         paintRates(Home.heroRates(c.score(), m.extra.known(c.type(), c.id())));

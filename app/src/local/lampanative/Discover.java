@@ -219,7 +219,7 @@ final class Discover extends Main.Part {
                     page = n;
                     pages = found.pages();
                     add(found.cards());
-                    if (urls != null && level.findFocus() == null && last != null && last.getChildCount() > 0) {
+                    if (urls != null && (level.findFocus() == null || level.findFocus() == level) && last != null && last.getChildCount() > 0) { // the scroll view itself takes focus when it joins a page that has none (over a section)
                         ((LinearLayout) grid.getChildAt(0)).getChildAt(0).requestFocus(); // no pills to take it
                     }
                     if (grid.getChildCount() < 3) more(); // what you watched hid most: a screenful more
@@ -294,7 +294,7 @@ final class Discover extends Main.Part {
                 grid.addView(line, i, new LinearLayout.LayoutParams(-2, -2));
             } else if (!near && v instanceof LinearLayout line && line != last && line.getHeight() > 0 && line.findFocus() == null
                 && line.getTag() instanceof Cards held) {
-                for (int k = 0; k < line.getChildCount(); k++) drop(line.getChildAt(k));
+                for (int k = 0; k < line.getChildCount(); k++) drop(pics, line.getChildAt(k));
                 View stub = new View(m);
                 stub.setTag(held);
                 grid.removeViewAt(i);
@@ -304,10 +304,10 @@ final class Discover extends Main.Part {
     }
 
     // A card going: its pictures leave the poster window's list.
-    private void drop(View v) {
+    static void drop(List<ImageView> pics, View v) {
         if (v instanceof ImageView p) pics.remove(p);
         else if (v instanceof ViewGroup g) {
-            for (int i = 0; i < g.getChildCount(); i++) drop(g.getChildAt(i));
+            for (int i = 0; i < g.getChildCount(); i++) drop(pics, g.getChildAt(i));
         }
     }
 }

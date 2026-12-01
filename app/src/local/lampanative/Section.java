@@ -27,10 +27,12 @@ final class Section extends Main.Part {
     }
 
     private static final int AHEAD = 2; // rows read past the focused one (the screen shows about two)
+    private static final int NEAR = 4; // rows kept built either side of the focused one
 
     private final String kind;
     private final List<Categories.Cat> cats;
     private final List<ImageView> pics = new ArrayList<>();
+    private final List<Held> held = new ArrayList<>();
     private ScrollView sv;
     private LinearLayout column;
     private View level;
@@ -120,21 +122,50 @@ final class Section extends Main.Part {
         column.addView(none);
     }
 
+    // A row: what it holds, so its cards can leave the screen's views when focus is far (window) and come back.
+    private static final class Held {
+        final Categories.Cat cat;
+        final List<Home.Card> cards;
+        final boolean more;
+        final TextView title;
+        LinearLayout line;
+        boolean built;
+
+        Held(Categories.Cat cat, List<Home.Card> cards, boolean more, TextView title) {
+            this.cat = cat;
+            this.cards = cards;
+            this.more = more;
+            this.title = title;
+        }
+    }
+
     private void addRow(Categories.Cat cat, List<Home.Card> cards, boolean more) {
         int at = rows++;
         TextView title = m.ux.text(cat.title(), 22, Theme.text());
-        LinearLayout line = m.ux.strip(column, title, m.cardW + m.gap, Theme.billboard());
-        if (line.getParent() instanceof android.widget.HorizontalScrollView hsv) {
+        Held h = new Held(cat, cards, more, title);
+        h.line = m.ux.strip(column, title, m.cardW + m.gap, Theme.billboard());
+        if (h.line.getParent() instanceof android.widget.HorizontalScrollView hsv) {
             hsv.setOnScrollChangeListener((v, x, y, ox, oy) -> m.hero.cull(level.findFocus(), column));
         }
+        held.add(h);
+        fill(h, at);
+        if (at == 0) {
+            if (board != null) board.showFirst(cards.get(0));
+            if (sv.findFocus() == null) h.line.getChildAt(0).requestFocus();
+        }
+        m.hero.cull(level.findFocus(), column);
+    }
+
+    private void fill(Held h, int at) {
         View.OnFocusChangeListener row = (v, on) -> {
             if (!on) return;
-            sv.scrollTo(0, Theme.billboard() ? title.getTop() : Math.max(0, title.getTop() - m.hero.headH()));
+            sv.scrollTo(0, Theme.billboard() ? h.title.getTop() : Math.max(0, h.title.getTop() - m.hero.headH()));
             rowFocus = at;
+            window();
             m.hero.cull(v, column);
             pump();
         };
-        for (Home.Card c : cards) {
+        for (Home.Card c : h.cards) {
             View card = m.filmPage.filmCard(c, pics);
             card.setOnFocusChangeListener((v, on) -> {
                 m.prefetch(c, on);
@@ -142,17 +173,30 @@ final class Section extends Main.Part {
                 row.onFocusChange(v, true);
                 if (board != null) board.focused(c);
             });
-            line.addView(card);
+            h.line.addView(card);
         }
-        if (more) {
-            View tile = m.ux.moreTile(v -> m.menus.more(cat, cat.title(), Categories.title(kind) + ", " + cat.title(), v));
+        if (h.more) {
+            View tile = m.ux.moreTile(v -> m.menus.more(h.cat, h.cat.title(), Categories.title(kind) + ", " + h.cat.title(), v));
             tile.setOnFocusChangeListener(row);
-            line.addView(tile);
+            h.line.addView(tile);
         }
-        if (at == 0) {
-            if (board != null) board.showFirst(cards.get(0));
-            if (sv.findFocus() == null) line.getChildAt(0).requestFocus();
+        h.built = true;
+    }
+
+    // Every row that was read kept its ~20 cards as views (a whole page ~4000 views, Home's ~650): rows far from focus
+    // give theirs up and keep their height (so the scroll position and Back do not move); they come back when focus does.
+    private void window() {
+        for (int i = 0; i < held.size(); i++) {
+            Held h = held.get(i);
+            boolean near = Math.abs(i - rowFocus) <= NEAR;
+            if (near && !h.built) {
+                fill(h, i);
+            } else if (!near && h.built && h.line.getHeight() > 0 && h.line.findFocus() == null) {
+                h.line.setMinimumHeight(h.line.getHeight());
+                for (int k = 0; k < h.line.getChildCount(); k++) Discover.drop(pics, h.line.getChildAt(k));
+                h.line.removeAllViews();
+                h.built = false;
+            }
         }
-        m.hero.cull(level.findFocus(), column);
     }
 }
