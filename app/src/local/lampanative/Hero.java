@@ -192,7 +192,7 @@ final class Hero extends Main.Part {
             if (vis != View.VISIBLE || s.getWidth() == 0 || !(s.getChildAt(0) instanceof LinearLayout line)) continue;
             for (int k = 0; k < line.getChildCount(); k++) {
                 View c = line.getChildAt(k);
-                if (c.getVisibility() == View.GONE) continue;
+                if (c.getVisibility() == View.GONE || c.getWidth() == 0) continue; // not laid out yet (a refilled row): its bounds say nothing
                 int on = Layout.inReach(c.getLeft(), c.getRight(), s.getScrollX(), s.getWidth(), 3 * c.getWidth())
                     ? View.VISIBLE : View.INVISIBLE;
                 if (c.getVisibility() != on) c.setVisibility(on);

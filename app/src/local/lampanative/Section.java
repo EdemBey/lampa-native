@@ -91,6 +91,10 @@ final class Section extends Main.Part {
             level = sv;
             m.pushLevel(sv, "", pics, false);
         }
+        sv.setOnScrollChangeListener((v, x, y, ox, oy) -> {
+            window();
+            m.hero.cull(near(), column);
+        });
         pump();
     }
 
@@ -145,7 +149,7 @@ final class Section extends Main.Part {
         Held h = new Held(cat, cards, more, title);
         h.line = m.ux.strip(column, title, m.cardW + m.gap, Theme.billboard());
         if (h.line.getParent() instanceof android.widget.HorizontalScrollView hsv) {
-            hsv.setOnScrollChangeListener((v, x, y, ox, oy) -> m.hero.cull(level.findFocus(), column));
+            hsv.setOnScrollChangeListener((v, x, y, ox, oy) -> m.hero.cull(near(), column));
         }
         held.add(h);
         fill(h, at);
@@ -153,7 +157,15 @@ final class Section extends Main.Part {
             if (board != null) board.showFirst(cards.get(0));
             if (sv.findFocus() == null) h.line.getChildAt(0).requestFocus();
         }
-        m.hero.cull(level.findFocus(), column);
+        m.hero.cull(near(), column);
+    }
+
+    // The view cull measures rows from: the focused one, or (focus on the toolbar) the row at the top of the screen.
+    private View near() {
+        View f = level.findFocus();
+        if (f != null && f != level) for (View p = f; p != null; p = p.getParent() instanceof View v ? v : null) if (p == column) return f;
+        for (int i = held.size() - 1; i >= 0; i--) if (held.get(i).title.getTop() <= sv.getScrollY() + 1) return held.get(i).line;
+        return null;
     }
 
     private void fill(Held h, int at) {
@@ -186,9 +198,11 @@ final class Section extends Main.Part {
     // Every row that was read kept its ~20 cards as views (a whole page ~4000 views, Home's ~650): rows far from focus
     // give theirs up and keep their height (so the scroll position and Back do not move); they come back when focus does.
     private void window() {
+        int seen = 0; // the row at the top of the screen: a burst of keys can scroll past rows that focus never reached
+        for (int i = 0; i < held.size(); i++) if (held.get(i).title.getTop() <= sv.getScrollY() + 1) seen = i;
         for (int i = 0; i < held.size(); i++) {
             Held h = held.get(i);
-            boolean near = Math.abs(i - rowFocus) <= NEAR;
+            boolean near = Math.abs(i - rowFocus) <= NEAR || Math.abs(i - seen) <= NEAR;
             if (near && !h.built) {
                 fill(h, i);
             } else if (!near && h.built && h.line.getHeight() > 0 && h.line.findFocus() == null) {
