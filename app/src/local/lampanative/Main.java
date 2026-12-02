@@ -390,6 +390,10 @@ public class Main extends Activity {
                 });
             }
         });
+        // the user's own TorBox key, for no worker: before a restore below opens its source list (after the first draw,
+        // a restored TorBox list found no key and opened the online picker, Kodik, in its place)
+        TorBoxDirect.install(FilmixPrefs.of(settings()));
+        Workerless.attachTorBox(TorBoxDirect::serves, TorBoxDirect::answer);
         snow.start();
         // Killed while DDD played (or in the background): the film again, and its source list if it was open. Home
         // waits for the Back that closes the page: nothing built under it while DDD hands back.

@@ -623,8 +623,8 @@ final class OnlinePicker extends Main.Part {
             items.add(new String[] {label(all.get(i)), null});
             if (all.get(i) == provider || all.get(i).name().equals(provider.name())) now = i;
         }
-        boolean torbox = !Home.worker.isEmpty() && !m.kids; // what the sources button opened before: its own page
-        if (torbox) items.add(new String[] {TORBOX, "Torrents through the worker"});
+        boolean torbox = (!Home.worker.isEmpty() || TorBoxDirect.hasKey()) && !m.kids; // what the sources button opened before: its own page
+        if (torbox) items.add(new String[] {TORBOX, Home.worker.isEmpty() ? "Torrents through your TorBox key" : "Torrents through the worker"});
         sheet("Balancer", items, now, i -> {
             if (i == all.size()) {
                 m.kept("online").edit().putString("balancer", TORBOX).apply();

@@ -17,9 +17,25 @@ final class Sources {
     /** cached: 1 TorBox has it (plays at once), 0 it doesn't, -1 unknown. audio: its tracks read from its file, null =
      *  not read yet; maxvol: as MaxVol lists them (its ffprobe), null = not there. */
     record Source(String hash, int fileIdx, String title, List<String> badges, String size, int seeders, String tracker,
-                  List<String> languages, int cached, List<Track> audio, List<Track> maxvol) {
+                  List<String> languages, int cached, List<Track> audio, List<Track> maxvol, String raw, String extra) {
+        // extra: a parser row's own fields as JSON (TorBoxRows.extra), "" none
+        // raw: Torrentio's whole title (👤/💾/⚙️ line, flags) for ReleaseTags; "" from the worker, whose rows lack it
+        Source(String hash, int fileIdx, String title, List<String> badges, String size, int seeders, String tracker,
+               List<String> languages, int cached, List<Track> audio, List<Track> maxvol) {
+            this(hash, fileIdx, title, badges, size, seeders, tracker, languages, cached, audio, maxvol, "", "");
+        }
+
+        Source(String hash, int fileIdx, String title, List<String> badges, String size, int seeders, String tracker,
+               List<String> languages, int cached, List<Track> audio, List<Track> maxvol, String raw) {
+            this(hash, fileIdx, title, badges, size, seeders, tracker, languages, cached, audio, maxvol, raw, "");
+        }
+
+        String tagged() { // what the tags are read from: the plugin reads Torrentio's title, else the file name
+            return raw.isEmpty() ? title : raw;
+        }
+
         Source withAudio(List<Track> tracks) {
-            return new Source(hash, fileIdx, title, badges, size, seeders, tracker, languages, cached, tracks, maxvol);
+            return new Source(hash, fileIdx, title, badges, size, seeders, tracker, languages, cached, tracks, maxvol, raw, extra);
         }
     }
 
@@ -84,7 +100,8 @@ final class Sources {
             JSONArray audio = r.optJSONArray(9), maxvol = r.optJSONArray(10); // null: not read yet, not on MaxVol
             streams.add(new Source(r.getString(0), r.getInt(1), r.getString(2), strings(r.getJSONArray(3)),
                 r.getString(4), r.getInt(5), r.getString(6), strings(r.getJSONArray(7)), r.getInt(8),
-                audio == null ? null : tracks(audio), maxvol == null ? null : tracks(maxvol)));
+                audio == null ? null : tracks(audio), maxvol == null ? null : tracks(maxvol),
+                r.isNull(11) ? "" : r.getString(11), r.isNull(12) ? "" : r.getString(12))); // 11, 12: the stick's rows (TorBoxRows)
         }
         List<Language> languages = new ArrayList<>(langs.length());
         for (int i = 0; i < langs.length(); i++) {

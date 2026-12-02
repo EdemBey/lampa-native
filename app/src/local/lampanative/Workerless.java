@@ -29,7 +29,7 @@ import org.json.JSONObject;
  * The worker's answers built in the app from TMDB, for a stick with no worker set (Home.worker ""): /home's rows,
  * /card's film page and /search, in the JSON worker/cloudflare-worker.js sends, as far as the pages read it, and
  * your own data (/timeline, /mine, /mine/history, /mine/unwatch, /mine/<list>/...) from LocalMine, kept on the device.
- * The rest of its routes (/season, /person, /streams, /kids) still need it.
+ * TorBox's (/streams, /play, /torbox) come from TorBoxDirect when a TorBox key is set. The rest of its routes (/season, /person, /kids) still need it.
  */
 final class Workerless {
     private Workerless() {}
@@ -58,12 +58,23 @@ final class Workerless {
         {"Watch in cinemas", "movie/upcoming"},
     };
 
+    // The TorBox routes (/streams, /play, /torbox) when the user's own key is set: TorBoxDirect says which and answers (it
+    // uses android.*, which this class stays free of for the host tests).
+    private static volatile java.util.function.Predicate<String> torbox = p -> false;
+    private static volatile Function<String, LocalMine.Result> torboxAnswer = u -> new LocalMine.Result(404, "");
+
+    static void attachTorBox(java.util.function.Predicate<String> serves, Function<String, LocalMine.Result> answer) {
+        torbox = serves;
+        torboxAnswer = answer;
+    }
+
     // The app answers these paths itself when Home.worker is "": a request to the worker's address would be relative
     // ("/home?country=US"), and these are the ones it builds.
     static boolean serves(String url) {
         int q = url.indexOf('?');
         String path = q < 0 ? url : url.substring(0, q);
-        return path.equals("/home") || path.equals("/search") || path.startsWith("/card/") || LocalMine.serves(path);
+        return path.equals("/home") || path.equals("/search") || path.startsWith("/card/") || LocalMine.serves(path)
+            || torbox.test(path);
     }
 
     // Your data (Home.worker ""): LocalStore.attach puts the saved one here and says how to save it.
@@ -88,6 +99,7 @@ final class Workerless {
     static HttpURLConnection connection(String url) throws IOException {
         int q = url.indexOf('?');
         if (LocalMine.serves(q < 0 ? url : url.substring(0, q))) return new Local(url, body -> personal(url, body, null));
+        if (torbox.test(q < 0 ? url : url.substring(0, q))) return new Local(url, body -> torboxAnswer.apply(url));
         try {
             LocalMine.Result r = new LocalMine.Result(200, get(url));
             return new Local(url, body -> r);
@@ -427,7 +439,7 @@ final class Workerless {
     }
 
     // TMDB's answer to a path, the language as the worker's: a 4xx is a Net.Status (the screen's retry shows it).
-    private static JSONObject tmdb(String path, String query) throws IOException, JSONException {
+    static JSONObject tmdb(String path, String query) throws IOException, JSONException {
         try {
             return new JSONObject(new String(Net.read(API + path + "?language=" + LANG + query + "&api_key=" + key()),
                 StandardCharsets.UTF_8));

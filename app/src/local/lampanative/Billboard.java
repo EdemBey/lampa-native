@@ -28,7 +28,7 @@ import java.util.List;
  */
 final class Billboard extends Main.Part {
     // Fast scroll waits STOP_MS before loading/swapping the billboard (theme.js focusWait).
-    private static final long FAST_MS = 350, CALM_MS = 140, STOP_MS = 400, DETAIL_MS = 600; // DETAIL_MS: the rest before the full card is read
+    private static final long FAST_MS = 350, CALM_MS = 60, STOP_MS = 200, DETAIL_MS = 600; // DETAIL_MS: the rest before the full card is read
 
     // The backdrop: Posters and Main tell it from the posters by its class (never recycled by the window, drawn by its owner).
     static final class Back extends FixedImage {
@@ -235,14 +235,14 @@ final class Billboard extends Main.Part {
     }
 
     // Posters.loadPicture set the new backdrop: GPU drawing fades it in over the old one (the reference's 0.5 s
-    // opacity transition, app.css:2370), software drawing swaps (a fade would redraw 2 full screens per frame).
+    // opacity transition, app.css:2370, halved at the owner's ask), software drawing swaps (a fade would redraw 2 full screens per frame).
     void backdropReady() {
         if (m.soft || m.stopped) {
             release();
             return;
         }
         picture.setAlpha(0f);
-        picture.animate().alpha(1f).setDuration(500).withEndAction(() -> {
+        picture.animate().alpha(1f).setDuration(250).withEndAction(() -> {
             if (picture.getAlpha() >= 1f) release(); // a cancel ends it half way: the old one is still needed
         });
     }

@@ -1,0 +1,425 @@
+package local.lampanative;
+
+import static local.lampanative.TorBoxRows.DIRECT;
+import static local.lampanative.TorBoxRows.Ep;
+import static local.lampanative.TorBoxRows.Entry;
+import static local.lampanative.TorBoxRows.TFile;
+import static local.lampanative.TorBoxRows.entries;
+import static local.lampanative.TorBoxRows.merge;
+import static local.lampanative.TorBoxRows.parserEntries;
+import static local.lampanative.TorBoxRows.episodes;
+import static local.lampanative.TorBoxRows.page;
+import static local.lampanative.TorBoxRows.pick;
+import static local.lampanative.TorBoxRows.pickEpisode;
+import static local.lampanative.TorBoxRows.redact;
+import static local.lampanative.TorBoxRows.tbError;
+import static local.lampanative.TorBoxRows.text;
+
+import android.util.Log;
+import java.io.IOException;
+import java.net.HttpURLConnection;
+import java.nio.charset.StandardCharsets;
+import java.util.ArrayList;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Locale;
+import java.util.Map;
+import java.util.Set;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
+import java.util.concurrent.FutureTask;
+import java.util.concurrent.TimeUnit;
+import org.json.JSONArray;
+import org.json.JSONException;
+import org.json.JSONObject;
+
+/**
+ * The worker's TorBox routes (/streams, /play, /torbox) answered on the device with the user's own TorBox key, for a
+ * stick with no worker: Torrentio and the TorBox API are called directly, as the Lampa TorBox plugin's native mode does,
+ * and the answers are the JSON the worker sends (worker/cloudflare-worker.js sources, play, torboxAccount), so the
+ * screens parse nothing new. Not here: zamunda.life, the audio table (their rows are null), /audio, /segments,
+ * /addon. The key never goes in a log line (redact) or a file but the app's private settings.
+ */
+final class TorBoxDirect {
+    private TorBoxDirect() {}
+
+    private static final String TORRENTIO = "https://torrentio.strem.fun/";
+    private static final String API = "https://api.torbox.app/v1/api/";
+    private static final String OPENTRACKR = "http://tracker.opentrackr.org:1337";
+    // An episode's playlist: the pack's links fetched 8 at a time, for at most 12 s (the plugin's buildPlaylist); the
+    // ones not in by then are left out
+    private static final int PLAYLIST_THREADS = 8;
+    private static final long PLAYLIST_MS = 12_000;
+    private static final long LISTED_FOR = 600_000;
+    private static final String[] PLANS = {"Free", "Essential", "Pro", "Standard"};
+
+    private static volatile Filmix.Store prefs;
+
+    // Once at start, with the app's private settings (FilmixPrefs); without it there is no key.
+    static void install(Filmix.Store settings) {
+        prefs = settings;
+    }
+
+    private static String key() {
+        Filmix.Store p = prefs;
+        String k = p == null ? null : p.get("torbox_key");
+        return k == null ? "" : k;
+    }
+
+    static boolean hasKey() {
+        return !key().isEmpty();
+    }
+
+    // Empty forgets it; else checked once with TorBox (as set-torbox-key.sh) and kept. null: done, else why not.
+    // Off the UI thread.
+    static String setKey(String k) {
+        Filmix.Store p = prefs;
+        if (p == null) return "Not ready yet.";
+        if (k.isEmpty()) {
+            p.put("torbox_key", null);
+            LISTED.clear();
+            return null;
+        }
+        try {
+            JSONObject me = api(k, "user/me", null);
+            if (me.optJSONObject("data") == null) return "TorBox refused the key.";
+        } catch (IOException | JSONException e) {
+            return "TorBox didn't answer.";
+        }
+        p.put("torbox_key", k);
+        LISTED.clear();
+        return null;
+    }
+
+    // The paths it answers, and only with a key: without one a request fails as it did ("No worker set").
+    static boolean serves(String path) {
+        return hasKey() && (path.startsWith("/streams/") || path.startsWith("/play/") || path.equals("/torbox"));
+    }
+
+    // The route's answer, built off the UI thread (Workerless.Local asks when the body is read).
+    static LocalMine.Result answer(String url) {
+        int q = url.indexOf('?');
+        String path = q < 0 ? url : url.substring(0, q), query = q < 0 ? "" : url.substring(q + 1);
+        boolean list = path.startsWith("/streams/");
+        try {
+            if (path.equals("/torbox")) return account();
+            return list ? streams(path, query) : play(path.substring("/play/".length()), query);
+        } catch (IOException | JSONException e) {
+            Log.w(Main.TAG, "torbox " + path + ": " + redact(String.valueOf(e)));
+            // 503, not the worker's 502: that one makes the sources screen ask the addon through the worker
+            return list ? new LocalMine.Result(503, "Torrentio unavailable.") : new LocalMine.Result(502, "TorBox unavailable.");
+        }
+    }
+
+    // ---- HTTP
+
+    // TorBox's JSON, an error's too (its 4xx carry {detail}); form: a POST's urlencoded body (the plugin's native mode
+    // sends FormData that way). A 5xx or a page that isn't JSON is an IOException.
+    private static JSONObject api(String key, String path, String form) throws IOException, JSONException {
+        HttpURLConnection c = Net.open(API + path, 20000);
+        c.setInstanceFollowRedirects(false); // the key goes in the header: never on to wherever a redirect points
+        c.setRequestProperty("Authorization", "Bearer " + key);
+        Net.Answer a = Net.send(c, form == null ? null : form.getBytes(StandardCharsets.UTF_8), "application/x-www-form-urlencoded");
+        if (a.code() >= 500) throw new IOException("TorBox " + a.code());
+        return new JSONObject(a.body());
+    }
+
+    private static JSONObject api(String path, String form) throws IOException, JSONException {
+        return api(key(), path, form);
+    }
+
+    // ---- /streams
+
+    private record Listed(long at, List<Entry> list) {}
+
+    private static final Map<String, Listed> LISTED = new ConcurrentHashMap<>(); // Torrentio's list per id: the second page's
+
+    private static List<Entry> listed(String kind, String id) throws IOException, JSONException {
+        String at = kind + "/" + id;
+        long now = System.currentTimeMillis();
+        Listed l = LISTED.get(at);
+        if (l != null && now - l.at() < LISTED_FOR) return l.list();
+        LISTED.values().removeIf(x -> now - x.at() >= LISTED_FOR);
+        // The plugin's searchPublicTrackers: Torrentio and the parsers at once, merged by hash. A Torrentio that fails
+        // (a bad key's "TB error" too) leaves the parsers' rows; none from either throws Torrentio's error.
+        // the third-party parsers only when Settings turns them on (off by default)
+        FutureTask<List<Entry>> parsers = new FutureTask<>(() -> !Prefs.flag(PARSERS_KEY, false) ? List.<Entry>of() : parsed(id.split(":")[0], id.contains(":") ? Integer.parseInt(id.split(":")[1]) : 0));
+        new Thread(parsers, "parsers").start();
+        List<Entry> tio = List.of();
+        IOException failed = null;
+        try {
+            tio = torrentio(at);
+        } catch (IOException e) {
+            failed = e;
+        }
+        List<Entry> found;
+        try {
+            found = parsers.get();
+        } catch (InterruptedException | java.util.concurrent.ExecutionException e) {
+            found = List.of();
+        }
+        List<Entry> list = merge(found, tio);
+        if (list.isEmpty() && failed != null) throw failed;
+        LISTED.put(at, new Listed(now, list));
+        return list;
+    }
+
+    private static List<Entry> torrentio(String at) throws IOException, JSONException {
+        HttpURLConnection c = Net.open(TORRENTIO + "torbox=" + Url.enc(key()) + "/stream/" + at + ".json", 10000);
+        c.setInstanceFollowRedirects(false);
+        Net.Answer a = Net.send(c, null, "");
+        if (a.code() != 200) throw new IOException("Torrentio HTTP " + a.code());
+        JSONArray streams = new JSONObject(a.body()).optJSONArray("streams");
+        if (streams == null) streams = new JSONArray();
+        String bad = tbError(streams);
+        if (bad != null) throw new IOException("Torrentio: " + bad); // a bad or expired key: one "TB error" stream
+        return entries(streams);
+    }
+
+    // The plugin's PUBLIC_PARSERS (~70), tried in turn: the first with a valid hash answers. No key goes to them.
+    private static final String[] PARSERS = {"jr.maxvol.pro", "jacred.xyz"};
+    private static final long PARSER_COOLDOWN = 15 * 60_000, PARSER_TIMEOUT = 5_000; // plugin CONST ~55
+    // shortcut: kept in memory, the plugin keeps it in localStorage (ParserHealth); a restart forgets a cooldown
+    private static final Map<String, Long> COOLING = new ConcurrentHashMap<>();
+
+    // The plugin's searchParsers: GET https://<host>/api/v2.0/indexers/all/results?Query=<imdb> (it asks by IMDb id when it has
+    // one, and we always do); a timeout, 5xx or network error cools that parser down 15 min, a 4xx doesn't. Never throws.
+    private static List<Entry> parsed(String imdb, int season) {
+        List<String> names = names(imdb);
+        long now = System.currentTimeMillis();
+        List<String> active = new ArrayList<>();
+        for (String p : PARSERS) if (COOLING.getOrDefault(p, 0L) <= now) active.add(p);
+        if (active.isEmpty()) active.addAll(List.of(PARSERS)); // all cooling: the plugin tries them all
+        for (String p : active) {
+            try {
+                HttpURLConnection c = Net.open("https://" + p + "/api/v2.0/indexers/all/results?Query=" + Url.enc(imdb), (int) PARSER_TIMEOUT);
+                c.setInstanceFollowRedirects(false);
+                Net.Answer a = Net.send(c, null, "");
+                if (a.code() >= 500) {
+                    COOLING.put(p, System.currentTimeMillis() + PARSER_COOLDOWN);
+                    continue;
+                }
+                if (a.code() != 200) continue;
+                JSONArray results = new JSONObject(a.body()).optJSONArray("Results");
+                List<Entry> rows = parserEntries(results == null ? new JSONArray() : results, names, season);
+                if (!rows.isEmpty()) {
+                    COOLING.remove(p);
+                    return rows;
+                }
+            } catch (IOException | JSONException e) {
+                COOLING.put(p, System.currentTimeMillis() + PARSER_COOLDOWN);
+                Log.w(Main.TAG, "parser " + p + ": " + e);
+            }
+        }
+        return List.of();
+    }
+
+    // The title's names from TMDB's find by the IMDb id (original and English), for ofThis; none when TMDB can't say.
+    static final String PARSERS_KEY = "torbox_parsers";
+
+    // the lists kept: asked again (the parsers setting changed)
+    static void forget() {
+        LISTED.clear();
+    }
+
+    private static final Map<String, List<String>> NAMES = new ConcurrentHashMap<>();
+
+    private static List<String> names(String imdb) {
+        List<String> kept = NAMES.get(imdb);
+        if (kept != null) return kept;
+        List<String> out = new ArrayList<>();
+        try {
+            JSONObject o = Workerless.tmdb("find/" + imdb, "&external_source=imdb_id");
+            for (String k : new String[] {"movie_results", "tv_results"}) {
+                JSONObject m = o.optJSONArray(k) == null ? null : o.optJSONArray(k).optJSONObject(0);
+                if (m == null) continue;
+                for (String f : new String[] {"original_title", "title", "original_name", "name"}) {
+                    String n = text(m, f);
+                    if (!n.isEmpty() && !out.contains(n)) out.add(n);
+                }
+            }
+            NAMES.put(imdb, out);
+        } catch (IOException | JSONException e) {
+            Log.w(Main.TAG, "torbox names " + imdb + ": " + e);
+        }
+        return out;
+    }
+
+    // GET /streams/movie/<imdb> or /streams/series/<imdb>/<season>/<episode> ?lang=RU,UA&from=: the worker's page.
+    private static LocalMine.Result streams(String path, String query) throws IOException, JSONException {
+        String[] p = path.split("/"); // "", streams, movie|series, imdb[, season, episode]
+        String id = p[2].equals("series") ? p[3] + ":" + p[4] + ":" + p[5] : p[3];
+        List<Entry> all = listed(p[2], id);
+        Set<String> wanted = new HashSet<>();
+        for (String code : param(query, "lang").split(",")) if (!code.isEmpty()) wanted.add(code);
+        int from;
+        try {
+            from = Integer.parseInt(param(query, "from"));
+        } catch (NumberFormatException e) {
+            from = 0;
+        }
+        return new LocalMine.Result(200, page(all, wanted, from, TorBoxDirect::cached));
+    }
+
+    // The hashes TorBox has cached; null when it can't say (the rows then read unknown).
+    private static Set<String> cached(List<String> hashes) {
+        if (hashes.isEmpty()) return null;
+        Set<String> has = new HashSet<>();
+        try {
+            for (int i = 0; i < hashes.size(); i += 100) { // TorBox takes 100 hashes a call (plugin checkCached)
+                JSONObject o = api("torrents/checkcached?hash=" + String.join(",", hashes.subList(i, Math.min(hashes.size(), i + 100)))
+                    + "&format=list&list_files=false", null);
+                JSONArray data = o.optJSONArray("data");
+                if (data == null) return null;
+                for (int j = 0; j < data.length(); j++) has.add(text(data.optJSONObject(j), "hash").toLowerCase(Locale.ROOT));
+            }
+            return has;
+        } catch (IOException | JSONException e) {
+            return null;
+        }
+    }
+
+    // ---- /torbox
+
+    // GET /torbox -> {plan, torrents} (the worker's torboxAccount).
+    private static LocalMine.Result account() throws IOException, JSONException {
+        JSONObject me = api("user/me", null).optJSONObject("data");
+        if (me == null) throw new IOException("no account");
+        JSONArray list = api("torrents/mylist?bypass_cache=true", null).optJSONArray("data");
+        int plan = me.optInt("plan", -1);
+        return new LocalMine.Result(200, new JSONObject().put("plan", plan >= 0 && plan < PLANS.length ? PLANS[plan]
+            : String.valueOf(plan)).put("torrents", list == null ? 0 : list.length()).toString());
+    }
+
+    // ---- /play
+
+    private record Got(int id, List<TFile> files, TFile file, String link, LocalMine.Result stop) {
+        static Got stop(int code, String body) {
+            return new Got(0, null, null, null, new LocalMine.Result(code, body));
+        }
+    }
+
+    // The torrent into the account (one already there is found in the list), its file, and TorBox's link (the worker's
+    // torboxLink + linkIn).
+    private static Got link(String hash, int fileIdx, String name, int season, int episode) throws IOException, JSONException {
+        // with opentrackr: the peers of a release are not always in the DHT
+        JSONObject made = api("torrents/createtorrent", "magnet=" + Url.enc("magnet:?xt=urn:btih:" + hash + "&tr="
+            + Url.enc(OPENTRACKR + "/announce")));
+        JSONObject d = made.optJSONObject("data");
+        int id = d == null ? -1 : d.has("torrent_id") ? d.optInt("torrent_id", -1) : d.optInt("id", -1);
+        if (id < 0) { // already in the account (or refused): look for it there
+            JSONArray all = api("torrents/mylist?bypass_cache=true", null).optJSONArray("data");
+            for (int i = 0; all != null && i < all.length(); i++) {
+                if (text(all.optJSONObject(i), "hash").equalsIgnoreCase(hash)) id = all.getJSONObject(i).optInt("id", -1);
+            }
+        }
+        if (id < 0) {
+            String why = !text(made, "detail").isEmpty() ? text(made, "detail") : text(made, "error");
+            return Got.stop(502, why.isEmpty() ? "TorBox refused it." : why);
+        }
+        JSONObject t = api("torrents/mylist?id=" + id + "&bypass_cache=true", null).optJSONObject("data");
+        if (t == null) return Got.stop(502, "TorBox lost it.");
+        if (!t.optBoolean("download_present")) {
+            return Got.stop(202, new JSONObject().put("progress", Math.round(t.optDouble("progress", 0) * 100)).toString());
+        }
+        List<TFile> files = new ArrayList<>();
+        JSONArray fs = t.optJSONArray("files");
+        for (int i = 0; fs != null && i < fs.length(); i++) {
+            JSONObject f = fs.getJSONObject(i);
+            files.add(new TFile(f.optInt("id", -1), text(f, "name"), text(f, "short_name"), f.optLong("size")));
+        }
+        TFile file = season > 0 ? pickEpisode(files, season, episode, name) : pick(files, fileIdx, name);
+        if (file == null) return Got.stop(404, season > 0 ? "No S" + season + "E" + episode + " in this release." : "No video in it.");
+        String link = download(id, file.id());
+        return link == null ? Got.stop(502, "No link.") : new Got(id, files, file, link, null);
+    }
+
+    // requestdl takes the key as a query parameter (it is built for browser redirects); the answer is read here only.
+    private static String download(int torrent, int file) throws IOException, JSONException {
+        JSONObject dl = api("torrents/requestdl?token=" + Url.enc(key()) + "&torrent_id=" + torrent + "&file_id=" + file, null);
+        return dl.opt("data") instanceof String s ? s : null;
+    }
+
+    private static int number(String s) {
+        try {
+            return Integer.parseInt(s);
+        } catch (NumberFormatException e) {
+            return 0;
+        }
+    }
+
+    private static String param(String query, String name) {
+        for (String p : query.split("&")) {
+            int eq = p.indexOf('=');
+            if (eq > 0 && p.substring(0, eq).equals(name)) return Url.dec(p.substring(eq + 1));
+        }
+        return "";
+    }
+
+    // GET /play/<hash>?file=&name=&tl=[&series=<original name>][&kids=1] -> {url, time, percent[, playlist]}, 202
+    // {progress}, or a line of error (Timeline.link reads them). time, percent: the point kept on the device for tl.
+    private static LocalMine.Result play(String hash, String query) throws IOException, JSONException {
+        boolean kids = !param(query, "kids").isEmpty();
+        String tl = param(query, "tl");
+        int time = 0, percent = 0;
+        if (!kids && !tl.isEmpty()) {
+            try {
+                Timeline.Point p = Timeline.marks(new String(Net.read("/timeline?hash=" + Url.enc(tl)), StandardCharsets.UTF_8)).get(tl);
+                if (p != null) {
+                    time = p.time();
+                    percent = p.percent();
+                }
+            } catch (IOException | JSONException e) {
+                // no point: from the start
+            }
+        }
+        int idx;
+        try {
+            idx = Integer.parseInt(param(query, "file"));
+        } catch (NumberFormatException e) {
+            idx = -1;
+        }
+        String series = param(query, "series");
+        int season = number(param(query, "s")), episode = number(param(query, "e"));
+        // The plugin's onTorrentClick: a film's row with Torrentio's link plays it as it is (it holds the key; only DDD
+        // gets it); an episode goes through TorBox, as that link is tied to one file of a pack.
+        String direct = DIRECT.get(hash);
+        if (direct != null && series.isEmpty() && season < 1) {
+            return new LocalMine.Result(200, new JSONObject().put("url", direct).put("time", time).put("percent", percent).toString());
+        }
+        Got got = link(hash.toLowerCase(Locale.ROOT), idx, param(query, "name"), season, episode);
+        if (got.stop() != null) return got.stop();
+        JSONObject out = new JSONObject().put("url", got.link()).put("time", time).put("percent", percent);
+        List<Ep> eps = series.isEmpty() ? List.of() : episodes(got.files(), got.file());
+        if (!eps.isEmpty()) {
+            // shortcut: links fetched up front expire in hours; a long binge past them needs a lazy fetch
+            ExecutorService pool = Executors.newFixedThreadPool(PLAYLIST_THREADS);
+            List<Future<String>> links = new ArrayList<>();
+            for (Ep e : eps) {
+                links.add(e.file().id() == got.file().id() ? CompletableFuture.completedFuture(got.link())
+                    : pool.submit(() -> download(got.id(), e.file().id())));
+            }
+            pool.shutdown();
+            long until = System.currentTimeMillis() + PLAYLIST_MS;
+            JSONArray playlist = new JSONArray();
+            for (int i = 0; i < eps.size(); i++) {
+                String l = null;
+                try {
+                    l = links.get(i).get(Math.max(0, until - System.currentTimeMillis()), TimeUnit.MILLISECONDS);
+                } catch (Exception e) { // NOPMD: a link that failed or came late is left out, as the plugin's
+                    Log.w(Main.TAG, "torbox playlist: " + redact(String.valueOf(e)));
+                }
+                if (l == null) continue;
+                Ep e = eps.get(i);
+                playlist.put(new JSONArray().put(e.season()).put(e.episode()).put(kids ? "" : Timeline.key(series, e.season(), e.episode()))
+                    .put(e.file().leaf()).put(l));
+            }
+            pool.shutdownNow(); // the late ones: no use any more
+            if (playlist.length() > 1) out.put("playlist", playlist); // url stays the chosen episode's: DDD starts there
+        }
+        return new LocalMine.Result(200, out.toString());
+    }
+}

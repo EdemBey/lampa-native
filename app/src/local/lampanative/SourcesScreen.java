@@ -2,16 +2,22 @@ package local.lampanative;
 
 import static local.lampanative.Net.*;
 
+import android.content.SharedPreferences;
+import android.graphics.Color;
 import android.text.SpannableStringBuilder;
 import android.text.Spanned;
+import android.text.TextUtils;
 import android.util.Log;
-import android.view.Gravity;
 import android.view.View;
 import android.widget.LinearLayout;
 import android.widget.TextView;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayDeque;
+import java.util.ArrayList;
+import java.util.IdentityHashMap;
+import java.util.Locale;
+import java.util.Map;
 import java.util.List;
 import java.util.concurrent.Future;
 import java.util.function.Supplier;
@@ -44,54 +50,54 @@ final class SourcesScreen extends Main.Part {
         // worker that has never been asked.
         if (!Online.all().isEmpty() && prefer == null && !autoplay) {
             String last = m.kept("online").getString("balancer", "");
-            if (Home.worker.isEmpty() || !last.isEmpty() && !last.equals(OnlinePicker.TORBOX)) {
+            // no worker: the balancers, unless TorBox (the user's own key) was chosen
+            boolean online = Home.worker.isEmpty() ? !TorBoxDirect.hasKey() || !last.equals(OnlinePicker.TORBOX)
+                : !last.isEmpty() && !last.equals(OnlinePicker.TORBOX);
+            if (online) {
                 new OnlinePicker(m).open(f, c, season, episode);
                 return;
             }
         }
         long t = System.currentTimeMillis();
         String title = f.heading(season, episode);
-        // The head: "Sources", what for and how many under it, the audio languages on a
-        // button at the right (Up from the first source)
+        // The head: "Sources", what for and how many under it, the audio languages button under that (Up from the
+        // first source)
         LinearLayout list = m.pushList("Sources");
         TextView head = (TextView) list.getChildAt(0);
         list.removeView(head);
         head.setPadding(0, 0, 0, 0);
-        LinearLayout top = new LinearLayout(m);
-        top.setGravity(Gravity.CENTER_VERTICAL);
         LinearLayout words = new LinearLayout(m);
         words.setOrientation(LinearLayout.VERTICAL);
         words.addView(head);
         TextView sub = m.ux.text(title, 16, 0xff9a9a9a);
         sub.setPadding(0, m.dp(2), 0, 0);
         words.addView(sub);
-        top.addView(words, new LinearLayout.LayoutParams(0, -2, 1));
-        TextView audio = null; // only with a worker: it is the list's languages the button opens
-        if (!Home.worker.isEmpty()) {
-            audio = m.ux.button("Audio: " + m.shownLangs().replace(",", ""), null);
-            audio.setTextSize(18);
-            audio.setMinHeight(m.dp(44));
-            audio.setPadding(m.dp(20), 0, m.dp(20), 0);
-            top.addView(audio);
-        }
-        // Our own balancers of the same film or episode (Online), next to TorBox's sources: their lists, each a URL
-        // straight to DDD. A button per provider Online has; none configured, none shown.
-        TextView first = null; // the balancers' first button: where focus goes without a worker
-        for (Online.Provider p : Online.all()) {
-            String label = OnlinePicker.label(p);
-            TextView b = m.ux.button(label, v -> {
-                m.kept("online").edit().putString("balancer", label).apply();
-                new OnlinePicker(m).show(f, c, season, episode, label, p);
-            });
-            if (first == null) first = b;
-            top.addView(b, m.ux.spaced());
+        LinearLayout block = new LinearLayout(m);
+        block.setOrientation(LinearLayout.VERTICAL);
+        block.addView(words);
+        boolean torbox = !Home.worker.isEmpty() || TorBoxDirect.hasKey(); // the worker's list, or TorBox called direct
+        TextView filter = null; // only with TorBox's list: the plugin's Filter and Sort buttons
+        TextView sort = null;
+        if (torbox) {
+            LinearLayout bar = new LinearLayout(m);
+            filter = m.ux.button("Filter", null);
+            sort = m.ux.button("Sort", null);
+            for (TextView b : new TextView[] {filter, sort}) {
+                b.setTextSize(18);
+                b.setMinHeight(m.dp(44));
+                b.setPadding(m.dp(20), 0, m.dp(20), 0);
+            }
+            bar.addView(filter);
+            bar.addView(sort, m.ux.spaced());
+            LinearLayout.LayoutParams row = new LinearLayout.LayoutParams(-2, -2);
+            row.topMargin = m.dp(12);
+            block.addView(bar, row);
         }
         LinearLayout.LayoutParams under = new LinearLayout.LayoutParams(-1, -2);
         under.bottomMargin = m.dp(18);
-        list.addView(top, 0, under);
-        if (Home.worker.isEmpty()) { // TorBox's list needs the worker; the balancers above don't
-            list.addView(m.ux.text("TorBox needs a worker; the sources above don't.", 16, 0xff9a9a9a));
-            if (first != null) first.requestFocus();
+        list.addView(block, 0, under);
+        if (!torbox) { // TorBox's list needs the worker or your TorBox key (Settings)
+            list.addView(m.ux.text("TorBox needs a worker or your TorBox key (Settings).", 16, 0xff9a9a9a));
             return;
         }
         TextView status = m.ux.text("Loading sources…", 16, 0xff9a9a9a);
@@ -101,17 +107,20 @@ final class SourcesScreen extends Main.Part {
         // if that shows up
         Future<?> before = m.preload;
         m.preload = null;
-        SourceList req = new SourceList(f, c, season, episode, title, m.langs(), list, status, sub, audio,
-            new ArrayDeque<>(), t, prefer, autoplay, new int[] {AUDIO_READS});
+        // no worker: all the languages, the Audio language filter picks among them; the worker still filters by Settings
+        SourceList req = new SourceList(f, c, season, episode, title, Home.worker.isEmpty() ? "" : m.langs(), list, status, sub,
+            filter, new ArrayDeque<>(), t, prefer, autoplay, new ArrayList<>(), new IdentityHashMap<>(), new String[1]);
+        filter.setOnClickListener(v -> filterSheet(req));
+        sort.setOnClickListener(v -> sortSheet(req));
         Ui.levelOf(list).setTag(req); // onSaveInstanceState: the list to open again after process death
         loadSources(req, 0, before);
     }
 
-    // One source list being filled: what it lists, where, the rows not built yet, and when Watch was pressed.
-    // audioReads[0]: how many more rows may ask the worker for their audio (rows are built on the UI thread).
+    // One source list being filled: what it lists, where, every row read so far (all), the rows not built yet, the ones
+    // built (to keep focus on its release), the one focused unasked (auto), and when Watch was pressed.
     record SourceList(Film f, Home.Card c, int season, int episode, String title, String langs, LinearLayout list,
-                      TextView status, TextView sub, TextView audio, ArrayDeque<Sources.Source> pending, long t,
-                      String prefer, boolean autoplay, int[] audioReads) {
+                      TextView status, TextView sub, TextView filter, ArrayDeque<SourceFilter.Row> pending, long t,
+                      String prefer, boolean autoplay, List<SourceFilter.Row> all, Map<View, Sources.Source> built, String[] auto) {
         View level() {
             return Ui.levelOf(list);
         }
@@ -159,26 +168,8 @@ final class SourcesScreen extends Main.Part {
                         req.level());
                 }
             }
-            req.pending().addAll(p.streams());
-            Supplier<View> next = () -> req.pending().isEmpty() ? null : sourceRow(req.pending().poll(), req);
-            if (from > 0) {
-                m.ux.addRows(req.list(), next, 5); // the others as focus gets near them
-                return;
-            }
-            req.list().removeView(req.status());
-            String shown = req.langs().isEmpty() ? "all languages" : req.langs().replace(",", ", ");
-            req.sub().setText(req.title() + " · " + p.total() + " found, biggest first");
-            req.audio().setOnClickListener(v -> m.settingsScreen.showLanguages(p.languages(), () -> {
-                if (m.pageTop != req.level()) return; // left meanwhile
-                m.popLevel(false); // no backdrop: the new list goes straight on top
-                showSources(req.f(), req.c(), req.season(), req.episode(), null, false);
-            }));
-            if (p.total() == 0) req.list().addView(m.ux.text("Nothing in " + shown + ".", 16, 0xff9a9a9a));
-            m.ux.addRows(req.list(), next, p.streams().size());
-            // the first source, under the head (Continue: the release last played, when among them); nothing
-            // found: OK goes straight to the languages
-            int at = 1 + Sources.focus(p.streams(), req.prefer());
-            (p.streams().isEmpty() ? req.audio() : req.list().getChildAt(at)).requestFocus();
+            for (Sources.Source x : p.streams()) req.all().add(SourceFilter.row(x));
+            render(req, from == 0);
             Log.i(Main.TAG, "sources " + (System.currentTimeMillis() - req.t()) + " ms after Watch");
             if (p.next() > 0) loadSources(req, p.next(), null);
         }, () -> {
@@ -188,52 +179,193 @@ final class SourcesScreen extends Main.Part {
         });
     }
 
-    // ⚡ Cached, the badges on their colors, then size · seeders · tracker · languages. A cached release whose audio
-    // isn't read yet (the first AUDIO_READS of a list) asks the worker for it and gets its line again with the tracks.
-    View sourceRow(Sources.Source s, SourceList req) {
-        SpannableStringBuilder cached = new SpannableStringBuilder(Sources.cachedLabel(s.cached()));
-        cached.setSpan(s.cached() == 1 ? new Ui.Tint(Home.GREEN, 0xff0a7d3e) : new Ui.Tint(0xff8a8a8a, 0xff4a4a4a), 0,
-            cached.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
-        LinearLayout r = m.ux.row(s.title(), sourceLine(s, req.langs()), cached, v -> m.playback.play(req.f(), req.c(), req.season(),
-            req.episode(), s.hash(), s.fileIdx(), s.title(), req.level()));
-        if (Sources.readsAudio(s, req.autoplay(), req.prefer(), req.audioReads()[0])) {
-            req.audioReads()[0]--;
-            TextView detail = r.findViewWithTag(Ui.DETAIL);
-            View level = req.level();
-            m.audioReads.execute(() -> {
-                // left before its turn (or covered by a page: read on the next Watch, Back doesn't rebuild the row),
-                // or DDD plays: no TorBox add for a row nobody sees (alive() is the UI thread's; a level off screen is
-                // detached; read off the UI thread, a stale answer only costs or skips one read). ponytail: one already
-                // asking runs on (a socket waiting <= 30 s) and keeps the closed list's few views until it ends: cut
-                // off, the worker would stop before taking its add out of the account again.
-                if (m.stopped || !level.isAttachedToWindow()) return;
-                try {
-                    Answer a = m.ask(Sources.audioPath(s), null);
-                    if (a.code() != 200) return; // 429: the worker's TorBox budget, next time; 502: not readable
-                    Sources.Source read = s.withAudio(Sources.tracks(new JSONObject(a.body()).getJSONArray("tracks")));
-                    m.ui.post(() -> {
-                        if (m.alive(level)) detail.setText(sourceLine(read, req.langs()));
-                    });
-                } catch (Exception e) {
-                    Log.w(Main.TAG, "audio " + s.hash(), e);
-                }
-            });
+    SharedPreferences saved() {
+        return m.kept("torbox");
+    }
+
+    // The plugin's Store: torbox_filters_v2 (JSON) and torbox_sort_method, kept between titles.
+    Map<String, String> filters() {
+        return SourceFilter.load(saved().getString("torbox_filters_v2", ""));
+    }
+
+    String sorting() {
+        return saved().getString("torbox_sort_method", SourceFilter.DEFAULT_SORT);
+    }
+
+    // The list as the plugin draws it (draw ~3618): all rows read so far, filtered and sorted; rows built as focus nears
+    // them. first: the head's focus goes to the release asked for (Continue) or the first row; later (a page, a choice)
+    // to the row that had it if it is still there, else the first.
+    void render(SourceList req, boolean first) {
+        LinearLayout list = req.list();
+        Sources.Source had = null;
+        for (View v = list.findFocus(); v != null && v != list; v = v.getParent() instanceof View p ? p : null) {
+            if (req.built().containsKey(v)) had = req.built().get(v);
+        }
+        if (list.getChildCount() > 1) list.removeViews(1, list.getChildCount() - 1);
+        req.built().clear();
+        List<SourceFilter.Row> rows = SourceFilter.apply(req.all(), filters(), sorting());
+        if (rows.size() > MAX_DRAW) rows = rows.subList(0, MAX_DRAW); // the plugin's MAX_DRAW_ITEMS, cut after the sort
+        List<Sources.Source> shown = new ArrayList<>();
+        for (SourceFilter.Row r : rows) shown.add(r.s());
+        String sort = SourceFilter.SORTS.stream().filter(x -> x.key().equals(sorting())).findFirst().orElse(SourceFilter.SORTS.get(0)).title();
+        req.sub().setText(req.title() + " · " + (shown.size() == req.all().size() ? shown.size() + " found"
+            : shown.size() + " of " + req.all().size()) + " · " + sort);
+        req.pending().clear();
+        req.pending().addAll(rows);
+        Supplier<View> next = () -> req.pending().isEmpty() ? null : sourceRow(req.pending().poll(), req);
+        if (shown.isEmpty()) list.addView(m.ux.text("No results for the selected filters", 16, 0xff9a9a9a));
+        // a row the user has not moved off (the one this list focused itself) is no choice: the new order's first gets it
+        String keep = first ? req.prefer() : had == null || had.hash().equals(req.auto()[0]) ? null : had.hash();
+        int at = Sources.focus(shown, keep);
+        req.auto()[0] = shown.isEmpty() ? null : shown.get(at).hash();
+        m.ux.addRows(list, next, Math.max(shown.size() > 6 ? 6 : shown.size(), at + 1));
+        View target = shown.isEmpty() ? req.filter() : list.getChildAt(1 + at);
+        target.requestFocus();
+    }
+
+    // The plugin's Filter menu (buildFilter ~3777): a row per filter with its choice under it, then Reset and Refresh.
+    // Its "Refine search" is left out: it searches the trackers again by another title, and Torrentio is asked by IMDb id.
+    void filterSheet(SourceList req) {
+        LinearLayout sheet = m.ux.sheet("Filter", null, null);
+        Map<String, String> now = filters();
+        for (Map.Entry<String, String> k : SourceFilter.KEYS.entrySet()) {
+            String v = now.get(k.getKey());
+            sheet.addView(m.ux.sheetRow(k.getValue(), v.equals("all") ? "All" : v.toUpperCase(Locale.ROOT), null,
+                r -> valueSheet(req, k.getKey(), k.getValue())));
+        }
+        sheet.addView(m.ux.sheetRow("Reset filters", null, null, r -> {
+            saved().edit().putString("torbox_filters_v2", SourceFilter.save(SourceFilter.defaults())).apply();
+            changed(req);
+        }));
+        sheet.addView(m.ux.sheetRow("Refresh list", null, null, r -> {
+            m.closeOverlay();
+            if (m.pageTop != req.level()) return;
+            m.popLevel(false); // no backdrop: the new list goes straight on top
+            showSources(req.f(), req.c(), req.season(), req.episode(), null, false);
+        }));
+        sheet.post(() -> sheet.getChildAt(0).requestFocus());
+    }
+
+    // One filter's values: All, then the ones the list has (buildOne ~3778), ✓ on the chosen.
+    void valueSheet(SourceList req, String key, String title) {
+        LinearLayout sheet = m.ux.sheet(title, null, () -> { });
+        String now = filters().get(key);
+        List<String> values = new ArrayList<>(List.of("all"));
+        values.addAll(SourceFilter.values(req.all(), key));
+        for (String v : values) {
+            sheet.addView(m.ux.sheetRow(v.equals("all") ? "All" : v.toUpperCase(Locale.ROOT), null, Ui.check(v.equals(now)), r -> {
+                Map<String, String> f = filters();
+                f.put(key, v);
+                saved().edit().putString("torbox_filters_v2", SourceFilter.save(f)).apply();
+                changed(req);
+            }));
+        }
+        m.overlayBack = () -> filterSheet(req);
+        sheet.post(() -> sheet.getChildAt(Math.max(0, values.indexOf(now))).requestFocus());
+    }
+
+    // The plugin's Sort menu: its four variants, ✓ on the chosen.
+    void sortSheet(SourceList req) {
+        LinearLayout sheet = m.ux.sheet("Sort", null, null);
+        for (SourceFilter.Sort s : SourceFilter.SORTS) {
+            sheet.addView(m.ux.sheetRow(s.title(), null, Ui.check(s.key().equals(sorting())), r -> {
+                saved().edit().putString("torbox_sort_method", s.key()).apply();
+                changed(req);
+            }));
+        }
+        sheet.post(() -> sheet.getChildAt(SourceFilter.SORTS.indexOf(SourceFilter.SORTS.stream()
+            .filter(x -> x.key().equals(sorting())).findFirst().orElse(SourceFilter.SORTS.get(0)))).requestFocus());
+    }
+
+    // A choice made: the sheet closes, the list is built again and the first row has focus (the plugin: last_hash = null).
+    private void changed(SourceList req) {
+        m.closeOverlay();
+        if (m.pageTop != req.level()) return;
+        render(req, true);
+    }
+
+    // The plugin's torrent item (torbox-lampa-plugin.js ~4893): "⚡ title", "[quality] size | seeders / peers", "tracker |
+    // pack", and the tech bar of tags (buildTechBar ~2220). Torrentio gives no peers: the plugin shows 0.
+    static final int MAX_DRAW = 300;
+
+    View sourceRow(SourceFilter.Row row, SourceList req) {
+        Sources.Source s = row.s();
+        SourceFilter.Facts f = row.f();
+        SpannableStringBuilder icon = new SpannableStringBuilder(s.cached() == 1 ? Sources.BOLT : "\u2601\uFE0E"); // ☁ not cached
+        icon.setSpan(s.cached() == 1 ? new Ui.Tint(Home.GREEN, 0xff0a7d3e) : new Ui.Tint(0xff8a8a8a, 0xff4a4a4a), 0,
+            icon.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+        icon.append(' ').append(s.title());
+        SpannableStringBuilder info = new SpannableStringBuilder("[" + f.quality() + "] " + s.size() + " | ");
+        int at = info.length();
+        info.append("\u25CF ").append(String.valueOf(s.seeders())); // 🟢 (the plugin's), as a plain dot: no emoji font on the stick
+        info.setSpan(new Ui.Tint(Home.GREEN, 0xff0a7d3e), at, info.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+        info.append(" / ");
+        at = info.length();
+        info.append("\u25CF ").append(String.valueOf(f.peers()));
+        info.setSpan(new Ui.Tint(Home.RED, 0xffc0392b), at, info.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+        LinearLayout r = m.ux.row(icon, info, null, v -> m.playback.play(req.f(), req.c(), req.season(), req.episode(),
+            s.hash(), s.fileIdx(), s.title(), req.level()));
+        req.built().put(r, s);
+        TextView meta = m.ux.text((ReleaseTags.isPack(s.tagged()) ? "\uD83D\uDCE6 season pack | " : "") + "Trackers: "
+            + (f.trackers().isEmpty() ? "n/a" : f.trackers().get(0)) + " | Added: " + SourceFilter.age(f.age(), System.currentTimeMillis()),
+            14, 0xff8a8a8a);
+        meta.setSingleLine();
+        meta.setEllipsize(TextUtils.TruncateAt.END);
+        meta.setPadding(0, m.dp(2), 0, 0);
+        r.addView(meta);
+        SpannableStringBuilder bar = techBar(f.tags());
+        if (bar.length() > 0) {
+            TextView t = m.ux.text(bar, 13, Color.WHITE);
+            t.setDuplicateParentStateEnabled(true); // the chips follow the row's focus
+            t.setPadding(0, m.dp(8), 0, 0);
+            t.setLineSpacing(m.dp(4), 1);
+            r.addView(t);
         }
         return r;
     }
 
-    static final int AUDIO_READS = 4; // the first page's cached ones (5 rows fit on the screen)
+    // Tag colors: the plugin's CSS (~5066): background, text, and the background on a focused (white) row.
+    private static final int WHITE = 0xffffffff, DARK = 0xff111111;
 
-    SpannableStringBuilder sourceLine(Sources.Source s, String langs) {
-        SpannableStringBuilder line = new SpannableStringBuilder();
-        List<Sources.Heard> heard = Sources.heard(s, langs);
-        for (String b : Sources.badges(s, Sources.fileRead(s))) m.ux.chip(line, b);
-        // size and tracker before the audio groups: a one-line row cut at its end keeps what rows are compared by
-        line.append(Sources.details(s, heard.isEmpty())).append("  ");
-        for (Sources.Heard h : heard) { // its chips, then where they come from in the line's own color
-            for (String c : h.chips()) m.ux.chip(line, c);
-            line.append(h.from()).append("  ");
+    // The plugin's buildTechBar: video (resolution, Dolby Vision/HDR, codec, source), 🔊 audio, 💬 subtitles.
+    SpannableStringBuilder techBar(ReleaseTags.Tags t) {
+        SpannableStringBuilder b = new SpannableStringBuilder();
+        Ui u = m.ux;
+        if (!t.res().isEmpty()) u.chip(b, t.res(), 0xff2563eb, WHITE, 0);
+        for (String h : t.hdr()) { // the plugin's gradients: their first color
+            if (h.equals("DV")) u.chip(b, "Dolby Vision", 0xff4b0082, WHITE, 0);
+            else u.chip(b, h, 0xfff59e0b, 0xff1a1a1a, 0);
         }
-        return line;
+        if (!t.codec().isEmpty()) u.chip(b, t.codec() + (t.bit10() ? " 10bit" : ""), 0xff16a34a, WHITE, 0);
+        if (!t.source().isEmpty()) {
+            if (t.source().equals("CAM")) u.chip(b, "CAM", 0xffdc2626, WHITE, 0);
+            else u.chip(b, t.source(), 0x29ffffff, WHITE, 0x40000000);
+        }
+        SpannableStringBuilder audio = new SpannableStringBuilder(), subs = new SpannableStringBuilder();
+        for (String l : t.audio()) u.chip(audio, langLabel(l), 0xfff8fafc, DARK, 0);
+        for (String v : t.voice()) u.chip(audio, v, 0xffdb2777, WHITE, 0);
+        for (String x : t.sound()) u.chip(audio, x, 0xffea580c, WHITE, 0);
+        for (String l : t.subs()) u.chip(subs, langLabel(l), 0xff0d9488, WHITE, 0);
+        if (audio.length() > 0) b.append("\uD83D\uDD0A\uFE0E ").append(audio).append(" ");
+        if (subs.length() > 0) b.append("\uD83D\uDCAC\uFE0E ").append(subs).append(" ");
+        if (!t.studios().isEmpty()) { // the plugin's .torbox-tags__studios: three names, then "+n"
+            String names = String.join(", ", t.studios().subList(0, Math.min(3, t.studios().size()))) + (t.studios().size() > 3 ? " +" + (t.studios().size() - 3) : "");
+            b.append("\uD83C\uDF99\uFE0E ");
+            int from = b.length();
+            b.append(names);
+            b.setSpan(new Ui.Tint(0xffd8d8d8, 0xff4a4a4a), from, b.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+        }
+        return b;
+    }
+
+    // The plugin's langLabel (~2222): UK shows as UA.
+    static String langLabel(String l) {
+        return switch (l) {
+            case "UK" -> "UA";
+            case "JA" -> "JP";
+            case "KO" -> "KR";
+            case "ZH" -> "CN";
+            default -> l;
+        };
     }
 }

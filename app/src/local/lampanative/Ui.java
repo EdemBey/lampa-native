@@ -329,10 +329,16 @@ final class Ui {
     static final String DETAIL = "detail";
 
     void chip(SpannableStringBuilder line, String b) {
+        chip(line, b, Sources.badgeColor(b), Color.WHITE, 0);
+        line.append(" ");
+    }
+
+    // A chip of its own colors: text fg on bg (onFocus: another bg while the row is focused, 0 = the same).
+    void chip(SpannableStringBuilder line, String b, int bg, int fg, int onFocus) {
         int start = line.length();
         line.append(b);
-        line.setSpan(new Chip(m.dp, b, Sources.badgeColor(b)), start, line.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
-        line.append("  ");
+        line.setSpan(new Chip(m.dp, b, bg, fg, onFocus == 0 ? bg : onFocus), start, line.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+        line.append(" ");
     }
 
     // A text color that follows its view's focus (a list row turns white under focus): a span can't take a
@@ -356,12 +362,20 @@ final class Ui {
     static final class Chip extends ReplacementSpan {
         final float dp; // the screen's density
         final String label;
-        final int color;
+        final int color, text, focused;
+        boolean onFocus; // its row's state, from the paint updateDrawState gets (see Tint)
 
-        Chip(float dp, String label, int color) {
+        @Override
+        public void updateDrawState(TextPaint tp) {
+            onFocus = StateSet.stateSetMatches(Main.FOCUSED, tp.drawableState);
+        }
+
+        Chip(float dp, String label, int color, int text, int focused) {
             this.dp = dp;
             this.label = label;
             this.color = color;
+            this.text = text;
+            this.focused = focused;
         }
 
         @Override
@@ -372,9 +386,9 @@ final class Ui {
         @Override
         public void draw(Canvas c, CharSequence t, int start, int end, float x, int top, int y, int bottom, Paint p) {
             int was = p.getColor();
-            p.setColor(color);
+            p.setColor(onFocus ? focused : color);
             c.drawRoundRect(x, top, x + p.measureText(label) + 14 * dp, bottom, 6 * dp, 6 * dp, p);
-            p.setColor(Color.WHITE);
+            p.setColor(text);
             c.drawText(label, x + 7 * dp, y, p);
             p.setColor(was);
         }

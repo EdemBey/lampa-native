@@ -20,6 +20,7 @@ import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
+import java.util.stream.Collectors;
 import java.util.Locale;
 import java.util.Map;
 
@@ -430,7 +431,7 @@ final class WhereScreen extends Main.Part {
         list.addView(failedWrap);
         LinearLayout utils = new LinearLayout(m);
         utils.setPadding(0, m.dp(EM), 0, 0);
-        if (!Home.worker.isEmpty() && !m.kids) {
+        if ((!Home.worker.isEmpty() || TorBoxDirect.hasKey()) && !m.kids) {
             TextView b = util("TorBox");
             b.setOnClickListener(v -> { // as the Balancer sheet's TorBox: its own page on top of this one
                 m.kept("online").edit().putString("balancer", OnlinePicker.TORBOX).apply();
@@ -673,7 +674,7 @@ final class WhereScreen extends Main.Part {
         s.box.setVisibility(ok && s.open ? View.VISIBLE : View.GONE);
         s.head.chev.setRotation(s.open ? 90 : 0);
         if (ok) {
-            s.head.sub.setText(s.open ? best(s) : Where.folded(s.groups.stream().map(g -> voice(g)).toList()));
+            s.head.sub.setText(s.open ? best(s) : Where.folded(s.groups.stream().map(g -> voice(g)).collect(Collectors.toList())));
             if (s.box.hasFocus() && !s.open) s.head.requestFocus();
         }
     }

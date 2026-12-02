@@ -59,7 +59,7 @@ final class Playback extends Main.Part {
         String key = Timeline.key(f, season, episode);
         // Kids mode: no point of the household's, no play log row (the worker's &kids), no Ask about this moment
         String path = Timeline.playPath(hash, fileIdx, name, m.kids ? "" : key, season > 0 ? Timeline.original(f) : null)
-            + (m.kids ? "&kids=1" : Timeline.playLog(Timeline.card(c), f.name(), season, episode)
+            + (m.kids ? "&kids=1" + (season > 0 ? "&s=" + season + "&e=" + episode : "") : Timeline.playLog(Timeline.card(c), f.name(), season, episode)
                 + (m.homeServer.isEmpty() ? "" : "&ask=1")); // a film's /stream address, for Ask about this moment
 
         Toast.makeText(m, "Getting the link…", Toast.LENGTH_SHORT).show();

@@ -69,7 +69,7 @@ final class Settings extends Main.Part {
         {"Player", "Play picks", "Audio languages"},
         {"Sources", "HDrezka", "Mirror for HDrezka", "Cookie for HDrezka", "Show Premium voices", "Fix video stream for HDrezka",
             "Proxy video stream (Ukr)", "Proxy server for HDrezka (Ukr)", "Prefer stream over HTTP", "Prefer MP4 stream",
-            "Cookie for FanSerials", "Fill cookie for FanSerials", "Filmix", "TorBox", "Worker"},
+            "Cookie for FanSerials", "Fill cookie for FanSerials", "Filmix", "TorBox", "TorBox key", "Torrent parsers", "Worker"},
         {"Account", "CUB account", "Profile"},
         {"Other", "Speed test", "About", "Kids mode", "Country"}};
     String sheetPage; // the folder the sheet shows, null: the tab's rows (all of them)
@@ -274,6 +274,16 @@ final class Settings extends Main.Part {
         }
         LinearLayout torbox = setting(list, help, "TorBox", torboxLine, "The TorBox account the worker plays from: its plan "
             + "and the torrents in it.", v -> { });
+        setting(list, help, "TorBox key", TorBoxDirect.hasKey() ? "Set" : "Not specified", "Your own TorBox API key: with no "
+            + "worker, torrents play straight from Torrentio and TorBox. A worker, when set, is used instead. OK enters it; "
+            + "empty forgets it.", v -> askTorBoxKey());
+        setting(list, help, "Torrent parsers", Prefs.flag(TorBoxDirect.PARSERS_KEY, false) ? "On" : "Off", "With your TorBox key "
+            + "and no worker: also search the public Jackett parsers MaxVol and Jacred, as the TorBox plugin does (more "
+            + "releases, with dates and voices, but also other titles of the same Russian name). Off: Torrentio only.", v -> {
+            m.settings().edit().putBoolean(TorBoxDirect.PARSERS_KEY, !Prefs.flag(TorBoxDirect.PARSERS_KEY, false)).apply();
+            TorBoxDirect.forget();
+            settingsAgain();
+        });
         setting(list, help, "Worker", Home.worker.isEmpty() ? "Not set" : Uri.parse(Home.worker).getHost(), "The worker "
             + "this app talks to, set once from a computer (README, Setup). To change it: adb shell pm clear "
             + "local.lampanative, then set it up again.", v -> { });
@@ -463,6 +473,27 @@ final class Settings extends Main.Part {
                 String error = FanCdn.fillCookie(l, p);
                 m.ui.post(() -> {
                     Toast.makeText(m, error == null ? "Cookie for FanSerials filled" : error, Toast.LENGTH_LONG).show();
+                    settingsAgain();
+                });
+            });
+        }).setNegativeButton("Cancel", null).show();
+    }
+
+    // The key typed (hidden on screen), checked once with TorBox, kept in the private settings; never logged. Empty forgets it.
+    private void askTorBoxKey() {
+        EditText key = new EditText(m);
+        key.setSingleLine();
+        key.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_PASSWORD);
+        LinearLayout box = new LinearLayout(m);
+        box.setPadding(m.dp(24), m.dp(8), m.dp(24), 0);
+        box.addView(key, new LinearLayout.LayoutParams(-1, -2));
+        new AlertDialog.Builder(m).setTitle("TorBox key").setView(box).setPositiveButton("OK", (d, w) -> {
+            String k = key.getText().toString().trim();
+            m.async(() -> {
+                String error = TorBoxDirect.setKey(k);
+                m.ui.post(() -> {
+                    Toast.makeText(m, error == null ? k.isEmpty() ? "TorBox key forgotten" : "TorBox key saved" : error, Toast.LENGTH_LONG).show();
+                    torboxAt = 0; // the TorBox line asks again
                     settingsAgain();
                 });
             });
