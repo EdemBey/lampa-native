@@ -126,7 +126,7 @@ final class YaniScreen extends Main.Part {
             s.loading = false;
             s.q = f.q();
             take(s, f.items());
-            s.last = !s.def.feed() && Yani.lastPage(f.items().size(), 1, s.q);
+            s.last = !s.def.feed() && Yani.lastPage(f.items().size(), 1, s.q); // the season's carousel is not a full page: its next page is asked all the same (l.531, 563)
             pull(s);
         }, () -> {
             s.loading = false;
@@ -169,7 +169,7 @@ final class YaniScreen extends Main.Part {
         }
         pump();
         drain(s);
-        if (s.limit > s.items.size() && !s.last && !s.loading) more(s);
+        if (only != null && s.limit > s.items.size() && !s.last && !s.loading) more(s); // a row is its first page: the next ones are the More grid's
     }
 
     private void pump() {
@@ -188,7 +188,7 @@ final class YaniScreen extends Main.Part {
             Yani.Hit h = null;
             boolean known = true;
             try {
-                h = Yani.find(it, this::read);
+                h = Yani.find(it, YaniScreen::read);
             } catch (IOException e) {
                 known = false; // not known: nothing is kept, asked again next time
                 Log.w(Main.TAG, "yani find " + it.url(), e);
@@ -220,7 +220,7 @@ final class YaniScreen extends Main.Part {
         while (s.done.containsKey(s.shown)) {
             Yani.Item it = s.items.get(s.shown);
             Home.Card card = Yani.card(it, s.done.get(s.shown));
-            if (card != null) add(s, card);
+            if (card != null) add(s, card, it, s.done.get(s.shown));
             else s.skipped++;
             s.shown++;
         }
@@ -241,9 +241,9 @@ final class YaniScreen extends Main.Part {
         return Math.max(5, (m.getResources().getDisplayMetrics().widthPixels - m.dp(120)) / (m.cardW + m.gap)); // the page's 60 dp margins
     }
 
-    private void add(Sec s, Home.Card c) {
+    private void add(Sec s, Home.Card c, Yani.Item it, Yani.Hit hit) {
         if (only != null) {
-            addGrid(s, c);
+            addGrid(s, c, it, hit);
             return;
         }
         if (s.line == null) {
@@ -254,12 +254,15 @@ final class YaniScreen extends Main.Part {
             if (!s.def.random()) { // the section's whole list; the random row has none
                 s.tile = m.ux.moreTile(v -> new YaniScreen(m, s.def).show());
                 s.tile.setOnFocusChangeListener((v, on) -> {
-                    if (on) sv.scrollTo(0, column.indexOfChild(title) <= 1 ? 0 : title.getTop());
+                    if (!on) return;
+                    sv.scrollTo(0, column.indexOfChild(title) <= 1 ? 0 : title.getTop());
+                    rowFocus = s.at; // the rows under it start as they do from a card
+                    tryStart();
                 });
                 s.line.addView(s.tile);
             }
         }
-        View card = m.filmPage.filmCard(c, pics);
+        View card = m.filmPage.filmCard(c, pics, it, hit);
         card.setOnFocusChangeListener((v, on) -> {
             if (!on) return;
             TextView title = (TextView) s.line.getTag();
@@ -277,7 +280,7 @@ final class YaniScreen extends Main.Part {
     }
 
     // The whole list: lines of perRow cards, the next anime found as focus nears the last two lines
-    private void addGrid(Sec s, Home.Card c) {
+    private void addGrid(Sec s, Home.Card c, Yani.Item it, Yani.Hit hit) {
         if (s.line == null || s.line.getChildCount() == perRow()) {
             s.line = m.ux.line();
             s.line.setClipChildren(false);
@@ -285,7 +288,7 @@ final class YaniScreen extends Main.Part {
             column.addView(s.line);
         }
         LinearLayout in = s.line;
-        View card = m.filmPage.filmCard(c, pics);
+        View card = m.filmPage.filmCard(c, pics, it, hit);
         card.setOnFocusChangeListener((v, on) -> {
             if (on && column.indexOfChild(in) >= column.getChildCount() - 2 && s.limit < s.shown + 2 * STEP) {
                 s.limit = s.shown + 2 * STEP;
@@ -314,7 +317,7 @@ final class YaniScreen extends Main.Part {
                 open(it, hits.get(it.url()), tries);
                 return;
             }
-            m.load(sv, "yani random find", () -> new Yani.Hit[] {Yani.find(it, this::read)}, h -> {
+            m.load(sv, "yani random find", () -> new Yani.Hit[] {Yani.find(it, YaniScreen::read)}, h -> {
                 keep(it, h[0]);
                 open(it, h[0], tries);
             }, () -> Toast.makeText(m, "YummyAnime: не удалось получить данные", Toast.LENGTH_SHORT).show());
@@ -323,7 +326,7 @@ final class YaniScreen extends Main.Part {
 
     private void open(Yani.Item it, Yani.Hit h, int tries) {
         Home.Card card = Yani.card(it, h);
-        if (card != null) m.filmPage.showFilm(card, null);
+        if (card != null) m.filmPage.openYani(card, it, h);
         else if (tries > 1) random(tries - 1);
         else Toast.makeText(m, "YummyAnime: «" + it.title() + "» не найдено в TMDB", Toast.LENGTH_SHORT).show();
     }
@@ -357,7 +360,7 @@ final class YaniScreen extends Main.Part {
 
     // A url's body: yani's with Lang: ru (the API answers in the browser's language without it, l.40) and kept 10 minutes
     // unless fresh; arm's and TMDB's as the app reads them. Logged, one line a request.
-    private String read(String url, boolean fresh) throws IOException {
+    static String read(String url, boolean fresh) throws IOException {
         boolean yani = url.startsWith(Yani.API);
         long now = System.currentTimeMillis();
         if (yani && !fresh) {
@@ -389,7 +392,7 @@ final class YaniScreen extends Main.Part {
         }
     }
 
-    private String read(String url) throws IOException {
+    static String read(String url) throws IOException {
         return read(url, false);
     }
 }

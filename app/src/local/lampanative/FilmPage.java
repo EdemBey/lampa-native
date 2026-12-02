@@ -45,6 +45,8 @@ import java.util.function.Supplier;
 final class FilmPage extends Main.Part {
     final CardUi cardUi = new CardUi(m);
     final Map<String, Film.Extra> extras = new HashMap<>(); // the card's TMDB extras by film, for the seasons screen
+    final YaniFilm yani = new YaniFilm(m);
+    final Map<String, YaniOrder.Data> yanis = new HashMap<>(); // an anime's YummyAnime rows and order, by film (fill reads it)
 
     FilmPage(Main m) {
         super(m);
@@ -64,6 +66,7 @@ final class FilmPage extends Main.Part {
     // from the worker's /card. A film of the collection goes on top as one more level; Back comes back here.
     void showFilm(Home.Card c, int[] sources) {
         long t = System.currentTimeMillis();
+        Kodik.openOn(null); // a page of its own: Kodik opens as usual until an order pick says otherwise
         ScrollView sv = new ScrollView(m);
         sv.setSmoothScrollingEnabled(false);
         sv.setTag(c); // the film level of this film (backTo, where())
@@ -99,7 +102,7 @@ final class FilmPage extends Main.Part {
 
         m.load(null, "film " + c.id(), () -> {
             String no = m.kids ? m.kidsScreen.refusal(c) : null; // every way to a title in Kids mode comes through here
-            if (no != null) return new Shown(null, Film.Extra.EMPTY, no);
+            if (no != null) return new Shown(null, Film.Extra.EMPTY, no, null);
             Film f = Film.parse(new String(read(Film.url(c)), StandardCharsets.UTF_8));
             Film.Extra x = Film.Extra.EMPTY; // the top's tagline and tags: the page is drawn without them when TMDB is out
             if (!m.kids) {
@@ -109,7 +112,8 @@ final class FilmPage extends Main.Part {
                     Log.w(Main.TAG, "card extra", e);
                 }
             }
-            return new Shown(m.kids ? Kids.page(f) : f, x, null);
+            // plugin wrapFull (l.404): an anime waits for YummyAnime's rows and order, 3 s at most
+            return new Shown(m.kids ? Kids.page(f) : f, x, null, m.kids ? null : yani.load(c, f, x));
         }, shown -> {
             m.restoring = false;
             if (!m.alive(sv)) return;
@@ -132,6 +136,8 @@ final class FilmPage extends Main.Part {
                 });
             }
             extras.put(Timeline.card(c), shown.x());
+            if (shown.yani() != null) yanis.put(Timeline.card(c), shown.yani());
+            else yanis.remove(Timeline.card(c));
             fill(column, info, f, shown.x(), c, pics, true);
             loadMarks(f);
             Log.i(Main.TAG, "film details " + (System.currentTimeMillis() - t) + " ms after OK");
@@ -140,7 +146,7 @@ final class FilmPage extends Main.Part {
         // ponytail: a restore whose /card fails stays without its backdrop; Back and in again shows it
     }
 
-    record Shown(Film f, Film.Extra x, String no) {} // a page's film, or why it isn't shown (Kids mode)
+    record Shown(Film f, Film.Extra x, String no, YaniOrder.Data yani) {} // a page's film, or why it isn't shown (Kids mode)
 
     // The top level's backdrop: from the network the first time, from the disk cache when Back returns to it.
     void showBackdrop(long t) {
@@ -247,12 +253,16 @@ final class FilmPage extends Main.Part {
         boolean picks = !series && m.picks() && !m.kids; // Kids mode finds it at OK (showSources)
         TextView plays = m.ux.text("", 15, 0xffdddddd);
         Runnable sources = () -> { // the film's chooser, as an episode's (Episodes.episodeRow)
+            Kodik.openOn(null);
             if (!series && !m.kids && !Online.all().isEmpty()) new WhereScreen(m).show(f, c, 0, 0, null);
             else m.sourcesScreen.showSources(f, c, 0, 0, null, false);
         };
         if (watchable) {
             Sources.Source[] best = new Sources.Source[1]; // ▶ Play's release, once the first sources are read
-            Runnable episodes = () -> new Episodes(m, f, c, Timeline.resume(f.episodes(), (s, e) -> m.marks.get(Timeline.key(f, s, e)), last(c))).show();
+            Runnable episodes = () -> {
+                Kodik.openOn(null);
+                new Episodes(m, f, c, Timeline.resume(f.episodes(), (s, e) -> m.marks.get(Timeline.key(f, s, e)), last(c))).show();
+            };
             TextView watch = cardUi.compact(m.ux.button(picks || m.kids && !series ? "▶  Play" : "▶  Watch", v -> {
                 if (series) episodes.run();
                 else if (best[0] != null) m.playback.play(f, c, 0, 0, best[0].hash(), best[0].fileIdx(), best[0].title(), Ui.levelOf(column));
@@ -266,11 +276,13 @@ final class FilmPage extends Main.Part {
             before.setMarginEnd(m.dp(8)); // its own gap: hidden, Watch starts the row
             buttons.addView(cont, before); // first, as the design: the one to press
             buttons.addView(watch);
+            orderButton(buttons, f, c);
             (cont.getVisibility() == View.VISIBLE ? cont : watch).requestFocus(); // marks known: Continue
             if (picks && loaded) pickSource(f, best, plays, Ui.levelOf(column));
             // the reference's round play-in-circle: the seasons and episodes, whatever Continue plays
             if (series && !m.kids) button(buttons, cardUi.iconButton(CardUi.Icon.EPISODES, "Seasons", v -> episodes.run()));
         }
+        if (!watchable) orderButton(buttons, f, c);
         // The reference's round buttons, its order: Trailers, Favorites, Reactions, sources, (Story so far, ★), Wiki, More
         // each film's trailer on its page, not a row of trailers
         if (!f.trailer().isEmpty()) button(buttons, cardUi.iconButton(CardUi.Icon.TRAILER, "Trailer", v -> m.playTrailer(f.trailer())));
@@ -408,10 +420,23 @@ final class FilmPage extends Main.Part {
             m.ux.addRows(m.ux.strip(column, cardUi.title(f.collection()), m.cardW + m.gap),
                 () -> inCollection.hasNext() ? filmCard(inCollection.next(), pics) : null, 7); // 5.5 fit; Bond has 27
         }
+        // YummyAnime's two rows take the place of both TMDB's (l.416-421); none to show: TMDB's stay
+        YaniOrder.Data y = yanis.get(Timeline.card(c));
+        Iterator<YaniOrder.Entry> ai = (y == null ? List.<YaniOrder.Entry>of() : YaniFilm.shown(y.ai())).iterator();
+        Iterator<YaniOrder.Entry> users = (y == null ? List.<YaniOrder.Entry>of() : YaniFilm.shown(y.users())).iterator();
+        boolean yaniRows = ai.hasNext() || users.hasNext();
+        if (ai.hasNext()) {
+            TextView title = cardUi.title(YaniOrder.AI_TITLE);
+            title.setTag("recs");
+            m.ux.addRows(m.ux.strip(column, title, m.cardW + m.gap), () -> ai.hasNext() ? yaniCard(ai.next(), pics) : null, 7);
+        }
+        if (users.hasNext()) {
+            m.ux.addRows(m.ux.strip(column, cardUi.title(YaniOrder.USERS_TITLE), m.cardW + m.gap), () -> users.hasNext() ? yaniCard(users.next(), pics) : null, 7);
+        }
         // Recommendations: TMDB's, without what was graded or watched already
         Iterator<Home.Card> similar = f.similar().stream().filter(s -> !m.cub.grades().containsKey(Timeline.card(s))
             && !m.cub.seen().contains(Timeline.card(s))).iterator();
-        if (similar.hasNext()) {
+        if (!yaniRows && similar.hasNext()) {
             TextView title = cardUi.title("Recommendations");
             title.setTag("recs");
             m.ux.addRows(m.ux.strip(column, title, m.cardW + m.gap),
@@ -421,7 +446,7 @@ final class FilmPage extends Main.Part {
         Set<Integer> had = new HashSet<>();
         for (Home.Card s : f.similar()) had.add(s.id());
         Iterator<Home.Card> alike = x.similar().stream().filter(s -> s.id() != c.id() && !had.contains(s.id())).iterator();
-        if (alike.hasNext()) {
+        if (!yaniRows && alike.hasNext()) {
             m.ux.addRows(m.ux.strip(column, cardUi.title("Similar"), m.cardW + m.gap),
                 () -> alike.hasNext() ? filmCard(alike.next(), pics) : null, 7);
         }
@@ -430,12 +455,41 @@ final class FilmPage extends Main.Part {
     // A film's card on a page's row (a collection, an actor's): OK opens it on top, or goes back to it when it is
     // open below.
     View filmCard(Home.Card c, List<ImageView> pics) {
+        return filmCard(c, pics, null, null);
+    }
+
+    // from, hit: the card is YummyAnime's anime and its TMDB title (the plugin's source 'yani' card, l.584)
+    View filmCard(Home.Card c, List<ImageView> pics, Yani.Item from, Yani.Hit hit) {
         View card = m.cardView(c, m.pix.picture(TmdbGuard.has(c.poster()) ? Main.POSTER + c.poster() : null, pics, 10 * m.dp));
         m.extra.track(card, c);
         card.setOnClickListener(v -> {
-            if (!backTo(l -> isFilm(l, c))) showFilm(c, null);
+            if (!backTo(l -> isFilm(l, c))) {
+                if (from != null) openYani(c, from, hit);
+                else showFilm(c, null);
+            }
         });
         return card;
+    }
+
+    // An anime of YummyAnime opens as its TMDB card; its yani_url keeps the exact match (l.584), and a special that lives inside
+    // its show says where (l.579)
+    void openYani(Home.Card c, Yani.Item from, Yani.Hit hit) {
+        YaniFilm.OPENED.put(Timeline.card(c), from.url());
+        YaniOrder.Entry e = new YaniOrder.Entry(from, 0, 0, "", "");
+        e.tmdb = hit;
+        if (YaniOrder.insideShow(e, null)) yani.note(from, hit);
+        showFilm(c, null);
+    }
+
+    // "Порядок просмотра", right after Play (l.463): an anime that has an order on YummyAnime
+    private void orderButton(LinearLayout buttons, Film f, Home.Card c) {
+        YaniOrder.Data y = yanis.get(Timeline.card(c));
+        if (y == null || y.order().isEmpty()) return;
+        button(buttons, cardUi.compact(m.ux.button(YaniOrder.BUTTON, v -> yani.order(f, c, y))));
+    }
+
+    private View yaniCard(YaniOrder.Entry e, List<ImageView> pics) {
+        return filmCard(Yani.card(e.item, e.tmdb), pics, e.item, e.tmdb);
     }
 
     // Back to the level already open below (a film: A → B → A; an actor) instead of one more, so the stack is never

@@ -65,14 +65,40 @@ final class Kodik implements Online.Provider {
         OnlineSkips.ids = row -> KodikRows.NAME.equals(row.provider()) ? IDS.get(row.url()) : null;
     }
 
+    /**
+     * A pick of the film page's "Порядок просмотра" (yummyani.js openKodik, l.469): Kodik opens on that one part of the franchise.
+     * card: TitleKept.key of the film; shikimori: the part's id; part: its place in the order (yani_part_index); urls / own: the
+     * order's urls and the page's own Shikimori ids (yani_order_urls / yani_shikimori), which the neighbouring part is found by;
+     * yani: reads api.yani.tv.
+     */
+    record Only(String card, long shikimori, int part, List<String> urls, List<String> own, Yani.Fetch yani) {}
+
+    private static volatile Only only;
+
+    // The film page sets it right before the picker opens on the part and clears it for every other way in.
+    static void openOn(Only o) {
+        only = o;
+        if (o != null) HELD.forget(heldKey(o.card()));
+    }
+
+    private static boolean single(Only o, Home.Card card) {
+        return o != null && o.card().equals(TitleKept.key(card)) && KodikParts.mode(false, !o.urls().isEmpty(), o.part(), o.shikimori()) == KodikParts.Mode.SINGLE;
+    }
+
+    // The part's own find is kept apart from the card's usual one
+    private static String heldKey(String card) {
+        Only o = only;
+        return o != null && o.card().equals(card) ? card + "#" + o.shikimori() : card;
+    }
+
     @Override
     public void forget(Home.Card card) {
-        HELD.forget(TitleKept.key(card));
+        HELD.forget(heldKey(TitleKept.key(card)));
     }
 
     @Override
     public List<Online.Row> find(Film film, Home.Card card, int season, int episode) {
-        String key = TitleKept.key(card);
+        String key = heldKey(TitleKept.key(card));
         TitleKept.Held<List<JSONObject>> h = HELD.take(key, this);
         if (h != null) {
             problem = h.problem();
@@ -103,6 +129,15 @@ final class Kodik implements Online.Provider {
                 problem = KodikRows.NO_KEY;
                 return rows;
             }
+            Only o = only;
+            boolean part = pick == null && single(o, card);
+            if (part) { // l.15497: the one part's rows, else the neighbouring part, else the title search alone
+                List<JSONObject> one = onePart(token, o);
+                if (one != null) {
+                    LAST.set(one);
+                    return rowsOf(one, season, episode, film.name());
+                }
+            }
             JSONObject media;
             if (pick != null) {
                 media = (JSONObject) pick.data();
@@ -118,12 +153,12 @@ final class Kodik implements Online.Provider {
                 List<String> originals = t.originals();
                 String imdb = film.imdb();
                 // The Kinopoisk id first, as the plugin asks; the IMDb id when it names nothing (or no id was found).
-                int kp = KpId.resolve(card.type(), card.id(), film.name(), film.original(), year, imdb);
-                String byId = KodikRows.byIdUrl(token, kp, imdb);
+                int kp = part ? 0 : KpId.resolve(card.type(), card.id(), film.name(), film.original(), year, imdb);
+                String byId = part ? "" : KodikRows.byIdUrl(token, kp, imdb);
                 JSONArray found = byId.isEmpty() ? new JSONArray() : results(byId);
                 if (found.length() == 0 && kp > 0 && !imdb.isEmpty()) found = results(KodikRows.byImdbUrl(token, imdb));
                 KodikRows.Pick got = KodikRows.pick(found, imdb, kp, originals, t.shown(), year);
-                if (got.media() == null && !got.similars()) {
+                if (!part && got.media() == null && !got.similars()) {
                     String word = KodikRows.longestWord(t.shown());
                     if (!word.isEmpty()) got = search(token, KodikRows.byTitlePartUrl(token, word), kp, imdb, originals, t.shown(), year);
                 }
@@ -150,8 +185,47 @@ final class Kodik implements Online.Provider {
             problem = problem != null ? problem : KodikRows.DOWN; // no log here: the url holds the token
             rows.clear();
         }
-        if (pick != null) HELD.keepPicked(TitleKept.key(card), LAST.get(), problem);
+        if (pick != null) HELD.keepPicked(heldKey(TitleKept.key(card)), LAST.get(), problem);
         return rows;
+    }
+
+    // l.15497-15527: the part by its Shikimori id; Kodik has no such entry (a special inside a season): the next part of the order, where
+    // it usually sits as episode 0, else the nearest before. null: neither has rows (the title search follows).
+    private static List<JSONObject> onePart(String token, Only o) throws JSONException {
+        JSONArray one = new JSONArray();
+        try {
+            one = results(KodikRows.detailUrl(token, new JSONObject().put("shikimori_id", o.shikimori())));
+        } catch (IOException e) {
+            // a failed read is no rows
+        }
+        if (one.length() > 0 && one.optJSONObject(0) != null) return KodikRows.ofTitle(one, one.optJSONObject(0));
+        long[] ids = YaniOrder.shikimoriIds(o.urls(), o.own(), o.yani(), 3000);
+        List<KodikParts.Fetched> all = new ArrayList<>();
+        List<java.util.concurrent.Future<KodikParts.Fetched>> asked = new ArrayList<>();
+        java.util.concurrent.ExecutorService pool = java.util.concurrent.Executors.newFixedThreadPool(4);
+        for (long id : ids) {
+            asked.add(pool.submit(() -> {
+                if (id == 0) return new KodikParts.Fetched(0, List.of());
+                try {
+                    return new KodikParts.Fetched(id, KodikParts.list(results(KodikRows.detailUrl(token, new JSONObject().put("shikimori_id", id)))));
+                } catch (IOException | JSONException e) {
+                    return new KodikParts.Fetched(id, List.of());
+                }
+            }));
+        }
+        pool.shutdown();
+        long end = System.currentTimeMillis() + 15000;
+        for (java.util.concurrent.Future<KodikParts.Fetched> f : asked) {
+            try {
+                all.add(f.get(Math.max(0, end - System.currentTimeMillis()), java.util.concurrent.TimeUnit.MILLISECONDS));
+            } catch (InterruptedException | java.util.concurrent.ExecutionException | java.util.concurrent.TimeoutException e) {
+                all.add(new KodikParts.Fetched(0, List.of()));
+            }
+        }
+        int at = KodikParts.neighbour(all, o.part(), ids.length);
+        if (at < 0) return null;
+        List<JSONObject> rows = all.get(at).results();
+        return KodikRows.ofTitle(new JSONArray(rows), rows.get(0));
     }
 
     private static String token() {
