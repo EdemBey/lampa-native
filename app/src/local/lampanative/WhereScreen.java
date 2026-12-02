@@ -15,9 +15,13 @@ import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
 import android.widget.TextView;
+import android.widget.Toast;
+import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 
 /**
  * "Where to watch", Online Mod's variantsScreen: an episode (or a film, season 0) asked of every source at once. At the left the episode (still,
@@ -32,7 +36,7 @@ final class WhereScreen extends Main.Part {
     }
 
     private static final float EM = 11.4f; // dp
-    private static final int LOADING = 0xff5b9cff, OK = 0xff3ddc84, ERROR = 0xffff5d63, EMPTY = 0xff8a93a6;
+    private static final int LOADING = 0xff5b9cff, OK = 0xff3ddc84, ERROR = 0xffff5d63, EMPTY = 0xff8a93a6, CHOOSE = 0xffffb020;
     private static final int[][] ON = {Main.FOCUSED, {}};
 
     private final OnlinePicker op = new OnlinePicker(m);
@@ -49,12 +53,34 @@ final class WhereScreen extends Main.Part {
     private final List<Src> srcs = new ArrayList<>();
     private List<String> order = List.of();
     private boolean failedOpen;
+    private TextView mark; // "Mark as watched / unwatched": an episode's screen only
+
+    // episodeVariants: the 6-hour answers (voices and qualities, never links) and, for this session only, a source's list to pick from.
+    private static WhereCache cache;
+    private static boolean cacheKids;
+    private static final Map<String, Chose> LISTS = new HashMap<>();
+
+    private record Chose(Online.Similars list, boolean kp) {}
+
+    private WhereCache cache() {
+        if (cache == null || cacheKids != m.kids) {
+            android.content.SharedPreferences p = m.kept("where");
+            cache = new WhereCache(() -> p.getString("online_mod_variants_v2", "{}"), t -> p.edit().putString("online_mod_variants_v2", t).apply());
+            cacheKids = m.kids;
+        }
+        return cache;
+    }
+
+    private String key(Src s) {
+        return WhereCache.key(s.name, cardKey(), season, episode);
+    }
 
     /** A source: its answer so far, and the views of its row. */
     private final class Src {
         final Online.Provider p;
         final String name;
-        boolean answered, failed;
+        boolean answered, failed, cached, kp; // cached: drawn from the kept answer, so a voice asks the source again to play; kp: the source follows the Kinopoisk lookup's title (its own list, when it has none)
+        Online.Similars similars; // the titles to pick from (choose), null otherwise
         String message = "";
         List<OnlineList.Group> groups = List.of();
         boolean open;
@@ -70,7 +96,7 @@ final class WhereScreen extends Main.Part {
         }
 
         Where.State st() {
-            return Where.state(answered, failed, groups.size());
+            return Where.state(answered, failed, similars != null, groups.size());
         }
 
         boolean bad() {
@@ -79,7 +105,7 @@ final class WhereScreen extends Main.Part {
 
         String badge() {
             List<String> q = new ArrayList<>();
-            for (OnlineList.Group g : groups) q.addAll(OnlineList.qualities(g.rows()));
+            for (OnlineList.Group g : groups) q.addAll(quals(g));
             return Where.badge(q, 0);
         }
     }
@@ -102,6 +128,21 @@ final class WhereScreen extends Main.Part {
             super.dispatchDraw(cv);
             paint.setColor(bar);
             cv.drawRect(0, EM * 0.9f * dp, 0.25f * EM * dp, getHeight() - EM * 0.9f * dp, paint);
+        }
+    }
+
+    // The overview: up to 4 lines (the plugin's line clamp), fewer when the column has no more room, so the hints below it stay.
+    private static final class Overview extends TextView {
+        Overview(Context c) {
+            super(c);
+        }
+
+        @Override
+        protected void onMeasure(int w, int h) {
+            int room = MeasureSpec.getMode(h) == MeasureSpec.UNSPECIFIED ? Integer.MAX_VALUE : MeasureSpec.getSize(h);
+            int lines = Math.max(1, Math.min(4, (room - getPaddingTop()) / Math.max(1, getLineHeight())));
+            if (getMaxLines() != lines) setMaxLines(lines);
+            super.onMeasure(w, MeasureSpec.makeMeasureSpec(room, MeasureSpec.AT_MOST));
         }
     }
 
@@ -149,6 +190,7 @@ final class WhereScreen extends Main.Part {
             @Override
             public void onViewAttachedToWindow(View v) {
                 progress();
+                markTitle();
                 marks();
                 summary();
             }
@@ -219,12 +261,14 @@ final class WhereScreen extends Main.Part {
         col.addView(meta);
         String about = movie() ? film.overview() : detail == null ? "" : detail.overview();
         if (!about.isEmpty()) {
-            TextView ov = m.ux.text(about, 13, 0xaeffffff);
+            TextView ov = new Overview(m);
+            ov.setText(about);
+            ov.setTextSize(13);
+            ov.setTextColor(0xaeffffff);
             ov.setLineSpacing(0, 1.2f);
-            ov.setMaxLines(4);
             ov.setEllipsize(TextUtils.TruncateAt.END);
             ov.setPadding(0, m.dp(EM * 0.6f), 0, 0);
-            col.addView(ov);
+            col.addView(ov, new LinearLayout.LayoutParams(-1, 0, 1)); // takes what is left, the hints keep theirs
         }
         LinearLayout stats = new LinearLayout(m);
         statBadge = m.ux.text("—", 22, Color.WHITE);
@@ -373,30 +417,89 @@ final class WhereScreen extends Main.Part {
             failedOpen = !failedOpen;
             relist();
         });
+        failedHead.setOnLongClickListener(v -> { // hold OK on the folded row: every source in it looks again (retry_all)
+            op.sheet(movie() ? "Film not found" : "Episode not found", java.util.Collections.singletonList(new String[] {"Reload all", null}), -1, i -> {
+                for (Src s : srcs) if (s.bad() && s.answered) again(s);
+            });
+            return true;
+        });
         failedWrap = new LinearLayout(m);
         failedWrap.setOrientation(LinearLayout.VERTICAL);
         failedWrap.addView(failedHead);
         failedWrap.addView(failedBox, fb);
         list.addView(failedWrap);
+        LinearLayout utils = new LinearLayout(m);
+        utils.setPadding(0, m.dp(EM), 0, 0);
         if (!Home.worker.isEmpty() && !m.kids) {
-            LinearLayout utils = new LinearLayout(m);
-            utils.setPadding(0, m.dp(EM), 0, 0);
-            TextView b = m.ux.text("TorBox", 16, Color.WHITE);
-            b.setTypeface(m.medium);
-            b.setFocusable(true);
-            b.setBackground(m.ux.glass(EM * 0.8f, 0x0fffffff, 0));
-            b.setTextColor(new ColorStateList(ON, new int[] {0xff111111, Color.WHITE}));
-            b.setPadding(m.dp(EM * 1.2f), m.dp(EM * 0.8f), m.dp(EM * 1.2f), m.dp(EM * 0.8f));
+            TextView b = util("TorBox");
             b.setOnClickListener(v -> { // as the Balancer sheet's TorBox: its own page on top of this one
                 m.kept("online").edit().putString("balancer", OnlinePicker.TORBOX).apply();
                 m.sourcesScreen.showSources(film, card, season, episode, null, false);
             });
-            utils.addView(b);
+            utils.addView(b, utilGap());
+        }
+        if (!movie() && !m.kids) { // an episode's screen only (the plugin: when it came from an episode that can emit 'mark')
+            mark = util("");
+            markTitle();
+            mark.setOnClickListener(v -> toggleMark());
+            utils.addView(mark, utilGap());
+        }
+        if (utils.getChildCount() > 0) {
             LinearLayout.LayoutParams up = new LinearLayout.LayoutParams(-1, -2);
             up.topMargin = m.dp(EM);
             list.addView(utils, up);
         }
         return col;
+    }
+
+    private TextView util(String text) { // the plugin's .online-mod-variants__util
+        TextView b = m.ux.text(text, 16, Color.WHITE);
+        b.setTypeface(m.medium);
+        b.setFocusable(true);
+        b.setBackground(m.ux.glass(EM * 0.8f, 0x0fffffff, 0));
+        b.setTextColor(new ColorStateList(ON, new int[] {0xff111111, Color.WHITE}));
+        b.setPadding(m.dp(EM * 1.2f), m.dp(EM * 0.8f), m.dp(EM * 1.2f), m.dp(EM * 0.8f));
+        return b;
+    }
+
+    private LinearLayout.LayoutParams utilGap() {
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-2, -2);
+        lp.setMarginEnd(m.dp(EM * 0.6f));
+        return lp;
+    }
+
+    private boolean watched() { // the plugin's timeline.percent: any progress at all
+        Timeline.Point at = m.marks.get(Timeline.key(film, season, episode));
+        return at != null && at.percent() > 0;
+    }
+
+    private void markTitle() {
+        if (mark != null) mark.setText(watched() ? "Mark as unwatched" : "Mark as watched");
+    }
+
+    // The mark button (episode.emit('mark')): watched puts the point at 100 %, unwatched takes it back to the start, as History's
+    // Mark unwatched does; the worker is told (/timeline, /mine/unwatch), the hero's bar and «Continue from» follow at once.
+    private void toggleMark() {
+        String key = Timeline.key(film, season, episode);
+        boolean back = watched();
+        String path = back ? "/mine/unwatch" : "/timeline";
+        String body;
+        if (back) {
+            Timeline.forget(m.marks, m.played, List.of(key));
+            body = "{\"hashes\":[\"" + key + "\"]}";
+        } else {
+            m.marks.put(key, new Timeline.Point(0, 0, 100));
+            m.played.add(key);
+            body = new Timeline.Playing(key, Timeline.card(card), season, episode, 0).body(new long[] {0, 0, 100}, null);
+        }
+        markTitle();
+        progress();
+        summary();
+        m.filmPage.remark();
+        m.load(null, "mark", () -> m.ask(path, body.getBytes(StandardCharsets.UTF_8)).code(), code -> {
+            if (code != 204) Toast.makeText(m, "Couldn't save the mark. Try again.", Toast.LENGTH_LONG).show();
+            m.loadMine();
+        }, () -> Toast.makeText(m, "Couldn't save the mark. Try again.", Toast.LENGTH_LONG).show());
     }
 
     // The Timeline.Last of this card when it is an online source of the list, else null.
@@ -441,6 +544,7 @@ final class WhereScreen extends Main.Part {
             Src s = byName(l.hash().substring(Playback.ONLINE.length()));
             OnlineList.Group g = s.groups.stream().filter(x -> mine(s, x, l)).findFirst().orElse(null);
             if (g != null) play(s, g);
+            else if (s.st() == Where.State.CHOOSE) choose(s);
             else if (s.st() != Where.State.LOADING) open(s);
         });
         return r;
@@ -460,11 +564,14 @@ final class WhereScreen extends Main.Part {
         Src s = byName(l.hash().substring(Playback.ONLINE.length()));
         OnlineList.Group g = s.groups.stream().filter(x -> mine(s, x, l)).findFirst().orElse(null);
         resume.setAlpha(g == null ? 0.7f : 1f);
-        resumeTitle.setText(g != null ? "Watch in your voice" : s.st() == Where.State.LOADING ? "Looking for your voice…" : "Your voice was not found");
+        // «Continue from 12:34» when the episode's timeline has a time (the plugin's film has no timeline here), else the plain title
+        Timeline.Point at = m.marks.get(Timeline.key(film, season, episode));
+        String from = g != null && !movie() && at != null && at.time() > 0 ? "Continue from " + Kids.clock(at.time()) : "Watch in your voice";
+        resumeTitle.setText(g != null ? from : s.st() == Where.State.LOADING ? "Looking for your voice…" : s.st() == Where.State.CHOOSE ? Where.PICK : "Your voice was not found");
         List<String> line = new ArrayList<>();
         if (!l.name().isEmpty()) line.add(l.name());
         line.add(s.name);
-        if (g != null) line.add(Where.badge(OnlineList.qualities(g.rows()), 0));
+        if (g != null) line.add(Where.badge(quals(g), 0));
         line.removeIf(String::isEmpty);
         resumeLine.setText(String.join(" · ", line));
     }
@@ -537,6 +644,10 @@ final class WhereScreen extends Main.Part {
         s.block.addView(h);
         s.block.addView(s.box, bp);
         h.setOnClickListener(v -> {
+            if (s.st() == Where.State.CHOOSE) { // several matches: the list to pick the title from
+                choose(s);
+                return;
+            }
             if (s.groups.isEmpty()) {
                 open(s);
                 return;
@@ -584,6 +695,7 @@ final class WhereScreen extends Main.Part {
             case OK -> OK;
             case ERROR -> ERROR;
             case EMPTY -> EMPTY;
+            case CHOOSE -> CHOOSE;
         };
         s.head.mono.setAlpha(st == Where.State.LOADING ? 0.5f : 1f);
         s.head.right.removeAllViews();
@@ -596,6 +708,10 @@ final class WhereScreen extends Main.Part {
             case ERROR -> {
                 s.head.sub.setText(s.message);
                 s.head.right.addView(chip("Error", "error"));
+            }
+            case CHOOSE -> {
+                s.head.sub.setText(Where.CHOOSE_SUB);
+                s.head.right.addView(chip(Where.PICK, "choose"));
             }
             case EMPTY -> {
                 s.head.sub.setText(movie() ? "The source has no such film" : "The source has no such episode");
@@ -657,10 +773,72 @@ final class WhereScreen extends Main.Part {
         name.setSingleLine();
         name.setEllipsize(TextUtils.TruncateAt.END);
         t.addView(name, new LinearLayout.LayoutParams(0, -2, 1));
-        String badge = Where.badge(OnlineList.qualities(g.rows()), 0);
+        String badge = Where.badge(quals(g), 0);
         if (!badge.isEmpty()) t.addView(chip(badge, badge), chipGap());
         t.setOnClickListener(v -> play(s, g));
+        if (s.p instanceof Alloha a && !g.rows().isEmpty()) {
+            Runnable ask = () -> qWatch(s, a, g, t);
+            t.setOnFocusChangeListener((v, has) -> { // qWatch: the remote stays on the voice for a second
+                if (has) v.postDelayed(ask, 1000);
+                else v.removeCallbacks(ask);
+            });
+        }
         return t;
+    }
+
+    // Alloha does not list a voice's resolution: it is asked once the remote stays on the voice (variantsScreen.checked).
+    private static final Map<String, Integer> CHECKED = new HashMap<>();
+    private boolean qBusy;
+    private Runnable qNext;
+
+    private static String page(Online.Row r) {
+        return r.page().isEmpty() ? r.url() : r.page();
+    }
+
+    private static List<String> quals(OnlineList.Group g) {
+        Integer max = g.rows().isEmpty() ? null : CHECKED.get(page(g.rows().get(0)));
+        return max != null && max > 0 ? List.of(max + "p") : OnlineList.qualities(g.rows());
+    }
+
+    // One request at a time, the newest waiting in qNext (qRun); an answer of 0 changes nothing (qApply).
+    private void qWatch(Src s, Alloha a, OnlineList.Group g, LinearLayout t) {
+        Online.Row r = g.rows().get(0);
+        String url = page(r);
+        Runnable apply = () -> {
+            Integer max = CHECKED.get(url);
+            if (max == null || max <= 0 || !m.alive(root)) return;
+            if (t.getChildCount() > 2) t.removeViewAt(2);
+            String badge = Where.badge(quals(g), 0);
+            if (!badge.isEmpty()) t.addView(chip(badge, badge), chipGap());
+            if (!s.groups.contains(g)) return;
+            s.head.right.removeAllViews();
+            if (!s.badge().isEmpty()) s.head.right.addView(chip(s.badge(), s.badge()), chipGap());
+            s.head.right.addView(chip("voices: " + s.groups.size(), ""), chipGap());
+            summary();
+        };
+        if (CHECKED.containsKey(url)) {
+            apply.run();
+            return;
+        }
+        Runnable run = new Runnable() {
+            @Override
+            public void run() {
+                qBusy = true;
+                Main.thread("qualities", () -> {
+                    int max = a.best(r);
+                    m.ui.post(() -> {
+                        CHECKED.put(url, max);
+                        apply.run();
+                        qBusy = false;
+                        Runnable n = qNext;
+                        qNext = null;
+                        if (n != null && m.alive(root)) n.run();
+                    });
+                });
+            }
+        };
+        if (qBusy) qNext = run;
+        else run.run();
     }
 
     // The "you watched" tags: on the voice of the Last record, this source's.
@@ -675,6 +853,7 @@ final class WhereScreen extends Main.Part {
             case "4K" -> new int[] {0xfff5b82e, 0xff2a1a00, 0xfff5b82e, 0xff2a1a00};
             case "FHD" -> new int[] {0x405b9cff, 0xffb5d0ff, 0xff2f6fe4, Color.WHITE};
             case "error" -> new int[] {0x33ff5d63, 0xffff9a9e, 0xffff5d63, Color.WHITE};
+            case "choose" -> new int[] {0xffffb020, 0xff241700, 0xffffb020, 0xff241700};
             default -> new int[] {0x1fffffff, Color.WHITE, 0x14000000, 0xff222222};
         };
         TextView t = m.ux.text(text, 11, c[1]);
@@ -756,29 +935,77 @@ final class WhereScreen extends Main.Part {
 
     // ---- asking ----
 
-    private record Answer(List<Online.Row> rows, String problem) {}
+    private record Answer(List<Online.Row> rows, String problem, Online.Similars similars, boolean kp) {}
 
-    // The source's search off the UI thread; a reload or Back drops the answer of the one before.
+    // The source's search (off the UI thread); fresh: what the balancer kept of the title is dropped first (Reload).
+    private Answer find(Src s, boolean fresh) {
+        if (fresh) s.p.forget(card);
+        Online.leave(Similar.KP, null); // this thread's older lookup is not this one's
+        Online.kpUsed(false);
+        List<Online.Row> rows;
+        try {
+            rows = s.p.find(film, card, season, episode);
+        } catch (LinkageError e) { // a platform call this Android lacks: the row says it can't be reached
+            throw new IllegalStateException(e);
+        }
+        rows = rows == null ? List.of() : rows;
+        String problem = s.p.problem();
+        // the source's own list, else (nothing found, no other reason) the Kinopoisk lookup's that the id it asks by waits for
+        Online.Similars own = s.p.similars();
+        boolean kp = Online.kpUsed();
+        Online.Similars list = !rows.isEmpty() ? null : own != null ? own : problem == null ? Online.kpLeft() : null;
+        return new Answer(rows, problem, list, kp);
+    }
+
+    // episodeVariants(): the kept answer (6 h, or this session's list to pick from) draws at once, else the source is asked.
+    // A list to pick from is dropped once a title was settled (here or on the source's screen).
     private void ask(Src s) {
+        ask(s, false);
+    }
+
+    private void ask(Src s, boolean fresh) {
         int mine = ++s.gen;
         s.answered = false;
         s.failed = false;
+        s.cached = false;
         s.groups = List.of();
-        fill(s);
-        m.load(root, "where " + s.name, () -> {
-            List<Online.Row> rows;
-            try {
-                rows = s.p.find(film, card, season, episode);
-            } catch (LinkageError e) { // a platform call this Android lacks: the row says it can't be reached
-                throw new IllegalStateException(e);
+        s.similars = null;
+        WhereCache.Entry hit = fresh ? null : cache().load(key(s), System.currentTimeMillis());
+        Chose held = LISTS.get(key(s));
+        if (held != null && (Similar.has(cardKey(), s.name) || held.kp() && Similar.has(cardKey(), Similar.KP))) held = null;
+        if (held == null) LISTS.remove(key(s));
+        if (!fresh && (hit != null || held != null)) {
+            s.answered = true;
+            s.message = "";
+            if (held != null) {
+                s.similars = held.list();
+                s.kp = held.kp();
+            } else {
+                s.cached = true;
+                s.kp = hit.kp();
+                List<Online.Row> rows = new ArrayList<>();
+                for (WhereCache.Row r : hit.rows()) rows.add(new Online.Row(s.p.name(), film.name(), r.voice(), r.quality(), "", "", "", Map.of()));
+                s.groups = OnlineList.group(rows);
             }
-            return new Answer(rows == null ? List.of() : rows, s.p.problem());
-        }, a -> {
+            fill(s);
+            return;
+        }
+        fill(s);
+        m.load(root, "where " + s.name, () -> find(s, fresh), a -> {
             if (mine != s.gen) return;
             s.answered = true;
             s.groups = OnlineList.group(a.rows());
-            s.failed = s.groups.isEmpty() && a.problem() != null;
+            s.similars = a.similars();
+            s.kp = a.kp();
+            s.failed = s.groups.isEmpty() && a.problem() != null && s.similars == null;
             s.message = s.failed ? a.problem() : "";
+            // kept: an answer (voices found, or none); not kept: a failure, and a list to pick from outside this session
+            if (s.similars != null) LISTS.put(key(s), new Chose(s.similars, s.kp));
+            else if (!s.failed) {
+                List<WhereCache.Row> kept = new ArrayList<>();
+                for (Online.Row r : a.rows()) kept.add(new WhereCache.Row(r.voice() == null ? "" : r.voice(), r.quality() == null ? "" : r.quality()));
+                cache().save(key(s), new WhereCache.Entry(System.currentTimeMillis(), kept.isEmpty(), s.kp, kept));
+            }
             fill(s);
         }, () -> {
             if (mine != s.gen) return;
@@ -789,6 +1016,13 @@ final class WhereScreen extends Main.Part {
         });
     }
 
+    // again(): forget what this source found (and the balancer's own memory of the title), then look again.
+    private void again(Src s) {
+        cache().forget(key(s));
+        LISTS.remove(key(s));
+        ask(s, true);
+    }
+
     // ---- doing ----
 
     private void open(Src s) {
@@ -796,8 +1030,31 @@ final class WhereScreen extends Main.Part {
     }
 
     // The voice's row at the quality saved by the page's Filter, as OnlinePicker.fill picks it.
+    // A kept answer has no links: the source is asked again for the episode and the voice is found in that (playVariant).
     private void play(Src s, OnlineList.Group g) {
-        op.link(OnlineList.pick(g, m.kept("online").getString("quality", "")), g.rows(), s.p, film, card, season, episode, root);
+        String quality = m.kept("online").getString("quality", "");
+        if (!s.cached) {
+            op.link(OnlineList.pick(g, quality), g.rows(), s.p, film, card, season, episode, root);
+            return;
+        }
+        if (m.asking) {
+            Toast.makeText(m, "Still getting the link…", Toast.LENGTH_SHORT).show();
+            return;
+        }
+        Toast.makeText(m, "Looking for the voice…", Toast.LENGTH_SHORT).show();
+        m.load(root, "where play " + s.name, () -> {
+            synchronized (s.p) {
+                Answer a = find(s, false);
+                for (OnlineList.Group x : OnlineList.group(a.rows())) if (x.voice().equals(g.voice())) return x;
+                return null;
+            }
+        }, got -> {
+            if (got != null) op.link(OnlineList.pick(got, quality), got.rows(), s.p, film, card, season, episode, root);
+            else { // the source no longer lists it: what was kept is old
+                Toast.makeText(m, "The voice is gone. Searching again…", Toast.LENGTH_LONG).show();
+                again(s);
+            }
+        }, () -> Toast.makeText(m, "Can't reach " + s.name, Toast.LENGTH_LONG).show());
     }
 
     // Hold OK: the source's own page, its place in the order, a new search.
@@ -813,10 +1070,42 @@ final class WhereScreen extends Main.Part {
         items.add(new String[] {"Move down", null});
         acts.add(() -> move(s, 1));
         if (s.answered) { // while it searches, a reset would be overwritten by that search's answer
+            if (Similar.has(cardKey(), s.name) || s.kp && Similar.has(cardKey(), Similar.KP)) {
+                items.add(new String[] {Where.FORGET, null});
+                acts.add(() -> forget(s));
+            }
             items.add(new String[] {"Reload", null});
-            acts.add(() -> ask(s));
+            acts.add(() -> again(s));
         }
         op.sheet(s.name, items, -1, i -> acts.get(i).run());
+    }
+
+    private String cardKey() {
+        return card.type() + "_" + card.id();
+    }
+
+    // variantsScreen.choose: the candidates, a line each (title, then "year · original"); the pick is kept (similarTitles.save)
+    // and the source asked again, which takes the kept title. The Kinopoisk lookup's pick is shared by the sources that
+    // follow it: the ones waiting on it are asked again.
+    private void choose(Src s) {
+        List<Online.Candidate> list = s.similars.items();
+        List<String[]> items = new ArrayList<>();
+        for (Online.Candidate c : list) items.add(new String[] {c.title(), Similar.sub(c)});
+        op.sheet(s.name, items, -1, i -> {
+            boolean kpList = s.similars.items().get(0).level().equals("find");
+            Similar.save(cardKey(), kpList ? Similar.KP : s.name, list.get(i));
+            for (Src x : srcs) if (x == s || kpList && x.kp && x.st() == Where.State.CHOOSE) again(x);
+        });
+    }
+
+    // again(b, true): the picked title forgotten (both levels), then the source looks again.
+    private void forget(Src s) {
+        Similar.forget(cardKey(), s.name);
+        if (s.kp && Similar.has(cardKey(), Similar.KP)) {
+            Similar.forget(cardKey(), Similar.KP);
+            KpId.forget(card.type(), card.id());
+        }
+        again(s);
     }
 
     // The new order for every screen (OnlinePicker's Balancer list is the same sources); this one is laid out again from

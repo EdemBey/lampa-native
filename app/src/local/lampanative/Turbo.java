@@ -38,11 +38,45 @@ final class Turbo implements Online.Provider {
     private static SharedPreferences prefs;
     private volatile String problem;
     private volatile Online.Check check;
+    private static volatile Turbo instance;
+    // The CDN link link() resolved, by stream link: the other qualities derive from it.
+    private static final Map<String, String> EDGES = java.util.Collections.synchronizedMap(
+        new java.util.LinkedHashMap<String, String>(64, 0.75f, true) {
+            @Override
+            protected boolean removeEldestEntry(Map.Entry<String, String> e) {
+                return size() > 600;
+            }
+        });
+    // What the plugin keeps while the page is open (turbo(): extract.embed, extract.seasons): the card's Turbo iframe and
+    // each embed's whole playlist (every season, episode and voice), so a find for another episode or season asks nothing,
+    // and /turbo/voiceovers re-reads the embed only when nothing is kept (the helper's lastPlaylist). TitleKept: 10 minutes,
+    // 8 titles. A failed search, "nothing found" and a human check are never kept; no stream link or CDN edge is.
+    private static final TitleKept<String> EMBEDS = new TitleKept<>();
+    private static final TitleKept<JSONArray> LISTS = new TitleKept<>();
+
+    private static <T> T kept(TitleKept<T> k, String key) {
+        TitleKept.Held<T> h = key == null ? null : k.get(key);
+        return h == null ? null : h.data();
+    }
+
+    private static <T> void keep(TitleKept<T> k, String key, T value) {
+        k.put(key, new TitleKept.Held<>(value, null, null, false, null), TitleKept.LIFE);
+    }
+
+    // Reload, a picked or forgotten title: the next find asks again.
+    @Override
+    public void forget(Home.Card card) {
+        String key = TitleKept.key(card);
+        String embed = kept(EMBEDS, key);
+        EMBEDS.forget(key);
+        if (embed != null) LISTS.forget(embed);
+    }
 
     static void install(Context context) {
         prefs = context.getSharedPreferences("turbo", Context.MODE_PRIVATE);
         approval = TurboApproval.decode(prefs.getString("approval", null));
-        Online.register(new Turbo());
+        instance = new Turbo();
+        Online.register(instance);
     }
 
     static void approve(TurboApproval.Approval a) {
@@ -88,22 +122,15 @@ final class Turbo implements Online.Provider {
         problem = null;
         check = null;
         try {
-            String imdb = film.imdb() == null ? "" : film.imdb().trim();
-            int year = CdnVideoHubRows.year(card.year());
-            // turbo().search: the Kinopoisk id first (kinopoisk=), the IMDb id (imdb=) when that has no Turbo iframe or there is no kp
-            int kp = KpId.resolve(card.type(), card.id(), film.name(), film.original(), year, imdb);
-            if (kp == 0 && imdb.isEmpty()) {
-                Log.w(Main.TAG, "turbo: no ids for " + film.name());
-                return rows;
-            }
-            String embed = kp > 0 ? embed("kinopoisk=" + kp) : "";
-            if (embed.isEmpty() && !imdb.isEmpty()) embed = embed("imdb=" + encode(imdb));
-            if (embed.isEmpty()) {
-                Log.w(Main.TAG, "turbo: no iframe for " + film.name());
-                return rows;
-            }
+            String key = TitleKept.key(card);
+            String embed = kept(EMBEDS, key);
+            if (embed == null) embed = search(film, card);
+            if (embed.isEmpty()) return rows;
             JSONArray file = playlist(embed);
-            if (file != null) rows.addAll(TurboRows.rows(file, embed, film.name(), season, episode));
+            if (file != null) {
+                keep(EMBEDS, key, embed);
+                rows.addAll(TurboRows.rows(file, embed, film.name(), season, episode));
+            }
             Log.i(Main.TAG, "turbo: " + rows.size() + " rows for " + film.name());
         } catch (Exception e) {
             Log.w(Main.TAG, "turbo: find " + film.name(), e);
@@ -112,10 +139,40 @@ final class Turbo implements Online.Provider {
         return rows;
     }
 
+    // turbo().search: the Kinopoisk id first (kinopoisk=), the IMDb id (imdb=) when that has no Turbo iframe or there is no kp.
+    // "" when it names none.
+    private static String search(Film film, Home.Card card) throws IOException {
+        String imdb = film.imdb() == null ? "" : film.imdb().trim();
+        int year = CdnVideoHubRows.year(card.year());
+        int kp = KpId.resolve(card.type(), card.id(), film.name(), film.original(), year, imdb);
+        if (kp == 0 && imdb.isEmpty()) {
+            Log.w(Main.TAG, "turbo: no ids for " + film.name());
+            return "";
+        }
+        String embed = kp > 0 ? embed("kinopoisk=" + kp) : "";
+        if (embed.isEmpty() && !imdb.isEmpty()) embed = embed("imdb=" + encode(imdb));
+        if (embed.isEmpty()) Log.w(Main.TAG, "turbo: no iframe for " + film.name());
+        return embed;
+    }
+
     // The obrut stream link answers with the CDN link in its Location, and takes the embed's site as its referrer:
     // the CDN's own url plays as it is.
     @Override
     public String link(Online.Row row) {
+        // getStream (~17181): with voices an external player gets the helper's /turbo/stream.m3u8 and nothing is asked
+        // now; the stream link is resolved when the player loads it (stream()).
+        if (hasVoices(row)) return proxied(row, row.url());
+        String edge = edge(row);
+        if (edge != null) EDGES.put(row.url(), edge);
+        return edge;
+    }
+
+    private static String proxied(Online.Row row, String u) {
+        int[] at = TurboRows.place(row.size());
+        return PlayProxy.turbo(u, row.page(), at == null ? -1 : at[0], at == null ? -1 : at[1]);
+    }
+
+    private String edge(Online.Row row) {
         try {
             URI target = URI.create(row.url());
             String host = TurboRows.host(target);
@@ -138,6 +195,7 @@ final class Turbo implements Online.Provider {
                 }
                 if (code < 300 || code >= 400 || location == null) {
                     Log.w(Main.TAG, "turbo: stream HTTP " + code);
+                    if (row.page() != null) LISTS.forget(row.page()); // its links may have gone stale: ask the embed again
                     return null;
                 }
                 String edge = TurboRows.edge(target, location);
@@ -152,6 +210,74 @@ final class Turbo implements Online.Provider {
         }
     }
 
+    // Whether DDD gets a voice menu for the row: element.voices of the plugin (~17325, ~17181), a series episode's.
+    private static boolean hasVoices(Online.Row row) {
+        return TurboRows.place(row.size()) != null && PlayProxy.address() != null;
+    }
+
+    // The voice's other rows (every quality of every voice of the episode), from the playlist kept for the row's embed.
+    private static List<Online.Row> episode(Online.Row row) {
+        JSONArray file = kept(LISTS, row.page());
+        int[] at = TurboRows.place(row.size());
+        if (file == null) return null;
+        return at == null ? TurboRows.rows(file, row.page(), row.title(), 0, 0)
+            : TurboRows.voiceRows(TurboRows.episodeVoices(file, at[0], at[1]), row.page(), row.title(), row.size());
+    }
+
+    // The quality menu (the plugin's quality map): the voice's numbered qualities, best first, valid right after link(row).
+    // With voices each is the helper-style stream link (~17189); without, derived from the resolved CDN link (~17236).
+    @Override
+    public List<Online.Track> qualities(Online.Row row) {
+        List<Online.Row> ep = episode(row);
+        String edge = EDGES.get(row.url());
+        List<Online.Track> out = new ArrayList<>();
+        if (ep == null) return out;
+        boolean proxied = hasVoices(row);
+        if (!proxied && edge == null) return out;
+        List<Online.Row> mine = new ArrayList<>();
+        for (Online.Row r : ep) {
+            if (r.voice().equals(row.voice()) && r.quality().matches("\\d+p")) mine.add(r);
+        }
+        mine.sort((a, b) -> Integer.compare(Integer.parseInt(b.quality().replace("p", "")), Integer.parseInt(a.quality().replace("p", ""))));
+        for (Online.Row r : mine) {
+            String url = proxied ? proxied(r, r.url())
+                : r.url().equals(row.url()) ? edge : TurboRows.derived(edge, Integer.parseInt(r.quality().replace("p", "")));
+            if (url != null) out.add(new Online.Track(r.quality(), url));
+        }
+        return out;
+    }
+
+    // first.voiceoverPath of the plugin (~17325).
+    @Override
+    public String voiceoverPath(Online.Row row) {
+        return hasVoices(row) ? "/turbo/voiceovers" : "";
+    }
+
+    /** What /turbo/voiceovers answers: the status and its JSON. */
+    record Voices(int code, String body) {}
+
+    // /turbo/voiceovers of turbo.mjs (TurboRoute asks it): the voices of the episode named by the request's own e (embed),
+    // s and ep (from 0; else the episode holding the link u), the embed's playlist re-read when none is kept, so it
+    // answers after the app's process was started again. 503 verify: the embed asks its human check.
+    static Voices voiceovers(String u, String e, int s, int ep) throws IOException, JSONException {
+        Turbo t = instance;
+        JSONArray file = t == null ? null : t.playlist(e);
+        if (file == null) return new Voices(503, "{\"error\":\"verify\"}");
+        JSONArray voices = s >= 0 && ep >= 0 ? TurboRows.episodeVoices(file, s, ep) : TurboRows.episodeOf(file, u);
+        if (voices == null || voices.length() == 0) return new Voices(404, "{\"error\":\"no episode\"}");
+        List<Online.Row> rows = TurboRows.voiceRows(voices, e, "", "");
+        return new Voices(200, TurboRows.voiceovers(rows, u == null ? "" : u, link -> PlayProxy.turbo(link, e, s, ep)));
+    }
+
+    // /turbo/stream.m3u8 of turbo.mjs: obrut's stream link to the CDN link, its playlist with absolute URIs; null when it fails.
+    static String stream(String u, String embed) throws IOException {
+        Turbo t = instance;
+        String edge = t == null ? null : t.edge(new Online.Row("Turbo", "", "", "", "", u, embed, Map.of()));
+        if (edge == null) return null;
+        Net.Answer a = get(edge, null);
+        return a.code() < 300 && a.body().contains("#EXTM3U") ? TurboRows.absolute(a.body(), edge) : null;
+    }
+
     // The CDN takes the user agent of the browser that passed the check on the playlist and its segments, nothing else.
     @Override
     public Map<String, String> headers(Online.Row row) {
@@ -161,6 +287,7 @@ final class Turbo implements Online.Provider {
     // The check is asked for again: the old approval goes, and the sources page offers the check on this page.
     private void needCheck(String embed) {
         forget();
+        if (embed != null) LISTS.forget(embed); // after the check the playlist is asked again
         problem = ASK;
         check = embed != null && TurboRows.trusted(embed) ? new Online.Check(embed, PARENT) : null;
     }
@@ -194,6 +321,8 @@ final class Turbo implements Online.Provider {
             Log.w(Main.TAG, "turbo: not an obrut url " + embed);
             return null;
         }
+        JSONArray have = kept(LISTS, embed);
+        if (have != null) return have;
         Net.Answer a = get(embed, PARENT);
         String html = a.body();
         if (TurboApproval.isCheck(html)) {
@@ -207,6 +336,7 @@ final class Turbo implements Online.Provider {
             Log.w(Main.TAG, "turbo: no playlist HTTP " + a.code());
             return null;
         }
+        keep(LISTS, embed, file);
         return file;
     }
 

@@ -53,7 +53,11 @@ final class Timeline {
     }
 
     /** A resume point as Lampa keeps it: seconds, seconds (0: Lampa didn't say), percent. */
-    record Point(int time, int duration, int percent) {}
+    record Point(int time, int duration, int percent, long updated) {
+        Point(int time, int duration, int percent) {
+            this(time, duration, percent, 0); // no time stamp known (the point was made here)
+        }
+    }
 
     enum State { NONE, WATCHING, WATCHED }
 
@@ -71,7 +75,7 @@ final class Timeline {
         for (Iterator<String> i = all.keys(); i.hasNext(); ) {
             String hash = i.next();
             JSONObject t = all.getJSONObject(hash);
-            m.put(hash, new Point(t.optInt("time"), t.optInt("duration"), t.optInt("percent"))); // Lampa's may lack one
+            m.put(hash, new Point(t.optInt("time"), t.optInt("duration"), t.optInt("percent"), t.optLong("updated"))); // Lampa's may lack one
         }
         return m;
     }
@@ -130,26 +134,70 @@ final class Timeline {
         return episodes + " episodes" + done + (watching > 0 ? " · watching E" + watching : "");
     }
 
-    // Where a series goes on, {season, episode}: after the furthest episode with a point, that one while it's being
-    // watched, else the next (into the next season); null: nothing played, or the last one watched.
-    // ponytail: the furthest, not the latest played: a series watched again from the start resumes at its end
-    static int[] resume(List<Film.Season> seasons, BiFunction<Integer, Integer, Point> mark) {
-        int[] at = null;
-        State last = State.NONE;
+    // The episode Continue goes on with, {season, episode}: the plugin's watchResume.resumeOf + resumeTarget (1475-1496,
+    // 1432-1455). seen = the episode with the newest point (percent > 0; a tie: the later episode) = lastSeen (1355);
+    // it wins over our record rec (the one last played, Last.at = remember's t) when newer and another episode. The
+    // place is then that episode, or the next while it is finished (percent >= 90): the next in its season, the next
+    // season (only number + 1, as counts has it: seasons without episodes are no season), else it stays. null: never
+    // played. runs (alt.a: One Piece S22 = 1089..1155) as the plugin; a place past its season's count goes on in the
+    // season (1445).
+    static int[] resume(List<Film.Season> seasons, BiFunction<Integer, Integer, Point> mark, Last rec) {
+        return resume(seasons, mark, rec, null);
+    }
+
+    // runs: TMDB's Absolute runs of the card (alt.a, [n, season, firstEp, len]); null: none known (no loader in the app yet)
+    static int[] resume(List<Film.Season> seasons, BiFunction<Integer, Integer, Point> mark, Last rec, int[][] runs) {
+        Map<Integer, Integer> counts = new HashMap<>();
+        for (Film.Season s : seasons) if (s.number() > 0 && s.episodes() > 0) counts.put(s.number(), s.episodes());
+        int[] seen = null;
+        long when = 0;
+        int percent = 0;
         for (Film.Season s : seasons) {
-            for (int e = 1; e <= s.episodes(); e++) {
-                State st = state(mark.apply(s.number(), e));
-                if (st == State.NONE) continue;
-                at = new int[] {s.number(), e};
-                last = st;
+            if (!counts.containsKey(s.number())) continue; // lastSeen walks counts: no specials, no empty season
+            // a season TMDB numbers on from the earlier ones (One Piece S22 = 1089..1155)
+            int off = Math.max(0, WatchPlace.runOn(runs, s.number(), counts) - 1);
+            for (int e = 1 + off; e <= s.episodes() + off; e++) {
+                Point p = mark.apply(s.number(), e);
+                if (p == null || p.percent() <= 0) continue;
+                if (seen != null && (p.updated() < when || p.updated() == when && s.number() * 1000 + e <= seen[0] * 1000 + seen[1])) continue;
+                seen = new int[] {s.number(), e};
+                when = p.updated();
+                percent = p.percent();
             }
         }
-        if (at == null || last == State.WATCHING) return at;
-        for (Film.Season s : seasons) { // the next episode
-            if (s.number() == at[0] && at[1] < s.episodes()) return new int[] {at[0], at[1] + 1};
-            if (s.number() > at[0] && s.episodes() > 0) return new int[] {s.number(), 1};
+        if (rec != null && rec.season() <= 0) rec = null; // a film's record has no episode
+        int[] at;
+        if (seen != null && (rec == null || when > rec.at() && (seen[0] != rec.season() || seen[1] != rec.episode()))) {
+            at = seen;
+        } else if (rec != null) {
+            // recOf (1428): the record counts from 1, the timeline in TMDB's number
+            WatchPlace.Alt alt = new WatchPlace.Alt();
+            alt.a = runs;
+            WatchPlace.Verdict v = WatchPlace.tmdb(alt, WatchPlace.Verdict.at(rec.season(), rec.episode()), counts);
+            at = new int[] {v.season(), v.episode()};
+            Point p = mark.apply(at[0], at[1]);
+            percent = p == null ? 0 : p.percent();
+        } else {
+            return null;
         }
-        return null;
+        if (percent < 90) return at;
+        // the Absolute runs know the order: the episode after this one, when the runs list it (resumeTarget 1440)
+        int pos = 0;
+        for (int[] r : runs == null ? new int[0][] : runs) {
+            if (r[1] == at[0] && at[1] >= r[2] && at[1] < r[2] + r[3]) pos = r[0] + at[1] - r[2];
+        }
+        int[] end = runs == null || runs.length == 0 ? null : runs[runs.length - 1];
+        WatchPlace.Verdict to = pos != 0 && end != null && pos < end[0] + end[3] - 1 ? WatchPlace.absolute(runs, pos + 1, counts) : WatchPlace.Verdict.NEVER;
+        if (to.placed()) return new int[] {to.season(), to.episode()};
+        int n = counts.getOrDefault(at[0], 0);
+        if (n > at[1] || n > 0 && at[1] > n) return new int[] {at[0], at[1] + 1};
+        if (counts.containsKey(at[0] + 1)) return new int[] {at[0] + 1, 1};
+        return at;
+    }
+
+    // Without a record (the episodes screen's opening place): the newest point's episode, as the plugin with no record.
+    static int[] resume(List<Film.Season> seasons, BiFunction<Integer, Integer, Point> mark) {
+        return resume(seasons, mark, null);
     }
 
     // The worker's answer into the marks, never over a key DDD answered about this session (played): DDD's POST may
@@ -171,7 +219,7 @@ final class Timeline {
     // Continue's {season, episode}: a series' resume(); a film {0, 0} while it's being watched and its source is
     // kept here (else Watch does the same); null: no Continue. mark: a key's point.
     static int[] continueTo(boolean series, Film f, Function<String, Point> mark, Last last) {
-        if (series) return resume(f.episodes(), (s, e) -> mark.apply(key(f, s, e)));
+        if (series) return resume(f.episodes(), (s, e) -> mark.apply(key(f, s, e)), last);
         return last != null && state(mark.apply(key(f, 0, 0))) == State.WATCHING ? new int[] {0, 0} : null;
     }
 
@@ -180,17 +228,31 @@ final class Timeline {
         return last != null && last.season() == to[0] && last.episode() == to[1];
     }
 
-    /** The source last played of a film or series (Continue plays it again), kept on the stick. */
-    record Last(int season, int episode, String hash, int fileIdx, String name) {
-        String save() {
-            return season + "\n" + episode + "\n" + hash + "\n" + fileIdx + "\n" + name;
+    /**
+     * The source last played of a film or series (Continue plays it again), kept on the stick. at: when it was played
+     * (ms; the plugin's remember() t), 0 for a record saved before there was one.
+     */
+    record Last(int season, int episode, String hash, int fileIdx, String name, long at) {
+        // played now (what every caller that records a play means)
+        Last(int season, int episode, String hash, int fileIdx, String name) {
+            this(season, episode, hash, fileIdx, name, System.currentTimeMillis());
         }
 
+        String save() {
+            return season + "\n" + episode + "\n" + hash + "\n" + fileIdx + "\n" + at + "\n" + name;
+        }
+
+        // the old five lines (name last, no time) are read too
         static Last of(String saved) {
-            String[] a = saved == null ? new String[0] : saved.split("\n", 5);
-            if (a.length < 5) return null;
+            String[] a = saved == null ? new String[0] : saved.split("\n", 6);
             try {
-                return new Last(Integer.parseInt(a[0]), Integer.parseInt(a[1]), a[2], Integer.parseInt(a[3]), a[4]);
+                if (a.length == 6 && a[4].matches("\\d+")) {
+                    return new Last(Integer.parseInt(a[0]), Integer.parseInt(a[1]), a[2], Integer.parseInt(a[3]), a[5],
+                        Long.parseLong(a[4]));
+                }
+                a = saved == null ? a : saved.split("\n", 5);
+                if (a.length < 5) return null;
+                return new Last(Integer.parseInt(a[0]), Integer.parseInt(a[1]), a[2], Integer.parseInt(a[3]), a[4], 0);
             } catch (NumberFormatException e) {
                 return null;
             }
@@ -200,6 +262,12 @@ final class Timeline {
     // Where DDD starts (ms) from a saved point (seconds, percent): Lampa resumes after 10 s and before 90 %.
     static long startMs(long time, int percent) {
         return time > 10 && percent < 90 ? time * 1000 : 0;
+    }
+
+    // Where an online play resumes (ms): the plugin's rule for X-DDD-Positions, more than 5 s in and under 95 %
+    // (attachResumeData); 0: from the start. TorBox keeps startMs' 10 s / 90 %.
+    static long resumeMs(long time, int percent) {
+        return time > 5 && percent < 95 ? time * 1000 : 0;
     }
 
     // Lampa's card id in a timeline record (Timeline.link): tv_1399, movie_155.
@@ -352,19 +420,28 @@ final class Timeline {
             return address != null && (address.equals(started) || playlist.stream().anyMatch(e -> e.url().equals(address)));
         }
 
+        // The playlist's entry the player started on: this playback's key (the first for a torrent's, any place for an
+        // online season's, whose earlier episodes come first as in the plugin).
+        private int start() {
+            for (int i = 0; i < playlist.size(); i++) if (playlist.get(i).key().equals(key)) return i;
+            return 0;
+        }
+
         // The episode DDD stopped on (its address; null or not in the list: this one), started from its beginning
-        // when it is a later one.
+        // when it is another one.
         Playing at(String url) {
-            for (int i = 1; i < playlist.size(); i++) {
+            int s = start();
+            for (int i = 0; i < playlist.size(); i++) {
                 Episode e = playlist.get(i);
-                if (e.url().equals(url)) return new Playing(e.key(), card, e.season(), e.episode(), 0, List.of());
+                if (i != s && e.url().equals(url)) return new Playing(e.key(), card, e.season(), e.episode(), 0, List.of());
             }
             return this;
         }
 
-        // The episodes DDD went past before the one it stopped on: watched to the end.
+        // The episodes DDD went past before the one it stopped on, from the one it started on: watched to the end.
         List<Episode> before(String url) {
-            for (int i = 1; i < playlist.size(); i++) if (playlist.get(i).url().equals(url)) return playlist.subList(0, i);
+            int s = start();
+            for (int i = s + 1; i < playlist.size(); i++) if (playlist.get(i).url().equals(url)) return playlist.subList(s, i);
             return List.of();
         }
 

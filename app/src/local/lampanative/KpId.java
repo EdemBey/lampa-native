@@ -13,6 +13,8 @@ final class KpId {
         int cached(String type, int id);
 
         int resolve(String type, int id, String title, String original, int year, String imdb);
+
+        void forget(String type, int id);
     }
 
     static volatile Source source; // set by ExtraScores at start
@@ -23,8 +25,16 @@ final class KpId {
         return s == null ? 0 : s.cached(type, id);
     }
 
-    // The id, asked when not known; blocking.
+    // The id learned for the card is dropped (the title chosen for it was forgotten): the next resolve() asks again.
+    static void forget(String type, int id) {
+        Source s = source;
+        if (s != null) s.forget(type, id);
+    }
+
+    // The id, asked when not known; blocking. Not sure among several titles: 0, and Online.kpLeft() on this thread is the
+    // list to choose from; the title chosen before (Similar, "Kinopoisk") is taken.
     static int resolve(String type, int id, String title, String original, int year, String imdb) {
+        Online.kpUsed(true);
         Source s = source;
         return s == null ? 0 : s.resolve(type, id, title == null ? "" : title, original == null ? "" : original, year, imdb == null ? "" : imdb);
     }

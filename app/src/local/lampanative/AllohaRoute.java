@@ -2,17 +2,31 @@ package local.lampanative;
 
 import android.util.Log;
 
-/** /sub.vtt of alloha.mjs: the one helper route the app still serves (Alloha.subtitles hands it to the player). */
+/** /sub.vtt, /skips and /voiceovers of alloha.mjs, the helper routes the app still serves (Alloha hands them to the player). */
 final class AllohaRoute {
     private AllohaRoute() {}
 
     private static final String VTT = "text/vtt; charset=utf-8";
 
     static boolean info(HelperHttp.Req req, HelperHttp.Reply w) throws Exception {
-        if (!"/sub.vtt".equals(req.path())) return false;
+        if ("/voiceovers".equals(req.path())) {
+            // alloha.mjs asks by the iframe url; the app's own address names the episode by its key (the item's /hls query).
+            String k = req.get("k");
+            if (k == null || !Alloha.known(k)) {
+                w.text(400, "bad url");
+                return true;
+            }
+            w.send(200, "application/json; charset=utf-8", Alloha.voiceovers(k, req.get("a")));
+            return true;
+        }
+        if (!"/sub.vtt".equals(req.path()) && !"/skips".equals(req.path())) return false;
         String src = req.get("url");
         if (!AllohaApi.isAllowedIframe(src)) {
             w.text(400, "bad url");
+            return true;
+        }
+        if ("/skips".equals(req.path())) { // alloha.mjs /skips: the episode's marks, from its own resolve
+            w.send(200, "application/json; charset=utf-8", new org.json.JSONObject(Alloha.iframeInfo(src).skips).toString());
             return true;
         }
         subtitle(req, w, src);

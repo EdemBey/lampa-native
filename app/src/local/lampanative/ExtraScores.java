@@ -42,6 +42,21 @@ final class ExtraScores extends Main.Part {
 
     ExtraScores(Main m) {
         super(m);
+        SearchTitles.fetch = url -> get(url, null, 10000);
+        SearchTitles.sink = line -> Log.i(Main.TAG, line);
+        // similarTitles' storage: the titles chosen from a source's list, per card, source and level (kids keep their own)
+        Similar.store = new Similar.Store() {
+            @Override
+            public String get(String slot) {
+                return m.kept("similar").getString(slot, null);
+            }
+
+            @Override
+            public void put(String slot, String key) {
+                if (key == null) m.kept("similar").edit().remove(slot).apply();
+                else m.kept("similar").edit().putString(slot, key).apply();
+            }
+        };
         KpId.source = new KpId.Source() {
             @Override
             public int cached(String type, int id) {
@@ -52,6 +67,15 @@ final class ExtraScores extends Main.Part {
             public int resolve(String type, int id, String title, String original, int year, String imdb) {
                 return resolveKp(type, id, title, original, year, imdb);
             }
+
+            @Override
+            public void forget(String type, int id) {
+                String k = type + "_" + id;
+                kpIds.remove(k);
+                m.ui.post(() -> {
+                    if (kp().remove(k) != null) save(KP_KEY, kp()); // its kept id is the chosen title's
+                });
+            }
         };
     }
 
@@ -61,11 +85,21 @@ final class ExtraScores extends Main.Part {
         String k = type + "_" + id;
         int known = kpIds.getOrDefault(k, 0);
         if (known > 0) return known;
+        Online.leave(Similar.KP, null); // the list of an older lookup on this thread is not this one's
         String explicitKey = m.settings().getString(KEY_SETTING, "");
         String key = explicitKey.isEmpty() ? kpKeyLoader.await() : explicitKey;
         if (key == null || key.isEmpty() || (title.isEmpty() && imdb.isEmpty())) return 0;
         try {
-            int kpId = findKpId(key, title, original, year, imdb, true);
+            // online_mod.js find(): the Russian title is the query, every alternative title and the originals are matched
+            SearchTitles.Titles t = SearchTitles.of(type, id, title, original);
+            KpRatings.Decision d = findKpId(key, t.shown(), t.originals(), year, imdb, true);
+            int kpId = d.id();
+            if (kpId == 0 && !d.left().isEmpty()) {
+                // similars(): the title chosen before is taken among the candidates, else they are the list to choose from
+                Online.Candidate hit = Similar.match(d.left(), Similar.saved(k, Similar.KP, "find"));
+                if (hit != null) kpId = (Integer) hit.data();
+                else Online.leave(Similar.KP, new Online.Similars(d.left(), null));
+            }
             if (kpId > 0) kpIds.put(k, kpId); // the id stands even when the ratings below can't be had
             Log.i(Main.TAG, "kp id " + k + " -> " + kpId);
             if (kpId > 0) {
@@ -213,13 +247,13 @@ final class ExtraScores extends Main.Part {
 
     // The plugin's route: search (imdb id, then title), choose, the xml, else the API's film. A miss is an entry of 0s.
     private static ScoreCache.Entry askKp(String key, String title, String original, int year, String imdb) throws IOException {
-        int id = findKpId(key, title, original, year, imdb, false);
+        int id = findKpId(key, title, original.isEmpty() ? List.of() : List.of(original), year, imdb, false).id(); // rating.js: one original
         return id == 0 ? new ScoreCache.Entry(now(), 0, 0) : rate(key, id);
     }
 
     // online_mod.js find() (line ~19890): the imdb id's search, then the title's when it gave nothing; a balancer's id wants
     // lenient: an imdb search that fails goes on to the title's (vcdn_search_imdb, line 20086), as the plugin does.
-    private static int findKpId(String key, String title, String original, int year, String imdb, boolean lenient) throws IOException {
+    private static KpRatings.Decision findKpId(String key, String title, List<String> originals, int year, String imdb, boolean lenient) throws IOException {
         JSONArray items = new JSONArray();
         if (!imdb.isEmpty()) {
             try {
@@ -230,7 +264,9 @@ final class ExtraScores extends Main.Part {
             }
         }
         if (items.length() == 0 && !title.isEmpty()) items = KpRatings.items(obj(get(KpRatings.byTitleUrl(title), key, 15000)));
-        return KpRatings.choose(items, imdb, original, title, year);
+        KpRatings.Decision d = KpRatings.decide(items, imdb, originals, title, year);
+        Log.i(Main.TAG, "kp id: searched \"" + title + "\" (imdb " + imdb + "), " + items.length() + " candidates, matched against " + originals.size() + " titles -> " + (d.id() > 0 ? "picked " + d.id() : "none"));
+        return d;
     }
 
     private static ScoreCache.Entry rate(String key, int id) throws IOException {
@@ -252,7 +288,32 @@ final class ExtraScores extends Main.Part {
         }
     }
 
+    // online_mod.js KP get(): a Kinopoisk API request that fails with 429, 451 or a network failure goes once more
+    // through the plugin's proxy with its second key (KpRetry); other requests are plain.
     private static String get(String url, String apiKey, int timeout) throws IOException {
+        if (apiKey == null || !url.startsWith(KpRatings.API) || KpRetry.parts == null) return fetch(url, apiKey, timeout);
+        String[] proxy = null;
+        boolean first = KpRetry.proxyFirst();
+        if (first) { // the proxy already answers most requests: the plugin starts there, with the same key
+            proxy = KpRetry.split(KpRetry.parts.get());
+            first = proxy != null;
+        }
+        try {
+            String r = fetch(first ? KpRetry.url(proxy[0], url) : url, apiKey, timeout);
+            if (first) KpRetry.succeeded();
+            return r;
+        } catch (IOException e) {
+            int status = e instanceof Net.Status s ? s.code : 0;
+            if (!KpRetry.retry(first, status, e instanceof java.net.SocketTimeoutException)) throw e;
+            proxy = KpRetry.split(KpRetry.parts.get());
+            if (proxy == null) throw e; // the plugin could not be read: nothing to retry with
+            String r = fetch(KpRetry.url(proxy[0], url), proxy[1], 15000);
+            KpRetry.succeeded();
+            return r;
+        }
+    }
+
+    private static String fetch(String url, String apiKey, int timeout) throws IOException {
         HttpURLConnection c = Net.open(url, timeout);
         if (apiKey != null) c.setRequestProperty("X-API-KEY", apiKey);
         try {

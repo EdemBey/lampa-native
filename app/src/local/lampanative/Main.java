@@ -171,6 +171,7 @@ public class Main extends Activity {
     // main thread: 1 s later, so the position isn't lost with the process; AskActivity over the player too)
     final Runnable endBehindPlayer = () -> {
         if (!this.stopped || this.playing == null) return;
+        if (PlayService.on) return; // the player reads through PlayProxy (Alloha, Turbo): the stream dies with the process
         if (AskActivity.open > 0 || Timeline.waitsForReport(Progress.SENDING.get(), this.ui.getLooper().getQueue().isIdle())) {
             this.ui.postDelayed(this.endBehindPlayer, 1000);
         }
@@ -382,6 +383,8 @@ public class Main extends Activity {
                     PlayProxy.start(Main.this); // its own port, once per process: the player's segments go through Alloha's signatures
                     Rezka.install(settings());
                     Filmix.install(FilmixPrefs.of(settings()));
+                    FanCdn.install(FilmixPrefs.of(settings()));
+                    Prefs.install((k, d) -> settings().getBoolean(k, d), k -> settings().getString(k, null));
                     Turbo.install(Main.this);
                     updater.check(); // asks GitHub only when its kept answer is old; off the UI thread
                 });

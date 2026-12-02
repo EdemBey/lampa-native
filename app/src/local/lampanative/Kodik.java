@@ -48,9 +48,54 @@ final class Kodik implements Online.Provider {
         return List.of();
     }
 
+    // What the plugin keeps after its search: the picked title's whole answer (every season, episode and voice) or the
+    // candidates left; a find for another episode or season only filters it (filtred) and asks nothing.
+    private static final TitleKept<List<JSONObject>> HELD = new TitleKept<>();
+    private static final ThreadLocal<List<JSONObject>> LAST = new ThreadLocal<>(); // the title the last 5-argument find on this thread ended with
+    // The skip marks' anime ids of the rows made lately (by the row's link), for OnlineSkips.ids; bounded.
+    private static final Map<String, OnlineSkips.Ids> IDS = java.util.Collections.synchronizedMap(new java.util.LinkedHashMap<>() {
+        @Override
+        protected boolean removeEldestEntry(Map.Entry<String, OnlineSkips.Ids> e) {
+            return size() > 600;
+        }
+    });
+
+    static {
+        // animeSkip.prepare / skipOf: {shikimori: el.shikimori, mal: el.malId, voice: el.kodik_voice} of the Kodik element
+        OnlineSkips.ids = row -> KodikRows.NAME.equals(row.provider()) ? IDS.get(row.url()) : null;
+    }
+
+    @Override
+    public void forget(Home.Card card) {
+        HELD.forget(TitleKept.key(card));
+    }
+
     @Override
     public List<Online.Row> find(Film film, Home.Card card, int season, int episode) {
+        String key = TitleKept.key(card);
+        TitleKept.Held<List<JSONObject>> h = HELD.take(key, this);
+        if (h != null) {
+            problem = h.problem();
+            return h.data() == null ? new ArrayList<>() : rowsOf(h.data(), season, episode, film.name());
+        }
+        LAST.remove();
+        List<Online.Row> rows = Online.replay(this, film, card, season, episode);
+        HELD.keep(key, this, LAST.get(), problem);
+        return rows;
+    }
+
+    private static List<Online.Row> rowsOf(List<JSONObject> items, int season, int episode, String film) {
+        List<Online.Row> rows = KodikRows.rows(items, season, episode, film);
+        IDS.putAll(KodikRows.idsOf(items, rows));
+        return rows;
+    }
+
+    // pick: a title chosen from the list the search left (success(data[0])); null: search for it.
+    @Override
+    public List<Online.Row> find(Film film, Home.Card card, int season, int episode, Online.Candidate pick) {
         problem = null;
+        Online.leave(name(), null);
+        LAST.remove();
         List<Online.Row> rows = new ArrayList<>();
         try {
             String token = token();
@@ -58,39 +103,54 @@ final class Kodik implements Online.Provider {
                 problem = KodikRows.NO_KEY;
                 return rows;
             }
-            int year = 0;
-            try {
-                year = Integer.parseInt(card.year().trim());
-            } catch (RuntimeException e) {
-                // no year
+            JSONObject media;
+            if (pick != null) {
+                media = (JSONObject) pick.data();
+            } else {
+                int year = 0;
+                try {
+                    year = Integer.parseInt(card.year().trim());
+                } catch (RuntimeException e) {
+                    // no year
+                }
+                // online_mod.js kodik: select_title is the Russian title, orig_titles every alternative title + the originals
+                SearchTitles.Titles t = SearchTitles.of(card.type(), card.id(), film.name(), film.original());
+                List<String> originals = t.originals();
+                String imdb = film.imdb();
+                // The Kinopoisk id first, as the plugin asks; the IMDb id when it names nothing (or no id was found).
+                int kp = KpId.resolve(card.type(), card.id(), film.name(), film.original(), year, imdb);
+                String byId = KodikRows.byIdUrl(token, kp, imdb);
+                JSONArray found = byId.isEmpty() ? new JSONArray() : results(byId);
+                if (found.length() == 0 && kp > 0 && !imdb.isEmpty()) found = results(KodikRows.byImdbUrl(token, imdb));
+                KodikRows.Pick got = KodikRows.pick(found, imdb, kp, originals, t.shown(), year);
+                if (got.media() == null && !got.similars()) {
+                    String word = KodikRows.longestWord(t.shown());
+                    if (!word.isEmpty()) got = search(token, KodikRows.byTitlePartUrl(token, word), kp, imdb, originals, t.shown(), year);
+                }
+                if (got.media() == null && !got.similars()) {
+                    got = search(token, KodikRows.byTitleUrl(token, t.shown()), kp, imdb, originals, t.shown(), year);
+                }
+                SearchTitles.log("kodik: searched \"" + t.shown() + "\" (kp " + kp + ", imdb " + imdb + "), " + (got.media() == null ? "none: " + (got.similars() ? "several candidates" : "no candidates")
+                    : "picked \"" + got.media().optString("title") + "\" " + got.media().optInt("year") + " id " + got.media().optString("id")));
+                if (got.media() == null) {
+                    if (got.similars()) {
+                        problem = KodikRows.NO_MATCH;
+                        Online.leave(name(), new Online.Similars(KodikRows.candidates(got.left()), null));
+                    }
+                    return rows;
+                }
+                media = got.media();
             }
-            List<String> originals = film.original() == null || film.original().isEmpty() ? List.of() : List.of(film.original());
-            String imdb = film.imdb();
-            // The Kinopoisk id first, as the plugin asks; the IMDb id when it names nothing (or no id was found).
-            int kp = KpId.resolve(card.type(), card.id(), film.name(), film.original(), year, imdb);
-            String byId = KodikRows.byIdUrl(token, kp, imdb);
-            JSONArray found = byId.isEmpty() ? new JSONArray() : results(byId);
-            if (found.length() == 0 && kp > 0 && !imdb.isEmpty()) found = results(KodikRows.byImdbUrl(token, imdb));
-            KodikRows.Pick pick = KodikRows.pick(found, imdb, kp, originals, film.name(), year);
-            if (pick.media() == null && !pick.similars()) {
-                String word = KodikRows.longestWord(film.name());
-                if (!word.isEmpty()) pick = search(token, KodikRows.byTitlePartUrl(token, word), kp, imdb, originals, film.name(), year);
-            }
-            if (pick.media() == null && !pick.similars()) {
-                pick = search(token, KodikRows.byTitleUrl(token, film.name()), kp, imdb, originals, film.name(), year);
-            }
-            if (pick.media() == null) {
-                if (pick.similars()) problem = KodikRows.NO_MATCH;
-                return rows;
-            }
-            String url = KodikRows.detailUrl(token, pick.media());
+            String url = KodikRows.detailUrl(token, media);
             if (url.isEmpty()) return rows;
-            List<JSONObject> its = KodikRows.ofTitle(results(url), pick.media());
-            rows = KodikRows.rows(its, season, episode, film.name());
+            List<JSONObject> its = KodikRows.ofTitle(results(url), media);
+            LAST.set(its);
+            rows = rowsOf(its, season, episode, film.name());
         } catch (IOException | JSONException e) {
             problem = problem != null ? problem : KodikRows.DOWN; // no log here: the url holds the token
             rows.clear();
         }
+        if (pick != null) HELD.keepPicked(TitleKept.key(card), LAST.get(), problem);
         return rows;
     }
 
@@ -101,7 +161,7 @@ final class Kodik implements Online.Provider {
 
     private static KodikRows.Pick search(String token, String url, int kp, String imdb, List<String> originals, String title, int year)
         throws IOException, JSONException {
-        if (url.isEmpty()) return new KodikRows.Pick(null, false);
+        if (url.isEmpty()) return new KodikRows.Pick(null, List.of());
         return KodikRows.pick(results(url), imdb, kp, originals, title, year);
     }
 

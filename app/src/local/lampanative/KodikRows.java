@@ -96,11 +96,26 @@ final class KodikRows {
         return false;
     }
 
-    /** What the search's results make of the card: media is the sure title, similars that several fit, neither: nothing. */
-    record Pick(JSONObject media, boolean similars) {}
+    /** What the search's results make of the card: media is the sure title, left the titles to choose from, neither: nothing. */
+    record Pick(JSONObject media, List<JSONObject> left) {
+        boolean similars() {
+            return !left.isEmpty();
+        }
+    }
+
+    // display(): the lines of the list (component.similars): the Kinopoisk id, else the IMDb id, is the key; the media opens it.
+    static List<Online.Candidate> candidates(List<JSONObject> left) {
+        List<Online.Candidate> out = new ArrayList<>();
+        for (JSONObject c : left) {
+            String title = c.optString("title"), orig = c.optString("title_orig"), year = c.optInt("year") > 0 ? String.valueOf(c.optInt("year")) : "";
+            String id = has(c, "kinopoisk_id") ? c.optString("kinopoisk_id") : has(c, "imdb_id") ? c.optString("imdb_id") : "";
+            out.add(new Online.Candidate(title, orig, year, Similar.info(title, orig, 0, c.optInt("episodes_count")), Similar.key(id, title, year), "src", c));
+        }
+        return out;
+    }
 
     // display(): the results grouped by title and id, narrowed by the card's ids, its original names, its shown title and
-    // its year. The plugin lists several fits for the user to choose from; the app has no such list (similars).
+    // its year; one sure card is the title, else the cards left before the year narrowing are the list (left).
     static Pick pick(JSONArray results, String imdb, int kpId, List<String> originals, String title, int year) {
         Map<String, List<JSONObject>> elements = new LinkedHashMap<>();
         for (int i = 0; results != null && i < results.length(); i++) {
@@ -117,7 +132,7 @@ final class KodikRows {
         }
         List<JSONObject> items = new ArrayList<>();
         for (List<JSONObject> l : elements.values()) items.add(l.get(0));
-        if (items.isEmpty()) return new Pick(null, false);
+        if (items.isEmpty()) return new Pick(null, List.of());
         boolean sure = false, byId = false;
         if ((imdb != null && !imdb.isEmpty()) || kpId > 0) {
             List<JSONObject> tmp = new ArrayList<>();
@@ -161,8 +176,8 @@ final class KodikRows {
             if (year > 0 && c.optInt("year") > 0) sure = c.optInt("year") > year - 2 && c.optInt("year") < year + 2;
             if (sure) sure = any(c, originals, true) || any(c, title == null || title.isEmpty() ? List.of() : List.of(title), true);
         }
-        if (cards.size() == 1 && sure) return new Pick(cards.get(0), false);
-        return new Pick(null, !items.isEmpty());
+        if (cards.size() == 1 && sure) return new Pick(cards.get(0), List.of());
+        return new Pick(null, items);
     }
 
     // extractData(): the answer's rows of the picked title (every row has the title the pick had).
@@ -251,6 +266,32 @@ final class KodikRows {
             if (!link.isEmpty()) rows.add(row(c, c.optJSONObject("translation").optString("title", film), link, film));
         }
         return rows;
+    }
+
+    // skipOf's Kodik element: shikimori = translation.shikimori_id, kodik_voice = the voice's name, no malId (the plugin's Kodik
+    // element has none); by each row's link, from the answer's rows the row was made of.
+    static Map<String, OnlineSkips.Ids> idsOf(List<JSONObject> items, List<Online.Row> rows) {
+        Map<String, OnlineSkips.Ids> out = new LinkedHashMap<>();
+        for (Online.Row r : rows) {
+            for (JSONObject c : items) {
+                if (!hasLink(c, r.url())) continue;
+                out.put(r.url(), new OnlineSkips.Ids(has(c, "shikimori_id") ? c.optString("shikimori_id") : "", "", r.voice()));
+                break;
+            }
+        }
+        return out;
+    }
+
+    private static boolean hasLink(JSONObject c, String url) {
+        if (url.equals(c.optString("link", null))) return true;
+        JSONObject seasons = c.optJSONObject("seasons");
+        for (Iterator<String> it = seasons == null ? List.<String>of().iterator() : seasons.keys(); it.hasNext(); ) {
+            JSONObject s = seasons.optJSONObject(it.next()), eps = s == null ? null : s.optJSONObject("episodes");
+            for (Iterator<String> e = eps == null ? List.<String>of().iterator() : eps.keys(); e.hasNext(); ) {
+                if (url.equals(eps.optString(e.next(), null))) return true;
+            }
+        }
+        return false;
     }
 
     private static Online.Row row(JSONObject c, String voice, String link, String film) {

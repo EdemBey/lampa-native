@@ -17,6 +17,20 @@ final class CdnVideoHub implements Online.Provider {
     private static volatile String problem;
     // Each asked video's qualities (by the row's video id), for the player's menu.
     private static final Map<String, List<Online.Track>> KEPT = new ConcurrentHashMap<>();
+    // The plugin asks the playlist once and filters it per season, voice and episode: here 4 titles for 10 minutes (a
+    // picker session over a long series), a failure or an empty answer for 5 seconds. A video's links are never kept.
+    private record Title(JSONObject playlist, String problem) {}
+    private static final TitleKeep<Title> TITLES = new TitleKeep<>();
+
+    private static String key(Home.Card card) {
+        return card.type() + "_" + card.id();
+    }
+
+    @Override
+    public void forget(Home.Card card) {
+        TITLES.drop(key(card));
+        KpId.forget(card.type(), card.id());
+    }
 
     @Override
     public String name() {
@@ -31,17 +45,25 @@ final class CdnVideoHub implements Online.Provider {
 
     @Override
     public List<Online.Row> find(Film film, Home.Card card, int season, int episode) {
-        problem = null;
-        List<Online.Row> rows = new ArrayList<>();
+        Title t = TITLES.get(key(card));
+        if (t == null) {
+            t = load(film, card);
+            TITLES.put(key(card), t, t.problem() == null && t.playlist() != null && t.playlist().optJSONArray("items") != null
+                && t.playlist().optJSONArray("items").length() > 0 ? TitleKeep.LIFE : TitleKeep.SHORT);
+        }
+        problem = t.problem();
+        return t.playlist() == null ? new ArrayList<>() : CdnVideoHubRows.rows(t.playlist(), season, episode, film.name());
+    }
+
+    private static Title load(Film film, Home.Card card) {
         int kp = KpId.resolve(card.type(), card.id(), film.name(), film.original(), CdnVideoHubRows.year(card.year()), film.imdb());
-        if (kp <= 0) return rows; // no sure Kinopoisk id: the balancer is asked by nothing else
+        if (kp <= 0) return new Title(null, null); // no sure Kinopoisk id: the balancer is asked by nothing else
         try {
             Net.Answer a = get(CdnVideoHubRows.playlistUrl("" + kp), false);
-            rows = CdnVideoHubRows.rows(CdnVideoHubRows.playlist(a.code(), a.body()), season, episode, film.name());
+            return new Title(CdnVideoHubRows.playlist(a.code(), a.body()), null);
         } catch (IOException | JSONException e) {
-            problem = CdnVideoHubRows.DOWN;
+            return new Title(null, CdnVideoHubRows.DOWN);
         }
-        return rows;
     }
 
     private static Net.Answer get(String url, boolean video) throws IOException {
@@ -62,6 +84,12 @@ final class CdnVideoHub implements Online.Provider {
     public List<Online.Track> qualities(Online.Row row) {
         List<Online.Track> k = KEPT.get(row.url());
         return k == null ? List.of() : k;
+    }
+
+    // The CDN signs each link for the user agent that asked (srcAg=CHROME) and answers 400 to another, so the player sends ours.
+    @Override
+    public Map<String, String> headers(Online.Row row) {
+        return Map.of("User-Agent", CdnVideoHubRows.UA);
     }
 
     // getStream(): the video's links, the best first; the VK CDN asks for nothing else.

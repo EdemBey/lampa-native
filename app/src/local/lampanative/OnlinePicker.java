@@ -22,7 +22,13 @@ import android.widget.Toast;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.FutureTask;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.TimeoutException;
+import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.function.BooleanSupplier;
 import java.util.function.IntConsumer;
+import java.util.function.IntSupplier;
 import java.util.stream.Collectors;
 
 /**
@@ -55,9 +61,14 @@ final class OnlinePicker extends Main.Part {
     private View root, firstPill;
     private TextView heading;
     private LinearLayout rows;
+    private Online.Candidate chosen; // an episode card (no key): the next load opens it directly, as the plugin's choose() does
+    private Online.Similars similars; // the titles the source left to choose from (similars), null when it settled
+    private String clarified; // object.clarification: the title typed in the query pill, null when the card's own
+    private TextView queryChip;
     private TextView balancerChip, filterChip;
     private int pillId = View.generateViewId(), filterId = View.generateViewId();
 
+    static final String VIEWED = "online_view"; // the plugin's Storage 'online_view': a voice's hash → played (prefs file)
     static final String TORBOX = "TorBox"; // the worker's list, a choice of the Balancer sheet beside the providers
 
     // The list straight from the sources button: the balancer chosen last (the plugin's online_mod_balanser, one for all
@@ -77,6 +88,7 @@ final class OnlinePicker extends Main.Part {
         provider = p;
         quality = m.kept("online").getString("quality", ""); // the plugin's video_quality_default: one for all titles
         voice = "";
+        clarified = null;
         int screenW = m.getResources().getDisplayMetrics().widthPixels;
         FrameLayout top = new FrameLayout(m) {
             @Override
@@ -97,9 +109,9 @@ final class OnlinePicker extends Main.Part {
         LinearLayout controls = new LinearLayout(m);
         controls.setGravity(Gravity.CENTER_VERTICAL);
         TextView[] chip = new TextView[1];
-        // Lampa's first pill, the magnifier and the query: not a button here (the search is the film's), so no focus
-        View query = pill("", f.name(), View.generateViewId(), chip, null);
-        query.setFocusable(false);
+        // Lampa's first pill, the magnifier and the query: OK types a title (filter.onSearch)
+        View query = pill("", f.name(), View.generateViewId(), chip, v -> askQuery());
+        queryChip = chip[0];
         LinearLayout q = (LinearLayout) query;
         q.removeViewAt(0);
         q.addView(new Magnifier(m), 0, new LinearLayout.LayoutParams(m.dp(20), m.dp(20)));
@@ -221,15 +233,30 @@ final class OnlinePicker extends Main.Part {
         rows.removeAllViews();
         rows.addView(m.ux.text("Searching " + name + "…", 18, 0xff9a9a9a)); // no spinner: nothing runs per frame
         long t = System.currentTimeMillis();
+        similars = null;
+        Online.Candidate direct = chosen;
+        chosen = null;
         m.load(root, "online " + name, () -> {
+            List<Online.Row> got;
+            Film askF = asked(film);
+            Home.Card askC = asked(card);
+            Online.leave(Similar.KP, null); // this thread's older lookup is not this one's
+            Online.kpUsed(false);
             try {
-                return p.find(film, card, season, episode);
+                got = direct != null ? p.find(askF, askC, season, episode, direct) : p.find(askF, askC, season, episode);
             } catch (LinkageError e) { // a platform call this Android lacks: the list says it can't be reached, not "Searching…" for good
                 throw new IllegalStateException(e);
             }
-        }, found -> {
+            got = got == null ? List.of() : got;
+            // component.similars: nothing found and candidates left: the source's own list, else the Kinopoisk lookup's
+            Online.Similars own = p.similars();
+            Online.Similars list = !got.isEmpty() ? null : own != null ? own : p.problem() == null ? Online.kpLeft() : null;
+            return new Found(got, list);
+        }, answer -> {
             if (mine != generation) return;
-            groups = OnlineList.group(found == null ? List.of() : found);
+            similars = answer.similars();
+            List<Online.Row> found = answer.rows();
+            groups = OnlineList.group(found);
             if (!voice.isEmpty() && groups.stream().noneMatch(g -> g.voice().equals(voice))) voice = "";
             Log.i(Main.TAG, name + " " + groups.size() + " voices in " + (System.currentTimeMillis() - t) + " ms");
             fill(!touched);
@@ -239,6 +266,8 @@ final class OnlinePicker extends Main.Part {
             empty("Can't reach " + name + ". Pick another Balancer, or press Back.");
         });
     }
+
+    private record Found(List<Online.Row> rows, Online.Similars similars) {}
 
     private void empty(String why) {
         rows.removeAllViews();
@@ -270,12 +299,20 @@ final class OnlinePicker extends Main.Part {
         rows.removeAllViews();
         String name = label(provider);
         List<View> made = new ArrayList<>();
-        int mark = percent();
+        if (similars != null && groups.isEmpty()) { // component.similars: the titles to choose from in place of the rows
+            for (Online.Candidate c : similars.items()) {
+                String year = c.year().isEmpty() ? "----" : c.year().substring(0, Math.min(4, c.year().length()));
+                made.add(row(c.title(), year + (c.info().isEmpty() ? "" : " / " + c.info()), new Folder(m), () -> 0, () -> false, v -> pick(c), null));
+            }
+            if (similars.more() != null) made.add(row("Show more", "...", new Folder(m), () -> 0, () -> false, v -> more(), null));
+        }
         for (OnlineList.Group g : groups) {
             if (!voice.isEmpty() && !g.voice().equals(voice)) continue;
             Online.Row r = OnlineList.pick(g, quality);
             String title = g.voice().isEmpty() ? film.heading(season, episode) : g.voice();
-            made.add(row(title, OnlineList.info(g, r, film.name(), name), mark, v -> link(r, g.rows(), provider, film, card, season, episode, root)));
+            String seen = OnlineViewed.key(Timeline.original(film), season, episode, g.voice());
+            made.add(row(title, OnlineList.info(g, r, film.name(), name), new Play(m), this::percent, () -> m.kept(VIEWED).getBoolean(seen, false),
+                v -> link(r, g.rows(), provider, film, card, season, episode, root), () -> actions(seen, r)));
         }
         if (made.isEmpty()) {
             String why = provider.problem();
@@ -293,6 +330,140 @@ final class OnlinePicker extends Main.Part {
         if (focusFirst) made.get(0).requestFocus();
     }
 
+    private String cardKey() {
+        return card.type() + "_" + card.id();
+    }
+
+    private Film asked(Film f) {
+        return clarified == null ? f : Similar.clarified(f, clarified);
+    }
+
+    private Home.Card asked(Home.Card c) {
+        return clarified == null ? c : Similar.clarified(c, clarified);
+    }
+
+    // similars' item: the pick is kept (similarTitles.save, "Kinopoisk" for the lookup's list), the source forgets what it
+    // held of the title, and its search runs again, which takes the kept title. A clarified screen keeps it for the card
+    // too (the next open takes it) and for the clarified search, which reads under its own card.
+    private void pick(Online.Candidate c) {
+        if (c.key().isEmpty()) { // similarTitles.save skips an episode card (it picks one video, not the title)
+            chosen = c;
+            provider.forget(asked(card));
+            load();
+            return;
+        }
+        String source = c.level().equals("find") ? Similar.KP : label(provider);
+        Similar.save(cardKey(), source, c);
+        if (clarified != null) Similar.save(asked(card).type() + "_" + asked(card).id(), source, c);
+        provider.forget(asked(card));
+        load();
+    }
+
+    // similars' "Show more": the next page joins the list (network: off the UI thread).
+    private void more() {
+        Online.Similars held = similars;
+        int mine = generation;
+        m.load(root, "similars more", () -> held.more().get(), next -> {
+            if (mine != generation || similars != held) return;
+            similars = next == null ? new Online.Similars(held.items(), null)
+                : new Online.Similars(Similar.merge(held.items(), next.items()), next.more());
+            fill(false);
+            if (next != null && similars.items().size() > held.items().size()) rows.getChildAt(held.items().size()).requestFocus();
+            else if (rows.getChildCount() > 0) rows.getChildAt(0).requestFocus();
+        }, () -> Toast.makeText(m, "Can't reach " + label(provider), Toast.LENGTH_SHORT).show());
+    }
+
+    // filter.onSearch: the typed title replaces the card's own for this screen (Activity.replace with clarification).
+    private void askQuery() {
+        android.widget.EditText input = new android.widget.EditText(m);
+        input.setSingleLine();
+        LinearLayout box = new LinearLayout(m);
+        box.setPadding(m.dp(24), m.dp(8), m.dp(24), 0);
+        box.addView(input, new LinearLayout.LayoutParams(-1, -2));
+        new android.app.AlertDialog.Builder(m).setTitle("Specify title").setView(box).setPositiveButton("OK", (d, w) -> {
+            String value = input.getText().toString().trim();
+            if (value.isEmpty() || !m.alive(root)) return;
+            clarified = value;
+            voice = "";
+            queryChip.setText(value);
+            load();
+        }).setNegativeButton("Cancel", null).show();
+    }
+
+    // contextmenu's hover:long, in the plugin's order: mark, unmark, unmark all, reset the time, reset it for all, copy link.
+    // Not ported: "Launch player" (this app always plays in DDD) and "Subscribe to translation" (Lampa's CUB call is not here).
+    // seen: this voice's hash (OnlineViewed.key).
+    private void actions(String seen, Online.Row row) {
+        List<String[]> items = new ArrayList<>();
+        List<Runnable> acts = new ArrayList<>();
+        items.add(new String[] {"Flag", null});
+        acts.add(() -> m.kept(VIEWED).edit().putBoolean(seen, true).apply());
+        items.add(new String[] {"Uncheck", null});
+        acts.add(() -> m.kept(VIEWED).edit().remove(seen).apply());
+        items.add(new String[] {"Uncheck all", null});
+        acts.add(() -> {
+            android.content.SharedPreferences.Editor e = m.kept(VIEWED).edit();
+            for (OnlineList.Group g : groups) e.remove(OnlineViewed.key(Timeline.original(film), season, episode, g.voice()));
+            e.apply();
+        });
+        if (!m.kids) { // Timeline.update(0): one point shared by every voice, taken back at the worker too (History's Mark unwatched)
+            items.add(new String[] {"Reset timecode", null});
+            String key = Timeline.key(film, season, episode);
+            Runnable reset = () -> m.historyScreen.historyChange("/mine/unwatch", ("{\"hashes\":" + new org.json.JSONArray(List.of(key)) + "}")
+                .getBytes(java.nio.charset.StandardCharsets.UTF_8), -1, List.of(key));
+            acts.add(reset);
+            items.add(new String[] {"Reset timecode for all", null}); // every voice here shares the one point
+            acts.add(reset);
+        }
+        items.add(new String[] {"Copy link", null});
+        acts.add(() -> copyLink(row));
+        sheet("Action", items, -1, i -> {
+            acts.get(i).run();
+            FilmPage.remarkView(rows);
+        });
+    }
+
+    // copylink: the row's link, a choice among its qualities (selectQuality, "Links") when it has them, to the clipboard.
+    private void copyLink(Online.Row row) {
+        Online.Provider p = provider;
+        m.async(() -> {
+            String url = null;
+            List<Online.Track> qualities = List.of();
+            try {
+                synchronized (p) {
+                    url = p.link(row);
+                    qualities = new ArrayList<>(p.qualities(row));
+                }
+            } catch (Throwable e) {
+                Log.w(Main.TAG, "copy link " + row.name(), e);
+            }
+            String got = url;
+            List<Online.Track> q = qualities;
+            m.ui.post(() -> {
+                if (got == null || got.isEmpty()) {
+                    String why = p.problem();
+                    Toast.makeText(m, why != null ? why : "Can't get the link. Try another one.", Toast.LENGTH_LONG).show();
+                } else if (q.isEmpty()) {
+                    copy(got);
+                } else {
+                    List<String[]> items = new ArrayList<>();
+                    for (Online.Track t : q) items.add(new String[] {t.label(), null});
+                    sheet("Links", items, -1, i -> copy(q.get(i).url()));
+                }
+            });
+        });
+    }
+
+    private void copy(String text) {
+        try {
+            ((android.content.ClipboardManager) m.getSystemService(Context.CLIPBOARD_SERVICE))
+                .setPrimaryClip(android.content.ClipData.newPlainText("", text));
+            Toast.makeText(m, "Link copied to clipboard", Toast.LENGTH_SHORT).show();
+        } catch (RuntimeException e) {
+            Toast.makeText(m, "Error copying link", Toast.LENGTH_SHORT).show();
+        }
+    }
+
     // How far in the film or episode is (Lampa keeps one point for all voices), 0: not started.
     private int percent() {
         Timeline.Point at = m.marks.get(Timeline.key(film, season, episode));
@@ -302,8 +473,8 @@ final class OnlinePicker extends Main.Part {
 
     // .online: a dark card (30 %), the play circle, the title 1.6 em, the info line under it; the progress line along
     // the bottom edge; under focus a 2.3 dp white outline instead of a fill.
-    private View row(String title, String info, int percent, View.OnClickListener act) {
-        Line r = new Line(m, m.dp, percent);
+    private View row(String title, String info, View icon, IntSupplier percent, BooleanSupplier viewed, View.OnClickListener act, Runnable hold) {
+        Line r = new Line(m, m.dp, percent.getAsInt());
         r.setGravity(Gravity.CENTER_VERTICAL);
         r.setPadding(m.dp(EM * 1.2f), m.dp(EM * 1.2f), m.dp(EM * 1.2f), m.dp(EM * 1.2f));
         StateListDrawable bg = new StateListDrawable();
@@ -312,8 +483,14 @@ final class OnlinePicker extends Main.Part {
         r.setBackground(bg);
         r.setFocusable(true);
         r.setOnClickListener(act);
-        r.setTag((Runnable) () -> { // remark(): DDD's or the worker's point came while the list is open
-            r.percent = percent();
+        if (hold != null) r.setOnLongClickListener(v -> {
+            hold.run();
+            return true;
+        });
+        TextView star = m.ux.text("★", 20, 0xffffffff); // .torrent-item__viewed: the voice was played
+        r.setTag((Runnable) () -> { // remark(): DDD's or the worker's point came while the list is open; a mark changed
+            r.percent = percent.getAsInt();
+            star.setVisibility(viewed.getAsBoolean() ? View.VISIBLE : View.GONE);
             r.invalidate();
         });
         // .online.focus: the card widens 0.8 em each side (margin -0.8 em) and its text keeps its place (padding 1.8 em)
@@ -326,7 +503,7 @@ final class OnlinePicker extends Main.Part {
             v.setPadding(pad, m.dp(EM * 1.2f), pad, m.dp(EM * 1.2f));
             v.setLayoutParams(l);
         });
-        r.addView(new Play(m), new LinearLayout.LayoutParams(m.dp(EM * 2.4f), m.dp(EM * 2.4f)));
+        r.addView(icon, new LinearLayout.LayoutParams(m.dp(EM * 2.4f), m.dp(EM * 2.4f)));
         LinearLayout words = new LinearLayout(m);
         words.setOrientation(LinearLayout.VERTICAL);
         words.setPadding(m.dp(EM * 0.8f), 0, 0, 0);
@@ -340,6 +517,8 @@ final class OnlinePicker extends Main.Part {
         i.setPadding(0, m.dp(4), 0, 0);
         words.addView(i);
         r.addView(words, new LinearLayout.LayoutParams(0, -2, 1));
+        r.addView(star, new LinearLayout.LayoutParams(-2, -2));
+        star.setVisibility(viewed.getAsBoolean() ? View.VISIBLE : View.GONE);
         LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-1, -2);
         lp.bottomMargin = m.dp(EM);
         r.setLayoutParams(lp);
@@ -387,6 +566,26 @@ final class OnlinePicker extends Main.Part {
             paint.setStrokeWidth(2.4f * s);
             cv.drawCircle(10 * s, 10 * s, 7 * s, paint);
             cv.drawLine(15.5f * s, 15.5f * s, 21 * s, 21 * s, paint);
+        }
+    }
+
+    // online_mod_folder's icon: a white folder (its 128 x 112 SVG), the title a similars list item.
+    private static final class Folder extends View {
+        private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
+
+        Folder(Context c) {
+            super(c);
+        }
+
+        @Override
+        protected void onDraw(Canvas cv) {
+            float s = getWidth() / 128f, t = (getHeight() - 112 * s) / 2;
+            paint.setColor(0xffffffff);
+            cv.drawRoundRect(0, t + 20 * s, 128 * s, t + 112 * s, 13 * s, 13 * s, paint);
+            paint.setColor(0x3bffffff);
+            cv.drawRoundRect(30 * s, t, 98 * s, t + 26 * s, 8 * s, 8 * s, paint);
+            paint.setColor(0x82ffffff);
+            cv.drawRoundRect(11 * s, t + 8 * s, 117 * s, t + 84 * s, 13 * s, 13 * s, paint);
         }
     }
 
@@ -596,7 +795,7 @@ final class OnlinePicker extends Main.Part {
         return it;
     }
 
-    // Continue: the balancer's rows again, the voice played last (the first when it is gone), at the best quality.
+    // Continue: the balancer's rows again, the voice played last (the first when it is gone), at the saved quality (getDefaultQuality).
     void replay(Film f, Home.Card c, int season, int episode, String provider, String voice, View level) {
         Online.Provider p = Online.all().stream().filter(x -> x.name().equals(provider)).findFirst().orElse(null);
         if (p == null || m.asking) return;
@@ -617,13 +816,49 @@ final class OnlinePicker extends Main.Part {
                     return;
                 }
                 OnlineList.Group g = found.stream().filter(x -> x.voice().equals(voice)).findFirst().orElse(found.get(0));
-                link(OnlineList.pick(g, ""), g.rows(), p, f, c, season, episode, level);
+                link(OnlineList.pick(g, m.kept("online").getString("quality", "")), g.rows(), p, f, c, season, episode, level);
             });
         });
     }
 
+    // What one row's link gave, read right after p.link(row) (valid only until the next link on that provider).
+    private record Resolved(String url, Map<String, String> headers, List<Online.Track> qualities, List<Online.Track> subs,
+                            String key, String voiceover, String skips) {}
+
+    private static final long SKIPS_MS = 4000; // animeSkip.prepare: the skip lookups of the whole playlist wait 4 s at most
+    private static final long ITEM_MS = 15000; // resolveLazyPlaylist: an item that takes longer is dropped
+
+    // The plugin's getStream for one item, whole under the provider's lock (its reads are good only until its next link).
+    // null: no link. skipMs: what the skip lookups have used of their 4 s.
+    private static Resolved resolve(Online.Provider p, Online.Row row, Film f, Home.Card c, int season, int episode, long[] skipMs) {
+        synchronized (p) {
+            String url = p.link(row);
+            if (url == null || url.isEmpty()) return null;
+            // link() has signed it: what its requests need (the row's own, while the provider has none)
+            Map<String, String> signed = p.headers(row);
+            Map<String, String> h = signed != null && !signed.isEmpty() ? signed : row.headers();
+            List<Online.Track> subs = p.subtitles(row);
+            String key = p.itemKey(row), voiceover = p.voiceoverPath(row), skips = "";
+            if (skipMs[0] < SKIPS_MS) {
+                long t0 = System.currentTimeMillis();
+                try {
+                    skips = OnlineSkips.entry(f, c, season, episode, p, row);
+                    String shown = skips.replaceAll("\\?[^\"]*", ""); // queries cut: they may carry tokens
+                    Log.i(Main.TAG, "skips " + p.name() + " e" + episode + ": " + shown.substring(0, Math.min(200, shown.length())));
+                } catch (RuntimeException e) {
+                    Log.w(Main.TAG, "skips " + row.name(), e);
+                }
+                skipMs[0] += System.currentTimeMillis() - t0;
+            }
+            return new Resolved(url, h == null ? Map.of() : h, new ArrayList<>(p.qualities(row)), subs, key == null ? "" : key,
+                voiceover == null ? "" : voiceover, skips == null ? "" : skips);
+        }
+    }
+
     // OK: the balancer's link, asked off the UI thread (a chain of two requests at it), then DDD through
     // Playback.startPlayer, the source list's own path. m.asking: a second OK meanwhile starts nothing.
+    // A series' episode gets the season's others too, as the plugin's playWithoutPreroll: each resolved in order
+    // (resolveLazyPlaylist: 120 at most, 15 s each, one that fails is dropped), the voice's row of every episode.
     void link(Online.Row r, List<Online.Row> voiceRows, Online.Provider p, Film f, Home.Card c, int season, int episode, View level) {
         if (m.asking) {
             Toast.makeText(m, "Still getting the link…", Toast.LENGTH_SHORT).show();
@@ -631,64 +866,131 @@ final class OnlinePicker extends Main.Part {
         }
         m.asking = true;
         Toast.makeText(m, "Getting the link…", Toast.LENGTH_SHORT).show();
+        // The press writes history and the resume record, before the link is asked (Lampa.Favorite.add('history') in hover:enter)
+        m.addHistory(c);
+        // Continue plays it again (Playback.play routes the "online:" hash to replay)
+        m.kept("last").edit().putString(Timeline.card(c), new Timeline.Last(season, episode,
+            Playback.ONLINE + p.name(), -1, r.voice() == null ? "" : r.voice()).save()).apply();
+        String quality = m.kept("online").getString("quality", "");
+        String voice = r.voice() == null ? "" : r.voice();
+        int count = 0; // the season's episodes: a film and Kids mode play one item
+        if (season > 0 && !m.kids) for (Film.Season s : f.episodes()) if (s.number() == season) count = s.episodes();
+        int total = count;
+        TextView[] say = new TextView[1]; // the loading layer's text (resolveLazyPlaylist.update)
+        View[] layer = new View[1];
+        AtomicBoolean cancelled = new AtomicBoolean(); // Lampa.Loading.start(cb): Back sets it, the item in flight finishes, the rest is dropped
+        String seen = OnlineViewed.key(Timeline.original(f), season, episode, voice);
+        boolean own = f == film && c == card; // this screen's list: its clarified title is what the other episodes are found by
+        Film askF = own ? asked(f) : f;
+        Home.Card askC = own ? asked(c) : c;
         m.async(() -> {
-            String url;
-            Map<String, String> h = Map.of();
-            List<Online.Track> subs = List.of();
+            long[] skipMs = {0};
+            Resolved first = null;
             try {
-                url = p.link(r);
-                if (url != null && !url.isEmpty()) {
-                    // link() has signed it: what its requests need (the row's own, while the provider has none)
-                    Map<String, String> signed = p.headers(r);
-                    h = signed != null && !signed.isEmpty() ? signed : r.headers();
-                    if (h == null) h = Map.of();
-                    // The player's quality menu (the plugin's X-DDD-Quality): the provider's list, else the voice's other
-                    // rows' links (a row a quality). Not through the proxy: its rows share one signed session, one link each.
-                    List<Online.Track> qs = new ArrayList<>(p.qualities(r));
-                    if (qs.isEmpty() && !PlayProxy.owns(url) && voiceRows.size() > 1) {
-                        qs.add(new Online.Track(r.quality(), url));
-                        for (Online.Row o : voiceRows.subList(0, Math.min(voiceRows.size(), 8))) {
-                            if (o == r || qs.stream().anyMatch(t -> t.label().equals(o.quality()))) continue;
-                            String u = p.link(o);
-                            if (u != null && !u.isEmpty()) qs.add(new Online.Track(o.quality(), u));
-                        }
-                        qs.sort((a, b) -> Integer.compare(OnlineList.number(b.label()), OnlineList.number(a.label())));
-                    }
-                    String menu = DddExtras.qualityJson(qs, url);
-                    h = DddExtras.withQuality(h, menu);
-                    subs = p.subtitles(r);
-                    Log.i(Main.TAG, label(p) + " link: " + qs.size() + " qualities" + (menu == null ? " (no menu)" : "") + ", "
-                        + subs.size() + " subtitles");
-                }
+                first = resolve(p, r, f, c, season, episode, skipMs);
             } catch (Throwable e) { // an Error must still reach the ui.post that clears asking
                 Log.w(Main.TAG, "link " + r.name(), e);
-                url = null;
             }
-            String got = url;
+            if (first != null) m.ui.post(() -> { // getStream's callback marks the voice viewed, as playWithoutPreroll starts
+                m.kept(VIEWED).edit().putBoolean(seen, true).apply();
+                if (rows != null && m.alive(root)) FilmPage.remarkView(rows);
+            });
+            List<Integer> plan = first == null || total < 2 ? List.of() : OnlineList.playlist(total, episode);
+            if (plan.size() > 1) m.ui.post(() -> { // Lampa.Loading.start: a layer with the count; Back is its cancel
+                FrameLayout shade = new FrameLayout(m);
+                shade.setBackgroundColor(0x8c000000);
+                TextView t = say[0] = m.ux.text("Preparing playlist: 0 / " + (plan.size() - 1), 20, 0xffffffff);
+                shade.addView(t, new FrameLayout.LayoutParams(-2, -2, Gravity.CENTER));
+                m.showOverlay(shade, new FrameLayout.LayoutParams(-1, -1), () -> cancelled.set(true));
+                layer[0] = shade;
+            });
+            List<Resolved> out = new ArrayList<>();
+            List<Integer> numbers = new ArrayList<>();
+            if (first != null && plan.size() < 2) {
+                out.add(first);
+                numbers.add(episode);
+            }
+            int limit = plan.size() - 1, done = 0;
+            boolean gone = false;
+            for (int n : plan) {
+                if (n == episode) {
+                    out.add(first);
+                    numbers.add(n);
+                    continue;
+                }
+                if (gone && n > episode) break; // the voice has no later episode: the list ends there
+                if (cancelled.get()) break; // next(): cancelled, finish with what is resolved
+                int d = done;
+                m.ui.post(() -> { // update(): "Preparing playlist: 3 / 120"
+                    if (say[0] != null) say[0].setText("Preparing playlist: " + d + " / " + limit);
+                });
+                AtomicBoolean missing = new AtomicBoolean();
+                FutureTask<Resolved> task = new FutureTask<>(() -> {
+                    synchronized (p) {
+                        for (OnlineList.Group g : OnlineList.group(p.find(askF, askC, season, n))) {
+                            if (g.voice().equals(voice)) return resolve(p, OnlineList.pick(g, quality), f, c, season, n, skipMs);
+                        }
+                    }
+                    missing.set(true);
+                    return null;
+                });
+                Main.thread("playlist", task);
+                try {
+                    Resolved x = task.get(ITEM_MS, TimeUnit.MILLISECONDS);
+                    if (x != null) {
+                        out.add(x);
+                        numbers.add(n);
+                    }
+                } catch (TimeoutException e) {
+                    task.cancel(true);
+                } catch (Exception e) { // the item failed: dropped, the list goes on
+                    Log.w(Main.TAG, "playlist " + n, e);
+                }
+                if (missing.get() && n > episode) gone = true;
+                done++;
+            }
             String why = p.problem();
-            Map<String, String> headers = h;
-            List<Online.Track> subtitles = subs;
+            Resolved head = first;
             m.ui.post(() -> {
                 m.asking = false; // Back or Home meanwhile: cleared anyway, the app isn't stuck on it
-                if (got == null || got.isEmpty()) {
+                if (layer[0] != null && m.overlay == layer[0]) m.closeOverlay();
+                if (head == null) {
                     Toast.makeText(m, why != null ? why : "Can't get the link. Try another one.", Toast.LENGTH_LONG).show();
                     if (p == provider && p.check() != null && m.alive(level)) load(); // the list again says so, with the check's button
                     return;
                 }
                 if (m.stopped || !m.alive(level)) return;
-                m.addHistory(c);
-                // Continue plays it again (Playback.play routes the "online:" hash to replay)
-                m.kept("last").edit().putString(Timeline.card(c), new Timeline.Last(season, episode,
-                    Playback.ONLINE + p.name(), -1, r.voice() == null ? "" : r.voice()).save()).apply();
-                // The film's or episode's mark, as a list's: DDD starts from where it stopped
+                List<DddExtras.Item> items = new ArrayList<>();
+                for (int i = 0; i < out.size(); i++) {
+                    Resolved x = out.get(i);
+                    Timeline.Point at = m.marks.get(Timeline.key(f, season, numbers.get(i)));
+                    // prepare: a list of more than 30 sends no {url} to an external player
+                    String seg = total > 30 && !x.skips().isEmpty() ? OnlineSkips.withoutUrls(x.skips()) : x.skips();
+                    items.add(new DddExtras.Item(x.url(), x.qualities(), at == null ? 0 : Timeline.resumeMs(at.time(), at.percent()),
+                        x.key(), seg));
+                }
+                int at = numbers.indexOf(episode);
+                Map<String, String> headers = DddExtras.headers(head.headers(), items, at, head.voiceover());
+                Log.i(Main.TAG, label(p) + " link: " + head.qualities().size() + " qualities, " + head.subs().size()
+                    + " subtitles, " + out.size() + " items");
                 String key = Timeline.key(f, season, episode);
-                Timeline.Point at = m.marks.get(key);
                 String title = f.heading(season, episode);
-                m.playback.startPlayer(got, title, Sources.audio(m.langs()),
-                    new Timeline.Playing(key, Timeline.card(c), season, episode,
-                        at == null ? 0 : Timeline.startMs(at.time(), at.percent())),
-                    new String[] {title}, new String[0], new String[0], Map.of(), null, headers, subtitles,
-                    c.backdrop().isEmpty() ? "" : Main.TILE + c.backdrop());
+                boolean list = out.size() > 1;
+                List<Timeline.Episode> playlist = new ArrayList<>();
+                List<List<Online.Track>> subs = new ArrayList<>();
+                String[] titles = list ? new String[out.size()] : new String[] {title};
+                for (int i = 0; list && i < out.size(); i++) {
+                    int n = numbers.get(i);
+                    playlist.add(new Timeline.Episode(season, n, Timeline.key(f, season, n), voice, out.get(i).url()));
+                    subs.add(out.get(i).subs());
+                    titles[i] = f.heading(season, n);
+                }
+                String[] blank = new String[titles.length];
+                java.util.Arrays.fill(blank, "");
+                m.playback.startPlayer(head.url(), title, Sources.audio(m.langs()),
+                    new Timeline.Playing(key, Timeline.card(c), season, episode, items.get(at).positionMs(), playlist),
+                    titles, blank, blank, Map.of(), null, headers, head.subs(),
+                    c.backdrop().isEmpty() ? "" : Main.TILE + c.backdrop(), subs);
             });
         });
     }

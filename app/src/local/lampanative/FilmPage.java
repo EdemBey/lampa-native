@@ -252,7 +252,7 @@ final class FilmPage extends Main.Part {
         };
         if (watchable) {
             Sources.Source[] best = new Sources.Source[1]; // ▶ Play's release, once the first sources are read
-            Runnable episodes = () -> new Episodes(m, f, c, Timeline.resume(f.episodes(), (s, e) -> m.marks.get(Timeline.key(f, s, e)))).show();
+            Runnable episodes = () -> new Episodes(m, f, c, Timeline.resume(f.episodes(), (s, e) -> m.marks.get(Timeline.key(f, s, e)), last(c))).show();
             TextView watch = cardUi.compact(m.ux.button(picks || m.kids && !series ? "▶  Play" : "▶  Watch", v -> {
                 if (series) episodes.run();
                 else if (best[0] != null) m.playback.play(f, c, 0, 0, best[0].hash(), best[0].fileIdx(), best[0].title(), Ui.levelOf(column));
@@ -713,7 +713,10 @@ final class FilmPage extends Main.Part {
             Timeline.Last last = last(c);
             int[] to = Timeline.continueTo(series, f, m.marks::get, last);
             if (to == null) return; // hidden meanwhile
-            if (Timeline.replays(last, to)) {
+            // an online source goes on in the same source and voice on the next episode too (the plugin's «Продолжить»);
+            // a TorBox release is found again in that episode's list
+            boolean online = last != null && last.hash() != null && last.hash().startsWith(Playback.ONLINE);
+            if (Timeline.replays(last, to) || online) {
                 m.playback.play(f, c, to[0], to[1], last.hash(), last.fileIdx(), last.name(), Ui.levelOf(column));
             } else {
                 reopen(f, c, to[0], to[1], last != null ? last.hash() : null, true);

@@ -183,4 +183,24 @@ class KodikRowsTest {
             .put("480", new JSONArray().put(new JSONObject().put("src", "content://x/y")));
         assert KodikRows.qualities(links).isEmpty();
     }
+
+    // A candidate named like an alternative title, not like the single original, is the card.
+    void testPickByAnAlternativeTitle() {
+        JSONArray all = new JSONArray("[{\"id\":\"movie-9-x\",\"kinopoisk_id\":\"9\",\"title\":\"Вымысел\",\"title_orig\":\"Made Up\",\"other_title\":\"\",\"year\":2010}]");
+        assert KodikRows.pick(all, "", 0, List.of("Nope"), "Нет", 2010).media() == null;
+        assert KodikRows.pick(all, "", 0, List.of("Nope", "Made Up"), "Нет", 2010).media() != null;
+    }
+
+    void testSkipIds() {
+        List<JSONObject> its = new java.util.ArrayList<>();
+        JSONArray all = new JSONArray(SERIES);
+        for (int i = 0; i < all.length(); i++) its.add(all.optJSONObject(i));
+        List<Online.Row> rows = KodikRows.rows(its.subList(0, 3), 1, 2, "Тест");
+        java.util.Map<String, OnlineSkips.Ids> ids = KodikRows.idsOf(its, rows);
+        assert rows.size() == 1 && ids.size() == 1;
+        OnlineSkips.Ids id = ids.get(rows.get(0).url());
+        assert id.shikimori().equals("900") && id.mal().isEmpty() && id.voice().equals("AniLibria"); // skipOf: shikimori, malId '', kodik_voice
+        List<Online.Row> film = KodikRows.rows(new java.util.ArrayList<>(List.of(new JSONArray(MOVIES).optJSONObject(0))), 0, 0, "Фильм");
+        assert KodikRows.idsOf(its, film).isEmpty(); // a link no element has
+    }
 }

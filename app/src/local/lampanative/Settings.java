@@ -67,7 +67,9 @@ final class Settings extends Main.Part {
     static final String[][] FOLDERS = {
         {"Interface", "Drawing", "Appearance", "Snow", "Garland", "Stats overlay"},
         {"Player", "Play picks", "Audio languages"},
-        {"Sources", "HDrezka", "Filmix", "TorBox", "Worker"},
+        {"Sources", "HDrezka", "Mirror for HDrezka", "Cookie for HDrezka", "Show Premium voices", "Fix video stream for HDrezka",
+            "Proxy video stream (Ukr)", "Proxy server for HDrezka (Ukr)", "Prefer stream over HTTP", "Prefer MP4 stream",
+            "Cookie for FanSerials", "Fill cookie for FanSerials", "Filmix", "TorBox", "Worker"},
         {"Account", "CUB account", "Profile"},
         {"Other", "Speed test", "About", "Kids mode", "Country"}};
     String sheetPage; // the folder the sheet shows, null: the tab's rows (all of them)
@@ -179,6 +181,42 @@ final class Settings extends Main.Part {
                     });
                 } else askRezka();
             });
+        // HDrezka's other settings (rezka2.initSettings): mirror, cookie, premium voices, the stream's host. The plugin's proxy
+        // switches (online_mod_proxy_rezka2*) are not here: the app has no proxy of the plugin's kind.
+        setting(list, help, "Mirror for HDrezka", Rezka.mirror().isEmpty() ? "Not specified" : Rezka.mirror(), "",
+            v -> askRezkaText("Mirror for HDrezka", Rezka.mirror(), Rezka::setMirror));
+        setting(list, help, "Cookie for HDrezka", Rezka.cookie().isEmpty() ? "Not specified" : "Set", "",
+            v -> askRezkaText("Cookie for HDrezka", Rezka.cookie(), Rezka::setCookie));
+        for (String[] f : new String[][] {{"Show Premium voices", "rezka_show_premium"}, {"Fix video stream for HDrezka", "rezka_fix_stream"},
+            {"Proxy video stream (Ukr)", "rezka_stream_proxy"}}) {
+            setting(list, help, f[0], m.settings().getBoolean(f[1], false) ? "On" : "Off", "", v -> {
+                m.settings().edit().putBoolean(f[1], !m.settings().getBoolean(f[1], false)).apply();
+                settingsAgain();
+            });
+        }
+        setting(list, help, "Proxy server for HDrezka (Ukr)", m.settings().getString("rezka_prx_ukr", "prx.ukrtelcdn.net"), "", v -> {
+            String[] hosts = {"prx.ukrtelcdn.net", "prx-cogent.ukrtelcdn.net", "prx2-cogent.ukrtelcdn.net", "prx3-cogent.ukrtelcdn.net",
+                "prx4-cogent.ukrtelcdn.net", "prx-ams.ukrtelcdn.net", "prx2-ams.ukrtelcdn.net"};
+            new AlertDialog.Builder(m).setTitle("Proxy server for HDrezka (Ukr)").setItems(hosts, (d, i) -> {
+                m.settings().edit().putString("rezka_prx_ukr", hosts[i]).apply();
+                settingsAgain();
+            }).show();
+        });
+        // The plugin's general settings (initSettings): the stream's scheme and container. The others have no counterpart here
+        // (full episode title, last balancer, proxy, secret password: see PLUGIN_PARITY.md #20).
+        for (String[] f : new String[][] {{"Prefer stream over HTTP", "prefer_http", "0"}, {"Prefer MP4 stream", "prefer_mp4", "1"}}) {
+            boolean on = m.settings().getBoolean(f[1], f[2].equals("1"));
+            setting(list, help, f[0], on ? "On" : "Off", "", v -> {
+                m.settings().edit().putBoolean(f[1], !on).apply();
+                settingsAgain();
+            });
+        }
+        // The cookie FanCDN plays with (online_mod_fancdn_cookie) and the plugin's login that fills it: the login and
+        // password are asked in a dialog and not kept (online_mod_fancdn_name / _password are not rows).
+        String fanCookie = m.settings().getString("fancdn_cookie", "");
+        setting(list, help, "Cookie for FanSerials", fanCookie.isEmpty() ? "Not specified" : "Set", "",
+            v -> askRezkaText("Cookie for FanSerials", fanCookie, t -> m.settings().edit().putString("fancdn_cookie", t.trim()).apply()));
+        setting(list, help, "Fill cookie for FanSerials", "", "The site's login and password are asked and sent once, not stored.", v -> askFanCdn());
         setting(list, help, "Filmix", Filmix.status(), "The Filmix account its sources play with; without one they play at "
             + "480p. The token is sent without encryption: the service only speaks plain http. "
             + "OK adds a device by a code, or a token, or signs out.", v -> {
@@ -399,6 +437,46 @@ final class Settings extends Main.Part {
                     settingsAgain();
                 });
             });
+        }).setNegativeButton("Cancel", null).show();
+    }
+
+    // Fill cookie for FanSerials: login and password in a dialog, as askRezka; only the cookie the site gives is kept.
+    private void askFanCdn() {
+        LinearLayout box = new LinearLayout(m);
+        box.setOrientation(LinearLayout.VERTICAL);
+        box.setPadding(m.dp(24), m.dp(8), m.dp(24), 0);
+        EditText login = new EditText(m);
+        login.setSingleLine();
+        login.setHint("Login");
+        login.setInputType(InputType.TYPE_CLASS_TEXT);
+        EditText pass = new EditText(m);
+        pass.setSingleLine();
+        pass.setHint("Password");
+        pass.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_PASSWORD);
+        box.addView(login, new LinearLayout.LayoutParams(-1, -2));
+        box.addView(pass, new LinearLayout.LayoutParams(-1, -2));
+        new AlertDialog.Builder(m).setTitle("Fill cookie for FanSerials").setView(box).setPositiveButton("Sign in", (d, w) -> {
+            String l = login.getText().toString().trim();
+            String p = pass.getText().toString();
+            if (l.isEmpty() || p.isEmpty()) return;
+            m.async(() -> {
+                String error = FanCdn.fillCookie(l, p);
+                m.ui.post(() -> {
+                    Toast.makeText(m, error == null ? "Cookie for FanSerials filled" : error, Toast.LENGTH_LONG).show();
+                    settingsAgain();
+                });
+            });
+        }).setNegativeButton("Cancel", null).show();
+    }
+
+    // One text of HDrezka's settings in a dialog (the system keyboard); OK keeps it, empty clears it.
+    private void askRezkaText(String title, String current, Consumer<String> keep) {
+        EditText input = new EditText(m);
+        input.setSingleLine();
+        input.setText(current);
+        new AlertDialog.Builder(m).setTitle(title).setView(input).setPositiveButton("OK", (d, w) -> {
+            keep.accept(input.getText().toString());
+            settingsAgain();
         }).setNegativeButton("Cancel", null).show();
     }
 

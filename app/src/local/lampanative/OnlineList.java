@@ -33,7 +33,8 @@ final class OnlineList {
     static int number(String quality) {
         if (quality == null) return -1;
         Matcher m = NUMBER.matcher(quality);
-        return m.find() ? Integer.parseInt(m.group()) : "4K".equalsIgnoreCase(quality.trim()) ? 2160 : -1;
+        return m.find() ? Integer.parseInt(m.group()) : "4K".equalsIgnoreCase(quality.trim()) ? 2160
+            : "2K".equalsIgnoreCase(quality.trim()) ? 1440 : -1; // getDefaultQuality's ladder names both
     }
 
     // Every quality the rows name once, the best first.
@@ -44,17 +45,36 @@ final class OnlineList {
         return out;
     }
 
-    // The voice's row for a wanted quality ("" auto: the best): that quality, else the best below it, else the lowest
-    // above (Lampa's default quality is a ceiling, not a demand).
+    // The voice's row for a wanted quality: that quality, else the best below it, else the lowest above (getDefaultQuality's walk:
+    // Lampa's default quality is a ceiling, not a demand). "" (never chosen) is the plugin's unset default: 1080, and
+    // 2160 on Alloha (getDefaultQuality(..., '2160')); "1080p Ultra" ranks above "1080p" as in its ladder.
     static Online.Row pick(Group g, String wanted) {
         List<Online.Row> rows = new ArrayList<>(g.rows());
-        rows.sort((a, b) -> Integer.compare(number(b.quality()), number(a.quality())));
-        if (wanted == null || wanted.isEmpty()) return rows.get(0);
-        for (Online.Row r : rows) if (r.quality().equals(wanted)) return r;
-        int ceiling = number(wanted);
+        rows.sort((a, b) -> Integer.compare(rank(b.quality()), rank(a.quality())));
+        boolean unset = wanted == null || wanted.isEmpty();
+        if (!unset) for (Online.Row r : rows) if (r.quality().equals(wanted)) return r;
+        int ceiling = unset ? "Alloha".equals(rows.get(0).provider()) ? 2160 : 1080 : number(wanted);
         for (Online.Row r : rows) if (number(r.quality()) <= ceiling) return r;
         return rows.get(rows.size() - 1);
     }
+
+    private static int rank(String quality) {
+        return number(quality) * 2 + (quality != null && quality.contains("Ultra") ? 1 : 0);
+    }
+
+    // The episodes of a season's playlist, as the plugin builds it: every episode of the voice's list in order, the pressed one
+    // first of the player (resolveLazyPlaylist: the other items resolved in order, the first 120 only).
+    static List<Integer> playlist(int count, int pressed) {
+        List<Integer> out = new ArrayList<>();
+        int others = 0;
+        for (int e = 1; e <= count; e++) {
+            if (e != pressed && others++ >= PLAYLIST_MAX) continue;
+            out.add(e);
+        }
+        return out;
+    }
+
+    static final int PLAYLIST_MAX = 120; // resolveLazyPlaylist: Math.min(lazy.length, 120)
 
     // "360p ~ 1080p": the lowest and the best of what the voice has (qualities() is best first); one: itself; none: "".
     static String range(List<String> qualities) {

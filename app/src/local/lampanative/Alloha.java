@@ -1,6 +1,7 @@
 package local.lampanative;
 
 import android.content.Context;
+import android.content.SharedPreferences;
 import android.util.Log;
 import java.io.IOException;
 import java.io.InputStream;
@@ -9,6 +10,7 @@ import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.security.SecureRandom;
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
@@ -31,6 +33,7 @@ import okhttp3.Response;
 import okhttp3.WebSocket;
 import okhttp3.WebSocketListener;
 import org.json.JSONArray;
+import org.json.JSONException;
 import org.json.JSONObject;
 
 /**
@@ -66,6 +69,7 @@ final class Alloha implements Online.Provider {
     // player's playlist sits in and the one a refresh moved it to, and a recovery arriving while another runs.
     private static final Map<String, String> PAGES = new ConcurrentHashMap<>();    // episode key -> player page
     private static final Map<String, String> WANT = new ConcurrentHashMap<>();     // episode key -> quality asked
+    private static final Map<String, String> AUDIO = new ConcurrentHashMap<>();    // episode key -> voice the player switched to
     private static final Map<String, String> ORIGINS = new ConcurrentHashMap<>();  // episode key -> playlist's dir
     private static final Map<String, String> MOVES = new ConcurrentHashMap<>();    // episode key -> dir after refresh
     private static final Map<String, Long> RECOVERED = new ConcurrentHashMap<>();  // episode key -> quiet until
@@ -101,7 +105,35 @@ final class Alloha implements Online.Provider {
     private Alloha() {}
 
     static void install(Context c) {
+        pages = c.getSharedPreferences("alloha_pages", Context.MODE_PRIVATE);
         Online.register(new Alloha());
+    }
+
+    // The pages of the last episodes handed out, kept in the app's private preferences (never logged: the query carries the
+    // token), so after the process is started again the player's /hls, /seg and /voiceovers still find the page by key
+    // and the ladder signs the episode again, as alloha.mjs's url parameter lets it.
+    private static volatile SharedPreferences pages;
+    private static final int PERSISTED = 20;
+
+    private static synchronized void remember(String key, String src) {
+        if (src.equals(PAGES.put(key, src)) || pages == null) return;
+        List<String> order = new ArrayList<>(List.of(pages.getString("order", "").split("\n")));
+        order.remove(key);
+        order.remove("");
+        order.add(key);
+        SharedPreferences.Editor e = pages.edit().putString("p." + key, src);
+        while (order.size() > PERSISTED) e.remove("p." + order.remove(0));
+        e.putString("order", String.join("\n", order)).apply();
+    }
+
+    private static String page(String key) {
+        String src = PAGES.get(key);
+        SharedPreferences p = pages;
+        if (src == null && p != null && key != null) {
+            src = p.getString("p." + key, null);
+            if (src != null) PAGES.put(key, src);
+        }
+        return src;
     }
 
     @Override
@@ -168,6 +200,17 @@ final class Alloha implements Online.Provider {
         return List.of();
     }
 
+    // What the plugin keeps while the page is open (alloha: the players answer's iframe, then only filtred()): the card's
+    // translations {name, quality, iframe}; a find for another episode or season only puts the episode into each iframe.
+    // TitleKept: 10 minutes, 8 titles. Nothing found and every failure are not kept (the next find asks again); the
+    // iframe's token is the page's own, and the signed session (INFOS) is another cache with its own life.
+    private static final TitleKept<List<String[]>> TRANSLATIONS = new TitleKept<>();
+
+    @Override
+    public void forget(Home.Card card) {
+        TRANSLATIONS.forget(TitleKept.key(card));
+    }
+
     // The balancer's own list for the film: one row per translation, its page the link is asked of. The Kinopoisk id
     // first, the IMDb id when the answer holds no Alloha player (the plugin's alloha search, online_mod.js ~16113).
     @Override
@@ -175,37 +218,14 @@ final class Alloha implements Online.Provider {
         String title = film.name();
         List<Online.Row> rows = new ArrayList<>();
         try {
-            int year = CdnVideoHubRows.year(card.year());
-            int kp = KpId.resolve(card.type(), card.id(), film.name(), film.original(), year, film.imdb());
-            String query = AllohaApi.query(kp, film.imdb());
-            if (query.isEmpty()) return rows;
-            Map<String, String> h = browser("same-origin", "empty", "cors");
-            h.put("Accept", "application/json, text/plain, */*");
-            h.put("Referer", PARENT + "/");
-            Answer a = get(API + query, h);
-            if (a.code() != 200) {
-                Log.w(Main.TAG, "alloha: search HTTP " + a.code() + " for " + title);
-                return rows;
+            String key = TitleKept.key(card);
+            TitleKept.Held<List<String[]>> held = TRANSLATIONS.get(key);
+            List<String[]> found = held == null ? search(film, card) : held.data();
+            if (held == null && !found.isEmpty()) {
+                TRANSLATIONS.put(key, new TitleKept.Held<>(found, null, null, false, null), TitleKept.LIFE);
             }
-            String again = AllohaApi.hasPlayer(a.body()) ? "" : AllohaApi.again(kp, film.imdb());
-            if (!again.isEmpty()) {
-                a = get(API + again, h);
-                if (a.code() != 200) return rows;
-            }
-            JSONArray data = new JSONObject(a.body()).optJSONArray("data");
-            if (data == null) return rows;
-            for (int i = 0; i < data.length(); i++) {
-                JSONObject player = data.optJSONObject(i);
-                if (player == null || !"Alloha".equals(player.optString("type"))) continue;
-                JSONArray translations = player.optJSONArray("translations");
-                if (translations == null) continue;
-                for (int j = 0; j < translations.length(); j++) {
-                    JSONObject t = translations.optJSONObject(j);
-                    String page = t == null ? "" : t.optString("iframeUrl");
-                    if (!page.startsWith("http")) continue;
-                    rows.add(new Online.Row(name(), title, t.optString("name"), t.optString("quality"), "", "",
-                        AllohaSign.withEpisode(page, season, episode), Map.of()));
-                }
+            for (String[] t : found) {
+                rows.add(new Online.Row(name(), title, t[0], t[1], "", "", AllohaSign.withEpisode(t[2], season, episode), Map.of()));
             }
             Log.i(Main.TAG, "alloha: " + rows.size() + " rows for " + title);
         } catch (Exception e) {
@@ -213,6 +233,41 @@ final class Alloha implements Online.Provider {
             rows.clear();
         }
         return rows;
+    }
+
+    // The players API for the card (one request, a second by the IMDb id when the first holds no Alloha player).
+    private static List<String[]> search(Film film, Home.Card card) throws Exception {
+        String title = film.name();
+        List<String[]> found = new ArrayList<>();
+        int year = CdnVideoHubRows.year(card.year());
+        int kp = KpId.resolve(card.type(), card.id(), film.name(), film.original(), year, film.imdb());
+        String query = AllohaApi.query(kp, film.imdb());
+        if (query.isEmpty()) return found;
+        Map<String, String> h = browser("same-origin", "empty", "cors");
+        h.put("Accept", "application/json, text/plain, */*");
+        h.put("Referer", PARENT + "/");
+        Answer a = get(API + query, h);
+        if (a.code() != 200) {
+            Log.w(Main.TAG, "alloha: search HTTP " + a.code() + " for " + title);
+            return found;
+        }
+        String again = AllohaApi.hasPlayer(a.body()) ? "" : AllohaApi.again(kp, film.imdb());
+        if (!again.isEmpty()) {
+            a = get(API + again, h);
+            if (a.code() != 200) return found;
+        }
+        JSONArray data = new JSONObject(a.body()).optJSONArray("data");
+        for (int i = 0; data != null && i < data.length(); i++) {
+            JSONObject player = data.optJSONObject(i);
+            if (player == null || !"Alloha".equals(player.optString("type"))) continue;
+            JSONArray translations = player.optJSONArray("translations");
+            for (int j = 0; translations != null && j < translations.length(); j++) {
+                JSONObject t = translations.optJSONObject(j);
+                String page = t == null ? "" : t.optString("iframeUrl");
+                if (page.startsWith("http")) found.add(new String[] {t.optString("name"), t.optString("quality"), page});
+            }
+        }
+        return found;
     }
 
     // The row's link: the episode signed once and handed to the app's own proxy, which signs each segment as it asks
@@ -229,9 +284,14 @@ final class Alloha implements Online.Provider {
                 + src.replaceAll("\\?.*", "")); // the query carries the tokens
             return null;
         }
-        PAGES.put(key, src); // the proxy asks by key alone, and the page is what a re-resolve needs
+        remember(key, src); // the proxy asks by key alone, and the page is what a re-resolve needs
+        // A playlist's other episodes: the plugin's /qualities answers a fixed list without a resolve ("a resolve here would
+        // cost a /bnsi per episode"); the episode resolves when the player loads it (playlist()). OnlinePicker runs those
+        // on its "playlist" thread, after the picked episode's own link (the plugin's /subs resolve).
+        if ("playlist".equals(Thread.currentThread().getName())) return PlayProxy.hls(key, "");
         try {
-            Info info = prepared(src);
+            // Resolve only: prepared() would close the socket of the episode playing (one at a time); playlist() opens it.
+            Info info = info(src);
             String label = quality(info.qualities);
             if (label == null) {
                 IOException none = new IOException("bnsi: 404 without hlsSource");
@@ -254,8 +314,13 @@ final class Alloha implements Online.Provider {
         String src = row == null ? "" : row.page().isEmpty() ? row.url() : row.page();
         Info info = INFOS.get(AllohaSign.episodeKey(src));
         List<Online.Track> out = new ArrayList<>();
-        if (info == null) return out;
-        List<String> labels = new ArrayList<>(info.qualities.keySet());
+        List<String> labels = info == null ? List.of() : new ArrayList<>(info.qualities.keySet());
+        // A playlist's other episodes: /qualities without real=1 (alloha.mjs QUALITIES), the plugin dropping 1440 and 2160
+        // where the voice has no uhd mark (getStream); the player falls back in pickQuality for one the episode lacks.
+        if (info == null && "playlist".equals(Thread.currentThread().getName()) && AllohaApi.isAllowedIframe(src)) {
+            labels = uhd(src) ? List.of("360", "480", "720", "1080", "1440", "2160") : List.of("360", "480", "720", "1080");
+        }
+        labels = new ArrayList<>(labels);
         labels.sort((a, b) -> Integer.compare(digits(b), digits(a)));
         for (String label : labels) {
             String url = PlayProxy.hls(AllohaSign.episodeKey(src), label);
@@ -264,19 +329,100 @@ final class Alloha implements Online.Provider {
         return out;
     }
 
-    // The episode's subtitle tracks through the proxy's own /sub.vtt route (the player runs on this device).
+    // qWatch's /qualities?real=1 of the plugin: the best resolution the voice really lists (the resolve is kept for the
+    // play), 0 when it cannot be had; allohaBest drops 1440 and 2160 without the uhd mark.
+    public int best(Online.Row row) {
+        String src = row == null ? "" : row.page().isEmpty() ? row.url() : row.page();
+        if (!src.startsWith("http") || !AllohaApi.isAllowedIframe(src)) return 0;
+        try {
+            int max = 0;
+            Info info = info(src);
+            boolean uhd = uhd(src);
+            for (String label : info.qualities.keySet()) {
+                int n = digits(label);
+                if (n > max && (uhd || n != 2160 && n != 1440)) max = n;
+            }
+            return max;
+        } catch (Exception e) {
+            Log.w(Main.TAG, "alloha: qualities " + e.getMessage());
+            return 0;
+        }
+    }
+
+    // The labels the pressed episode listed: a playlist's other episodes reuse them (subsFor(elem, external && element)).
+    private static volatile List<String> PRESSED = List.of();
+
+    // The episode's subtitle tracks through the proxy's own /sub.vtt route (the player runs on this device). Forced ones go
+    // last: ExoPlayer turns on the first sideloaded track, and Alloha lists a forced one (signs only) first.
     @Override
     public List<Online.Track> subtitles(Online.Row row) {
         String src = row == null ? "" : row.page().isEmpty() ? row.url() : row.page();
         Info info = INFOS.get(AllohaSign.episodeKey(src));
         String base = PlayProxy.address();
         List<Online.Track> out = new ArrayList<>();
-        if (info == null || base == null || !AllohaApi.isAllowedIframe(src)) return out;
-        for (AllohaSign.Subtitle t : info.subtitles) {
-            out.add(new Online.Track(t.label(), base + "/sub.vtt?url=" + HlsRewrite.encode(src) + "&label="
-                + HlsRewrite.encode(t.label())));
+        boolean other = "playlist".equals(Thread.currentThread().getName());
+        if (base == null || !AllohaApi.isAllowedIframe(src)) return out;
+        List<String> labels = new ArrayList<>();
+        if (other) {
+            labels.addAll(PRESSED);
+        } else if (info != null) {
+            for (AllohaSign.Subtitle t : info.subtitles) labels.add(t.label());
+            labels.sort(Comparator.comparing(l -> l.toLowerCase(Locale.ROOT).contains("forced")));
+            PRESSED = List.copyOf(labels);
+        }
+        for (String label : labels) {
+            out.add(new Online.Track(label, base + "/sub.vtt?url=" + HlsRewrite.encode(src) + "&label=" + HlsRewrite.encode(label)));
         }
         return out;
+    }
+
+    // The row's own skip marks as an X-DDD-Segments entry: alloha_skips of the plugin (~16359) handed over as {url}, here
+    // inline {segments} (DDD reads both; the marks are already in the resolve, so no /skips route and no second fetch).
+    @Override
+    public String skips(Online.Row row) {
+        Info info = infoOf(row);
+        try {
+            if (info != null) return AllohaVoices.segments(info.skips);
+            // Not resolved (a playlist's later episode): the plugin's alloha_skips (~16359), the player asks /skips itself.
+            String src = row == null ? "" : row.page().isEmpty() ? row.url() : row.page();
+            String base = PlayProxy.address();
+            return base == null || !AllohaApi.isAllowedIframe(src) ? ""
+                : new JSONObject().put("url", base + "/skips?url=" + HlsRewrite.encode(src)).toString();
+        } catch (JSONException e) {
+            return "";
+        }
+    }
+
+    // first.voiceoverPath of the plugin (~16664): DDD asks the item's own address with this path (PlayProxy /voiceovers).
+    @Override
+    public String voiceoverPath(Online.Row row) {
+        return infoOf(row) == null ? "" : "/voiceovers";
+    }
+
+    private static Info infoOf(Online.Row row) {
+        String src = row == null ? "" : row.page().isEmpty() ? row.url() : row.page();
+        return INFOS.get(AllohaSign.episodeKey(src));
+    }
+
+    static boolean known(String key) {
+        return page(key) != null;
+    }
+
+    // /voiceovers of alloha.mjs (PlayProxy asks it): the episode's tracks as streams of this proxy. The row's own track
+    // keeps the plain address link() gave, so the player finds the quality it plays in the list.
+    static String voiceovers(String key, String audio) throws Exception {
+        String src = key == null ? null : page(key);
+        if (src == null) throw new IOException("proxy: unknown episode");
+        Info info = info(src);
+        AllohaSign.Source own = AllohaVoices.chosen(info.sources, info.audio);
+        AllohaSign.Source now = audio == null || audio.isEmpty() ? own : AllohaVoices.chosen(info.sources, audio);
+        return AllohaVoices.voiceovers(info.sources, now, (s, q) -> PlayProxy.hls(key, q, s == own ? "" : s.label()));
+    }
+
+    // The qualities of the voice the player switched to (alloha.mjs sourceFor); without one, the row's own.
+    private static Map<String, String> qualitiesOf(Info info, String audio) {
+        AllohaSign.Source s = AllohaVoices.pick(info.sources, audio);
+        return s == null ? info.qualities : s.qualities();
     }
 
     private static int digits(String label) {
@@ -406,15 +552,17 @@ final class Alloha implements Online.Provider {
 
     // The episode's playlist for the player: the asked quality (or the best it lists), the master and then its first
     // variant, and every URI made absolute — PlayProxy knows no other address to resolve them against.
-    static String playlist(String key, String quality) throws Exception {
-        String src = key == null ? null : PAGES.get(key);
+    static String playlist(String key, String quality, String audio) throws Exception {
+        String src = key == null ? null : page(key);
         if (src == null) throw new IOException("proxy: unknown episode");
         Info info = prepared(src);
-        String label = info.qualities.containsKey(quality) ? quality : quality(info.qualities);
+        AUDIO.put(key, audio == null ? "" : audio);
+        Map<String, String> qualities = qualitiesOf(info, audio);
+        String label = qualities.containsKey(quality) ? quality : quality(qualities);
         if (label == null) throw new IOException("bnsi: 404 without hlsSource");
         WANT.put(key, label);
         info.q = label;
-        String url = info.qualities.get(label);
+        String url = qualities.get(label);
         String masterUrl = url;
         Answer a = signed(key, url);
         if (a.code() != 200) throw new IOException("master HTTP " + a.code() + " " + a.header("x-vd"));
@@ -509,18 +657,19 @@ final class Alloha implements Online.Provider {
             INFOS.remove(key, info);
             close(info);
         }
-        String src = PAGES.get(key);
+        String src = page(key);
         if (src == null) throw new IOException("proxy: unknown episode");
         Info next = prepared(src); // also opens the socket: without its edge hash the master gets a 401
         String want = WANT.get(key);
-        String label = want != null && next.qualities.containsKey(want) ? want : quality(next.qualities);
+        Map<String, String> qualities = qualitiesOf(next, AUDIO.get(key)); // the voice the player holds, not the row's
+        String label = want != null && qualities.containsKey(want) ? want : quality(qualities);
         next.q = label;
         if (blocked && info != null) { // refreshEpisode in alloha.mjs: the position and bytes carry over to the new session
             next.pos = info.pos;
             next.reportedPos = info.reportedPos;
             next.bytes.set(info.bytes.get());
         }
-        String url = label == null ? null : next.qualities.get(label);
+        String url = label == null ? null : qualities.get(label);
         if (url != null) {
             try {
                 Answer a = get(url, headersFor(key));
@@ -542,7 +691,7 @@ final class Alloha implements Online.Provider {
     // The episode's key; its page is remembered, as the recovery needs it by key alone.
     static String key(String src) {
         String key = AllohaSign.episodeKey(src);
-        PAGES.put(key, src);
+        remember(key, src);
         return key;
     }
 
@@ -670,6 +819,7 @@ final class Alloha implements Online.Provider {
         if (id.isEmpty() || id.equals("0")) id = active == null ? "" : active.optString("id_file");
         if (id.isEmpty()) throw new IOException("player page: no id");
         String kind = "trailer".equals(fileList.optString("type")) ? "trailers" : "movies";
+        markUhd(fileList, src);
         Map<String, String> bnsiHeaders = browser("same-origin", "empty", "cors");
         bnsiHeaders.put("Content-Type", FORM);
         bnsiHeaders.put("X-Requested-With", "XMLHttpRequest");
@@ -686,34 +836,20 @@ final class Alloha implements Online.Provider {
         } catch (Exception e) {
             throw new IOException("bnsi HTTP " + answer.code());
         }
-        // hlsSource: one entry per audio track, each with its qualities; the row's voice is the page's active one, so
-        // the richest entry is its own track and the others are the film's default.
-        JSONObject richest = null;
-        String audio = null;
-        int count = 0;
+        // alloha.mjs: the track bnsi marks default (else the first) is the row's voice; the page already turned the asked
+        // translation into active.id, and every track of the file is listed beside it.
         JSONArray sources = bnsi.optJSONArray("hlsSource");
-        for (int i = 0; sources != null && i < sources.length(); i++) {
-            JSONObject source = sources.optJSONObject(i);
-            JSONObject qualities = source == null ? null : source.optJSONObject("quality");
-            if (qualities != null && qualities.length() > count) {
-                richest = qualities;
-                audio = source.optString("label", "").isEmpty() ? null : source.optString("label", "");
-                count = qualities.length();
-            }
-        }
-        if (richest == null) throw new IOException("bnsi: " + answer.code() + " without hlsSource");
+        List<AllohaSign.Source> listed = AllohaApi.sources(sources);
+        AllohaSign.Source own = AllohaVoices.chosen(listed, null);
+        if (own == null) throw new IOException("bnsi: " + answer.code() + " without hlsSource");
+        String audio = own.label();
         String pnr = bnsi.optString("pnr");
         String pnk = bnsi.optString("pnk");
         // Without its websocket session Alloha hands out links the CDN will not decrypt.
         if (pnr.isEmpty() || pnk.isEmpty()) throw new IOException("bnsi: no websocket session");
         Info info = new Info(src, origin, id, kind, pnr, pnk, audio);
-        for (java.util.Iterator<String> it = richest.keys(); it.hasNext(); ) {
-            String label = it.next();
-            String url = richest.optString(label, "").split(" or ")[0].trim();
-            if (!url.isEmpty()) info.qualities.put(label, url);
-        }
-        if (info.qualities.isEmpty()) throw new IOException("bnsi: " + answer.code() + " without hlsSource");
-        info.sources = AllohaApi.sources(sources);
+        info.qualities.putAll(own.qualities());
+        info.sources = listed;
         info.subtitles = AllohaApi.subtitles(bnsi.optJSONArray("tracks"));
         Object skipTime = bnsi.opt("skipTime"); // String(bnsi.skipTime || '')
         boolean none = skipTime == null || skipTime == JSONObject.NULL || Boolean.FALSE.equals(skipTime)
@@ -722,6 +858,42 @@ final class Alloha implements Online.Provider {
         info.guard = signGuard(src, origin, id);
         info.q = quality(info.qualities); // playlist() names the quality really played; the socket opens before it
         return info;
+    }
+
+    // The player page's fileList.all is the plugin's extract.pl.all: serial all[season][episode][voice id], film
+    // all[type][voice name][quality], each a media with id_translation and the uhd mark. The marks of every episode and voice
+    // are kept by episodeKey, so a playlist's other episodes know theirs before they resolve.
+    // shortcut: kept for the process's life, a few hundred booleans per title; drop with the title if it ever grows.
+    private static final Map<String, Boolean> UHD = new ConcurrentHashMap<>();
+
+    private static void markUhd(JSONObject fileList, String src) {
+        JSONObject all = fileList.optJSONObject("all");
+        boolean serial = "serial".equals(fileList.optString("type"));
+        String base = src.replaceAll("&(translation|season|episode|audio)=[^&]*", "");
+        for (java.util.Iterator<String> a = all == null ? java.util.Collections.emptyIterator() : all.keys(); a.hasNext(); ) {
+            String top = a.next();
+            JSONObject mid = all.optJSONObject(top);
+            for (java.util.Iterator<String> b = mid == null ? java.util.Collections.emptyIterator() : mid.keys(); b.hasNext(); ) {
+                String second = b.next();
+                JSONObject leaf = mid.optJSONObject(second);
+                for (java.util.Iterator<String> c = leaf == null ? java.util.Collections.emptyIterator() : leaf.keys(); c.hasNext(); ) {
+                    String third = c.next();
+                    JSONObject media = leaf.optJSONObject(third);
+                    if (media == null) continue;
+                    Object mark = media.opt("uhd");
+                    boolean uhd = Boolean.TRUE.equals(mark) || mark instanceof Number n && n.doubleValue() != 0
+                        || mark instanceof String t && !t.isEmpty() && !t.equals("0") && !t.equals("false");
+                    String key = AllohaSign.episodeKey(base + "&translation=" + media.optString("id_translation")
+                        + (serial ? "&season=" + top + "&episode=" + second : ""));
+                    UHD.merge(key, uhd, Boolean::logicalOr);
+                }
+            }
+        }
+    }
+
+    // The plugin's gate (getStream, allohaBest): 1440 and 2160 only where Alloha marks the voice or episode uhd.
+    private static boolean uhd(String src) {
+        return Boolean.TRUE.equals(UHD.get(AllohaSign.episodeKey(src)));
     }
 
     // The guard token: /sarn hands out a nonce and a challenge, /vorf takes a proof of them with the fingerprint.
@@ -916,6 +1088,7 @@ final class Alloha implements Online.Provider {
         // after a long pause the proxy finds the page by key to resolve the episode again; they are only capped.
         AllohaSign.cap(PAGES, KEPT);
         AllohaSign.cap(WANT, KEPT);
+        AllohaSign.cap(AUDIO, KEPT);
         for (Map<String, String> m : List.of(ORIGINS, MOVES)) {
             m.keySet().removeIf(k -> !INFOS.containsKey(k) && !PENDING.containsKey(k) && !RECOVERIES.containsKey(k)
                 && !REFRESHES.containsKey(k));

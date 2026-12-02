@@ -25,6 +25,8 @@ final class KpKeyLoader extends Main.Part implements Kodik.Keys {
     static final Spec RATING = new Spec("ratings", PLUGIN_URL, 200 * 1024, "kp_key_plugin", PluginKeys::ratingKpKey); // ~100 KB
     static final Spec KODIK = new Spec("kodik", "https://edembey.github.io/lampa-torbox/plugin/online_mod.js", 2 * 1024 * 1024,
         "kodik_token_plugin", PluginKeys::kodikToken); // ~1 MB
+    // The Kinopoisk retry's proxy and second key (KpRetry): "host key" in one value, from the same plugin as KODIK.
+    static final Spec KP_RETRY = new Spec("kp retry", KODIK.url(), KODIK.maxSize(), "kp_retry_plugin", PluginKeys::kpRetry);
     // Lampa's published app (the file the web Lampa itself loads; the source repo is not public), ~2.5 MB.
     static final Spec TMDB = new Spec("tmdb", "https://raw.githubusercontent.com/yumata/lampa/main/app.min.js",
         4 * 1024 * 1024, "tmdb_key_plugin", PluginKeys::tmdbKey);
@@ -40,6 +42,7 @@ final class KpKeyLoader extends Main.Part implements Kodik.Keys {
         // ExtraScores makes this one at start: the Kodik provider (a static, like Online's others) is given its own
         // loader here, as Main is not this file's to edit.
         Kodik.install(new KpKeyLoader(m, KODIK));
+        KpRetry.parts = new KpKeyLoader(m, KP_RETRY)::await;
         Workerless.install(new KpKeyLoader(m, TMDB));
         m.async(Workerless::key); // warm: a URL built on the UI thread (a person's page) reads the key from the preferences
     }

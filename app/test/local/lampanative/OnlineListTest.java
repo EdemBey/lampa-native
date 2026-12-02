@@ -44,4 +44,26 @@ class OnlineListTest {
         assert OnlineList.balancer("x", List.of()).isEmpty();
         assert OnlineList.episodeIn(7, 10) == 7 && OnlineList.episodeIn(7, 6) == 1 && OnlineList.episodeIn(0, 6) == 1;
     }
+
+    private static OnlineList.Group g(String provider, String... qs) {
+        List<Online.Row> rows = new java.util.ArrayList<>();
+        for (String q : qs) rows.add(new Online.Row(provider, "t", "v", q, "", "", "", Map.of()));
+        return new OnlineList.Group("v", rows);
+    }
+
+    void testUnsetQualityIsTheDefaultCap() {
+        assert OnlineList.pick(g("Kodik", "2160p", "1080p", "720p"), "").quality().equals("1080p") : "1080 ceiling when never chosen";
+        assert OnlineList.pick(g("Alloha", "2160p", "1080p", "720p"), "").quality().equals("2160p") : "Alloha passes 2160";
+        assert OnlineList.pick(g("Kodik", "2160p", "720p"), "").quality().equals("720p") : "walk down first";
+        assert OnlineList.pick(g("Kodik", "2160p", "1440p"), "").quality().equals("1440p") : "none below: the lowest above";
+        assert OnlineList.pick(g("Kodik", "1080p", "1080p Ultra"), "").quality().equals("1080p Ultra") : "Ultra first as the ladder";
+        assert OnlineList.number("2K") == 1440;
+    }
+
+    void testPlaylistEpisodes() {
+        assert OnlineList.playlist(5, 3).equals(List.of(1, 2, 3, 4, 5)) : "earlier ones too, the pressed at its place";
+        List<Integer> big = OnlineList.playlist(200, 150);
+        assert big.size() == 121 && big.get(0) == 1 && big.get(119) == 120 && big.get(120) == 150 : big;
+        assert OnlineList.playlist(1, 1).equals(List.of(1));
+    }
 }

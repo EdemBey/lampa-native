@@ -60,10 +60,68 @@ final class Filmix implements Online.Provider {
         return List.of();
     }
 
+    // What the plugin keeps after its search while the component is open: the post it settled on (every season and voice
+    // of it) and the list left to choose from (the settled replay's, once it ran). token: the account it was asked with;
+    // post null: nothing there. The per-request dev id is not kept: it names one request only.
+    private record Held(String token, JSONObject post, Online.Similars left, String problem) {}
+
+    // Per card, a few for five minutes (a failure for seconds): the post's links are the stream's own paths and the plugin
+    // asks for them afresh whenever its page opens, so they are not kept as long as HDrezka's page.
+    private static final long LIFE = 5 * 60_000L;
+    private static final TitleKeep<Held> HELD = new TitleKeep<>();
+
+    private static String key(Home.Card card) {
+        return card.type() + "_" + card.id();
+    }
+
+    private static Held kept(Home.Card card) {
+        Held h = HELD.get(key(card));
+        return h != null && h.token().equals(token()) ? h : null; // another account sees other qualities
+    }
+
+    private static void keep(Home.Card card, Held h) {
+        boolean good = h.post() != null && h.post().optJSONObject("player_links") != null || h.left() != null;
+        HELD.put(key(card), h, good ? LIFE : TitleKeep.SHORT);
+    }
+
+    // Reload, a picked or forgotten title: the next find searches again.
+    @Override
+    public void forget(Home.Card card) {
+        HELD.drop(key(card));
+    }
+
+    // The kept post serves every episode and season without a request (the plugin filters the one post it has); only the
+    // first find of a card runs the search, the saved choice's replay included, and leaves its final list with the post.
     @Override
     public List<Online.Row> find(Film film, Home.Card card, int season, int episode) {
-        problem = null;
-        List<Online.Row> rows = new ArrayList<>();
+        Held h = kept(card);
+        if (h != null) return serve(h, film, season, episode);
+        List<Online.Row> rows = Online.replay(this, film, card, season, episode);
+        Held now = kept(card);
+        if (now != null) keep(card, new Held(now.token(), now.post(), similars(), now.problem()));
+        return rows;
+    }
+
+    private List<Online.Row> serve(Held h, Film film, int season, int episode) {
+        problem = h.problem();
+        Online.leave(FilmixRows.NAME, h.left());
+        return h.post() == null ? new ArrayList<>() : FilmixRows.rows(h.post(), ceiling(h.token()), season, episode, film.name());
+    }
+
+    // pick: a title chosen from the list the search left (the plugin's find(data[0].id)): it replaces what is kept; null: search for it.
+    @Override
+    public List<Online.Row> find(Film film, Home.Card card, int season, int episode, Online.Candidate pick) {
+        Held h = pick == null ? kept(card) : null;
+        if (h == null) {
+            h = load(film, card, pick);
+            keep(card, h);
+        }
+        return serve(h, film, season, episode);
+    }
+
+    // The search and the post: the title-level requests, made once per card.
+    private Held load(Film film, Home.Card card, Online.Candidate pick) {
+        String token = token();
         try {
             int year = 0;
             try {
@@ -71,27 +129,38 @@ final class Filmix implements Online.Provider {
             } catch (RuntimeException e) {
                 // no year
             }
-            String token = token();
             String dev = randomHex();
-            String clean = FilmixRows.cleanTitle(film.name(), year);
-            List<String> originals = film.original() == null || film.original().isEmpty() ? List.of() : List.of(film.original());
-            JSONArray found = search(dev, token, clean);
-            int id = FilmixRows.pick(found, originals, film.name(), year);
-            if (id == 0) {
-                if (found.length() > 0) problem = FilmixRows.NO_MATCH;
-                return rows;
+            // online_mod.js filmix: select_title is the Russian title, orig_titles every alternative title + the originals
+            int id;
+            if (pick != null) {
+                id = (Integer) pick.data();
+            } else {
+                SearchTitles.Titles t = SearchTitles.of(card.type(), card.id(), film.name(), film.original());
+                String clean = FilmixRows.cleanTitle(t.shown(), year);
+                JSONArray found = search(dev, token, clean);
+                id = FilmixRows.pick(found, t.originals(), t.shown(), year);
+                SearchTitles.log("filmix: searched \"" + clean + "\", " + (id == 0 ? "none: " + found.length() + " candidates" : "picked " + label(found, id)));
+                if (id == 0) {
+                    // display(): the whole answer is the list to choose from (component.similars)
+                    if (found.length() == 0) return new Held(token, null, null, null);
+                    return new Held(token, null, new Online.Similars(FilmixRows.candidates(found), null), FilmixRows.NO_MATCH);
+                }
             }
-            int ceiling = ceiling(token);
             Net.Answer a = ask(FilmixRows.postUrl(dev, token, id), FilmixRows.APP_UA, false);
             if (a.code() >= 400) throw new IOException("HTTP " + a.code());
-            JSONObject post = new JSONObject(a.body());
-            rows = FilmixRows.rows(post, ceiling, season, episode, film.name());
-            if (rows.isEmpty() && FilmixRows.blockedPost(post)) problem = FilmixRows.BLOCKED;
+            SearchTitles.log("filmix: id " + id + " post kept");
+            return new Held(token, new JSONObject(a.body()), null, null);
         } catch (IOException | JSONException e) {
-            problem = FilmixRows.DOWN; // the page says so, no log here: nothing of the answer is worth keeping
-            rows.clear();
+            return new Held(token, null, null, FilmixRows.DOWN); // the page says so, no log here: nothing of the answer is worth keeping
         }
-        return rows;
+    }
+
+    private static String label(JSONArray found, int id) {
+        for (int i = 0; i < found.length(); i++) {
+            JSONObject c = found.optJSONObject(i);
+            if (c != null && c.optInt("id") == id) return "\"" + c.optString("title") + "\" " + c.optInt("year") + " id " + id;
+        }
+        return "id " + id;
     }
 
     // The app API first; when it errs or has nothing, the site's own suggestions (the plugin's siteSearch).
@@ -152,7 +221,7 @@ final class Filmix implements Online.Provider {
 
     @Override
     public String link(Online.Row row) {
-        return row.url().startsWith("https://") ? FilmixRows.link(row) : null;
+        return Prefs.playable(row.url()) ? FilmixRows.link(row) : null;
     }
 
     // ---- the account (settings: "Add Device to Filmix", "Add TOKEN from Filmix"); all off the UI thread ----

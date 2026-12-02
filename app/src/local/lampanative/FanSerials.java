@@ -19,6 +19,20 @@ final class FanSerials implements Online.Provider {
     private record Kept(List<Online.Track> qualities, List<Online.Track> subtitles) {}
     // Each asked video's qualities and subtitles (by the row's video id), for the player's menu.
     private static final Map<String, Kept> KEPT = new ConcurrentHashMap<>();
+    // The plugin reads the page once and filters its playerData per season, voice and episode: here 4 titles for 10
+    // minutes, a failure or an empty answer for 5 seconds. videos.php (the coded link) is asked fresh by every link().
+    private record Title(JSONObject data, String notice, String problem) {}
+    private static final TitleKeep<Title> TITLES = new TitleKeep<>();
+
+    private static String key(Home.Card card) {
+        return card.type() + "_" + card.id();
+    }
+
+    @Override
+    public void forget(Home.Card card) {
+        TITLES.drop(key(card));
+        KpId.forget(card.type(), card.id());
+    }
 
     @Override
     public String name() {
@@ -33,20 +47,28 @@ final class FanSerials implements Online.Provider {
 
     @Override
     public List<Online.Row> find(Film film, Home.Card card, int season, int episode) {
-        problem = null;
-        List<Online.Row> rows = new ArrayList<>();
+        Title t = TITLES.get(key(card));
+        if (t == null) {
+            t = load(film, card);
+            TITLES.put(key(card), t, t.problem() == null && t.data() != null ? TitleKeep.LIFE : TitleKeep.SHORT);
+        }
+        problem = t.problem();
+        List<Online.Row> rows = t.data() == null ? new ArrayList<>() : FanSerialsRows.rows(t.data(), season, episode, film.name());
+        if (t.problem() == null && rows.isEmpty()) problem = t.notice();
+        return rows;
+    }
+
+    private static Title load(Film film, Home.Card card) {
         int kp = KpId.resolve(card.type(), card.id(), film.name(), film.original(), CdnVideoHubRows.year(card.year()), film.imdb());
-        if (kp <= 0) return rows; // no sure Kinopoisk id: the balancer is asked by nothing else
+        if (kp <= 0) return new Title(null, null, null); // no sure Kinopoisk id: the balancer is asked by nothing else
         try {
             Net.Answer a = ask(FanSerialsRows.pageUrl("" + kp), true);
-            if (FanSerialsRows.notFound(a.code(), a.body())) return rows; // the plugin says nothing found
+            if (FanSerialsRows.notFound(a.code(), a.body())) return new Title(null, null, null); // the plugin says nothing found
             if (a.code() >= 400) throw new IOException("HTTP " + a.code());
-            rows = FanSerialsRows.rows(FanSerialsRows.playerData(a.body()), season, episode, film.name());
-            if (rows.isEmpty()) problem = FanSerialsRows.region(a.body());
+            return new Title(FanSerialsRows.playerData(a.body()), FanSerialsRows.region(a.body()), null);
         } catch (IOException e) {
-            problem = FanSerialsRows.DOWN;
+            return new Title(null, null, FanSerialsRows.DOWN);
         }
-        return rows;
     }
 
     private static Net.Answer ask(String url, boolean site) throws IOException {

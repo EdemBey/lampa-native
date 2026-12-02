@@ -52,7 +52,12 @@ class FilmixRowsTest {
     }
 
     void testPickFilmAndSeries() {
-        assert FilmixRows.pick(new JSONArray(SEARCH_INTERSTELLAR), List.of("Interstellar"), "Интерстеллар", 2014) == 81482;
+        // two 2014 posts hold the title (the film and "The Science of Interstellar"): not exactly one left, the plugin lists them
+        assert FilmixRows.pick(new JSONArray(SEARCH_INTERSTELLAR), List.of("Interstellar"), "Интерстеллар", 2014) == 0;
+        // the list is the whole answer in its order: id as the key, original title, year, the post to open
+        List<Online.Candidate> list = FilmixRows.candidates(new JSONArray(SEARCH_INTERSTELLAR));
+        assert list.size() == 3 && list.get(0).key().equals("81482") && list.get(0).original().equals("Interstellar")
+            && list.get(0).year().equals("2014") && list.get(0).level().equals("src") && list.get(2).data().equals(97838) : list;
         // two posts contain the title: the equal name and the year decide
         assert FilmixRows.pick(new JSONArray(SEARCH_BB), List.of("Breaking Bad"), "Во все тяжкие", 2008) == 7880;
         // the shown title alone matches three posts; the year picks the series, not the old film
@@ -65,13 +70,19 @@ class FilmixRowsTest {
     }
 
     void testPickNeedsOneCard() {
-        // two equal names, years 2025 and 2027 both within one of 2026: the plugin lists similars, the app none
+        // two equal names, years 2025 and 2027 both within one of 2026: the plugin lists similars
         String two = "[{\"id\":1,\"title\":\"Фильм\",\"original_title\":\"Film\",\"year\":2025},{\"id\":2,\"title\":\"Фильм\",\"original_title\":\"Film\",\"year\":2027}]";
         assert FilmixRows.pick(new JSONArray(two), List.of("Film"), "Фильм", 2026) == 0;
         assert FilmixRows.pick(new JSONArray(two), List.of("Film"), "Фильм", 2027) == 2; // the exact year narrows it to one
         // c.orig_title, when the answer has it, is the original name
         String o = "[{\"id\":3,\"title\":\"Фильм\",\"orig_title\":\"Film\",\"year\":2026}]";
         assert FilmixRows.pick(new JSONArray(o), List.of("Film"), "Другое", 2026) == 3;
+        // one card left but its name only contains the title: not sure, the plugin lists it instead of taking it
+        String part = "[{\"id\":4,\"title\":\"Фильм про войну\",\"original_title\":\"A Film\",\"year\":2026}]";
+        assert FilmixRows.pick(new JSONArray(part), List.of("Film"), "Фильм", 2026) == 0;
+        // a card with no year is not refused by it; one two years off is
+        String noYear = "[{\"id\":5,\"title\":\"Фильм\",\"original_title\":\"Film\"}]";
+        assert FilmixRows.pick(new JSONArray(noYear), List.of("Film"), "Фильм", 2026) == 5;
     }
 
     void testFilmRowsByTier() {
@@ -134,9 +145,18 @@ class FilmixRowsTest {
         assert FilmixRows.status(new JSONObject("{\"login\":\"b\"}")).equals("b - NO PRO");
     }
 
-    void testBlockedTitle() {
+    // checkAbuse() never runs (its proxy is empty): the stub is a row like any voice, titled by its translation.
+    void testBlockedTitleIsListedLikeAnyVoice() {
         JSONObject post = new JSONObject("{\"player_links\":{\"movie\":[{\"link\":\"https://x.example/s/HASH/abuse_1/a_[720,480].mp4\",\"translation\":\"Заблокировано правообладателем!\"}]}}");
-        assert FilmixRows.blockedPost(post) && FilmixRows.rows(post, 720, 0, 0, "x").isEmpty();
-        assert !FilmixRows.blockedPost(new JSONObject(FILM));
+        List<Online.Row> rows = FilmixRows.rows(post, 720, 0, 0, "x");
+        assert rows.size() == 1 && rows.get(0).voice().equals("Заблокировано правообладателем!") && rows.get(0).quality().equals("720p");
+        assert FilmixRows.link(rows.get(0)).endsWith("a_720.mp4");
+    }
+
+    // The plugin matches every alternative title: a name equal to one of them, not to the single original, is the card.
+    void testPickByAnAlternativeTitle() {
+        JSONArray found = new JSONArray("[{\"id\":501,\"title\":\"Вымышленный фильм\",\"original_title\":\"Made Up Film\",\"year\":2010}]");
+        assert FilmixRows.pick(found, List.of("Other Name"), "Не он", 2010) == 0;
+        assert FilmixRows.pick(found, List.of("Other Name", "Made Up Film"), "Не он", 2010) == 501;
     }
 }

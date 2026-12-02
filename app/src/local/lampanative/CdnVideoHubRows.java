@@ -139,8 +139,9 @@ final class CdnVideoHubRows {
         return out;
     }
 
-    // fixLinkProtocol: a "//host" link gets https.
+    // fixLinkProtocol(link, prefer_http, true).
     private static String https(String u) {
-        return u.startsWith("//") ? "https:" + u : u.startsWith("https://") ? u : "";
+        String f = Prefs.fix(u, Prefs.HTTP);
+        return Prefs.playable(f) ? f : "";
     }
 }

@@ -15,7 +15,7 @@ import android.os.IBinder;
 public final class PlayService extends Service {
     private static final String CHANNEL = "playing";
     // Set by start, cleared by stop: a start the system delivers with no playback on (process restart) ends itself.
-    private static volatile boolean on;
+    static volatile boolean on; // Main.endBehindPlayer reads it: the proxy must outlive the page
 
     static void start(Context c) {
         on = true;

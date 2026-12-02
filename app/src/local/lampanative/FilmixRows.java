@@ -27,7 +27,6 @@ final class FilmixRows {
     static final String ANON = "aaaabbbbccccddddeeeeffffaaaabbbb"; // the token of a device with no account
     static final int FREE = 480; // the plugin's quality ceiling until a profile says more (line 8099)
     static final String DOWN = "Filmix doesn't answer";
-    static final String BLOCKED = "Filmix: not available at the copyright holders' request";
     static final String NO_MATCH = "Filmix: no title there is the same as this one";
     static final String DEVICE_TEXT = "Enter it at " + SITE + "/consoles in your authorized account!";
     static final String NO_DEVICE = "Device not authorized";
@@ -115,8 +114,8 @@ final class FilmixRows {
     }
 
     // The plugin's display(): the cards that contain a title of the card (its original names, then the shown one),
-    // narrowed by the year (exact, else within one); a single sure one with an equal name and a year within one is
-    // the post. Otherwise see the end: no similars list in the app.
+    // narrowed by the year (exact, else within one); the post is taken only when exactly one card is left, sure, with a
+    // year within one (if both have one) and a name equal to a title of the card. Otherwise 0: candidates() is the list.
     static int pick(JSONArray items, List<String> originals, String title, int year) {
         List<JSONObject> cards = new ArrayList<>();
         for (int i = 0; items != null && i < items.length(); i++) if (items.optJSONObject(i) != null) cards.add(items.optJSONObject(i));
@@ -137,18 +136,26 @@ final class FilmixRows {
             if (tmp.isEmpty()) for (JSONObject c : cards) if (near(yearOf(c), year)) tmp.add(c);
             if (!tmp.isEmpty()) cards = tmp;
         }
-        // display() is sure only with one card left; with several the plugin lists similars for the user to pick and the
-        // app has none. It takes one only when exactly one card has an equal name and a year within one (what a user
-        // would pick at a glance); two such cards are a real choice: nothing (0).
-        if (!sure) return 0;
-        int id = 0;
-        for (JSONObject c : cards) {
-            boolean yearOk = year <= 0 || yearOf(c) <= 0 || near(yearOf(c), year);
-            if (!yearOk || !(has(names(c), originals, true) || has(names(c), shown, true))) continue;
-            if (id != 0) return 0;
-            id = c.optInt("id");
+        if (cards.size() != 1 || !sure) return 0;
+        JSONObject c = cards.get(0);
+        if (year > 0 && yearOf(c) > 0 && !near(yearOf(c), year)) return 0;
+        return has(names(c), originals, true) || has(names(c), shown, true) ? c.optInt("id") : 0;
+    }
+
+    // display(): every card of the answer, in its order, is a line of the list (component.similars): the post id is the key.
+    static List<Online.Candidate> candidates(JSONArray items) {
+        List<Online.Candidate> out = new ArrayList<>();
+        for (int i = 0; items != null && i < items.length(); i++) {
+            JSONObject c = items.optJSONObject(i);
+            if (c == null) continue;
+            String title = str(c, "title"), orig = names(c).get(1);
+            int y = yearOf(c);
+            JSONObject last = c.optJSONObject("last_episode");
+            String year = y > 0 ? String.valueOf(y) : "";
+            out.add(new Online.Candidate(title, orig, year, Similar.info(title, orig, last == null ? 0 : last.optInt("season"),
+                last == null ? 0 : last.optInt("episode")), Similar.key(String.valueOf(c.optInt("id")), title, year), "src", c.optInt("id")));
         }
-        return id;
+        return out;
     }
 
     // JS for..in over an object or an array: the keys in order.
@@ -175,7 +182,7 @@ final class FilmixRows {
 
     // A link as the plugin takes it: "//host/…" gets https.
     private static String https(String link) {
-        return link.startsWith("//") ? "https:" + link : link;
+        return Prefs.fix(link, Prefs.HTTP);
     }
 
     // The qualities at or under the ceiling, best first.
@@ -276,23 +283,10 @@ final class FilmixRows {
                 best = qs.get(0);
             }
             String voice = str(file, "translation");
-            if (blocked(file)) continue; // a stub video, not a film: the page says why
+            // checkAbuse() runs only with an abuse token and its proxy is empty (line 2416): the stub row is listed like any voice
             out.add(row(film, voice.isEmpty() ? film : voice, best, BRACKETED.matcher(url).replaceFirst("%s$1"), qs));
         }
         return out;
-    }
-
-    // The plugin's checkAbuse(): the translation the site gives a title taken down, its link an /abuse_ video.
-    static boolean blocked(JSONObject file) {
-        return "Заблокировано правообладателем!".equals(str(file, "translation")) && str(file, "link").contains("/abuse_");
-    }
-
-    // True when the post has such a stub among its movies.
-    static boolean blockedPost(JSONObject post) {
-        JSONObject links = post == null ? null : post.optJSONObject("player_links");
-        Object movie = links == null ? null : links.opt("movie");
-        for (String id : keys(movie)) if (child(movie, id) instanceof JSONObject f && blocked(f)) return true;
-        return false;
     }
 
     // The row's qualities, best first, each its own link (getFile): empty when the post named none.

@@ -29,7 +29,10 @@ final class FanSerialsRows {
     static final String DOWN = "FanSerials doesn't answer";
     static final String NO_LINK = "FanSerials: no link for this one";
     // The plugin's fixed strings (lines 10797-10800, 10883): the embed site, the key of the page's own host, and of the link.
-    static final String EMBED = "https:" + b64("Ly9tYWxzZWQuc2l0ZQ==") + "/";
+    // line 10803: the scheme follows prefer_http
+    static String embed() {
+        return (Prefs.http() ? "http:" : "https:") + b64("Ly9tYWxzZWQuc2l0ZQ==") + "/";
+    }
     private static final int[] HOST = {95, 57, 28, 42, 55, 125, 28, 124, 25, 93, 66, 41, 7, 46, 48, 49, 92, 33, 25, 64, 26, 33, 7, 40, 32, 33, 90, 63, 23, 27, 69, 56};
     private static final String HOST_KEY = b64("RnVja0Zhbg==");
     private static final String LINK_KEY = b64("eHUwdktUTDR3SkJ1VTJqNw==");
@@ -47,11 +50,11 @@ final class FanSerialsRows {
     }
 
     static String pageUrl(String kp) {
-        return EMBED + b64("bWV0Lw==") + kp;
+        return embed() + b64("bWV0Lw==") + kp;
     }
 
     static String videoUrl(String id) {
-        return EMBED + b64("dmlkZW9zLnBocA==") + "?id=" + id;
+        return embed() + b64("dmlkZW9zLnBocA==") + "?id=" + id;
     }
 
     // Utils.salt (line 2219): the password's JS 32-bit hash, spelled in ten letters.

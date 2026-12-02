@@ -7,6 +7,7 @@ import java.util.Map;
 import org.json.JSONArray;
 import org.json.JSONException;
 import org.json.JSONObject;
+import org.json.JSONTokener;
 
 /**
  * What the online plugin hands DDD besides the link, as it builds it (online_mod.js buildQualityList, attachQualityHeader):
@@ -52,5 +53,53 @@ final class DddExtras {
         Map<String, String> h = new LinkedHashMap<>(headers);
         h.put(QUALITY, json);
         return h;
+    }
+
+    /** One item of what DDD plays: its link, quality menu, resume ms (0 none), player key ("" none), skip entry ("" none). */
+    record Item(String url, List<Online.Track> qualities, long positionMs, String key, String segments) {}
+
+    static final String SOURCES = "X-DDD-Quality-Sources", KEYS = "X-DDD-Item-Keys", POSITIONS = "X-DDD-Positions",
+        SEGMENTS = "X-DDD-Segments", VOICEOVER = "X-DDD-Voiceover-Path";
+
+    // The headers startPlayer builds, in the plugin's order: the link's own (the first's), then X-DDD-Quality of the item that
+    // starts, X-DDD-Voiceover-Path, X-DDD-Segments by index, and for a playlist (more than one) X-DDD-Quality-Sources, then
+    // X-DDD-Item-Keys and X-DDD-Positions (attachResumeData; for one item too). Indexes count the items as DDD gets them.
+    static Map<String, String> headers(Map<String, String> base, List<Item> items, int first, String voiceover) {
+        Map<String, String> h = new LinkedHashMap<>(base);
+        String menu = qualityJson(items.get(first).qualities(), items.get(first).url());
+        if (menu != null) h.put(QUALITY, menu);
+        if (voiceover != null && !voiceover.isEmpty()) h.put(VOICEOVER, voiceover);
+        try {
+            JSONObject seg = new JSONObject(), src = new JSONObject(), keys = new JSONObject(), pos = new JSONObject();
+            for (int i = 0; i < items.size(); i++) {
+                Item it = items.get(i);
+                if (!it.segments().isEmpty()) {
+                    try { // an entry that is not JSON is none for that item
+                        Object v = new JSONTokener(it.segments()).nextValue();
+                        if (v instanceof JSONObject || v instanceof JSONArray) seg.put(String.valueOf(i), v);
+                    } catch (JSONException e) {
+                        // skipped
+                    }
+                }
+                String q = items.size() > 1 ? qualityJson(it.qualities(), it.url()) : null;
+                if (q != null) src.put(String.valueOf(i), new JSONArray(q));
+                if (!it.key().isEmpty()) keys.put(String.valueOf(i), it.key());
+                if (it.positionMs() > 0) pos.put(String.valueOf(i), it.positionMs());
+            }
+            if (seg.length() > 0) h.put(SEGMENTS, seg.toString());
+            if (src.length() > 0) h.put(SOURCES, src.toString());
+            if (keys.length() > 0) h.put(KEYS, keys.toString());
+            if (pos.length() > 0) h.put(POSITIONS, pos.toString());
+        } catch (JSONException e) {
+            throw new AssertionError(e); // strings, numbers and parsed JSON only
+        }
+        return h;
+    }
+
+    // sanitizePlaylist: subtitles of every item past ~200000 characters keep only the item that starts (the intent's ~1 MB).
+    static boolean dropsOtherSubs(List<List<Online.Track>> subs) {
+        long size = 0;
+        for (List<Online.Track> l : subs) for (Online.Track t : l) size += t.label().length() + t.url().length() + 24;
+        return size > 200000;
     }
 }

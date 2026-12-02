@@ -49,6 +49,17 @@ class PluginKeysTest {
         assert key.equals(PluginKeys.kodikToken(text));
     }
 
+    void testKpRetryTakesProxyAndTheKeyAfterIt() {
+        String direct = "madeup-direct-key", retry = "madeup-retry-key", password = "_retryPassword";
+        String text = "var kp_prox = 'https://proxy.example.test/';\n request.silent((u ? kp_prox : '') + url, ok, function () {\n"
+            + " request.silent(kp_prox + url, ok, fail, false, {headers: {\n 'X-API-KEY': Utils.decodeSecret([" + csv(encode(retry, password))
+            + "], atob('" + b64(password) + "'))}});\n}, false, {headers: {'X-API-KEY': Utils.decodeSecret([" + csv(encode(direct, password))
+            + "], atob('" + b64(password) + "'))}});";
+        assert "https://proxy.example.test/ madeup-retry-key".equals(PluginKeys.kpRetry(text));
+        assert PluginKeys.kpRetry("var kp_prox = 'https://p.test/';") == null;
+        assert PluginKeys.kpRetry(null) == null;
+    }
+
     void testPatternMissingReturnsNull() {
         assert PluginKeys.ratingKpKey("decodeSecret([1,2,3], atob('xx')) // no X-API-KEY here") == null;
         assert PluginKeys.kodikToken("var token = Utils.decodeSecret([1,2,3], atob('xx')); // a different provider entirely") == null;

@@ -11,6 +11,7 @@ import android.content.Intent;
 import android.content.SharedPreferences;
 import android.net.Uri;
 import android.os.Build;
+import android.os.Bundle;
 import android.util.Log;
 import android.view.View;
 import android.widget.Toast;
@@ -161,6 +162,14 @@ final class Playback extends Main.Part {
     void startPlayer(String url, String title, String audio, Timeline.Playing p, String[] titles,
                              String[] stills, String[] overviews, Map<String, String> skips, String film,
                              Map<String, String> headers, List<Online.Track> subs, String thumbnail) {
+        startPlayer(url, title, audio, p, titles, stills, overviews, skips, film, headers, subs, thumbnail, List.of());
+    }
+
+    // itemSubs: a playlist's subtitle files by item (video_list.subtitles, as the plugin's sanitizePlaylist sends them).
+    void startPlayer(String url, String title, String audio, Timeline.Playing p, String[] titles,
+                             String[] stills, String[] overviews, Map<String, String> skips, String film,
+                             Map<String, String> headers, List<Online.Track> subs, String thumbnail,
+                             List<List<Online.Track>> itemSubs) {
         Intent i = new Intent(Intent.ACTION_VIEW);
         i.setDataAndType(Uri.parse(url), "video/*");
         i.setPackage(DDD);
@@ -185,6 +194,20 @@ final class Playback extends Main.Part {
             // Our DDD fork: a button to skip each one's intro, recap or credits ("" for none)
             i.putExtra("video_list.segments", p.playlist().stream()
                 .map(e -> skips.getOrDefault(e.season() + ":" + e.episode(), "")).toArray(String[]::new));
+            if (!itemSubs.isEmpty()) {
+                boolean only = DddExtras.dropsOtherSubs(itemSubs);
+                ArrayList<Bundle> all = new ArrayList<>();
+                for (int n = 0; n < itemSubs.size(); n++) {
+                    List<Online.Track> l = only && !p.playlist().get(n).url().equals(url) ? List.of() : itemSubs.get(n);
+                    Bundle b = new Bundle();
+                    if (!l.isEmpty()) {
+                        b.putParcelableArray("uris", l.stream().map(t -> Uri.parse(t.url())).toArray(Uri[]::new));
+                        b.putStringArray("names", l.stream().map(t -> t.label().isEmpty() ? "Sub" : t.label()).toArray(String[]::new));
+                    }
+                    all.add(b);
+                }
+                i.putParcelableArrayListExtra("video_list.subtitles", all);
+            }
         } else if (skips.containsKey(p.season() + ":" + p.episode())) {
             i.putExtra("segments", skips.get(p.season() + ":" + p.episode()));
         }

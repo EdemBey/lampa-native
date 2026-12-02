@@ -64,8 +64,7 @@ final class AniLibriaRows {
 
     // The plugin's search(): the releases whose names contain a title of the card (its original names), then the shown
     // title, narrowed by the year (exact, else ±1); one that is left with an equal name and a year within one is the
-    // release. The plugin otherwise lists the "similar" ones for the user to choose; the app has no such list, so it
-    // gives none then (never a guess among several). year 0: unknown.
+    // release. Otherwise null: candidates() of the whole answer is what the plugin lists. year 0: unknown.
     static JSONObject pick(JSONArray items, List<String> originals, String title, int year) {
         List<JSONObject> cards = new ArrayList<>();
         for (int i = 0; items != null && i < items.length(); i++) if (items.optJSONObject(i) != null) cards.add(items.optJSONObject(i));
@@ -90,6 +89,23 @@ final class AniLibriaRows {
         JSONObject c = cards.get(0);
         boolean yearOk = year <= 0 || c.optInt("year") <= 0 || near(c.optInt("year"), year, 2);
         return yearOk && (equal(names(c), originals) || equal(names(c), shown)) ? c : null;
+    }
+
+    // display(): every release of the answer, in its order, is a line of the list: the release id is the key; the episode
+    // count is shown for what is not a movie.
+    static List<Online.Candidate> candidates(JSONArray items) {
+        List<Online.Candidate> out = new ArrayList<>();
+        for (int i = 0; items != null && i < items.length(); i++) {
+            JSONObject c = items.optJSONObject(i);
+            if (c == null) continue;
+            List<String> n = names(c); // english, main, alternative
+            JSONObject type = c.optJSONObject("type");
+            boolean movie = type != null && "MOVIE".equals(type.optString("value"));
+            String year = c.optInt("year") > 0 ? String.valueOf(c.optInt("year")) : "";
+            out.add(new Online.Candidate(n.get(1), n.get(0), year, Similar.info(n.get(1), n.get(0), 0, movie ? 0 : c.optInt("episodes_total")),
+                Similar.key(String.valueOf(c.optInt("id")), n.get(1), year), "src", c.optInt("id")));
+        }
+        return out;
     }
 
     // year within less than `gap` of the card's.

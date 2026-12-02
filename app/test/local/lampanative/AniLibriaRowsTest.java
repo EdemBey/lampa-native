@@ -82,4 +82,11 @@ class AniLibriaRowsTest {
         assert AniLibriaRows.blocked(new JSONObject("{\"is_blocked_by_copyrights\":true}")) == AniLibriaRows.BLOCKED_COPYRIGHT;
         assert AniLibriaRows.blocked(new JSONObject(BEBOP)) == null;
     }
+
+    // A release whose english name is an alternative title of the card, not its single original, is the release.
+    void testPickByAnAlternativeTitle() {
+        JSONArray items = new JSONArray("[{\"id\":7,\"year\":2020,\"name\":{\"main\":\"Вымысел\",\"english\":\"Made Up\",\"alternative\":null}}]");
+        assert AniLibriaRows.pick(items, List.of("Nope"), "Нет", 2020) == null;
+        assert AniLibriaRows.pick(items, List.of("Nope", "Made Up"), "Нет", 2020).optInt("id") == 7;
+    }
 }

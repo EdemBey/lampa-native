@@ -80,6 +80,11 @@ final class KpRatings {
         return false;
     }
 
+    private static boolean anyOf(JSONObject o, List<String> wants, boolean equal) {
+        for (String w : wants) if (has(w) && any(o, w, equal)) return true;
+        return false;
+    }
+
     // postprocess() of online_mod.js (line 19916): "1969-12-31" (a zero date) counts as none, and then the year field is read.
     private static int year(JSONObject c) {
         String start = c.opt("start_date") instanceof String s && !s.equals("1969-12-31") ? s : "";
@@ -92,14 +97,41 @@ final class KpRatings {
         return s != null && !s.isEmpty();
     }
 
-    // chooseFilm of the plugin: narrow by imdb id, original title, shown title and year, and take the one left only
-    // when it is sure (found by imdb id, or a title that equals and a year within one). 0: no answer, no rating.
     static int choose(JSONArray all, String imdb, String original, String title, int year) {
+        return choose(all, imdb, has(original) ? List.of(original) : List.of(), title, year);
+    }
+
+    /** What postprocess() makes of the answer: the id of the one sure film (0: none) and, when not sure, the list to choose from. */
+    record Decision(int id, List<Online.Candidate> left) {}
+
+    static int choose(JSONArray all, String imdb, List<String> originals, String title, int year) {
+        return decide(all, imdb, originals, title, year).id();
+    }
+
+    // The list's line (component.similars): the title and original title as the answer names them, the year, the Kinopoisk id as key.
+    static Online.Candidate candidate(JSONObject c) {
+        String title = first(c, new String[] {"title", "ru_title", "nameRu", "en_title", "nameEn", "orig_title", "nameOriginal"});
+        String orig = first(c, new String[] {"orig_title", "nameOriginal", "en_title", "nameEn"});
+        title = title == null ? "" : title;
+        orig = orig == null ? "" : orig;
+        int y = year(c);
+        String year = y > 0 ? String.valueOf(y) : "";
+        int id = 0;
+        for (String k : new String[] {"kp_id", "kinopoisk_id", "kinopoiskId", "filmId"}) {
+            if (id == 0 && c.optInt(k) > 0) id = c.optInt(k);
+        }
+        return new Online.Candidate(title, orig, year, Similar.info(title, orig, 0, 0), Similar.key(id > 0 ? String.valueOf(id) : "", title, year), "find", id);
+    }
+
+    // postprocess() of online_mod.js (line 19916): narrow by imdb id, original title, shown title and year, and take the one left only
+    // when it is sure (found by imdb id, or a title that equals and a year within one). Otherwise id 0, and the items after
+    // the imdb narrowing (the plugin's error(items)) are the list to choose from.
+    static Decision decide(JSONArray all, String imdb, List<String> originals, String title, int year) {
         List<JSONObject> cards = new ArrayList<>();
         for (int i = 0; i < all.length(); i++) {
             if (all.optJSONObject(i) != null) cards.add(all.optJSONObject(i));
         }
-        if (cards.isEmpty()) return 0;
+        if (cards.isEmpty()) return new Decision(0, List.of());
         boolean sure = false, byImdb = false;
         if (has(imdb)) {
             List<JSONObject> t = cards.stream().filter(c -> imdb.equals(first(c, IMDB_ID))).collect(Collectors.toList());
@@ -108,9 +140,10 @@ final class KpRatings {
                 sure = byImdb = true;
             }
         }
-        for (String w : new String[] {original, title}) {
-            if (!has(w)) continue;
-            List<JSONObject> t = cards.stream().filter(c -> any(c, w, false)).collect(Collectors.toList());
+        List<JSONObject> left = cards;
+        for (List<String> ws : List.of(originals, has(title) ? List.of(title) : List.<String>of())) {
+            if (ws.isEmpty()) continue;
+            List<JSONObject> t = cards.stream().filter(c -> anyOf(c, ws, false)).collect(Collectors.toList());
             if (!t.isEmpty()) {
                 cards = t;
                 sure = true;
@@ -124,14 +157,13 @@ final class KpRatings {
         if (cards.size() == 1 && sure && !byImdb) {
             JSONObject c = cards.get(0);
             if (year != 0 && year(c) != 0) sure = Math.abs(year(c) - year) <= 1;
-            if (sure) sure = (has(original) && any(c, original, true)) || (has(title) && any(c, title, true));
+            if (sure) sure = anyOf(c, originals, true) || (has(title) && any(c, title, true));
         }
-        if (cards.size() != 1 || !sure) return 0;
-        JSONObject c = cards.get(0);
-        for (String k : new String[] {"kp_id", "kinopoisk_id", "kinopoiskId", "filmId"}) {
-            if (c.optInt(k) > 0) return c.optInt(k);
+        if (cards.size() == 1 && sure) {
+            int id = candidate(cards.get(0)).data() instanceof Integer n ? n : 0;
+            if (id > 0) return new Decision(id, List.of());
         }
-        return 0;
+        return new Decision(0, left.stream().map(KpRatings::candidate).collect(Collectors.toList()));
     }
 
     // films/{id} -> {kp, imdb}; a missing or null rating is 0.

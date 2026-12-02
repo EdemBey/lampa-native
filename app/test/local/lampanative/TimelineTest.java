@@ -56,8 +56,56 @@ class TimelineTest {
         assert java.util.Arrays.equals(Timeline.resume(s, (a, b) -> a == 1 && b == 1 ? watched : null),
             new int[] {1, 2});
         assert java.util.Arrays.equals(Timeline.resume(s, (a, b) -> a == 1 && b == 1 ? watching
-            : a == 2 && b == 1 ? watched : null), new int[] {2, 2}) : "the furthest, not the first";
-        assert Timeline.resume(s, (a, b) -> watched) == null : "all watched";
+            : a == 2 && b == 1 ? watched : null), new int[] {2, 2}) : "equal stamps: the later episode";
+        assert java.util.Arrays.equals(Timeline.resume(s, (a, b) -> watched), new int[] {2, 2}) : "all watched: stays";
+    }
+
+    // The plugin's resumeOf: the newer of our record and the newest point; 90 % goes on; seasons roll over.
+    void testResumeRecord() {
+        List<Film.Season> s = List.of(new Film.Season(0, 2), new Film.Season(1, 3), new Film.Season(2, 0), new Film.Season(3, 12));
+        java.util.function.BiFunction<Integer, Integer, Timeline.Point> old = (a, b) ->
+            a == 3 && b == 10 ? new Timeline.Point(600, 2400, 25, 1000) : a == 1 && b == 1 ? new Timeline.Point(2300, 2400, 95, 900) : null;
+        Timeline.Last rec = new Timeline.Last(1, 2, "online:Foo", -1, "dub", 2000);
+        assert java.util.Arrays.equals(Timeline.resume(s, old, rec), new int[] {1, 2}) : "rewatched: the record, no mark yet";
+        assert java.util.Arrays.equals(Timeline.resume(s, (a, b) -> a == 1 && b == 2 ? new Timeline.Point(2300, 2400, 91, 2100)
+            : old.apply(a, b), rec), new int[] {1, 3}) : "S1E2 finished: the next";
+        assert java.util.Arrays.equals(Timeline.resume(s, old, new Timeline.Last(1, 2, "ab", 3, "x", 500)), new int[] {3, 10})
+            : "a point newer than the record wins (TorBox record the same)";
+        assert java.util.Arrays.equals(Timeline.resume(s, old, new Timeline.Last(3, 10, "ab", 3, "x", 500)), new int[] {3, 10})
+            : "the same episode: the record's";
+        assert java.util.Arrays.equals(Timeline.resume(s, (a, b) -> a == 0 ? new Timeline.Point(60, 100, 60, 5000) : null,
+            new Timeline.Last(1, 3, "h", 0, "x", 100)), new int[] {1, 3}) : "a special's point is not seen";
+        Timeline.Point done = new Timeline.Point(2300, 2400, 95, 10);
+        assert java.util.Arrays.equals(Timeline.resume(s, (a, b) -> a == 1 && b == 3 ? done : null,
+            new Timeline.Last(1, 3, "h", 0, "x", 100)), new int[] {1, 3}) : "no season 2 episodes: no season number + 1";
+        assert java.util.Arrays.equals(Timeline.resume(List.of(new Film.Season(0, 1), new Film.Season(1, 3), new Film.Season(2, 4)),
+            (a, b) -> a == 1 && b == 3 ? done : null, new Timeline.Last(1, 3, "h", 0, "x", 100)), new int[] {2, 1});
+        assert java.util.Arrays.equals(Timeline.resume(s, (a, b) -> a == 3 && b == 12 ? done : null,
+            new Timeline.Last(3, 12, "h", 0, "x", 100)), new int[] {3, 12}) : "the last of the series: stays";
+        assert java.util.Arrays.equals(Timeline.resume(s, (a, b) -> a == 3 && b == 15 ? done : null,
+            new Timeline.Last(3, 15, "h", 0, "x", 100)), new int[] {3, 16}) : "past the count: on in the season";
+        assert Timeline.resume(s, (a, b) -> null, null) == null;
+        assert Timeline.resume(s, (a, b) -> null, new Timeline.Last(0, 0, "h", 0, "film", 1)) == null : "a film's record";
+    }
+
+    // Absolute runs (alt.a): S1 = 1..2, S2 numbered on 3..5 (its count is 3: first 3 is not above it, so S3 is the run-on one)
+    void testResumeRuns() {
+        List<Film.Season> s = List.of(new Film.Season(1, 2), new Film.Season(2, 3), new Film.Season(3, 2));
+        int[][] runs = {{1, 1, 1, 2}, {3, 2, 1, 3}, {6, 3, 6, 2}};
+        Timeline.Point done = new Timeline.Point(2300, 2400, 95, 10);
+        assert java.util.Arrays.equals(Timeline.resume(s, (a, b) -> a == 3 && b == 6 ? done : null, null, runs), new int[] {3, 7})
+            : "a run-on season is read from its own first number";
+        assert java.util.Arrays.equals(Timeline.resume(s, (a, b) -> a == 1 && b == 2 ? done : null, null, runs), new int[] {2, 1})
+            : "the runs list the next episode";
+        assert java.util.Arrays.equals(Timeline.resume(s, (a, b) -> a == 3 && b == 7 ? done : null, null, runs), new int[] {3, 8})
+            : "past the runs: on in the season (1445)";
+    }
+
+    void testLastKeepsOldRecords() {
+        Timeline.Last l = Timeline.Last.of("1\n9\nab12\n3\nFoo.mkv");
+        assert l != null && l.at() == 0 && l.name().equals("Foo.mkv") && l.episode() == 9;
+        Timeline.Last n = new Timeline.Last(1, 9, "ab", 3, "a\nb", 77);
+        assert Timeline.Last.of(n.save()).equals(n);
     }
 
     // A point's state: watched from 90 % (Lampa stops resuming there), being watched past its first 10 s.
@@ -108,7 +156,7 @@ class TimelineTest {
     void testMarksParsed() throws Exception {
         java.util.Map<String, Timeline.Point> m = Timeline.marks(
             "{\"timelines\":{\"7\":{\"time\":600,\"duration\":2400,\"percent\":25,\"updated\":1,\"card\":\"tv_1\"}}}");
-        assert m.size() == 1 && m.get("7").equals(new Timeline.Point(600, 2400, 25));
+        assert m.size() == 1 && m.get("7").equals(new Timeline.Point(600, 2400, 25, 1));
         assert Timeline.marks("{\"timelines\":{}}").isEmpty();
         // a point without duration (Lampa's) keeps the others' marks
         m = Timeline.marks("{\"timelines\":{\"7\":{\"time\":600,\"percent\":25},\"8\":{\"time\":1,\"duration\":2,\"percent\":50}}}");
@@ -328,5 +376,19 @@ class TimelineTest {
     void testLinkStream() {
         assert Timeline.link(200, "{\"url\":\"https://x\",\"time\":0,\"percent\":0,\"stream\":\"11/5\"}").stream().equals("11/5");
         assert Timeline.link(200, "{\"url\":\"https://x\",\"time\":0,\"percent\":0}").stream().isEmpty();
+    }
+
+    void testResumeMsIsThePluginsRule() {
+        assert Timeline.resumeMs(6, 10) == 6000 && Timeline.resumeMs(5, 10) == 0 && Timeline.resumeMs(3000, 94) == 3_000_000;
+        assert Timeline.resumeMs(3000, 95) == 0;
+    }
+
+    void testOnlineSeasonStartsInTheMiddle() {
+        List<Timeline.Episode> l = List.of(new Timeline.Episode(1, 1, "a", "v", "https://w/1"), new Timeline.Episode(1, 2, "b", "v", "https://w/2"),
+            new Timeline.Episode(1, 3, "c", "v", "https://w/3"));
+        Timeline.Playing p = new Timeline.Playing("b", "tv_1", 1, 2, 0, l);
+        assert p.before("https://w/3").equals(l.subList(1, 2)) : "only from the one it started on";
+        assert p.before("https://w/1").isEmpty() && p.before("https://w/2").isEmpty();
+        assert p.at("https://w/1").key().equals("a") && p.at("https://w/3").episode() == 3 && p.at("https://w/2") == p;
     }
 }

@@ -65,4 +65,64 @@ class TurboRowsTest {
         assert !TurboRows.trusted("https://evil.com/");
         assert !TurboRows.trusted("not a url");
     }
+
+    private static List<Online.Row> twoVoices() {
+        JSONArray file = new JSONArray(List.of(
+            new JSONObject().put("title", "Dub").put("file", "[480p]https://a.obrut.show/d4,[1080p]https://a.obrut.show/d10,[Auto]https://a.obrut.show/da"),
+            new JSONObject().put("title", "Orig").put("file", "[720p]https://a.obrut.show/o7")));
+        return TurboRows.rows(file, "https://obrut.show/e", "t", 1, 1);
+    }
+
+    // dddVoiceovers(): auto (else the best quality) is a voice's stream, the voice holding u is selected.
+    void testVoiceovers() {
+        List<Online.Row> rows = twoVoices();
+        assert TurboRows.voices(rows) == 2;
+        JSONArray v = new JSONObject(TurboRows.voiceovers(rows, "https://a.obrut.show/o7", x -> "P:" + x)).getJSONArray("voiceovers");
+        assert v.length() == 2 && !v.getJSONObject(0).getBoolean("selected") && v.getJSONObject(1).getBoolean("selected") : v;
+        assert v.getJSONObject(0).getString("url").equals("P:https://a.obrut.show/da");
+        assert v.getJSONObject(0).getJSONArray("qualities").getJSONObject(0).getString("name").equals("1080p");
+        assert v.getJSONObject(1).getString("url").equals("P:https://a.obrut.show/o7"); // no auto: the best quality
+        JSONArray none = new JSONObject(TurboRows.voiceovers(rows, "unknown", x -> x)).getJSONArray("voiceovers");
+        assert none.getJSONObject(0).getBoolean("selected");
+    }
+
+    // proxyPlaylist() without the CDN hop: relative lines and URI="" attributes become absolute.
+    void testAbsolute() {
+        String out = TurboRows.absolute("#EXTM3U\n#EXT-X-MEDIA:URI=\"a/b.m3u8\"\n#EXTINF:6,\nseg1.ts\nhttps://x.test/s2.ts\n",
+            "https://lucky.z.superdupercdn.com/p/q/hls.m3u8?t=1");
+        assert out.equals("#EXTM3U\n#EXT-X-MEDIA:URI=\"https://lucky.z.superdupercdn.com/p/q/a/b.m3u8\"\n#EXTINF:6,\n"
+            + "https://lucky.z.superdupercdn.com/p/q/seg1.ts\nhttps://x.test/s2.ts\n") : out;
+    }
+
+    // The other qualities sit beside the resolved one, on the same audio track.
+    void testDerived() {
+        assert TurboRows.derived("https://e.test/p/q/hls-v1-a3.m3u8?t=1/2", 720).equals("https://e.test/p/q/720.mp4:hls:manifest-v1-a3.m3u8");
+        assert TurboRows.derived("https://e.test/p/q/hls.m3u8", 480).equals("https://e.test/p/q/480.mp4:hls:manifest.m3u8");
+    }
+
+    private static JSONArray series() {
+        return new JSONArray("[{\"title\":\"Season 1\",\"folder\":["
+            + "{\"title\":\"Episode 1\",\"folder\":[{\"title\":\"A\",\"file\":\"[720]https://a.obrut.show/1a\"},{\"title\":\"B\",\"file\":\"[720]https://a.obrut.show/1b\"}]},"
+            + "{\"title\":\"Episode 2\",\"folder\":[{\"title\":\"A\",\"file\":\"[720]https://a.obrut.show/2a\"}]}]}]");
+    }
+
+    // A series row carries its place (from 0) for /turbo/voiceovers; a film's row none.
+    void testRowPlace() {
+        List<Online.Row> rows = TurboRows.rows(series(), "e", "t", 1, 2);
+        assert rows.size() == 1 && rows.get(0).size().equals("0:1") : rows;
+        assert java.util.Arrays.equals(TurboRows.place("0:1"), new int[] {0, 1});
+        assert TurboRows.place("") == null && TurboRows.place("x:1") == null;
+        assert TurboRows.rows(new JSONArray("[{\"title\":\"A\",\"file\":\"[720]https://a.obrut.show/f\"}]"), "e", "t", 0, 0).get(0).size().isEmpty();
+    }
+
+    // The request's own s and ep (or the link u) name the episode, no memory of an earlier find needed.
+    void testEpisodeFromRequest() {
+        assert TurboRows.episodeVoices(series(), 0, 0).length() == 2;
+        assert TurboRows.episodeVoices(series(), 0, 2) == null && TurboRows.episodeVoices(series(), 1, 0) == null;
+        assert TurboRows.episodeVoices(series(), -1, 0) == null;
+        assert TurboRows.episodeOf(series(), "https://a.obrut.show/2a").length() == 1;
+        assert TurboRows.episodeOf(series(), "https://a.obrut.show/nope") == null && TurboRows.episodeOf(series(), "") == null;
+        List<Online.Row> rows = TurboRows.voiceRows(TurboRows.episodeVoices(series(), 0, 0), "e", "t", "0:0");
+        assert TurboRows.voices(rows) == 2;
+    }
 }

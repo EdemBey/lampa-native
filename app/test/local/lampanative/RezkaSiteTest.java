@@ -113,14 +113,17 @@ class RezkaSiteTest {
 
     void testSubtitleList() {
         List<Online.Track> t = RezkaSite.subtitles("[Русский]https://a/ru.vtt,[English]//b/en.vtt or https://c/en.vtt,[x]http://insecure/x.vtt");
-        assert t.size() == 2 && t.get(0).label().equals("Русский") && t.get(1).url().equals("https://b/en.vtt") : t;
+        assert t.size() == 3 && t.get(2).url().equals("https://insecure/x.vtt") && // 'full': http goes back to https
+             t.get(0).label().equals("Русский") && t.get(1).url().equals("https://b/en.vtt") : t;
         assert RezkaSite.subtitles("false").isEmpty() && RezkaSite.subtitles(null).isEmpty();
     }
 
     void testRowRange() {
-        assert RezkaSite.range(false, 0).equals("360p ~ 1080p");
-        assert RezkaSite.range(true, 0).equals("360p ~ 720p");
-        assert RezkaSite.range(true, 1080).equals("360p ~ 1080p") && RezkaSite.range(true, 2160).equals("360p ~ 2160p");
+        assert RezkaSite.range(false, 0, 0, false).equals("360p ~ 1080p");
+        assert RezkaSite.range(true, 0, 0, false).equals("360p ~ 1080p"); // the title's best not seen: the plain range
+        assert RezkaSite.range(true, 2160, 0, false).equals("360p ~ 720p") && RezkaSite.range(true, 2160, 0, true).equals("360p ~ 1080p");
+        assert RezkaSite.range(true, 2160, 1080, false).equals("360p ~ 1080p") && RezkaSite.range(true, 2160, 2160, false).equals("360p ~ 2160p");
+        assert RezkaSite.range(true, 720, 2160, false).equals("360p ~ 720p");
         assert RezkaSite.accountBest(List.of("360p", "720p"), 2) == 0; // nothing dropped: says nothing
         assert RezkaSite.accountBest(List.of("360p", "720p"), 4) == 720;
         assert RezkaSite.accountBest(List.of("720p", "1080p Ultra"), 3) == 1080;
@@ -166,5 +169,89 @@ class RezkaSiteTest {
         assert ids.kp().equals("4300") && ids.imdb().equals("tt123") : ids;
         assert RezkaSite.sameIds(ids, "", "4300") && RezkaSite.sameIds(ids, "tt123", "") && !RezkaSite.sameIds(ids, "tt9", "5") && !RezkaSite.sameIds(ids, "", "");
         assert RezkaSite.near(List.of(new RezkaSite.Card("l", "t", "", 1994), new RezkaSite.Card("m", "t", "", 2027)), 2026).size() == 1;
+    }
+
+    // A card named like an alternative title, not like the single original, is taken.
+    void testNarrowByAnAlternativeTitle() {
+        List<RezkaSite.Card> c = RezkaSite.liveCards(live("a-1", "Вымысел", "Made Up", 2010));
+        assert RezkaSite.narrow(c, List.of("Nope"), "Нет", 2010).taken() == null;
+        assert RezkaSite.narrow(c, List.of("Nope", "Made Up"), "Нет", 2010).taken() != null;
+    }
+
+    // dddKey: a series' episode and a film key as the plugin joins them, from the CDN call the row holds.
+    void testItemKey() {
+        String base = "https://rezka.ag/ajax/get_cdn_series/?id=1234&translator_id=56";
+        assert RezkaSite.itemKey(base + "&season=2&episode=7&favs=x&action=get_stream").equals("rezka:1234:56:2:7");
+        assert RezkaSite.itemKey(base + "&is_camrip=0&is_ads=0&is_director=1&favs=x&action=get_movie").equals("rezka:1234:56:1");
+        assert RezkaSite.itemKey(base + "&is_camrip=0&is_director=&action=get_movie").equals("rezka:1234:56:0");
+        assert RezkaSite.itemKey("https://rezka.ag/").isEmpty() && RezkaSite.itemKey(null).isEmpty();
+    }
+
+    // The list the plugin shows when no page is sure: a line a card (the link is the key), "Show more" while the site has a next page.
+    void testCandidatesAndNextPage() {
+        List<RezkaSite.Card> c = List.of(new RezkaSite.Card("https://rezka.ag/films/a-1.html", "Фильм", "Film", 2014), new RezkaSite.Card("https://rezka.ag/films/b-2.html", "Другой", "", 0));
+        List<Online.Candidate> l = RezkaSite.candidates(c);
+        assert l.size() == 2 && l.get(0).key().equals("https://rezka.ag/films/a-1.html") && l.get(0).data().equals(l.get(0).key())
+            && l.get(0).original().equals("Film") && l.get(0).year().equals("2014") && l.get(0).level().equals("src") && l.get(1).year().isEmpty();
+        assert RezkaSite.haveNext("<div><a href=\"/search/?page=2\">\n <span class=\"b-navigation__next\"></span></a></div>");
+        assert !RezkaSite.haveNext("<div><a href=\"/x\"><span class=\"b-navigation__prev\"></span></a></div>");
+    }
+
+    // A voice's own tabs carry its own ids; a voice without the season's episode is not offered.
+    void testVoiceTabs() {
+        List<RezkaSite.Tab> own = RezkaSite.tabs("<ul><li class=\"b-simple_episode__item active\" data-id=\"7\" data-season_id=\"1\" data-episode_id=\"151\">Серия 151</li>"
+            + "<li class=\"b-simple_episode__item\" data-season_id=\"2\" data-episode_id=\"3\">Серия 3</li><li class=\"b-simple_episode__item\" data-season_id=\"1\" data-episode_id=\"\">Серия 9</li></ul>");
+        assert own.size() == 2 && own.get(0).episode().equals("151") && own.get(0).number().equals("151");
+        assert RezkaSite.tab(own, "1", "151").episode().equals("151") && RezkaSite.tab(own, "2", "3").season().equals("2");
+        assert RezkaSite.tab(own, "1", "1") == null && RezkaSite.tab(own, "1", "9") == null && RezkaSite.tab(null, "1", "151") == null;
+        assert RezkaSite.tabs(null).isEmpty();
+    }
+
+    void testMirror() {
+        assert RezkaSite.mirror("").equals(RezkaSite.SITE) && RezkaSite.mirror("a.kvk.zone").equals(RezkaSite.SITE);
+        assert RezkaSite.mirror("mirror.example/").equals("https://mirror.example") && RezkaSite.mirror("http://m.example").equals("http://m.example");
+    }
+
+    void testTitleBestKeepsTheNewest300() {
+        String all = "";
+        for (int i = 1; i <= 301; i++) all = RezkaSite.saveTitle(all, String.valueOf(i), 1080);
+        assert RezkaSite.titleBest(all, "1") == 0 && RezkaSite.titleBest(all, "301") == 1080 && RezkaSite.titleBest(all, "2") == 1080;
+        assert RezkaSite.saveTitle(all, "5", 0).equals(all) && RezkaSite.saveTitle(all, "301", 1080).equals(all);
+        assert RezkaSite.offered(List.of("360p", "<span>1080p Ultra<img></span>", "4K")) == 2160 && RezkaSite.offered(List.of("2K", "720p")) == 1440;
+    }
+
+    void testProxyStream() {
+        String u = "https://stream.voidboost.cc/a/b.m3u8";
+        assert RezkaSite.proxyStream(u, true, false, "prx2-ams.ukrtelcdn.net").equals("https://prx2-ams.ukrtelcdn.net/a/b.m3u8");
+        assert RezkaSite.proxyStream(u, false, true, "x").equals("https://femeretes.org/a/b.m3u8");
+        assert RezkaSite.proxyStream(u, false, false, "x").equals(u) && RezkaSite.proxyStream("https://other.org/a", true, true, "x").equals("https://other.org/a");
+    }
+
+    void testParts() {
+        String page = "<div class=\"b-post__partcontent_item\" data-url=\"https://rezka.ag/a.html\"><div class=\"td num\">2</div><div class=\"td title\"><a href=\"x\">Part &amp; Two</a></div></div>"
+            + "<div class=\"b-post__partcontent_item current\"><div class=\"td num\">1</div><div class=\"td title\">Part One</div><div class=\"td rating\">8</div></div>";
+        List<RezkaSite.Part> p = RezkaSite.parts(page);
+        assert p.size() == 2 && p.get(0).num() == 1 && p.get(0).current() && p.get(0).link().isEmpty() && p.get(1).title().equals("Part & Two")
+            && p.get(1).link().equals("https://rezka.ag/a.html") : p;
+        assert RezkaSite.seasonIds("<ul id=\"simple-seasons-tabs\"><li class=\"b-simple_season__item\" data-tab_id=\"3\">S</li></ul>", "9").equals(List.of("3"));
+        assert RezkaSite.seasonIds("<p>", "9").equals(List.of("9"));
+    }
+
+    // The challenge page's data, and a nonce whose hash starts with the asked zeros (checked by hashing it again).
+    void testAnubisChallenge() throws Exception {
+        String html = "<script id=\"anubis_challenge\" type=\"application/json\">{\"rules\":{\"difficulty\":3},\"challenge\":{\"id\":\"abc\",\"randomData\":\"xyz\"}}</script>"
+            + "<script id=\"anubis_base_prefix\" type=\"application/json\">\"/pre\"</script>";
+        RezkaSite.Challenge c = RezkaSite.challenge(html);
+        assert c != null && c.id().equals("abc") && c.difficulty() == 3 && c.basePrefix().equals("/pre");
+        assert RezkaSite.challenge("<html>") == null && RezkaSite.challenge("anubis_challenge") == null;
+        RezkaSite.Solved s = RezkaSite.solve(c);
+        byte[] h = java.security.MessageDigest.getInstance("SHA-256").digest(("xyz" + s.nonce()).getBytes(StandardCharsets.US_ASCII));
+        StringBuilder hex = new StringBuilder();
+        for (byte b : h) hex.append(String.format("%02x", b & 0xff));
+        assert hex.toString().equals(s.hash()) && s.hash().startsWith("000");
+        String url = RezkaSite.passUrl("https://rezka.ag/films/x.html", c, s);
+        assert url.startsWith("https://rezka.ag/pre/.within.website/x/cmd/anubis/api/pass-challenge?id=abc&response=000") && url.contains("&redir=https%3A%2F%2Frezka.ag%2Ffilms%2Fx.html");
+        assert RezkaSite.cookieFrom(List.of("techaro.lol-anubis-auth=;Max-Age=0", "techaro.lol-anubis-auth=t1; path=/"), "techaro.lol-anubis-auth").equals("techaro.lol-anubis-auth=t1");
+        assert RezkaSite.storeAnubis("a=1; techaro.lol-anubis-auth-x=old", "techaro.lol-anubis-auth=new").equals("a=1; techaro.lol-anubis-auth=new");
     }
 }

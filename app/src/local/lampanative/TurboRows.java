@@ -4,11 +4,13 @@ import java.net.URI;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.Base64;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
+import java.util.function.UnaryOperator;
 import org.json.JSONArray;
 import org.json.JSONException;
 import org.json.JSONObject;
@@ -45,27 +47,29 @@ final class TurboRows {
     }
 
     // The asked episode's voices, one row per quality: a film is one flat voice list (sometimes a folder down), a
-    // series is season -> episode -> voices. The playlist counts from 0, the app from 1.
+    // series is season -> episode -> voices. The playlist counts from 0, the app from 1. A series row's size is its
+    // place "season:episode" (from 0, the helper's s and ep): what /turbo/voiceovers is asked with; a film's is "".
     static List<Online.Row> rows(JSONArray file, String embed, String title, int season, int episode) {
-        List<Online.Row> rows = new ArrayList<>();
         JSONObject first = file == null ? null : file.optJSONObject(0);
         JSONArray folded = first == null ? null : first.optJSONArray("folder");
         JSONObject inner = folded == null ? null : folded.optJSONObject(0);
-        JSONArray voices;
-        if (folded == null) {
-            voices = file;
-        } else if (inner == null || inner.optJSONArray("folder") == null) {
-            voices = folded;
-        } else {
-            JSONObject se = file.optJSONObject(Math.max(season - 1, 0));
-            JSONArray eps = se == null ? null : se.optJSONArray("folder");
-            JSONObject ep = null;
-            for (int i = 0; eps != null && i < eps.length() && ep == null; i++) {
-                // turbo(): an episode's number is the first number in its title, else its place (episodeNum)
-                if (season < 1 || episode < 1 ? i == 0 : episodeNum(eps.optJSONObject(i), i) == episode) ep = eps.optJSONObject(i);
+        if (folded == null) return voiceRows(file, embed, title, "");
+        if (inner == null || inner.optJSONArray("folder") == null) return voiceRows(folded, embed, title, "");
+        int si = Math.max(season - 1, 0);
+        JSONObject se = file.optJSONObject(si);
+        JSONArray eps = se == null ? null : se.optJSONArray("folder");
+        for (int i = 0; eps != null && i < eps.length(); i++) {
+            // turbo(): an episode's number is the first number in its title, else its place (episodeNum)
+            if (season < 1 || episode < 1 ? i == 0 : episodeNum(eps.optJSONObject(i), i) == episode) {
+                return voiceRows(eps.optJSONObject(i).optJSONArray("folder"), embed, title, si + ":" + i);
             }
-            voices = ep == null ? null : ep.optJSONArray("folder");
         }
+        return new ArrayList<>();
+    }
+
+    // One episode's (or a film's) voices as rows, "auto" first, then the qualities best first.
+    static List<Online.Row> voiceRows(JSONArray voices, String embed, String title, String place) {
+        List<Online.Row> rows = new ArrayList<>();
         for (int i = 0; voices != null && i < voices.length(); i++) {
             JSONObject voice = voices.optJSONObject(i);
             if (voice == null) continue;
@@ -75,7 +79,7 @@ final class TurboRows {
             // "auto" is the whole manifest obrut itself plays: the voice's first line, its qualities after it.
             for (String[] p : parts) {
                 if (p[0].toLowerCase(Locale.ROOT).contains("auto")) {
-                    rows.add(row(title, name, p[0], p[1], embed));
+                    rows.add(row(title, name, p[0], p[1], embed, place));
                     break;
                 }
             }
@@ -84,9 +88,40 @@ final class TurboRows {
                 if (!p[0].toLowerCase(Locale.ROOT).contains("auto")) rest.add(p);
             }
             rest.sort((a, b) -> Integer.compare(number(b[0]), number(a[0]))); // highest first, no number last
-            for (String[] p : rest) rows.add(row(title, name, p[0], p[1], embed));
+            for (String[] p : rest) rows.add(row(title, name, p[0], p[1], embed, place));
         }
         return rows;
+    }
+
+    // turbo.mjs /turbo/voiceovers: file[s].folder[ep].folder, from the request's own s and ep (from 0); null when not there.
+    static JSONArray episodeVoices(JSONArray file, int s, int ep) {
+        JSONObject se = file == null || s < 0 ? null : file.optJSONObject(s);
+        JSONArray eps = se == null ? null : se.optJSONArray("folder");
+        JSONObject item = eps == null || ep < 0 ? null : eps.optJSONObject(ep);
+        return item == null ? null : item.optJSONArray("folder");
+    }
+
+    // The episode whose voices hold the stream link u, for a request that carries no s and ep; null when none does.
+    static JSONArray episodeOf(JSONArray file, String u) {
+        for (int s = 0; u != null && !u.isEmpty() && file != null && s < file.length(); s++) {
+            JSONObject se = file.optJSONObject(s);
+            JSONArray eps = se == null ? null : se.optJSONArray("folder");
+            for (int e = 0; eps != null && e < eps.length(); e++) {
+                JSONArray voices = episodeVoices(file, s, e);
+                for (int v = 0; voices != null && v < voices.length(); v++) {
+                    for (String[] p : parts(voices.optJSONObject(v) == null ? "" : voices.optJSONObject(v).optString("file"))) {
+                        if (p[1].equals(u)) return voices;
+                    }
+                }
+            }
+        }
+        return null;
+    }
+
+    // A row's place "season:episode" back as numbers; null for a film's row.
+    static int[] place(String size) {
+        Matcher m = Pattern.compile("^(\\d{1,6}):(\\d{1,6})$").matcher(size == null ? "" : size);
+        return m.find() ? new int[] {Integer.parseInt(m.group(1)), Integer.parseInt(m.group(2))} : null;
     }
 
     static int episodeNum(JSONObject ep, int i) {
@@ -114,9 +149,9 @@ final class TurboRows {
         return out;
     }
 
-    private static Online.Row row(String title, String voice, String label, String url, String embed) {
+    private static Online.Row row(String title, String voice, String label, String url, String embed, String place) {
         String quality = label.matches("\\d{2,4}") ? label + "p" : label;
-        return new Online.Row("Turbo", title, voice, quality, "", url, embed, Map.of());
+        return new Online.Row("Turbo", title, voice, quality, place, url, embed, Map.of());
     }
 
     static String host(URI uri) {
@@ -157,5 +192,77 @@ final class TurboRows {
 
     static boolean cdn(String host) {
         return host.equals("superdupercdn.com") || host.endsWith(".superdupercdn.com");
+    }
+
+    // How many voices the rows of one episode name.
+    static int voices(List<Online.Row> rows) {
+        return (int) rows.stream().map(Online.Row::voice).distinct().count();
+    }
+
+    // dddVoiceovers() of turbo.mjs: one entry per voice of the episode, "auto" (else the best quality) its own stream,
+    // the qualities best first; the voice holding row url u is selected, else the first. link(url) is the proxy's address.
+    static String voiceovers(List<Online.Row> rows, String u, UnaryOperator<String> link) throws JSONException {
+        Map<String, List<Online.Row>> by = new LinkedHashMap<>();
+        for (Online.Row r : rows) by.computeIfAbsent(r.voice(), k -> new ArrayList<>()).add(r);
+        JSONArray out = new JSONArray();
+        boolean any = false;
+        for (Map.Entry<String, List<Online.Row>> v : by.entrySet()) {
+            List<Online.Row> quals = new ArrayList<>();
+            Online.Row auto = null;
+            for (Online.Row r : v.getValue()) {
+                if (r.quality().toLowerCase(Locale.ROOT).contains("auto")) {
+                    if (auto == null) auto = r;
+                } else if (number(r.quality()) >= 0) {
+                    quals.add(r);
+                }
+            }
+            quals.sort((a, b) -> Integer.compare(number(b.quality()), number(a.quality())));
+            if (auto == null && !quals.isEmpty()) auto = quals.get(0);
+            if (auto == null) continue;
+            boolean selected = v.getValue().stream().anyMatch(r -> r.url().equals(u));
+            any |= selected;
+            JSONArray qualities = new JSONArray();
+            for (Online.Row r : quals) {
+                qualities.put(new JSONObject().put("name", number(r.quality()) + "p").put("url", link.apply(r.url())));
+            }
+            out.put(new JSONObject().put("id", v.getKey()).put("name", v.getKey()).put("selected", selected)
+                .put("url", link.apply(auto.url())).put("qualities", qualities));
+        }
+        if (!any && out.length() > 0) out.getJSONObject(0).put("selected", true);
+        return new JSONObject().put("voiceovers", out).toString();
+    }
+
+    // The playlist with every URI absolute (proxyPlaylist() of turbo.mjs without its CDN proxy: the player and the
+    // app share a device), a URI="" inside a tag too.
+    static String absolute(String text, String playlistUrl) {
+        StringBuilder out = new StringBuilder(text.length() + 256);
+        for (String line : text.split("\n", -1)) {
+            String t = line.trim();
+            if (t.startsWith("#")) {
+                Matcher m = Pattern.compile("URI=\"([^\"]*)\"").matcher(line);
+                StringBuffer b = new StringBuffer();
+                while (m.find()) {
+                    String r = Web.resolve(m.group(1), playlistUrl);
+                    m.appendReplacement(b, Matcher.quoteReplacement(r == null ? m.group() : "URI=\"" + r + "\""));
+                }
+                m.appendTail(b);
+                out.append(b);
+            } else {
+                String r = t.isEmpty() ? null : Web.resolve(t, playlistUrl);
+                out.append(r == null ? line : r);
+            }
+            out.append('\n');
+        }
+        return out.toString().stripTrailing() + "\n";
+    }
+
+    // The edge link of one quality derived from another's, as getStream (~17236): same directory and audio track,
+    // base + N + ".mp4:hls:manifest" + track + ".m3u8"; null when the link has no such shape.
+    static String derived(String edge, int n) {
+        int q = edge.indexOf('?');
+        String path = q < 0 ? edge : edge.substring(0, q);
+        Matcher m = Pattern.compile("(-v\\d+-a\\d+)\\.m3u8$").matcher(path);
+        return path.lastIndexOf('/') < 0 ? null
+            : path.substring(0, path.lastIndexOf('/') + 1) + n + ".mp4:hls:manifest" + (m.find() ? m.group(1) : "") + ".m3u8";
     }
 }

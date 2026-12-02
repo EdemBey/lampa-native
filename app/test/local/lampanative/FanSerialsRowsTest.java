@@ -42,9 +42,9 @@ class FanSerialsRowsTest {
     }
 
     void testUrls() {
-        assert FanSerialsRows.pageUrl("915196").equals(FanSerialsRows.EMBED + "met/915196");
-        assert FanSerialsRows.videoUrl("101").equals(FanSerialsRows.EMBED + "videos.php?id=101");
-        assert FanSerialsRows.EMBED.startsWith("https://") && FanSerialsRows.EMBED.endsWith("/");
+        assert FanSerialsRows.pageUrl("915196").equals(FanSerialsRows.embed() + "met/915196");
+        assert FanSerialsRows.videoUrl("101").equals(FanSerialsRows.embed() + "videos.php?id=101");
+        assert FanSerialsRows.embed().startsWith("https://") && FanSerialsRows.embed().endsWith("/");
     }
 
     void testRowsAVoiceEachOfTheAskedEpisode() {
@@ -73,7 +73,7 @@ class FanSerialsRowsTest {
     void testSubtitlesAndLinks() {
         JSONObject v = new JSONObject("{\"cc\":{\"Русский\":\"/s/ru.vtt\",\"English\":\"https://c.d/en.vtt\",\"None\":\"\"}}");
         List<Online.Track> s = FanSerialsRows.subtitles(v, FanSerialsRows.videoUrl("101"));
-        assert s.size() == 2 && s.stream().anyMatch(t -> t.url().equals(FanSerialsRows.EMBED + "s/ru.vtt")) // org.json's key order differs per platform
+        assert s.size() == 2 && s.stream().anyMatch(t -> t.url().equals(FanSerialsRows.embed() + "s/ru.vtt")) // org.json's key order differs per platform
             && s.stream().anyMatch(t -> t.url().equals("https://c.d/en.vtt")) : s;
         assert FanSerialsRows.fix("v2/a.m3u8", "https://h.x/p/q/m.m3u8").equals("https://h.x/p/q/v2/a.m3u8");
         assert FanSerialsRows.fix("//h.y/a", "https://h.x/p").equals("https://h.y/a");

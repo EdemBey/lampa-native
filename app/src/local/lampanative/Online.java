@@ -3,6 +3,7 @@ package local.lampanative;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.function.Supplier;
 
 /**
  * Our own balancers (Alloha and the ones to come): a search by title and the one link a row leads to. The sources
@@ -28,6 +29,69 @@ public final class Online {
     // A page a person must pass by hand (a human check) before the balancer answers: where to open it and the Referer.
     public record Check(String url, String referer) {}
 
+    // One title a source lists for the user to choose (the plugin's similars element). key: what similarTitles.key gives, the
+    // saved choice; level: "src" (the source's own list) or "find" (the Kinopoisk lookup's); data: the source's own handle
+    // to open it (a post id, a page link, a Kinopoisk id).
+    public record Candidate(String title, String original, String year, String info, String key, String level, Object data) {}
+
+    // The list a search left to choose from, in the plugin's order; more: the next "Show more" page (a network call: off the
+    // UI thread), null when there is none.
+    public record Similars(List<Candidate> items, Supplier<Similars> more) {}
+
+    // What the last find on this thread left to choose from, by provider (Similar.KP: the Kinopoisk lookup's).
+    private static final ThreadLocal<Map<String, Similars>> LEFT = ThreadLocal.withInitial(java.util.HashMap::new);
+
+    // A search that was not settled leaves its candidates (null: settled, or nothing found).
+    static void leave(String source, Similars left) {
+        if (left == null || left.items().isEmpty()) LEFT.get().remove(source);
+        else LEFT.get().put(source, left);
+    }
+
+    // Whether a find on this thread asked for the Kinopoisk id (KpId.resolve): the screen then knows the source follows
+    // the lookup's chosen title.
+    private static final ThreadLocal<Boolean> KP_USED = ThreadLocal.withInitial(() -> false);
+
+    static void kpUsed(boolean used) {
+        KP_USED.set(used);
+    }
+
+    static boolean kpUsed() {
+        return KP_USED.get();
+    }
+
+    // The Kinopoisk lookup's list left on this thread by the find that just ran (the id-only sources ask by that id).
+    public static Similars kpLeft() {
+        return LEFT.get().get(Similar.KP);
+    }
+
+    // Provider.find with the title chosen before replayed: the plugin's probe.similars (episodeVariants) takes the saved
+    // title among the candidates, follows "Show more" for it (three pages, one when nothing is saved) and gives up after
+    // three replays; the list it ends with is what similars() then returns.
+    static List<Row> replay(Provider p, Film film, Home.Card card, int season, int episode) {
+        List<Row> rows = p.find(film, card, season, episode, null);
+        String id = card.type() + "_" + card.id();
+        for (int replays = 0; ; replays++) {
+            Similars left = p.similars();
+            if (left == null) return rows;
+            String saved = Similar.saved(id, p.name(), left.items().get(0).level());
+            List<Candidate> all = left.items();
+            Candidate hit = Similar.match(all, saved);
+            Similars page = left;
+            for (int more = 0; hit == null && page.more() != null && more < (saved == null ? 1 : 3); more++) {
+                Similars next = page.more().get();
+                if (next == null) break;
+                page = next;
+                all = Similar.merge(all, next.items());
+                hit = Similar.match(next.items(), saved);
+            }
+            if (hit == null || replays >= 3) {
+                leave(p.name(), new Similars(all, page.more()));
+                return rows;
+            }
+            rows = p.find(film, card, season, episode, hit);
+        }
+    }
+
     public interface Provider {
         String name();
 
@@ -37,6 +101,18 @@ public final class Online {
         // The rows for an opened film: the card's year and TMDB id too, for a balancer that searches by them.
         default List<Row> find(Film film, Home.Card card, int season, int episode) {
             return find(film.name(), season, episode);
+        }
+
+        // The same for the title the user chose from similars() (null: none chosen, as find above); a source that lists
+        // candidates implements this and makes the 4-argument find Online.replay(...) of it.
+        default List<Row> find(Film film, Home.Card card, int season, int episode, Candidate pick) {
+            return find(film, card, season, episode);
+        }
+
+        // The candidates the last find on this thread left to choose from (several titles, or one not sure): valid right
+        // after the call, as problem(); null when it settled (rows or nothing). The saved choice is already replayed.
+        default Similars similars() {
+            return LEFT.get().get(name());
         }
 
         // What the link's requests need; empty until link(row) has signed it.
@@ -65,6 +141,27 @@ public final class Online {
             return List.of();
         }
 
+        // Drops what the balancer keeps of a title between finds (its search, page, playlist): the next find asks again.
+        // Reload, a picked or forgotten title call it; a balancer that keeps nothing needs nothing.
+        default void forget(Home.Card card) {
+        }
+
+        // The player's own key for the row, valid right after link(row) (the plugin's ddd_key → X-DDD-Item-Keys); "": none.
+        default String itemKey(Row row) {
+            return "";
+        }
+
+        // Where the player lists and switches the row's voices (the plugin's X-DDD-Voiceover-Path); "": none.
+        default String voiceoverPath(Row row) {
+            return "";
+        }
+
+        // The balancer's own skip marks for the row, valid right after link(row): one X-DDD-Segments entry as JSON text
+        // (the plugin's {url} / {segments}); "": none, OnlineSkips then asks the public sources.
+        default String skips(Row row) {
+            return "";
+        }
+
         // The row's direct link, null when it can't be had (the picker says so and stays where it was).
         String link(Row row);
     }
@@ -77,7 +174,7 @@ public final class Online {
     }
 
     // The reference plugin's balancer order (online_mod.js); a provider it does not name keeps its place before them.
-    private static final List<String> ORDER = List.of("Alloha", "Kodik", "HDrezka", "Filmix", "FanSerials", "CDNVideoHub",
+    private static final List<String> ORDER = List.of("Alloha", "Kodik", "HDrezka", "Collaps", "Collaps (DASH)", "Filmix", "FanCDN", "FanSerials", "CDNVideoHub",
         "AniLibria.top", "Naruto Based", "Turbo");
 
     static {
@@ -85,7 +182,11 @@ public final class Online {
         register(new Kodik());
         register(new Filmix());
         register(new CdnVideoHub());
+        register(new FanCdn());
+        register(new NarutoBased());
         register(new FanSerials());
+        register(new Collaps(false));
+        register(new Collaps(true));
     }
 
     public static synchronized List<Provider> all() {

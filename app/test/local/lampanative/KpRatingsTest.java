@@ -1,5 +1,6 @@
 package local.lampanative;
 
+import java.util.List;
 import org.json.JSONArray;
 import org.json.JSONObject;
 
@@ -65,5 +66,12 @@ class KpRatingsTest {
         assert KpRatings.choose(items, "", "", "Ночь", 2026) == 7 : "the 2026 film, not the 1994 one";
         JSONArray byImdb = new JSONArray("[{\"kinopoiskId\":9,\"imdb_id\":\"\",\"imdbId\":\"tt1\",\"nameRu\":\"Ночь\",\"year\":2026}]");
         assert KpRatings.choose(byImdb, "tt1", "", "Ночь", 2026) == 9;
+    }
+
+    // postprocess() matches the whole orig_titles list: a card named like an alternative title is the one.
+    void testChooseByAnAlternativeTitle() throws Exception {
+        JSONArray items = new JSONArray("[{\"filmId\":77,\"nameRu\":\"Вымысел\",\"nameEn\":\"Made Up\",\"year\":\"2010\"}]");
+        assert KpRatings.choose(items, "", List.of("Nope"), "Нет", 2010) == 0;
+        assert KpRatings.choose(items, "", List.of("Nope", "Made Up"), "Нет", 2010) == 77;
     }
 }

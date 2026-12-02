@@ -29,14 +29,28 @@ final class PluginKeys {
     private static final Pattern TMDB_KEY = Pattern.compile(
         "TMDB[\\s\\S]{0,80}?function key\\(\\)\\s*\\{\\s*return\\s*'([0-9a-f]{32})'");
 
+    // online_mod.js KP get() (line 2687-2705): var kp_prox = 'https://host/'; ... request.silent(kp_prox + url, ... headers: {
+    // 'X-API-KEY': Utils.decodeSecret([ints...], atob('...')) }: the proxy and the key of the retry, the first key after
+    // the proxied request (the plugin's other key, for the direct request, comes before it).
+    private static final Pattern KP_RETRY = Pattern.compile(
+        "kp_prox\\s*=\\s*'(https://[A-Za-z0-9.-]+/)'[\\s\\S]{0,1500}?kp_prox\\s*\\+\\s*url[\\s\\S]{0,300}?"
+            + "'X-API-KEY'\\s*:\\s*Utils\\.decodeSecret\\(\\s*\\[([0-9,\\s]+)]\\s*,\\s*atob\\('([A-Za-z0-9+/=]+)'\\)\\)");
+
     // The КП/IMDb API key rating.js carries, or null when the plugin no longer matches this shape.
     static String ratingKpKey(String pluginText) {
-        return decodeMatch(RATING_KEY, pluginText);
+        return decodeMatch(RATING_KEY, pluginText, 1);
+    }
+
+    // "host key": the CORS proxy of online_mod.js's Kinopoisk retry and the second key it sends there; null when the
+    // plugin no longer matches this shape. One text, as KpKeyLoader keeps one value a plugin.
+    static String kpRetry(String pluginText) {
+        String key = decodeMatch(KP_RETRY, pluginText, 2);
+        return key == null ? null : group(KP_RETRY, pluginText, 1) + " " + key;
     }
 
     // The Kodik token online_mod.js carries, or null when the plugin no longer matches this shape.
     static String kodikToken(String pluginText) {
-        return decodeMatch(KODIK_TOKEN, pluginText);
+        return decodeMatch(KODIK_TOKEN, pluginText, 1);
     }
 
     // The TMDB key Lampa's app carries, or null when the file no longer matches this shape.
@@ -48,13 +62,19 @@ final class PluginKeys {
 
     private static final Pattern KEY = Pattern.compile("[A-Za-z0-9_.-]{8,64}");
 
-    private static String decodeMatch(Pattern p, String text) {
+    private static String group(Pattern p, String text, int g) {
+        Matcher m = p.matcher(text);
+        return m.find() ? m.group(g) : null;
+    }
+
+    // g: the group of the ints, the password follows it.
+    private static String decodeMatch(Pattern p, String text, int g) {
         if (text == null) return null;
         Matcher m = p.matcher(text);
         if (!m.find()) return null;
         try {
-            int[] input = ints(m.group(1));
-            String password = new String(Base64.getDecoder().decode(m.group(2)), java.nio.charset.StandardCharsets.UTF_8);
+            int[] input = ints(m.group(g));
+            String password = new String(Base64.getDecoder().decode(m.group(g + 1)), java.nio.charset.StandardCharsets.UTF_8);
             String key = decodeSecret(input, password);
             return KEY.matcher(key).matches() ? key : null; // a key goes into URLs: nothing else than a plain token
         } catch (Exception e) { // NOPMD: a garbled blob (bad base64, bad ints) is "not found", never a crash

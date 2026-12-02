@@ -1,6 +1,7 @@
 package local.lampanative;
 
 import android.content.Context;
+import android.content.SharedPreferences;
 import android.util.Log;
 import java.io.BufferedInputStream;
 import java.io.BufferedOutputStream;
@@ -58,20 +59,33 @@ final class PlayProxy {
         ChromeNet.attach(context); // Alloha's requests build the engine with it, on their first use
         if (started) return;
         ServerSocket server;
+        SharedPreferences prefs = context.getSharedPreferences("playproxy", Context.MODE_PRIVATE);
         try {
-            // Port 0: a fixed port was taken by a sibling build, and its proxy knows none of our episode keys.
-            server = new ServerSocket(0, BACKLOG, InetAddress.getByName(HOST));
+            // The port the last run had, so a player that outlived the process finds the new one at the address it holds
+            // (the pages persist, Alloha.remember); taken by a sibling build, or never had: the system's pick (port 0).
+            server = bind(prefs.getInt("port", 0));
         } catch (IOException e) {
             // A failed bind is no reason to crash: the player just gets no link.
             Log.w(Main.TAG, "playproxy not started: " + e.getMessage());
             return;
         }
         base = "http://" + HOST + ":" + server.getLocalPort();
+        prefs.edit().putInt("port", server.getLocalPort()).apply();
         started = true;
         Log.i(Main.TAG, "playproxy on " + base);
         Thread t = new Thread(() -> serve(server), "playproxy");
         t.setDaemon(true);
         t.start();
+    }
+
+    private static ServerSocket bind(int port) throws IOException {
+        InetAddress host = InetAddress.getByName(HOST);
+        try {
+            return new ServerSocket(port, BACKLOG, host);
+        } catch (IOException e) {
+            if (port == 0) throw e;
+            return new ServerSocket(0, BACKLOG, host);
+        }
     }
 
     // Whether the player is being handed one of our own addresses.
@@ -83,9 +97,25 @@ final class PlayProxy {
     // The address the player is given for one episode: the quality it holds or the best the episode lists.
     // Null while the proxy is not running.
     static String hls(String key, String quality) {
+        return hls(key, quality, "");
+    }
+
+    // The same for another voice of the episode (the voice the player switched to: /voiceovers lists these).
+    static String hls(String key, String quality, String audio) {
         String base = PlayProxy.base;
         if (base == null) return null;
-        return base + "/hls?k=" + HlsRewrite.encode(key) + "&q=" + HlsRewrite.encode(quality == null ? "" : quality);
+        return base + "/hls?k=" + HlsRewrite.encode(key) + "&q=" + HlsRewrite.encode(quality == null ? "" : quality)
+            + (audio == null || audio.isEmpty() ? "" : "&a=" + HlsRewrite.encode(audio));
+    }
+
+    // turbo.mjs /turbo/stream.m3u8: the CDN playlist of obrut's stream link u (e: its embed page; s, ep: the episode's
+    // place in it, from 0, -1 for a film), served from here so the player asks this address's /turbo/voiceovers, which
+    // re-reads the embed from these parameters alone (the helper's tail). Null while the proxy is not running.
+    static String turbo(String u, String embed, int s, int ep) {
+        String base = PlayProxy.base;
+        if (base == null) return null;
+        return base + "/turbo/stream.m3u8?u=" + HlsRewrite.encode(u) + "&e=" + HlsRewrite.encode(embed)
+            + (s < 0 || ep < 0 ? "" : "&s=" + s + "&ep=" + ep);
     }
 
     private static void serve(ServerSocket server) {
@@ -147,7 +177,7 @@ final class PlayProxy {
                 } else {
                     segment(out, query, request.headers().get("range"));
                 }
-            } else if ("/sub.vtt".equals(path)) {
+            } else if ("/sub.vtt".equals(path) || "/skips".equals(path) || "/voiceovers".equals(path) || path.startsWith("/turbo/")) {
                 helper(client, out, in, request);
             } else {
                 reply(out, 404, TEXT, Map.of(), "not found".getBytes(StandardCharsets.UTF_8));
@@ -160,7 +190,7 @@ final class PlayProxy {
         }
     }
 
-    // Only /sub.vtt of the Node helper's routes is used by the app (Alloha.subtitles hands it to the player).
+    // Of the Node helper's routes the app serves /sub.vtt, /skips, /voiceovers (Alloha) and /turbo/stream.m3u8, /turbo/voiceovers.
     private static void helper(Socket client, OutputStream out, InputStream in, Request request) throws IOException {
         HelperHttp.Reply w = new HelperHttp.Reply(out);
         String target = request.target();
@@ -173,7 +203,7 @@ final class PlayProxy {
         HelperHttp.Req req = new HelperHttp.Req(request.method(), target, path, search, Web.params(search),
             request.headers(), HelperHttp.base(request.headers().get("host"), client.getLocalPort()), in);
         try {
-            if (!AllohaRoute.info(req, w)) w.text(404, "not found");
+            if (!AllohaRoute.info(req, w) && !TurboRoute.info(req, w)) w.text(404, "not found");
         } catch (Exception e) {
             // The query string carries the iframe token: only the path is logged, and the caller gets no message.
             Log.w(Main.TAG, "playproxy: " + path + " " + e.getClass().getSimpleName());
@@ -190,7 +220,7 @@ final class PlayProxy {
     private static void playlist(OutputStream out, Map<String, String> query) throws IOException {
         String key = query.getOrDefault("k", "");
         try {
-            String text = Alloha.playlist(key, query.getOrDefault("q", ""));
+            String text = Alloha.playlist(key, query.getOrDefault("q", ""), query.get("a"));
             byte[] body = HlsRewrite.rewrite(text, key).getBytes(StandardCharsets.UTF_8);
             reply(out, 200, HLS, Map.of("Content-Length", String.valueOf(body.length)), body);
         } catch (Exception e) {

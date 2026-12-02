@@ -13,7 +13,7 @@ import java.util.regex.Pattern;
 final class Where {
     private Where() {}
 
-    enum State { LOADING, OK, ERROR, EMPTY }
+    enum State { LOADING, OK, ERROR, EMPTY, CHOOSE }
 
     /** One source as the summary sees it. */
     record Src(String title, State state, String badge, int voices) {}
@@ -71,9 +71,13 @@ final class Where {
         return h;
     }
 
-    // fill(): not answered yet loading; failed (or a problem with nothing found) error; no voices empty.
-    static State state(boolean answered, boolean failed, int voices) {
-        return !answered ? State.LOADING : failed ? State.ERROR : voices > 0 ? State.OK : State.EMPTY;
+    // The choose state's texts (the plugin's en strings online_mod_variants_choose / _pick / _reset).
+    static final String CHOOSE_SUB = "several matches: pick one", PICK = "Pick the title", FORGET = "Forget the picked title";
+
+    // fill(): not answered yet loading; failed (or a problem with nothing found) error; several titles to pick
+    // from choose; no voices empty. A choose row stays in the list (place(): only error and empty move to the folded row).
+    static State state(boolean answered, boolean failed, boolean choose, int voices) {
+        return !answered ? State.LOADING : failed ? State.ERROR : choose ? State.CHOOSE : voices > 0 ? State.OK : State.EMPTY;
     }
 
     // The folded row's second line: the first three voices and how many more.
