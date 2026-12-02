@@ -46,44 +46,55 @@ final class Section extends Main.Part {
         cats = Categories.rows(kind);
     }
 
+    // A full page's frame: the billboard over the backdrop, the rows' scroll under it, the head bar. Pushed as a level.
+    record Frame(Root root, Billboard board, ScrollView sv, LinearLayout column) {}
+
+    static Frame frame(Main m, String tag, String title, List<ImageView> pics) {
+        var screen = m.getResources().getDisplayMetrics();
+        int w = screen.widthPixels, h = screen.heightPixels, rowsTop = Layout.rowsTop(h);
+        Root root = new Root(m);
+        root.setTag(tag); // backTo
+        root.setBackground(m.hero.ground());
+        Billboard board = new Billboard(m, root, pics);
+        ScrollView sv = new ScrollView(m);
+        sv.setSmoothScrollingEnabled(false);
+        sv.setVerticalScrollBarEnabled(false);
+        sv.setClipToPadding(false);
+        sv.setClipChildren(false);
+        LinearLayout column = new LinearLayout(m);
+        column.setOrientation(LinearLayout.VERTICAL);
+        column.setClipChildren(false);
+        column.setClipToPadding(false);
+        column.setPadding(m.dp(24) - m.halo, 0, 0, m.dp(40)); // Home's rows
+        sv.addView(column);
+        FrameLayout.LayoutParams lp = new FrameLayout.LayoutParams(-1, h - rowsTop);
+        lp.topMargin = rowsTop;
+        root.addView(sv, lp);
+        board.addBox(root, w, rowsTop);
+        root.addOnAttachStateChangeListener(new View.OnAttachStateChangeListener() {
+            @Override
+            public void onViewAttachedToWindow(View v) {
+                m.pix.updateWindow();
+            }
+
+            @Override
+            public void onViewDetachedFromWindow(View v) {
+                board.detached();
+            }
+        });
+        m.pushLevel(root, "", pics, false);
+        m.hero.head(root, title);
+        return new Frame(root, board, sv, column);
+    }
+
     void show() {
         String title = Categories.title(kind);
         if (Theme.billboard()) {
-            var screen = m.getResources().getDisplayMetrics();
-            int w = screen.widthPixels, h = screen.heightPixels, rowsTop = Layout.rowsTop(h);
-            Root root = new Root(m);
-            root.setTag("section " + kind); // backTo
-            root.setBackground(m.hero.ground());
-            board = new Billboard(m, root, pics);
-            sv = new ScrollView(m);
-            sv.setSmoothScrollingEnabled(false);
-            sv.setVerticalScrollBarEnabled(false);
-            sv.setClipToPadding(false);
-            sv.setClipChildren(false);
-            column = new LinearLayout(m);
-            column.setOrientation(LinearLayout.VERTICAL);
-            column.setClipChildren(false);
-            column.setClipToPadding(false);
-            column.setPadding(m.dp(24) - m.halo, 0, 0, m.dp(40)); // Home's rows
-            sv.addView(column);
-            FrameLayout.LayoutParams lp = new FrameLayout.LayoutParams(-1, h - rowsTop);
-            lp.topMargin = rowsTop;
-            root.addView(sv, lp);
-            board.addBox(root, w, rowsTop);
-            root.addOnAttachStateChangeListener(new View.OnAttachStateChangeListener() {
-                @Override
-                public void onViewAttachedToWindow(View v) {
-                    m.pix.updateWindow();
-                }
-
-                @Override
-                public void onViewDetachedFromWindow(View v) {
-                    board.detached();
-                }
-            });
-            level = root;
-            m.pushLevel(root, "", pics, false);
-            m.hero.head(root, title);
+            Frame f = frame(m, "section " + kind, title, pics);
+            board = f.board();
+            sv = f.sv();
+            column = f.column();
+            level = f.root();
         } else {
             LinearLayout[] c = new LinearLayout[1];
             sv = m.menus.page("section " + kind, title, c);
@@ -105,7 +116,7 @@ final class Section extends Main.Part {
         Categories.Cat cat = cats.get(next++);
         record Loaded(int raw, List<Home.Card> cards) {}
         m.load(level, "section " + cat.title(), () -> {
-            String body = new String(read(TmdbGuard.clean(cat.url(1) + "&api_key=" + Workerless.key())), StandardCharsets.UTF_8);
+            String body = new String(read(TmdbGuard.clean(cat.keyed(1))), StandardCharsets.UTF_8);
             org.json.JSONArray all = new org.json.JSONObject(body).optJSONArray("results");
             return new Loaded(all == null ? 0 : all.length(), Person.Found.parseTmdb(body, cat.tv()).cards());
         }, got -> {

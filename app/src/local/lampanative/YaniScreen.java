@@ -42,6 +42,8 @@ final class YaniScreen extends Main.Part {
 
     private Map<String, Yani.Hit> hits;
     private ScrollView sv;
+    private View level; // what pushLevel got: the scroll, or the billboard frame around it
+    private Billboard board; // Full only: follows the focused card
     private LinearLayout column;
     private final List<ImageView> pics = new ArrayList<>();
     private final List<Sec> secs = new ArrayList<>();
@@ -87,10 +89,19 @@ final class YaniScreen extends Main.Part {
 
     void show() {
         hits = Yani.decode(BigCache.read(m, Yani.STORE));
-        LinearLayout[] c = new LinearLayout[1];
-        sv = m.menus.page(only == null ? "yummyani" : "yummyani " + only.title(), only == null ? "YummyAnime" : only.title(), c);
-        column = c[0];
-        m.pushLevel(sv, "", pics, false);
+        if (only == null && Theme.billboard()) { // theme.js: the billboard is on a 'category' page, which YummyAnime registers
+            Section.Frame f = Section.frame(m, "yummyani", "YummyAnime", pics);
+            board = f.board();
+            sv = f.sv();
+            column = f.column();
+            level = f.root();
+        } else {
+            LinearLayout[] c = new LinearLayout[1];
+            sv = m.menus.page(only == null ? "yummyani" : "yummyani " + only.title(), only == null ? "YummyAnime" : only.title(), c);
+            column = c[0];
+            m.pushLevel(sv, "", pics, false);
+            level = sv;
+        }
         if (only != null) {
             Sec s = new Sec(only, 0);
             s.limit = 3 * perRow();
@@ -116,7 +127,7 @@ final class YaniScreen extends Main.Part {
         s.started = true;
         s.loading = true;
         record First(String q, List<Yani.Item> items) {}
-        m.load(sv, "yani " + s.def.title(), () -> {
+        m.load(level, "yani " + s.def.title(), () -> {
             if (s.def.feed()) {
                 Yani.Feed f = Yani.feed(read(Yani.feedUrl(), false));
                 return f == null ? new First(s.q, List.of()) : new First(f.q(), f.items());
@@ -146,7 +157,7 @@ final class YaniScreen extends Main.Part {
     private void more(Sec s) {
         s.loading = true;
         int page = s.page + 1;
-        m.load(sv, "yani " + s.def.title() + " " + page, () -> Yani.list(read(Yani.pageUrl(s.q, page), Yani.random(s.q))), list -> {
+        m.load(level, "yani " + s.def.title() + " " + page, () -> Yani.list(read(Yani.pageUrl(s.q, page), Yani.random(s.q))), list -> {
             s.loading = false;
             s.page = page;
             s.last = Yani.lastPage(list.size(), page, s.q);
@@ -173,7 +184,7 @@ final class YaniScreen extends Main.Part {
     }
 
     private void pump() {
-        if (!m.alive(sv)) {
+        if (!m.alive(level)) {
             jobs.clear();
             return;
         }
@@ -248,7 +259,7 @@ final class YaniScreen extends Main.Part {
         }
         if (s.line == null) {
             TextView title = m.ux.text(s.def.title(), 22, Color.WHITE);
-            s.line = m.ux.strip(column, title, m.cardW + m.gap);
+            s.line = m.ux.strip(column, title, m.cardW + m.gap, board != null); // Home's look under a billboard
             s.line.setTag(title);
             if (s.def.random()) s.line.addView(dice());
             if (!s.def.random()) { // the section's whole list; the random row has none
@@ -268,6 +279,7 @@ final class YaniScreen extends Main.Part {
             TextView title = (TextView) s.line.getTag();
             sv.scrollTo(0, column.indexOfChild(title) <= 1 ? 0 : title.getTop());
             rowFocus = s.at;
+            if (board != null) board.focused(c);
             tryStart();
             if (s.line.indexOfChild(v) >= s.line.getChildCount() - 4 && s.limit < s.shown + STEP) {
                 s.limit = s.shown + STEP;
@@ -276,7 +288,10 @@ final class YaniScreen extends Main.Part {
         });
         s.line.addView(card, s.line.getChildCount() - (s.tile != null ? 1 : 0)); // before the More tile
         s.cards++;
-        if (cardsAll++ == 0 && sv.findFocus() == null) card.requestFocus();
+        if (cardsAll++ == 0) {
+            if (board != null) board.showFirst(c);
+            if (sv.findFocus() == null) card.requestFocus();
+        }
     }
 
     // The whole list: lines of perRow cards, the next anime found as focus nears the last two lines
@@ -312,12 +327,12 @@ final class YaniScreen extends Main.Part {
 
     // A random anime, again up to 3 times when it has no TMDB title
     private void random(int tries) {
-        m.load(sv, "yani random", () -> Yani.list(read(Yani.RANDOM_ONE, true)).get(0), it -> {
+        m.load(level, "yani random", () -> Yani.list(read(Yani.RANDOM_ONE, true)).get(0), it -> {
             if (hits.containsKey(it.url())) {
                 open(it, hits.get(it.url()), tries);
                 return;
             }
-            m.load(sv, "yani random find", () -> new Yani.Hit[] {Yani.find(it, YaniScreen::read)}, h -> {
+            m.load(level, "yani random find", () -> new Yani.Hit[] {Yani.find(it, YaniScreen::read)}, h -> {
                 keep(it, h[0]);
                 open(it, h[0], tries);
             }, () -> Toast.makeText(m, "YummyAnime: не удалось получить данные", Toast.LENGTH_SHORT).show());

@@ -23,11 +23,29 @@ class CategoriesTest {
         assert q.contains("sort_by=release_date.desc") && q.contains("&year=2026") && q.contains("vote_average.gte=7") : q;
     }
 
-    void testCartoonsAndAnimeAreFilteredAndHaveNoGenreRows() {
-        List<Categories.Cat> c = Categories.rows("cartoons", 2026), a = Categories.rows("anime", 2026);
-        assert c.size() == 3 && a.size() == 3 : c.size() + " " + a.size();
-        for (Categories.Cat x : c) assert x.query().contains("with_genres=16") && !x.tv() : x;
-        for (Categories.Cat x : a) assert x.tv() && x.query().contains("with_origin_country=JP") : x;
+    void testAnimeIsCubsCategoryNotTmdbLists() {
+        List<Categories.Cat> a = Categories.rows("anime", 2026);
+        String[] titles = {"Watching now", "Top", "Ongoings", "Popular", "New this year", "Last year", "Worth a rewatch", "Highly rated"};
+        for (int i = 0; i < titles.length; i++) assert a.get(i).title().equals(titles[i]) && a.get(i).cub() && a.get(i).tv() : a.get(i);
+        assert a.get(0).url(1).equals("https://tmdb.cub.best/?cat=anime&sort=now_playing&airdate=2026&page=1") : a.get(0).url(1);
+        assert a.get(2).url(2).equals("https://tmdb.cub.best/?cat=anime&sort=airing&airdate=2026&page=2");
+        assert a.get(6).query().equals("?cat=anime&sort=top&airdate=2019-2024&vote=6-8") : a.get(6).query();
+        assert a.get(7).query().endsWith("&vote=8-10");
+        assert a.get(8).title().equals("Action & Adventure") && a.get(8).query().equals("?cat=anime&sort=top&genre=10759");
+        for (Categories.Cat x : a) assert !x.query().contains("99") || !x.query().contains("genre=99") : x;
+        assert a.size() == 8 + (MenuLists.GENRES_TV.length - 2) + 6 : a.size();
+        Categories.Cat last = a.get(a.size() - 1);
+        assert last.title().equals("Modern Comedies") && last.query().equals("?cat=anime&sort=top&airdate=2015-2020&genre=35") : last;
+        assert a.get(a.size() - 6).title().equals("Golden 2000s");
+    }
+
+    void testCartoonsAskOnlyWhatLampaAsksAndAllFiltered() {
+        List<Categories.Cat> c = Categories.rows("cartoons", 2026);
+        assert c.size() == 7 && c.get(0).title().equals("Watching now") && c.get(6).title().equals("Modern Classics") : c.size();
+        for (Categories.Cat x : c) assert x.path().equals("discover/movie") && x.query().contains("&with_genres=16") && !x.tv() : x;
+        assert c.get(1).query().contains("primary_release_year=2025");
+        assert c.get(2).query().contains("primary_release_date.lte=2024-12-31&primary_release_date.gte=2019-01-01");
+        assert c.get(3).query().contains("vote_average.gte=8&vote_average.lte=9");
     }
 
     void testUrlHasThePage() {

@@ -6,7 +6,8 @@ import java.util.List;
 
 /**
  * The rows of a section page (Movies, Series, Cartoons, Anime) and what each one's More tile opens: Lampa's TMDB
- * category() (src/utils/api/tmdb.js 199-305). No android.* here, so it is tested on the Mac (CategoriesTest).
+ * category() (src/utils/api/tmdb.js), and for Anime CUB's category() (src/core/api/sources/cub.js), which is where
+ * Lampa's menu sends Anime (menu.js: source 'cub'). No android.* here, so it is tested on the Mac (CategoriesTest).
  */
 final class Categories {
     private Categories() {}
@@ -15,12 +16,26 @@ final class Categories {
     static final int PAGE = 20;
 
     // A row: its title, the TMDB path and extra query (no page, no key), films or series, films and series mixed.
-    record Cat(String title, String path, String query, boolean tv, boolean mixed) {
+    // cub: CUB's own TMDB proxy (query is its whole "?cat=..." query, no TMDB key and no path), not api.themoviedb.org.
+    record Cat(String title, String path, String query, boolean tv, boolean mixed, boolean cub) {
+        Cat(String title, String path, String query, boolean tv, boolean mixed) {
+            this(title, path, query, tv, mixed, false);
+        }
+
         // One page of the list, as the row and its More grid ask for it (the key is added where it is read).
         String url(int page) {
+            if (cub) return CUB + query + "&page=" + page;
             return Workerless.API + path + "?language=" + Workerless.LANG + query + "&page=" + page;
         }
+
+        // The request itself; off the UI thread only (the TMDB key may be downloaded on first use).
+        String keyed(int page) {
+            return cub ? url(page) : url(page) + "&api_key=" + Workerless.key();
+        }
     }
+
+    // Lampa's cub source url(): 'https://tmdb.' + the CUB domain; its mirror cub.best is the one Cub.API uses.
+    static final String CUB = "https://tmdb.cub.best/";
 
     // The sections of the side menu that are category pages: kind → what it is.
     static boolean isKind(String kind) {
@@ -36,28 +51,74 @@ final class Categories {
         };
     }
 
-    // The rows in the reference's order: [Watching now (films)], Popular, New, [This week (series)], then, only for the
-    // whole of films or series (no params.genres), a row per genre (l.270-295). Its persons, Continue, upcoming-episodes
-    // and recommendation rows come from the viewer's own data and are not here. Cartoons and Anime are the same call
-    // with params.genres = 16 (Animation): every row filtered by it, and no genre rows.
+    // Movies and Series: [Watching now (films)], Popular, New, [This week (series)], then a row per genre. Persons,
+    // Continue, upcoming-episodes and recommendation rows come from the viewer's own data and are not here.
     static List<Cat> rows(String kind, int year) {
-        boolean tv = kind.equals("tv") || kind.equals("anime");
+        if (kind.equals("anime")) return anime(year);
+        if (kind.equals("cartoons")) return cartoons(year);
+        boolean tv = kind.equals("tv");
         String type = tv ? "tv" : "movie";
-        String genre = kind.equals("movie") || kind.equals("tv") ? "" : "&with_genres=16"
-            + (kind.equals("anime") ? "&with_origin_country=JP" : "");
         List<Cat> out = new ArrayList<>();
-        if (!tv) out.add(new Cat("Watching now", "movie/now_playing", genre, false, false));
-        out.add(new Cat("Popular", type + "/popular", genre, tv, false));
+        if (!tv) out.add(new Cat("Watching now", "movie/now_playing", "", false, false));
+        out.add(new Cat("Popular", type + "/popular", "", tv, false));
         // l.254-262: a quality list of this year, newest first
         out.add(new Cat("New", "discover/" + type, "&sort_by=release_date.desc&year=" + year + "&first_air_date_year=" + year
-            + "&vote_average.gte=7" + genre, tv, false));
-        if (tv) out.add(new Cat("This week", "tv/airing_today", genre, true, false));
-        if (genre.isEmpty()) {
-            for (String[] g : tv ? MenuLists.GENRES_TV : MenuLists.GENRES_MOVIE) {
-                out.add(new Cat(g[1], "discover/" + type, "&with_genres=" + g[0], tv, false));
-            }
+            + "&vote_average.gte=7", tv, false));
+        if (tv) out.add(new Cat("This week", "tv/airing_today", "", true, false));
+        for (String[] g : tv ? MenuLists.GENRES_TV : MenuLists.GENRES_MOVIE) {
+            out.add(new Cat(g[1], "discover/" + type, "&with_genres=" + g[0], tv, false));
         }
         return out;
+    }
+
+    // Cartoons: tmdb.js category() with params.url 'movie' and genres 16 (menu.js 286-291), the rows that call really asks
+    // (its trending Popular row asks discover/trending/..., which TMDB has no such path for, so it is not here; no
+    // upcoming, genre or comedy rows with genres set). Every request carries with_genres=16. Its keyword row (a shuffle
+    // of keyword lists) and the shuffled order of the year rows are left out, as for Movies and Series.
+    private static List<Cat> cartoons(int year) {
+        String g = "&with_genres=16", d = "primary_release_date";
+        String back = "&" + d + ".lte=" + (year - 2) + "-12-31&" + d + ".gte=" + (year - 7) + "-01-01";
+        List<Cat> out = new ArrayList<>();
+        out.add(new Cat("Watching now", "discover/movie", "&with_release_type=1" + g, false, false));
+        out.add(new Cat("Last year", "discover/movie", "&primary_release_year=" + (year - 1) + g, false, false));
+        out.add(new Cat("Worth a rewatch", "discover/movie", back + g, false, false));
+        out.add(new Cat("Highly rated", "discover/movie", back + "&vote_average.gte=8&vote_average.lte=9" + g, false, false));
+        for (int i = 0; i < YEARS.length; i++) {
+            out.add(new Cat(BEST[i], "discover/movie", "&" + d + ".gte=" + YEARS[i] + "-01-01&" + d + ".lte=" + (YEARS[i] + 5)
+                + "-12-31" + g, false, false));
+        }
+        return out;
+    }
+
+    private static final int[] YEARS = {2000, 2010, 2015};
+    private static final String[] BEST = {"Golden 2000s", "Hits of the 2010s", "Modern Classics"};
+    private static final String[] COMEDY = {"Laughter of the 2000s", "Humor of the 2010s", "Modern Comedies"};
+
+    // Anime: cub.js category() for url 'anime' (menu.js 278-283), its rows in order: Watching now, Top, Ongoings, Popular,
+    // New this year, Last year, Worth a rewatch, Highly rated, a row per TV genre but Documentary and Soap opera, then
+    // Golden 2000s... with a comedy row each. Left out: its keyword rows (partKeywords) and persons row (partPersons),
+    // ContentRows' extras and the shuffled order of the genre and year rows; Top's wide cards; the account's e-mail
+    // that url() appends (the app keeps none; CUB answers without it).
+    private static List<Cat> anime(int year) {
+        String air = "&airdate=" + year, top = "&sort=top", back = (year - 7) + "-" + (year - 2);
+        List<Cat> out = new ArrayList<>();
+        String[][] first = {{"Watching now", "&sort=now_playing" + air}, {"Top", top}, {"Ongoings", "&sort=airing" + air},
+            {"Popular", top + air}, {"New this year", "&sort=now&airdate=" + year}, {"Last year", top + "&airdate=" + (year - 1)},
+            {"Worth a rewatch", top + "&airdate=" + back + "&vote=6-8"}, {"Highly rated", top + "&airdate=" + back + "&vote=8-10"}};
+        for (String[] r : first) out.add(cub(r[0], r[1]));
+        for (String[] g : MenuLists.GENRES_TV) {
+            if (!g[0].equals("99") && !g[0].equals("10766")) out.add(cub(g[1], top + "&genre=" + g[0]));
+        }
+        for (int i = 0; i < YEARS.length; i++) {
+            String span = top + "&airdate=" + YEARS[i] + "-" + (YEARS[i] + 5);
+            out.add(cub(BEST[i], span));
+            out.add(cub(COMEDY[i], span + "&genre=35"));
+        }
+        return out;
+    }
+
+    private static Cat cub(String title, String query) {
+        return new Cat(title, "", "?cat=anime" + query, true, false, true);
     }
 
     static List<Cat> rows(String kind) {
