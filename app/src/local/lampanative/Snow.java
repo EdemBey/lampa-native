@@ -43,9 +43,9 @@ final class Snow extends Main.Part implements SnowModel.Sink {
     private final float[] surfLeft = new float[SURFACES];
     private float ui = 1, settleMul = 1, screenW, screenH; // the window in dp (CSS px), as the plugin counts
     private boolean dirty;
-    // A cap is a mutable bitmap the GPU window draws: each change is a whole new upload, and a flake lands every ~100 ms
-    // somewhere. So landed grains wait and enter the masks together, a pile at most every CAP_MS, never while the focus moves.
-    private static final long CAP_MS = 4000, QUIET_MS = 800;
+    // A cap is a mutable bitmap the GPU window draws: each change is a whole new upload. A landed grain shows at the
+    // next frame, as in the plugin (the flake becomes the grain); only while the focus moves do they wait.
+    private static final long QUIET_MS = 800;
     private long builtAt, lastDrop, lastMove;
     private boolean saveQueued;
     private final int[] at = new int[2];
@@ -60,7 +60,6 @@ final class Snow extends Main.Part implements SnowModel.Sink {
         final int seed, h; // h: the mask's height in dp
         final float w, ui;
         int n, drawn; // drawn: the grains already in the mask (a live one waits for flushCaps)
-        long appliedAt;
         float[] g = new float[64];
         Bitmap mask;
         Canvas cv;
@@ -254,7 +253,6 @@ final class Snow extends Main.Part implements SnowModel.Sink {
             SnowModel.restoreGrain(pl.seed, i, pl.w, pl.ui, cfg.sizeMult(), cfg.pileMult(), out);
             add(pl, p, out[0], out[1], out[2], out[3], false);
         }
-        pl.appliedAt = SystemClock.uptimeMillis();
         if (pl.n > 0) p.invalidate();
         return pl;
     }
@@ -290,7 +288,7 @@ final class Snow extends Main.Part implements SnowModel.Sink {
         if (now - lastMove < QUIET_MS) return;
         for (Map.Entry<Posters.Pic, Pile> e : piles.entrySet()) {
             Pile pl = e.getValue();
-            if (pl.drawn < pl.n && now - pl.appliedAt >= CAP_MS) apply(pl, e.getKey(), now);
+            if (pl.drawn < pl.n) apply(pl, e.getKey(), now);
         }
     }
 
@@ -300,7 +298,6 @@ final class Snow extends Main.Part implements SnowModel.Sink {
             drawGrain(pl.cv, grainPaint, pl.g[i * 4], pl.g[i * 4 + 1], pl.g[i * 4 + 2], pl.g[i * 4 + 3], pl.ui, pl.h);
         }
         pl.drawn = pl.n;
-        pl.appliedAt = now;
         p.invalidate();
     }
 

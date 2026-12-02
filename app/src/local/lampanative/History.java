@@ -2,7 +2,9 @@ package local.lampanative;
 
 import static local.lampanative.Net.*;
 
+import android.animation.ObjectAnimator;
 import android.graphics.Color;
+import android.graphics.Rect;
 import android.text.SpannableStringBuilder;
 import android.text.Spanned;
 import android.view.View;
@@ -34,6 +36,7 @@ final class History extends Main.Part {
     LinearLayout historyList; // the History page's, while open
     List<Cub.Played> historyShown = List.of(); // the cards' order: ≡ finds its place in it
     final List<ImageView> historyPics = new ArrayList<>();
+    private ObjectAnimator glide;
 
     // Continue browsing's last tile: History.
     View historyTile(TextView rowTitle) {
@@ -46,10 +49,20 @@ final class History extends Main.Part {
     void openHistory(View from) {
         m.openPage(from);
         historyPics.clear();
-        historyList = m.pushList("History", historyPics);
+        ScrollView level = new ScrollView(m) {
+            // The focused card's listener scrolls (glide): its row under the head bar, not behind it.
+            @Override
+            protected int computeScrollDeltaToGetChildRectOnScreen(Rect r) {
+                return 0;
+            }
+        };
+        historyList = m.pushList("History", historyPics, level);
+        historyList.setClipChildren(false); // a focused card and its frame grow past their place (Discover does the same)
+        historyList.setClipToPadding(false);
+        level.setClipChildren(false);
+        level.setClipToPadding(false);
         historyList.getChildAt(0).setVisibility(View.GONE); // the head bar says it (index kept: fillHistory)
         historyList.setPadding(m.dp(24) - m.halo, m.hero.headH() + m.dp(8), m.dp(24), m.dp(36));
-        ScrollView level = (ScrollView) historyList.getParent();
         level.setBackground(m.hero.ground());
         m.hero.head(level, "History");
         historyList.addView(m.ux.text("Played here and in Lampa, newest first · ≡ marks one unwatched or removes it", 16,
@@ -96,16 +109,23 @@ final class History extends Main.Part {
             name.setPadding(m.halo, m.dp(14), 0, 0);
             list.addView(name);
             LinearLayout line = null;
+            View top = list.getChildCount() == 3 ? null : name; // the row's top on the screen; null: the page's start
             for (Cub.Played p : day.items()) {
                 if (line == null || line.getChildCount() == perRow) {
                     line = m.ux.line();
                     line.setClipChildren(false);
+                    line.setClipToPadding(false);
                     line.setPadding(0, m.dp(8), 0, m.dp(8));
                     list.addView(line);
+                    if (day.items().get(0) != p) top = line; // the day's later lines
                 }
                 View card = m.filmPage.filmCard(p.card(), historyPics);
                 ((TextView) ((LinearLayout) card).getChildAt(2)).setText(historyLine(p)); // the play's own line under the name
                 card.setTag(p); // ≡ on it: historySheet
+                View to = top;
+                card.setOnFocusChangeListener((v, on) -> {
+                    if (on) glide((ScrollView) list.getParent(), to == null ? 0 : to.getTop() - m.hero.headH() - m.dp(8));
+                });
                 line.addView(card);
                 flat.add(p);
                 if (flat.size() == focus + 1) first = card;
@@ -113,6 +133,17 @@ final class History extends Main.Part {
         }
         historyShown = flat;
         (first != null ? first : list.getChildAt(list.getChildCount() - 1)).requestFocus();
+    }
+
+    // The page scrolls to y in 180 ms (the full look; a jump in the lighter ones, which animate nothing).
+    private void glide(ScrollView sv, int y) {
+        if (glide != null) glide.cancel();
+        if (!Theme.hero() || !sv.isLaidOut()) {
+            sv.post(() -> sv.scrollTo(0, y));
+            return;
+        }
+        glide = ObjectAnimator.ofInt(sv, "scrollY", y).setDuration(180);
+        glide.start();
     }
 
     // A History row's gray line: "S1 E6 and E7 · Watched · ★ Good · in Lampa", "Film · 1h 5m left".

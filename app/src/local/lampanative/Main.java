@@ -1286,12 +1286,11 @@ public class Main extends Activity {
 
     // A new level on the film page: a title over a scrolling list, on the page's plain background.
     LinearLayout pushList(String title) {
-        return pushList(title, List.of());
+        return pushList(title, List.of(), new ScrollView(this));
     }
 
-    // pics: the page's posters, loaded and dropped by the poster window (History's grid)
-    LinearLayout pushList(String title, List<ImageView> pics) {
-        ScrollView sv = new ScrollView(this);
+    // pics: the page's posters, loaded and dropped by the poster window (History's grid); sv: the page's own scroller
+    LinearLayout pushList(String title, List<ImageView> pics, ScrollView sv) {
         sv.setSmoothScrollingEnabled(false);
         LinearLayout list = new LinearLayout(this);
         list.setOrientation(LinearLayout.VERTICAL);
