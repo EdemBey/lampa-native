@@ -1286,6 +1286,11 @@ public class Main extends Activity {
 
     // A new level on the film page: a title over a scrolling list, on the page's plain background.
     LinearLayout pushList(String title) {
+        return pushList(title, List.of());
+    }
+
+    // pics: the page's posters, loaded and dropped by the poster window (History's grid)
+    LinearLayout pushList(String title, List<ImageView> pics) {
         ScrollView sv = new ScrollView(this);
         sv.setSmoothScrollingEnabled(false);
         LinearLayout list = new LinearLayout(this);
@@ -1296,7 +1301,7 @@ public class Main extends Activity {
         head.setPadding(0, 0, 0, dp(12));
         list.addView(head);
         sv.addView(list);
-        pushLevel(sv, "", List.of(), false);
+        pushLevel(sv, "", pics, false);
         list.post(() -> {
             if (list.getChildCount() > 1 && list.findFocus() == null) list.getChildAt(1).requestFocus();
         });

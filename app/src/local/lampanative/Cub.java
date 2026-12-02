@@ -134,6 +134,30 @@ final class Cub {
         return out;
     }
 
+    /** One day of History: its header ("Today", "Yesterday", "Saturday", "12 Oct", "1 May 2025") and its titles. */
+    record Day(String name, List<Played> items) {}
+
+    // History by day, newest first: each title once, on the day it was last played (with that play's text).
+    static List<Day> days(List<Played> items, java.time.ZoneId zone, LocalDate today) {
+        List<Played> sorted = new ArrayList<>(items);
+        sorted.sort((a, b) -> Long.compare(b.t(), a.t()));
+        Set<String> seen = new HashSet<>();
+        List<Day> out = new ArrayList<>();
+        LocalDate at = null;
+        for (Played p : sorted) {
+            if (!seen.add(p.card().type() + "_" + p.card().id())) continue;
+            LocalDateTime when = LocalDateTime.ofInstant(java.time.Instant.ofEpochMilli(p.t()), zone);
+            if (!when.toLocalDate().equals(at)) {
+                at = when.toLocalDate();
+                String[] d = played(when, today);
+                boolean near = d[0].equals("Today") || d[0].equals("Yesterday");
+                out.add(new Day(near ? d[0] : at.getYear() == today.getYear() ? d[1] : d[1] + " " + at.getYear(), new ArrayList<>()));
+            }
+            out.get(out.size() - 1).items().add(p);
+        }
+        return out;
+    }
+
     // A History row's group and its label at the row's end: ["Today", "21:40"], ["Yesterday", "23:10"], ["This week",
     // "Saturday"] (the five days before), then the month, ["October", "12 Oct"] ("May 2025" in another year).
     static String[] played(LocalDateTime at, LocalDate today) {

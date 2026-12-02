@@ -151,6 +151,24 @@ class CubTest {
         assert g.apply("2025-05-01T12:00").equals("May 2025 | 1 May");
     }
 
+    // History as a grid: a title once, on the day it was last played; a day left empty goes; newest first inside a day
+    void testHistoryDays() throws Exception {
+        java.time.ZoneId utc = java.time.ZoneOffset.UTC;
+        java.time.LocalDate today = java.time.LocalDate.of(2026, 11, 2);
+        java.util.function.BiFunction<String, Integer, String> row = (at, id) -> "[" + java.time.LocalDateTime.parse(at).toInstant(
+            java.time.ZoneOffset.UTC).toEpochMilli() + ",[" + id + ",\"tv\",\"T" + id + "\",\"\",\"/p.jpg\",0,\"\"],\"E" + at.substring(11, 13)
+            + "\",-1,0,[]]";
+        // One Piece (1) on day 1, Naruto (2) and Bleach (3) on day 1, One Piece again on day 2; Bleach alone on an older day, again later
+        List<Cub.Day> d = Cub.days(Cub.history("{\"items\":[" + String.join(",", row.apply("2026-11-01T22:00", 1),
+            row.apply("2026-11-02T09:00", 1), row.apply("2026-11-01T20:00", 2), row.apply("2026-11-01T21:00", 3),
+            row.apply("2026-10-20T10:00", 3), row.apply("2025-05-01T12:00", 4)) + "]}"), utc, today);
+        assert d.size() == 3 : d; // 20 Oct held only Bleach, played again on the 1st: gone
+        assert d.get(0).name().equals("Today") && d.get(0).items().size() == 1 && d.get(0).items().get(0).card().id() == 1 : d;
+        assert d.get(0).items().get(0).what().equals("E09") : "the last play's text";
+        assert d.get(1).name().equals("Yesterday") && d.get(1).items().stream().map(p -> p.card().id()).toList().equals(List.of(3, 2)) : d;
+        assert d.get(2).name().equals("1 May 2025") : d;
+    }
+
     // TMDB's date in another shape ("2026-11", text) is no date yet, never an exception on the UI thread.
     void testDatesOfAnotherShape() {
         java.time.LocalDate today = java.time.LocalDate.of(2026, 11, 2);

@@ -6,15 +6,14 @@ import android.graphics.Color;
 import android.text.SpannableStringBuilder;
 import android.text.Spanned;
 import android.view.View;
+import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
 import android.widget.TextView;
 import android.widget.Toast;
 import java.net.HttpURLConnection;
 import java.nio.charset.StandardCharsets;
-import java.time.Instant;
 import java.time.LocalDate;
-import java.time.LocalDateTime;
 import java.time.ZoneId;
 import java.util.ArrayList;
 import java.util.List;
@@ -33,7 +32,8 @@ final class History extends Main.Part {
     static final String HISTORY = "history"; // the History tile's tag (Continue browsing's last)
     View historyTile;
     LinearLayout historyList; // the History page's, while open
-    List<Cub.Played> historyShown = List.of();
+    List<Cub.Played> historyShown = List.of(); // the cards' order: ≡ finds its place in it
+    final List<ImageView> historyPics = new ArrayList<>();
 
     // Continue browsing's last tile: History.
     View historyTile(TextView rowTitle) {
@@ -41,25 +41,27 @@ final class History extends Main.Part {
         return historyTile;
     }
 
-    // History: what was played here and in Lampa, newest first, by day (the worker's
+    // History: what was played here and in Lampa, newest first, as posters by day, each title once (the worker's
     // /mine/history, asked each time it opens: ~16 KB). OK opens the film; ≡ marks it unwatched or removes it.
-    // ponytail: text rows, no posters (Coming up's look); add thumbnails if the rows read poorly
     void openHistory(View from) {
         m.openPage(from);
-        historyList = m.pushList("History");
+        historyPics.clear();
+        historyList = m.pushList("History", historyPics);
         historyList.getChildAt(0).setVisibility(View.GONE); // the head bar says it (index kept: fillHistory)
-        historyList.setPadding(m.dp(24), m.hero.headH() + m.dp(8), m.dp(24), m.dp(36));
+        historyList.setPadding(m.dp(24) - m.halo, m.hero.headH() + m.dp(8), m.dp(24), m.dp(36));
         ScrollView level = (ScrollView) historyList.getParent();
         level.setBackground(m.hero.ground());
         m.hero.head(level, "History");
         historyList.addView(m.ux.text("Played here and in Lampa, newest first · ≡ marks one unwatched or removes it", 16,
             0xff9a9a9a));
+        ((TextView) historyList.getChildAt(1)).setPadding(m.halo, 0, 0, 0);
         fillHistory(historyList, 0);
     }
 
     // History's rows (again after a change: focus on the row at that place).
     void fillHistory(LinearLayout list, int focus) {
         list.removeViews(2, list.getChildCount() - 2); // the title and its line stay
+        historyPics.clear();
         Cub.Account a = m.account();
         boolean local = a == null && Home.worker.isEmpty() && !m.kids; // no worker: the device's own history
         TextView note = m.ux.text(a == null && !local ? "Sign in to CUB in Settings: History comes from your CUB account." : "Loading…",
@@ -78,7 +80,6 @@ final class History extends Main.Part {
     }
 
     void showHistory(LinearLayout list, TextView note, List<Cub.Played> items, int focus) {
-        historyShown = items;
         if (items.isEmpty()) {
             list.removeView(note);
             list.addView(m.hero.emptyState("It's empty here", "The list is currently empty."));
@@ -86,39 +87,32 @@ final class History extends Main.Part {
             return;
         }
         list.removeView(note);
-        LocalDate today = LocalDate.now();
-        ZoneId zone = ZoneId.systemDefault();
-        LinearLayout day = null;
-        String at = null;
-        List<View> rows = new ArrayList<>();
-        for (Cub.Played p : items) {
-            String[] d = Cub.played(LocalDateTime.ofInstant(Instant.ofEpochMilli(p.t()), zone), today);
-            if (!d[0].equals(at)) { // a group: its name on the left, its rows on the right (Coming up's layout)
-                at = d[0];
-                LinearLayout group = new LinearLayout(m);
-                TextView name = m.ux.text(d[0], 18, Color.WHITE);
-                name.setTypeface(m.medium);
-                name.setPadding(0, m.dp(10), 0, 0);
-                group.addView(name, m.dp(120), -2);
-                day = new LinearLayout(m);
-                day.setOrientation(LinearLayout.VERTICAL);
-                LinearLayout.LayoutParams right = new LinearLayout.LayoutParams(0, -2, 1);
-                right.setMarginStart(m.dp(20));
-                group.addView(day, right);
-                LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-1, -2);
-                lp.topMargin = m.dp(14);
-                list.addView(group, lp);
+        int perRow = Math.max(5, (m.getResources().getDisplayMetrics().widthPixels - m.dp(48)) / (m.cardW + m.gap));
+        List<Cub.Played> flat = new ArrayList<>();
+        View first = null;
+        for (Cub.Day day : Cub.days(items, ZoneId.systemDefault(), LocalDate.now())) {
+            TextView name = m.ux.text(day.name(), 18, Color.WHITE);
+            name.setTypeface(m.medium);
+            name.setPadding(m.halo, m.dp(14), 0, 0);
+            list.addView(name);
+            LinearLayout line = null;
+            for (Cub.Played p : day.items()) {
+                if (line == null || line.getChildCount() == perRow) {
+                    line = m.ux.line();
+                    line.setClipChildren(false);
+                    line.setPadding(0, m.dp(8), 0, m.dp(8));
+                    list.addView(line);
+                }
+                View card = m.filmPage.filmCard(p.card(), historyPics);
+                ((TextView) ((LinearLayout) card).getChildAt(2)).setText(historyLine(p)); // the play's own line under the name
+                card.setTag(p); // ≡ on it: historySheet
+                line.addView(card);
+                flat.add(p);
+                if (flat.size() == focus + 1) first = card;
             }
-            SpannableStringBuilder end = new SpannableStringBuilder(d[1]);
-            end.setSpan(new Ui.Tint(0xff9a9a9a, 0xff4a4a4a), 0, end.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
-            LinearLayout r = m.ux.row(p.card().name(), historyLine(p), end, v -> m.filmPage.showFilm(p.card(), null));
-            r.setTag(p); // ≡ on it: historySheet
-            r.setPadding(m.dp(18), m.dp(8), m.dp(18), m.dp(8));
-            ((LinearLayout.LayoutParams) r.getLayoutParams()).bottomMargin = m.dp(4);
-            day.addView(r);
-            rows.add(r);
         }
-        rows.get(Math.min(focus, rows.size() - 1)).requestFocus();
+        historyShown = flat;
+        (first != null ? first : list.getChildAt(list.getChildCount() - 1)).requestFocus();
     }
 
     // A History row's gray line: "S1 E6 and E7 · Watched · ★ Good · in Lampa", "Film · 1h 5m left".
