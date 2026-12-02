@@ -35,7 +35,7 @@ final class CardUi {
         this.m = m;
     }
 
-    enum Icon { TRAILER, BOOK, REACT, CUBE, WIKI, DOTS, EPISODES }
+    enum Icon { TRAILER, BOOK, REACT, CUBE, WIKI, DOTS, EPISODES, EDIT, ORDER, STORY }
 
     // An icon drawn in a 24-unit square, stroked 2 units: white at rest, dark on the white focused circle.
     private static final class Glyph extends Drawable {
@@ -141,6 +141,32 @@ final class CardUi {
                     path.lineTo(12f, 16f);
                     c.drawPath(path, p);
                 }
+                case EDIT -> { // a pencil
+                    path.moveTo(4f, 20f);
+                    path.lineTo(4f, 16f);
+                    path.lineTo(15f, 5f);
+                    path.lineTo(19f, 9f);
+                    path.lineTo(8f, 20f);
+                    path.close();
+                    path.moveTo(12.5f, 7.5f);
+                    path.lineTo(16.5f, 11.5f);
+                    c.drawPath(path, p);
+                }
+                case ORDER -> { // a list: three dots, three lines
+                    for (float y : new float[] {6f, 12f, 18f}) {
+                        c.drawPoint(4.5f, y, p);
+                        c.drawLine(9f, y, 20f, y, p);
+                    }
+                }
+                case STORY -> { // « : what came before
+                    path.moveTo(11f, 6f);
+                    path.lineTo(5f, 12f);
+                    path.lineTo(11f, 18f);
+                    path.moveTo(19f, 6f);
+                    path.lineTo(13f, 12f);
+                    path.lineTo(19f, 18f);
+                    c.drawPath(path, p);
+                }
                 case DOTS -> {
                     p.setStyle(Paint.Style.FILL);
                     for (float x : new float[] {5f, 12f, 19f}) c.drawCircle(x, 12f, 2.2f, p);
@@ -189,7 +215,9 @@ final class CardUi {
                 super.drawableStateChanged();
                 boolean on = isFocused();
                 glyph.dark = on && icon != Icon.TRAILER;
-                name.setVisibility(on ? View.VISIBLE : View.GONE);
+                // FilmPage's editor: selected shows the name always, activated never
+                name.setVisibility(!isActivated() && (on || isSelected()) ? View.VISIBLE : View.GONE);
+                name.setTextColor(on ? 0xff111111 : Color.WHITE);
                 mark.invalidate();
             }
         };

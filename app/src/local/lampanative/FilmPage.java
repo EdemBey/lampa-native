@@ -17,6 +17,7 @@ import android.view.Gravity;
 import android.view.View;
 import android.view.ViewGroup;
 import android.widget.FrameLayout;
+import android.widget.HorizontalScrollView;
 import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
@@ -247,6 +248,7 @@ final class FilmPage extends Main.Part {
         info.addView(english, Ui.wrap());
         if (f.family()) m.filmNotes.parents(info, c, f, Ui.levelOf(column));
         LinearLayout buttons = m.ux.line();
+        buttons.setGravity(Gravity.CENTER_VERTICAL); // Watch, the round ones and ★ differ in height: one middle line
         boolean watchable = f.watchable(series); // a series with no episodes yet: none
         // Settings → Play picks: Best cached: a film's ▶ Play starts the release picked
         // for it (pickSource, under the buttons), Sources lists them all
@@ -268,8 +270,11 @@ final class FilmPage extends Main.Part {
                 else if (best[0] != null) m.playback.play(f, c, 0, 0, best[0].hash(), best[0].fileIdx(), best[0].title(), Ui.levelOf(column));
                 else sources.run(); // none cached, or not read yet
             }));
+            watch.setTag(watch.getText().toString()); // the editor's small size leaves the ▶ alone (place)
+            watch.setContentDescription(WATCH);
             watch.setOnFocusChangeListener((v, focused) -> { // up from the rows: the whole top again
                 if (focused) ((ScrollView) column.getParent()).scrollTo(0, 0);
+                watchLabel((TextView) v, focused);
             });
             View cont = cardUi.compact((TextView) continueButton(f, c, watch, column, picks));
             LinearLayout.LayoutParams before = new LinearLayout.LayoutParams(-2, -2);
@@ -304,10 +309,10 @@ final class FilmPage extends Main.Part {
         if (series && loaded && watchable && !m.kids) {
             Supplier<List<int[]>> last = () -> Film.before(f.episodes(),
                 Timeline.continueTo(true, f, m.marks::get, last(c)), 3);
-            TextView story = cardUi.compact(m.ux.button("Story so far", v -> {
+            View story = cardUi.iconButton(CardUi.Icon.STORY, "Story so far", v -> {
                 List<int[]> now = last.get();
                 if (!now.isEmpty()) m.storySoFar(c, now);
-            }));
+            });
             Runnable mark = () -> story.setVisibility(last.get().isEmpty() ? View.GONE : View.VISIBLE);
             story.setTag(mark);
             mark.run();
@@ -316,7 +321,15 @@ final class FilmPage extends Main.Part {
         // ★ and ⋯ need only the sign-in: a film with nothing to watch is still marked and graded (e.g.
         // The Miniaturist's "TV Movie" entry on TMDB has no IMDb id, so no sources, and had no ★ either). A series' ⋯
         // has its episodes' ratings, signed in or not
-        if (loaded && m.account() != null) button(buttons, gradeButton(c, f));
+        if (loaded && m.account() != null) {
+            TextView grade = gradeButton(c, f);
+            grade.setTextSize(18); // the round buttons' size, not a sheet's 48 dp
+            grade.setMinHeight(m.dp(36));
+            grade.setMinWidth(m.dp(38));
+            grade.setIncludeFontPadding(false); // the ★ in the circle's middle, not under it
+            grade.setContentDescription("Rating"); // its name in the editor: the ★ itself changes with the grade
+            button(buttons, grade);
+        }
         if (web) button(buttons, cardUi.iconButton(CardUi.Icon.WIKI, "Wiki", v -> wikiSheet(c, f)));
         if (loaded) {
             Runnable recs = () -> { // More's "Recommendations": the block's title to the top
@@ -326,11 +339,31 @@ final class FilmPage extends Main.Part {
             };
             button(buttons, cardUi.iconButton(CardUi.Icon.DOTS, "More", v -> marksSheet(c, f, m.kids ? null : recs)));
         }
-        if (!watchable && buttons.getChildCount() > 0) buttons.getChildAt(0).requestFocus();
+        int fixed = watchable ? 2 : 0; // Continue and Watch stay first; the rest is the viewer's to arrange
+        List<View> items = new ArrayList<>();
+        while (buttons.getChildCount() > fixed) {
+            items.add(buttons.getChildAt(fixed));
+            buttons.removeViewAt(fixed);
+        }
+        List<String> names = new ArrayList<>();
+        for (View v : items) names.add(nameOf(v));
+        List<View> sorted = new ArrayList<>();
+        for (int i : ButtonEdit.order(names, kept(BTN_SORT))) sorted.add(items.get(i));
+        View[] edit = new View[1];
+        edit[0] = cardUi.iconButton(CardUi.Icon.EDIT, "Edit", v -> editButtons(buttons, fixed, sorted, edit[0], 0, 0));
+        place(buttons, fixed, sorted, edit[0]);
+        if (!watchable) buttons.getChildAt(0).requestFocus();
         if (buttons.getChildCount() > 0) {
             LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-2, -2);
-            lp.topMargin = m.dp(22);
-            info.addView(buttons, lp);
+            lp.topMargin = m.dp(18);
+            // The row scrolls with the focus (a focused round button grows by its name) and fades at the edges it is cut at.
+            HorizontalScrollView strip = new HorizontalScrollView(m);
+            strip.setHorizontalScrollBarEnabled(false);
+            strip.setHorizontalFadingEdgeEnabled(true);
+            strip.setFadingEdgeLength(m.dp(32));
+            strip.setPadding(0, m.dp(4), 0, m.dp(4)); // room for the focused button's edge
+            strip.addView(buttons);
+            info.addView(strip, lp);
         }
         if (picks && watchable && loaded) {
             plays.setPadding(m.dp(4), m.dp(12), 0, 0);
@@ -347,6 +380,113 @@ final class FilmPage extends Main.Part {
     }
 
     // A button after another in the row, 8 dp between (the first Watch or Continue has its own gap).
+    // --- the buttons' editor: Lampa's menu editor (move up, move down, show) on this row, and the round buttons' size ---
+
+    // BTN_SIZE: each button's name shown always, under the focus or never (ButtonEdit.size)
+    static final String BTN_SORT = "full_btn_sort", BTN_HIDE = "full_btn_hide", BTN_SIZE = "full_btn_size";
+    private static final String WATCH = "Watch";
+    private static final List<String> LARGE = List.of(WATCH, YaniOrder.BUTTON, "Story so far");
+
+    // Its own size: the name always for the three that were text buttons, under the focus for the round ones.
+    private int size(String name) {
+        return ButtonEdit.size(m.settings().getString(BTN_SIZE, ""), name, LARGE.contains(name) ? ButtonEdit.FULL : ButtonEdit.FOCUS);
+    }
+
+    // Watch at its size: its whole label, or the ▶ alone.
+    private void watchLabel(TextView watch, boolean focused) {
+        if (!(watch.getTag() instanceof String label)) return;
+        int size = size(WATCH);
+        boolean full = size == ButtonEdit.FULL || size == ButtonEdit.FOCUS && focused;
+        watch.setText(full ? label : "▶");
+        watch.setPadding(m.dp(full ? 16 : 0), 0, m.dp(full ? 16 : 0), 0);
+        watch.setMinWidth(full ? 0 : m.dp(38));
+    }
+
+    private List<String> kept(String key) {
+        return ButtonEdit.list(m.settings().getString(key, ""));
+    }
+
+    private static String nameOf(View b) {
+        if (b.getContentDescription() != null) return b.getContentDescription().toString();
+        return (b instanceof LinearLayout l ? (TextView) l.getChildAt(1) : (TextView) b).getText().toString();
+    }
+
+    // The row again: the fixed buttons, the arranged ones that are shown (a round one large: its name beside it), Edit.
+    private void place(LinearLayout row, int fixed, List<View> items, View edit) {
+        row.removeViews(fixed, row.getChildCount() - fixed);
+        List<String> hide = kept(BTN_HIDE);
+        if (fixed == 2 && row.getChildAt(1) instanceof TextView watch) watchLabel(watch, watch.isFocused());
+        for (View v : items) {
+            v.setSelected(size(nameOf(v)) == ButtonEdit.FULL);
+            v.setActivated(size(nameOf(v)) == ButtonEdit.SMALL);
+            if (!hide.contains(nameOf(v))) button(row, v);
+        }
+        button(row, edit);
+    }
+
+    // The editor's sheet: a line a button, with ↑ ↓, ✓ (shown) and, for a round one, its size. Each press is kept
+    // and shows on the page at once. at, control: where the focus goes (the control just pressed, on its moved line).
+    private void editButtons(LinearLayout row, int fixed, List<View> items, View edit, int at, int control) {
+        LinearLayout list = m.ux.sheet("Edit", null, null);
+        List<String> hide = kept(BTN_HIDE);
+        m.ux.footer(list).setText("A: the name always · aA: under the focus · a: never");
+        int lead = fixed == 2 ? 1 : 0; // Watch's line: it stays where it is and is always shown, its size is the viewer's
+        for (int i = 0; i < items.size() + lead; i++) {
+            int n = i - lead;
+            View item = n < 0 ? row.getChildAt(1) : items.get(n);
+            String name = nameOf(item);
+            LinearLayout line = m.ux.line();
+            line.setGravity(Gravity.CENTER_VERTICAL);
+            line.setPadding(m.dp(12), m.dp(4), 0, m.dp(4));
+            TextView title = m.ux.text(name, 16, hide.contains(name) ? Theme.muted() : Theme.text());
+            title.setSingleLine();
+            title.setEllipsize(android.text.TextUtils.TruncateAt.END);
+            line.addView(title, new LinearLayout.LayoutParams(0, -2, 1));
+            java.util.function.BiConsumer<String, Runnable> control2 = (label, act) -> {
+                int mine = line.getChildCount() - 1;
+                TextView b = m.ux.round(m.ux.button(label, v -> {
+                    act.run();
+                    List<String> order = new ArrayList<>();
+                    for (View v2 : items) order.add(nameOf(v2));
+                    m.settings().edit().putString(BTN_SORT, ButtonEdit.json(ButtonEdit.merge(kept(BTN_SORT), order))).apply();
+                    place(row, fixed, items, edit);
+                    editButtons(row, fixed, items, edit, items.indexOf(item) + lead, mine);
+                }));
+                b.setTextSize(16);
+                b.setMinHeight(m.dp(36));
+                b.setMinWidth(m.dp(36));
+                LinearLayout.LayoutParams lp = Ui.wrap();
+                lp.setMarginStart(m.dp(6));
+                line.addView(b, lp);
+            };
+            if (n < 0) {
+                line.addView(new View(m), m.dp(126), 1);
+            } else {
+                control2.accept("↑", () -> {
+                    if (n > 0) java.util.Collections.swap(items, n, n - 1);
+                });
+                control2.accept("↓", () -> {
+                    if (n < items.size() - 1) java.util.Collections.swap(items, n, n + 1);
+                });
+                control2.accept(hide.contains(name) ? " " : "✓", () -> flip(BTN_HIDE, name));
+            }
+            if (n < 0 || item instanceof LinearLayout) control2.accept(new String[] {"a", "aA", "A"}[size(name)], () -> m.settings().edit().putString(BTN_SIZE,
+                ButtonEdit.resized(m.settings().getString(BTN_SIZE, ""), name, LARGE.contains(name) ? ButtonEdit.FULL : ButtonEdit.FOCUS)).apply());
+            else line.addView(new View(m), m.dp(42), 1); // a text button has no size: the columns stay in line
+            list.addView(line);
+            if (i == at) { // the control pressed, on its line; Watch's line has the size only
+                View to = line.getChildAt(Math.min(1 + control, line.getChildCount() - 1));
+                (to.isFocusable() ? to : line.getChildAt(line.getChildCount() - 1)).requestFocus();
+            }
+        }
+    }
+
+    private void flip(String key, String name) {
+        List<String> now = kept(key);
+        if (!now.remove(name)) now.add(name);
+        m.settings().edit().putString(key, ButtonEdit.json(now)).apply();
+    }
+
     void button(LinearLayout row, View b) {
         LinearLayout.LayoutParams lp = Ui.wrap();
         if (row.getChildCount() > 0) lp.setMarginStart(m.dp(8));
@@ -485,7 +625,7 @@ final class FilmPage extends Main.Part {
     private void orderButton(LinearLayout buttons, Film f, Home.Card c) {
         YaniOrder.Data y = yanis.get(Timeline.card(c));
         if (y == null || y.order().isEmpty()) return;
-        button(buttons, cardUi.compact(m.ux.button(YaniOrder.BUTTON, v -> yani.order(f, c, y))));
+        button(buttons, cardUi.iconButton(CardUi.Icon.ORDER, YaniOrder.BUTTON, v -> yani.order(f, c, y)));
     }
 
     private View yaniCard(YaniOrder.Entry e, List<ImageView> pics) {
