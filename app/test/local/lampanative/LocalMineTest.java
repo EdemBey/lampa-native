@@ -271,4 +271,87 @@ class LocalMineTest {
         assert Workerless.imdb(new JSONObject("{\"imdb_id\":\"tt2\"}")).equals("tt2");
         assert Film.text(new JSONObject("{\"air_date\":null}"), "air_date").isEmpty();
     }
+
+    // A made-up dump in the shape the worker documents: oldest first, data as Lampa's card JSON text.
+    private static String bm(int id, String type, int card, String kind, long time, String data) {
+        return "{\"id\":" + id + ",\"type\":\"" + type + "\",\"card_id\":\"" + card + "\",\"card_type\":\"" + kind
+            + "\",\"time\":" + time + ",\"data\":" + JSONObject.quote(data) + "}";
+    }
+
+    private static String lampa(int id, String title, String source) {
+        return "{\"id\":" + id + ",\"title\":\"" + title + "\",\"name\":\"" + title + "\",\"release_date\":\"2010-07-16\","
+            + "\"poster_path\":\"/p" + id + ".jpg\",\"vote_average\":8.4" + (source == null ? "" : ",\"source\":\"" + source + "\"") + "}";
+    }
+
+    private static JSONObject dump() throws Exception {
+        return new JSONObject("{\"bookmarks\":[" + String.join(",",
+            bm(1, "history", 27205, "movie", 1000, lampa(27205, "Inception", "tmdb")),
+            bm(2, "history", 1399, "tv", 2000, lampa(1399, "Game", "cub")),
+            bm(3, "history", 1399, "tv", 3000, lampa(1399, "Game", "cub")), // the same title again: once, the newer
+            bm(4, "history", 555, "movie", 4000, lampa(555, "Elsewhere", "filmix")), // no TMDB id: out
+            bm(5, "book", 603, "movie", 5000, lampa(603, "Matrix", "tmdb")),
+            bm(6, "wath", 604, "movie", 6000, lampa(604, "Reloaded", "tmdb")),
+            bm(7, "history", 1396, "tv", 7000, lampa(1396, "Breaking", "tmdb")),
+            bm(8, "scheduled", 700, "movie", 8000, lampa(700, "Later", "tmdb")),
+            bm(9, "viewed", 1396, "tv", 9000, lampa(1396, "Breaking", "tmdb"))) + "]}");
+    }
+
+    // The account's lists out of the dump: newest first, a title once, only TMDB cards, books are book + wath, marks are CUB's.
+    void testCloud() throws Exception {
+        LocalMine.Cloud c = LocalMine.cloud(dump());
+        assert LocalMine.cloud(new JSONObject("{\"error\":\"x\",\"code\":401}")) == null : "not a dump: the worker's 502";
+        assert c.history().size() == 3 && c.history().get(0).card().id() == 1396 && c.history().get(1).t() == 3000
+            && c.history().get(2).card().name().equals("Inception") : c.history();
+        assert c.book().size() == 2 && c.book().get(0).card().id() == 604 && c.scheduled().size() == 1;
+        assert c.marks().get("tv_1396").equals("viewed") && c.marks().get("movie_700").equals("scheduled") && c.marks().size() == 2;
+        assert c.history().get(0).card().poster().equals("/p1396.jpg") && c.history().get(0).card().score() == 84;
+    }
+
+    // Signed in, the worker's /mine and /mine/history: the account's rows, the device's own points, a series with none
+    // still continues until its last aired episode is watched, marks take a title out, Finish later is the Scheduled.
+    void testCloudMine() throws Exception {
+        LocalMine local = new LocalMine();
+        post(local, "/mine/history/movie/1726", "", IRON, 5); // the device's own list is not the account's
+        post(local, "/timeline", point("42", 600, 7200, 8, 50_000, "movie_27205", 0, 0), null, 60_000);
+        LocalMine v = local.view(LocalMine.cloud(dump()));
+        JSONObject o = get(v, "/mine", "");
+        JSONArray rows = o.getJSONArray("rows");
+        assert rows.length() == 3 && rows.getJSONArray(0).getString(0).equals("Continue browsing")
+            && rows.getJSONArray(1).getString(0).equals("My list") && rows.getJSONArray(2).getString(0).equals("Finish later") : rows;
+        JSONArray cont = rows.getJSONArray(0).getJSONArray(1); // Inception (600 s in), Game; Breaking is Viewed
+        assert cont.length() == 2 && cont.getJSONArray(0).getInt(0) == 1399 && cont.getJSONArray(1).getInt(0) == 27205 : cont;
+        assert o.getJSONObject("left").getInt("movie_27205") == 6600 && !o.getJSONObject("next").has("tv_1399");
+        assert o.getJSONArray("mylist").length() == 2 && o.getJSONObject("marks").getString("tv_1396").equals("viewed");
+        assert !local.json().contains("1396") : "the account's lists are not kept in the device's store";
+
+        JSONObject page = get(v, "/mine/history", "tz=0");
+        JSONArray items = page.getJSONArray("items");
+        // a played title's row is at its play's time, the others at CUB's
+        assert items.length() == 3 && items.getJSONArray(1).getLong(0) == 7000 && items.getJSONArray(1).getInt(3) == -1
+            && items.getJSONArray(2).getLong(0) == 3000 : items;
+        assert items.getJSONArray(0).getJSONArray(5).getString(0).equals("42") && items.getJSONArray(0).getInt(3) == 6600 : items;
+
+        // a local mark overrides CUB's; the device's own points leave Continue as before
+        post(local, "/mine/thrown/tv/1399", "", null, 9);
+        JSONArray left = get(local.view(LocalMine.cloud(dump())), "/mine", "").getJSONArray("rows").getJSONArray(0).getJSONArray(1);
+        assert left.length() == 1 && left.getJSONArray(0).getInt(0) == 27205 : left;
+    }
+
+    // What goes to CUB for a play and a removal: the worker's bookmarks/add (over the list's bookmark, else id 0) and
+    // bookmarks/remove (each bookmark of the card, with the card as CUB keeps it).
+    void testCloudWrites() throws Exception {
+        assert LocalMine.cubWrite("/mine/viewed/movie/1") == null && LocalMine.cubWrite("/mine/unbook/tv/7")[0].equals("unbook");
+        java.util.List<String[]> add = LocalMine.sends(dump(), "history", "tv", 1399, "{\"x\":1}");
+        assert add.size() == 1 && add.get(0)[0].equals("add") && add.get(0)[1].equals("history") && add.get(0)[2].equals("2")
+            && add.get(0)[3].equals("{\"x\":1}") : "over the first history bookmark of the card";
+        assert LocalMine.sends(dump(), "book", "movie", 1, "{}").get(0)[2].equals("0") : "none yet: a new one";
+        java.util.List<String[]> rm = LocalMine.sends(dump(), "unhistory", "tv", 1399, "");
+        assert rm.size() == 2 && rm.get(0)[0].equals("remove") && rm.get(0)[1].equals("history") && rm.get(0)[3].contains("\"Game\"") : rm;
+        assert LocalMine.sends(dump(), "unbook", "movie", 604, "").get(0)[1].equals("wath") : "book and wath both";
+        JSONObject tmdb = new JSONObject("{\"id\":603,\"title\":\"The Matrix\",\"poster_path\":\"/m.jpg\",\"vote_average\":8.2,"
+            + "\"genres\":[{\"id\":28,\"name\":\"Action\"}],\"tagline\":\"dropped\",\"imdb_id\":null}");
+        JSONObject card = LocalMine.lampaCard(tmdb);
+        assert card.getString("source").equals("tmdb") && card.getJSONArray("genre_ids").getInt(0) == 28 && !card.has("tagline")
+            && !card.has("imdb_id") && card.getString("img").equals("https://image.tmdb.org/t/p/w300/m.jpg") : card;
+    }
 }

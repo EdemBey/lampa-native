@@ -38,6 +38,10 @@ final class LocalStore {
                 // none: the worker's rules
             }
         }
+        // The CUB account (files/cub, as Main keeps it), read each time: signing in or out changes it; none in Kids mode
+        Context app = c.getApplicationContext();
+        Workerless.attachAccount(() -> app.getSharedPreferences("settings", Context.MODE_PRIVATE).getBoolean("kids", false) ? null
+            : Cub.Account.of(Net.readFile(new java.io.File(app.getFilesDir(), "cub"))));
         Handler ui = new Handler(Looper.getMainLooper());
         Runnable write = () -> prefs.edit().putString("json", mine.json()).apply();
         store = mine;

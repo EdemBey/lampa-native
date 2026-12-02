@@ -15,7 +15,12 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.concurrent.Callable;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
 import java.util.function.Function;
+import java.util.function.Supplier;
 import org.json.JSONArray;
 import org.json.JSONException;
 import org.json.JSONObject;
@@ -70,6 +75,14 @@ final class Workerless {
         save = then;
     }
 
+    // The CUB account signed in (null: none, or Kids mode): with one, your history and My list are CUB's, read and
+    // written from here as the worker does (LocalStore.attach says where it is kept).
+    private static volatile Supplier<Cub.Account> account = () -> null;
+
+    static void attachAccount(Supplier<Cub.Account> who) {
+        account = who;
+    }
+
     // The answer as the connection the request would have used: built now, with no address and no socket. Your
     // data's wait for the body a POST writes first (Net.send writes it, then asks for the status).
     static HttpURLConnection connection(String url) throws IOException {
@@ -84,23 +97,110 @@ final class Workerless {
     }
 
     // One of your data's requests: body null is a GET. card: the entry for history and book when the caller has it,
-    // else TMDB's (the worker asks TMDB too).
+    // else TMDB's (the worker asks TMDB too). Signed in to CUB: the account's (cloud).
     private static LocalMine.Result personal(String url, byte[] body, Home.Card card) {
         int q = url.indexOf('?');
         String path = q < 0 ? url : url.substring(0, q);
+        Cub.Account a = account.get();
+        String[] write = LocalMine.cubWrite(path);
+        JSONObject tmdb = null; // TMDB's answer for the card, as the worker's add to CUB needs all of it
         Home.Card c = card;
-        if (body != null && c == null && LocalMine.needsCard(path)) {
+        if (body != null && LocalMine.needsCard(path) && (c == null || a != null)) {
             String[] p = path.split("/"); // "", mine, list, type, id
             try {
-                c = Home.card(card(tmdb(p[3] + "/" + p[4], ""), p[3]));
+                tmdb = tmdb(p[3] + "/" + p[4], "");
+                if (c == null) c = Home.card(card(tmdb, p[3]));
             } catch (IOException | JSONException e) {
                 // no card: the answer is a 502
             }
         }
-        LocalMine.Result r = mine.handle(body != null, path, q < 0 ? "" : url.substring(q + 1), body == null ? new byte[0] : body,
-            c, System.currentTimeMillis());
+        String query = q < 0 ? "" : url.substring(q + 1);
+        if (a != null && body == null && (path.equals("/mine") || path.equals("/mine/history"))) {
+            return read(a, path, query);
+        }
+        LocalMine.Result r = mine.handle(body != null, path, query, body == null ? new byte[0] : body, c, System.currentTimeMillis());
         if (mine.takeChanged()) save.run();
+        // The device keeps it first (nothing lost when CUB fails); CUB's answer is the worker's: 502 when it refuses
+        if (a != null && write != null && body != null && r.code() == 204) return write(a, write, tmdb);
         return r;
+    }
+
+    // GET /mine or /mine/history from CUB's dump with the device's own points; 502 when CUB doesn't answer.
+    private static LocalMine.Result read(Cub.Account a, String path, String query) {
+        LocalMine.Cloud c = LocalMine.cloud(dump(a));
+        if (c == null) return new LocalMine.Result(502, "{}");
+        LocalMine view = mine.view(english(c));
+        return view.handle(false, path, query, new byte[0], null, System.currentTimeMillis());
+    }
+
+    // CUB's bookmarks/dump of the account, null when it doesn't answer or says an error.
+    private static JSONObject dump(Cub.Account a) {
+        try {
+            return new JSONObject(Net.cubOf("bookmarks/dump", null, a).body()); // an error's JSON has no bookmarks: cloud() says so
+        } catch (IOException | JSONException e) {
+            return null;
+        }
+    }
+
+    // The worker's bookmark(): the dump, then bookmarks/add or bookmarks/remove for each bookmark of the card.
+    private static LocalMine.Result write(Cub.Account a, String[] w, JSONObject tmdb) {
+        boolean add = w[0].equals("history") || w[0].equals("book");
+        JSONObject dump = dump(a);
+        if (dump == null || add && tmdb == null) return new LocalMine.Result(502, "{}");
+        try {
+            for (String[] s : LocalMine.sends(dump, w[0], w[1], Integer.parseInt(w[2]), add ? LocalMine.lampaCard(tmdb).toString() : "")) {
+                String form = "type=" + Url.enc(s[1]) + "&data=" + Url.enc(s[3]) + "&card_id=" + w[2] + "&id=" + Url.enc(s[2]);
+                Net.Answer r = Net.cubOf("bookmarks/" + s[0], form, a);
+                if (new JSONObject(r.body()).has("error")) return new LocalMine.Result(502, "{}");
+            }
+        } catch (IOException | JSONException e) {
+            return new LocalMine.Result(502, "{}");
+        }
+        return new LocalMine.Result(204, "");
+    }
+
+    // The worker's englishCards: CUB keeps Lampa's card as it was shown (other languages); TMDB's en-US one for
+    // up to 15 not asked yet in this run (the rest keep CUB's card until a later answer), asked together.
+    private static final Map<String, Home.Card> ENGLISH = new ConcurrentHashMap<>();
+    private static final int ENGLISH_MAX = 15;
+
+    private static LocalMine.Cloud english(LocalMine.Cloud c) {
+        Map<String, Home.Card> wanted = new java.util.LinkedHashMap<>();
+        for (List<LocalMine.Entry> l : List.of(c.history(), c.book(), c.scheduled())) {
+            for (LocalMine.Entry e : l) {
+                String k = e.card().type() + "/" + e.card().id();
+                if (!ENGLISH.containsKey(k)) wanted.putIfAbsent(k, e.card());
+            }
+        }
+        List<Callable<Void>> asks = new ArrayList<>();
+        for (Map.Entry<String, Home.Card> w : wanted.entrySet()) {
+            if (asks.size() >= ENGLISH_MAX) break;
+            asks.add(() -> {
+                try {
+                    JSONObject m = tmdb(w.getKey(), "");
+                    // no poster: the card CUB kept stays, final (the worker's "known" has only those with one)
+                    ENGLISH.put(w.getKey(), Home.path(m, "poster_path").isEmpty() ? w.getValue()
+                        : Home.card(card(m, w.getValue().type())));
+                } catch (Net.Status e) {
+                    if (e.code == 404) ENGLISH.put(w.getKey(), w.getValue());
+                } catch (IOException | JSONException e) {
+                    // asked again next time
+                }
+                return null;
+            });
+        }
+        if (!asks.isEmpty()) {
+            key(); // once, before the threads ask for it
+            ExecutorService pool = Executors.newFixedThreadPool(Math.min(8, asks.size()));
+            try {
+                pool.invokeAll(asks);
+            } catch (InterruptedException e) {
+                Thread.currentThread().interrupt();
+            } finally {
+                pool.shutdown();
+            }
+        }
+        return c.map(x -> ENGLISH.getOrDefault(x.type() + "/" + x.id(), x));
     }
 
     // A film played here goes to the front of History (the worker's POST /mine/history/<type>/<id>).

@@ -44,9 +44,17 @@ final class Net {
     }
     // CUB's API: the sign-in's form posts (as Lampa sends them), or a read with the account's token.
     static Answer cub(String path, String form, String token) throws IOException {
+        return cub(path, form, token, null);
+    }
+    // The same for a signed-in account's bookmarks: the token and the profile, as Lampa and the worker send them.
+    static Answer cubOf(String path, String form, Cub.Account a) throws IOException {
+        return cub(path, form, a.token(), String.valueOf(a.profile()));
+    }
+    private static Answer cub(String path, String form, String token, String profile) throws IOException {
         HttpURLConnection c = open(Cub.API + path, 20000);
         if (token != null) {
             c.setRequestProperty("token", token);
+            if (profile != null) c.setRequestProperty("profile", profile);
             c.setInstanceFollowRedirects(false); // see withCub
         }
         return send(c, form == null ? null : form.getBytes(StandardCharsets.UTF_8), "application/x-www-form-urlencoded");

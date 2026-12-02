@@ -4,10 +4,13 @@ import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.Iterator;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
+import java.util.function.UnaryOperator;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import org.json.JSONArray;
@@ -53,6 +56,12 @@ final class LocalMine {
     private final Map<Integer, Show> shows = new LinkedHashMap<>(); // series id -> its counts, oldest noted first
     private int filmStartedS = FILM_STARTED_S, triedS = TRIED_S;
     private boolean changed;
+    // A view over CUB's dump (view): its history and books are the account's, and a series with no point of ours still
+    // continues (the worker's shared timeline is not there to say it was caught up); "Finish later" is its row.
+    private boolean cloud;
+    private final List<Entry> later = new ArrayList<>();
+    static final int HISTORY_TITLES = 150; // the worker's HISTORY_TITLES: the newest titles of CUB's history read
+    static final int SERIES_MAX = 30; // the worker's series in Continue browsing's reach
 
     /** A series' episode counts as TMDB's /card gives them: {season, episodes} for each, and the last episode aired. */
     record Show(int[][] seasons, int lastS, int lastE) {
@@ -274,6 +283,7 @@ final class LocalMine {
         JSONArray cont = new JSONArray();
         JSONObject lefts = new JSONObject(), percent = new JSONObject(), next = new JSONObject();
         JSONArray seen = new JSONArray(), mylist = new JSONArray(), mine = new JSONArray();
+        int series = 0;
         for (Entry e : history) {
             String key = key(e.card);
             Pt film = e.card.type().equals("movie") ? newest(key, false) : null;
@@ -284,9 +294,10 @@ final class LocalMine {
                 lefts.put(key, Math.max(0, film.duration - film.time));
                 percent.put(key, film.percent);
             } else {
-                String n = e.card.type().equals("tv") ? nextOf(key, e.card.id(), lefts) : null;
-                if (n == null) continue;
-                next.put(key, n);
+                boolean tv = e.card.type().equals("tv");
+                String n = tv ? nextOf(key, e.card.id(), lefts) : null;
+                if (n != null) next.put(key, n);
+                else if (!cloud || !tv || ++series > SERIES_MAX || caughtUp(key, e.card.id())) continue;
             }
             cont.put(array(e.card));
         }
@@ -297,6 +308,14 @@ final class LocalMine {
             if (mine.length() < MY_LIST_ROW && !"viewed".equals(marks.get(key(b.card)))) mine.put(array(b.card));
         }
         if (mine.length() > 0) rows.put(new JSONArray().put("My list").put(mine));
+        JSONArray finish = new JSONArray();
+        for (Entry l : later) {
+            Pt film = l.card.type().equals("movie") ? newest(key(l.card), false) : null;
+            if (!"viewed".equals(marks.get(key(l.card))) && (film == null || film.percent < 90) && finish.length() < MY_LIST_ROW) {
+                finish.put(array(l.card));
+            }
+        }
+        if (finish.length() > 0) rows.put(new JSONArray().put("Finish later").put(finish));
         return new JSONObject().put("rows", rows).put("marks", new JSONObject(marks)).put("grades", new JSONObject())
             .put("new", new JSONObject()).put("mylist", mylist).put("left", lefts).put("percent", percent).put("seen", seen)
             .put("next", next).put("coming", new JSONArray()).put("follows", new JSONArray()).put("news", new JSONArray())
@@ -308,13 +327,8 @@ final class LocalMine {
     // aired: none known, no "next". Nothing watched to 90 % yet: only an episode being watched. null: no Continue.
     // Puts the series' aired episodes after the furthest into lefts ("26 ep", the worker's) when the counts say.
     private String nextOf(String key, int id, JSONObject lefts) throws JSONException {
-        int ws = 0, we = 0;
-        for (Pt p : points.values()) {
-            if (key.equals(p.card) && p.season > 0 && p.percent >= 90 && (p.season > ws || p.season == ws && p.episode > we)) {
-                ws = p.season;
-                we = p.episode;
-            }
-        }
+        int[] w = furthest(key);
+        int ws = w[0], we = w[1];
         Show show = shows.get(id);
         if (ws > 0 && show != null && show.count(ws) > 0 && show.left(ws, we) > 0) lefts.put(key, show.left(ws, we) + " ep");
         Pt going = null;
@@ -325,6 +339,25 @@ final class LocalMine {
         if (going != null) return "S" + going.season + " E" + going.episode + " · " + leftText(going.duration - going.time);
         int[] n = ws == 0 || show == null ? null : show.after(ws, we);
         return n == null ? null : "S" + n[0] + " E" + n[1] + " · up next";
+    }
+
+    // The furthest episode of a series watched to 90 % ({0, 0}: none).
+    private int[] furthest(String key) {
+        int ws = 0, we = 0;
+        for (Pt p : points.values()) {
+            if (key.equals(p.card) && p.season > 0 && p.percent >= 90 && (p.season > ws || p.season == ws && p.episode > we)) {
+                ws = p.season;
+                we = p.episode;
+            }
+        }
+        return new int[] {ws, we};
+    }
+
+    // Watched up to the last aired episode, by the counts a card read left: the worker's "last aired episode watched".
+    private boolean caughtUp(String key, int id) {
+        int[] w = furthest(key);
+        Show show = shows.get(id);
+        return w[0] > 0 && show != null && show.count(w[0]) > 0 && show.left(w[0], w[1]) == 0;
     }
 
     static String leftText(int seconds) {
@@ -491,6 +524,137 @@ final class LocalMine {
                 // skipped
             }
         }
+    }
+
+
+    // ---- Signed in to CUB with no worker: the worker's reads and writes of CUB (cloudflare-worker.js: mine, historyPage,
+    // bookmark), done from the device. CUB's dump {bookmarks: [{id, type, card_id, card_type: movie|tv, time (ms), data:
+    // Lampa's card as JSON text, ...}]} gives the history, My list and Finish later; the points stay the device's own.
+
+    // Lampa's marks as CUB keeps them (Premium accounts only; the app's own go to the device's store)
+    private static final Set<String> MARKS_CUB = Set.of("look", "viewed", "scheduled", "continued", "thrown");
+    private static final String[] LAMPA_FIELDS = {"poster_path", "overview", "release_date", "id", "original_title",
+        "original_language", "title", "backdrop_path", "popularity", "vote_count", "vote_average", "imdb_id", "original_name",
+        "name", "first_air_date", "origin_country", "status", "number_of_seasons", "number_of_episodes"};
+
+    /** The account's lists out of the dump: each title once, newest first, and its marks ("movie_603": viewed). */
+    record Cloud(List<Entry> history, List<Entry> book, List<Entry> scheduled, Map<String, String> marks) {
+        Cloud map(UnaryOperator<Home.Card> f) {
+            return new Cloud(mapped(history, f), mapped(book, f), mapped(scheduled, f), marks);
+        }
+
+        private static List<Entry> mapped(List<Entry> l, UnaryOperator<Home.Card> f) {
+            List<Entry> out = new ArrayList<>();
+            for (Entry e : l) out.add(new Entry(e.t, f.apply(e.card)));
+            return out;
+        }
+    }
+
+    // null: not a dump (CUB answered something else): the worker's 502.
+    static Cloud cloud(JSONObject dump) {
+        JSONArray all = dump == null ? null : dump.optJSONArray("bookmarks");
+        if (all == null) return null;
+        List<JSONObject> list = new ArrayList<>();
+        Map<String, String> marks = new LinkedHashMap<>();
+        for (int i = 0; i < all.length(); i++) {
+            JSONObject b = all.optJSONObject(i);
+            if (b == null || !b.optString("card_type").matches("movie|tv")) continue;
+            if (MARKS_CUB.contains(b.optString("type"))) marks.put(b.optString("card_type") + "_" + b.optString("card_id"), b.optString("type"));
+            list.add(b);
+        }
+        list.sort(Comparator.comparingLong((JSONObject b) -> b.optLong("time")).reversed());
+        return new Cloud(titles(list, HISTORY_TITLES, "history"), titles(list, BOOK_MAX, "book", "wath"),
+            titles(list, MY_LIST_ROW, "scheduled"), marks);
+    }
+
+    // The newest bookmarks of these types, a title once, with a TMDB card (the worker's bookmarkCard), max of them.
+    private static List<Entry> titles(List<JSONObject> newest, int max, String... types) {
+        List<Entry> out = new ArrayList<>();
+        Set<String> once = new HashSet<>();
+        for (JSONObject b : newest) {
+            if (out.size() >= max) break;
+            if (!List.of(types).contains(b.optString("type"))) continue;
+            Home.Card c = bookmarkCard(b);
+            if (c != null && once.add(b.optString("card_type") + "_" + b.optString("card_id"))) out.add(new Entry(b.optLong("time"), c));
+        }
+        return out;
+    }
+
+    // A bookmark's card: Lampa's card in "data" (JSON text); none for one without a TMDB id (another source's).
+    static Home.Card bookmarkCard(JSONObject b) {
+        try {
+            Object d = b.opt("data");
+            JSONObject m = d instanceof String t ? new JSONObject(t) : d instanceof JSONObject o ? o : null;
+            if (m == null || m.optInt("id") <= 0 || !m.optString("source").isEmpty() && !m.optString("source").matches("(?i)tmdb|cub")) {
+                return null;
+            }
+            return Home.card(Workerless.card(m, b.optString("card_type")));
+        } catch (JSONException e) {
+            return null;
+        }
+    }
+
+    // A view of the account for one answer: the device's points, counts and marks (over CUB's own marks) with the
+    // account's history and books. Nothing of it is kept.
+    synchronized LocalMine view(Cloud c) {
+        LocalMine v = new LocalMine();
+        v.cloud = true;
+        v.filmStartedS = filmStartedS;
+        v.triedS = triedS;
+        v.points.putAll(points);
+        v.shows.putAll(shows);
+        v.marks.putAll(c.marks);
+        v.marks.putAll(marks);
+        v.history.addAll(c.history);
+        v.book.addAll(c.book);
+        // Finish later: the history's Scheduled ones, then CUB's own, each once (the worker's `later`)
+        Set<String> once = new HashSet<>();
+        for (Entry e : c.history) if ("scheduled".equals(v.marks.get(key(e.card))) && once.add(key(e.card))) v.later.add(e);
+        for (Entry e : c.scheduled) if (once.add(key(e.card))) v.later.add(e);
+        while (v.later.size() > MY_LIST_ROW) v.later.remove(v.later.size() - 1);
+        return v;
+    }
+
+    // {list, type, id} of a request that CUB keeps too (the worker's bookmark(): history, book and their removals);
+    // null: the others (marks) stay on the device, as the worker keeps them in its own database.
+    static String[] cubWrite(String path) {
+        Matcher m = LIST.matcher(path);
+        if (!m.matches() || !List.of("history", "book", "unbook", "unhistory").contains(m.group(1))) return null;
+        return new String[] {m.group(1), m.group(2), m.group(3)};
+    }
+
+    // The card as the worker adds it to CUB: Lampa's fields of TMDB's answer (m), source tmdb, genre ids, and the img.
+    static JSONObject lampaCard(JSONObject m) throws JSONException {
+        JSONObject card = new JSONObject().put("source", "tmdb");
+        JSONArray ids = new JSONArray(), genres = m.optJSONArray("genres");
+        for (int i = 0; genres != null && i < genres.length(); i++) {
+            if (genres.optJSONObject(i) != null) ids.put(genres.getJSONObject(i).opt("id"));
+        }
+        card.put("genre_ids", ids);
+        for (String k : LAMPA_FIELDS) if (!m.isNull(k)) card.put(k, m.get(k));
+        if (!card.optString("poster_path").isEmpty()) card.put("img", "https://image.tmdb.org/t/p/w300" + card.getString("poster_path"));
+        return card;
+    }
+
+    // What to send CUB for a write, from the dump: {method, kind, bookmark id, data} for each. Removing (unbook,
+    // unhistory): every bookmark of the card of those kinds, with the card CUB keeps in it; adding: one "add" of the
+    // card, over the bookmark of that list when there is one (id "0": a new one).
+    static List<String[]> sends(JSONObject dump, String list, String type, int id, String card) {
+        List<String[]> out = new ArrayList<>();
+        JSONArray all = dump.optJSONArray("bookmarks");
+        String removes = list.equals("unbook") ? "book wath" : list.equals("unhistory") ? "history" : null;
+        String own = "0";
+        for (int i = 0; all != null && i < all.length(); i++) {
+            JSONObject b = all.optJSONObject(i);
+            if (b == null || !b.optString("card_id").equals(String.valueOf(id)) || !b.optString("card_type").equals(type)) continue;
+            if (removes == null && b.optString("type").equals(list) && own.equals("0")) own = b.optString("id");
+            if (removes != null && List.of(removes.split(" ")).contains(b.optString("type"))) {
+                out.add(new String[] {"remove", b.optString("type"), b.optString("id"), b.opt("data") instanceof String t ? t
+                    : String.valueOf(b.opt("data"))});
+            }
+        }
+        if (removes == null) out.add(new String[] {"add", list, own, card});
+        return out;
     }
 
     // A ?name=value of a query string: "" when it has none.
