@@ -532,7 +532,15 @@ final class RezkaSite {
     // mergeParts: a part's page counts when it is the same title, a series, with one season of its own.
     static boolean partFits(String body, Ids own, Ids page) {
         return sameIds(page, own.imdb(), own.kp()) && body.contains(".initCDNSeriesEvents(")
-            && Pattern.compile("class=\"b-simple_season__item").matcher(body).results().count() <= 1;
+            && seasons(body) <= 1;
+    }
+
+    // Matcher.results() is API 34: it crashes on Android 11/12, so count by hand (stops past 1).
+    private static int seasons(String body) {
+        Matcher m = Pattern.compile("class=\"b-simple_season__item").matcher(body);
+        int n = 0;
+        while (n < 2 && m.find()) n++;
+        return n;
     }
 
     /** An Anubis ("not a bot") challenge: the page's anubis_challenge data (the plugin's anubisParseChallenge). */
