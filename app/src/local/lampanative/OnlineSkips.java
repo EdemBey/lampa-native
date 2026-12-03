@@ -2,6 +2,7 @@ package local.lampanative;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.TimeUnit;
@@ -182,7 +183,7 @@ final class OnlineSkips {
     }
 
     private static String norm(String name) {
-        return String.valueOf(name == null ? "" : name).toLowerCase().replaceAll("^(озвучка|субтитры|subtitles|voice)\\s+", "").replaceAll("[^a-zа-яё0-9]", "");
+        return String.valueOf(name == null ? "" : name).toLowerCase(Locale.ROOT).replaceAll("^(озвучка|субтитры|subtitles|voice)\\s+", "").replaceAll("[^a-zа-яё0-9]", "");
     }
 
     // kodikTimings (l.1786-1811): the Kodik upload of this episode with the voice picked: exact name first, then one name
@@ -196,7 +197,7 @@ final class OnlineSkips {
             JSONObject v = videos.optJSONObject(i);
             JSONObject d = v == null ? null : v.optJSONObject("data");
             if (d != null && String.valueOf(v.opt("number")).equals(String.valueOf(episode))
-                && d.optString("player").toLowerCase().contains("kodik") && norm(d.optString("dubbing")).length() >= 3) kodik.add(v);
+                && d.optString("player").toLowerCase(Locale.ROOT).contains("kodik") && norm(d.optString("dubbing")).length() >= 3) kodik.add(v);
         }
         JSONObject upload = null;
         for (JSONObject v : kodik) if (upload == null && norm(v.getJSONObject("data").optString("dubbing")).equals(want)) upload = v;
