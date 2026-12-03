@@ -36,24 +36,22 @@ Measured on the stick (the same 39 remote presses; details in [docs/measurements
   marks, grades).
 - **Voice search** with the remote's mic button, and themed picks from your grades and history.
 - **Kids mode**: a simple Home of family titles with a daily time limit, left only with a PIN.
-- **With a home server**: Did you know, The ending, explained, Story so far, and Ask about this moment in the player.
 - **Settings**: GPU or software drawing, a memory and CPU overlay, a speed test, audio languages, and an Update row
   when GitHub has a newer release.
 
 ## How it works
 
 ```
-TV: LampaX ──https──▶ your worker (Cloudflare Workers, free plan) ──▶ TMDB, MDBList, CUB, TorBox,
-        │                     KV + D1, cron jobs, keys kept as secrets        a streams addon
+TV: LampaX ──https──▶ TMDB, CUB, TorBox, Torrentio, the online sources
         └── intent ──▶ DDD player ──▶ the stream
 ```
 
-The TV does as little as it can: the worker you deploy to your own Cloudflare account merges each screen into one
-small JSON answer and holds the API keys. Without a worker the app asks TMDB directly.
+The app asks every service itself; nothing has to be deployed. It can still talk to a Cloudflare worker if one is
+set, but the worker's code is not in this repository: it lives in the original project, [fedossayenko/lampa-native](https://github.com/fedossayenko/lampa-native).
 
 ## Getting started
 
-- **Install and set up**: [docs/setup.md](docs/setup.md): what you need, the worker, the app, connecting them,
+- **Install and set up**: [docs/setup.md](docs/setup.md): what you need, the app,
   updating, and every host the app talks to.
 - **Build and contribute**: [CONTRIBUTING.md](CONTRIBUTING.md).
 - **Why it's built this way**: [docs/design.md](docs/design.md) (budgets and design rules) and
@@ -63,8 +61,7 @@ small JSON answer and holds the API keys. Without a worker the app asks TMDB dir
 
 LampaX is not made by, affiliated with or endorsed by Lampa, CUB, TorBox, Stremio, Torrentio, DDD player or
 TMDB. It hosts no media and hosts no built-in stream list: it shows what the services you configure and its source plugins (Alloha, Kodik,
-HDrezka, Collaps, Filmix, FanCDN, FanSerials, …) return, through a
-worker you deploy yourself. You are responsible for what you watch and for following the law where you live and the
+HDrezka, Collaps, Filmix, FanCDN, FanSerials, …) return. You are responsible for what you watch and for following the law where you live and the
 terms of the services you use. CUB's API is undocumented and may change; the app signs in to it as Lampa's device
 login does.
 

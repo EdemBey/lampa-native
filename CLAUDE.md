@@ -54,10 +54,7 @@ app/AndroidManifest.xml, res/   the manifest, three drawables, the network secur
 app/src/local/lampanative/      every class, one package (package-private access is used on purpose)
 app/test/local/lampanative/     host tests: plain Java with -ea, run by tools/TestRunner.java
 app/build.sh                    the APK (aapt2, javac, d8, apksigner)
-tools/                          check.sh, lint.sh, install.sh, measure.sh, emulator.sh, connect.sh, hooks installer
-worker/cloudflare-worker.js     the Cloudflare worker (one file); tests in worker/native.test.js (node --test)
-worker/sql/                     the D1 tables; setup.sh runs them all
-worker/home-server/             optional Mac-side Python services (Claude for voice, notes, Ask; intros; IMDb ratings)
+tools/                          check.sh, lint.sh, install.sh, measure.sh, emulator.sh, hooks installer
 docs/                           design.md (budgets, rules), setup.md, measurements.md, screenshots
 ```
 
@@ -79,7 +76,7 @@ goes into the pure class, with its test first.
 
 **Data.** The TV asks one server per screen and draws the answer:
 
-- With a worker (`Home.worker` set): `Net` → the user's Cloudflare worker, which merges TMDB, MDBList, CUB, TorBox
+- With a worker (`Home.worker` set; its code is not in this repository): `Net` → the user's Cloudflare worker, which merges TMDB, MDBList, CUB, TorBox
   and the streams addon into one small JSON per screen (`/home`, `/card`, `/streams`, `/timeline`, `/mine`…) and keeps
   the API keys as secrets.
 - Without one: `Workerless` builds the same answers on the device from TMDB, `LocalMine`/`LocalStore` keep your data
@@ -108,7 +105,7 @@ web Lampa.
 
 **Keys.** Third-party keys that the reference plugins carry (Kodik, Kinopoisk ratings…) are not ours. They are never
 written into the repository, tests, logs or files: `PluginKeys` and `KpKeyLoader` fetch them at run time from the
-same public plugin URL Lampa loads. The worker's own keys are Cloudflare secrets (`worker/set-*-key.sh`).
+same public plugin URL Lampa loads.
 
 ## How online_mod.js is laid out
 
@@ -153,21 +150,22 @@ tools/emulator.sh        # an Android TV emulator shaped like the stick, for loo
 ANDROID_SERIAL=<tv>:5555 tools/measure.sh local.lampanative   # memory, CPU, frames on the real stick
 ```
 
-- **Test first.** A change to logic comes with a failing test in `app/test` (or `worker/native.test.js`) that it
+- **Test first.** A change to logic comes with a failing test in `app/test` that it
   makes pass. View glue in the Parts is exempt.
 - **Java 21 at compile time** (records, sealed types, pattern `switch`, text blocks): d8 desugars them for API 30.
 - **The emulator is for looks; numbers come from the stick.** The emulator's GPU is the Mac's. A change that can
   cost memory or frames is measured with `tools/measure.sh` and logged in `docs/measurements.md`.
 - **Comments say why**, in plain sentences, with the reference line where a port came from. Don't restate the code.
 - **Releases:** a `v*` tag on `lampax` builds the signed APK and publishes it (`.github/workflows/release.yml`);
-  Settings → Update finds it. The notes say when the worker needs `./setup.sh` again.
-- The worker changes with the app: a new route, table or column goes into `cloudflare-worker.js`, `worker/sql/` and
-  `setup.sh`'s column list, with a test.
+  Settings → Update finds it.
+- The Cloudflare worker and the Mac home server are not in this repository (removed 2026-12-03; they stay in
+  fedossayenko/lampa-native). The app's `Home.worker` and `homeServer` branches still talk to them when set, but the
+  app is built and tested workerless.
 
 ## Never
 
-- Commit keys, tokens, cookies, passwords, personal paths or the play token. `app/local.env` and
-  `worker/wrangler.toml` are git-ignored for that reason.
+- Commit keys, tokens, cookies, passwords, personal paths or the play token. `app/local.env` is
+  git-ignored for that reason.
 - Add a dependency, an animation, a background timer or a second service.
 - Call an API newer than 30 without a fallback.
 - Ship a feature the reference doesn't have, or drop one it has.

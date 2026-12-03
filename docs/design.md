@@ -52,8 +52,8 @@ keeps only the posters on the screen (to measure). Background (DDD playing) matt
    Measured on the film page too: a 200 ms backdrop fade doubles GPU time per frame and only gets ~5 frames.
 4. **Nothing left in RAM while DDD plays.** `onStop` drops every poster bitmap, the film page's pictures and
    its backdrop; `onStart` reloads them from the disk cache. That is how the background budget is met.
-5. **The stick does as little as possible; the worker does the rest.** The existing Cloudflare worker
-   (`worker/`) holds the TMDB key and returns one small JSON per screen
+5. **The stick does as little as possible; the worker does the rest.** A Cloudflare worker
+   (not in this repository: fedossayenko/lampa-native) holds the TMDB key and returns one small JSON per screen
    with only the fields we draw: home rows merged into one response, the film page into one ~1 KB answer;
    Torrentio search + TorBox cached check merged into one `/streams` response. Check the Workers CPU limit
    (free plan: 10 ms per request; trimming JSON is far below that).
@@ -84,8 +84,8 @@ keeps only the posters on the screen (to measure). Background (DDD playing) matt
   Android Lint with warnings as errors (API levels against minSdk 30, which stays in the manifest for that; TV
   manifest rules). Verified: lint rejects an API 31 call.
 - **Releases**: a tag `v*` builds the APK signed with the release key from the repo's secrets
-  (`.github/workflows/release.yml`) into a draft release: write its notes ("## New" bullets, `setup.sh` named when the
-  worker needs it: Settings → Update reads both and keeps them for hours), then `gh release edit <tag> --draft=false`. The key, made once and kept safe (lost = every user reinstalls):
+  (`.github/workflows/release.yml`) into a draft release: write its notes ("## New" bullets: Settings → Update reads them
+  and keeps them for hours), then `gh release edit <tag> --draft=false`. The key, made once and kept safe (lost = every user reinstalls):
   `keytool -genkeypair -keystore release.jks -alias lampa-native -keyalg RSA -keysize 4096 -validity 36500`, then
   `base64 -i release.jks | gh secret set KEYSTORE_BASE64`, `gh secret set KS_PASS`, `gh secret set KEY_ALIAS`.
   The stick's own builds stay on the debug key (`tools/install.sh`): a release APK can't update them in place, so they have no Update row.
