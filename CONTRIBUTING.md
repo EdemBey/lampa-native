@@ -9,7 +9,7 @@ tools/check.sh              # shellcheck, javac -Xlint:all -Werror, the app's ho
 tools/lint.sh               # Android Lint, warnings as errors (after build.sh)
 tools/install-hooks.sh      # once per clone: check.sh before each commit, + build and lint before each push
 ANDROID_SERIAL=<tv>:5555 tools/install.sh   # install and compile ahead of time (rooted: also deletes older installs' compiled code)
-ANDROID_SERIAL=<tv>:5555 tools/measure.sh local.lampanative   # memory, CPU and frames over 39 presses
+ANDROID_SERIAL=<tv>:5555 tools/measure.sh local.lampax   # memory, CPU and frames over 39 presses
 ```
 
 - Logic lives in classes that import nothing from `android.*` and is tested on the computer's JVM first

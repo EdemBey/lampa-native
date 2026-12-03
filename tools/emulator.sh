@@ -37,11 +37,11 @@ until [ "$(adb -s "$E" shell getprop sys.boot_completed 2>/dev/null | tr -d '\r'
 DEBUGGABLE=1 app/build.sh
 adb -s "$E" install -r app/build/lampa-native.apk
 app/build.sh # the stick's build back
-adb -s "$E" shell "run-as local.lampanative sh -c 'mkdir -p files'"
+adb -s "$E" shell "run-as local.lampax sh -c 'mkdir -p files'"
 if [ -n "$STICK" ]; then
     for f in server play_token cub; do
-        adb -s "$STICK" exec-out su -c "cat /data/data/local.lampanative/files/$f" |
-            adb -s "$E" exec-in "run-as local.lampanative sh -c 'cat > files/$f'"
+        adb -s "$STICK" exec-out su -c "cat /data/data/local.lampax/files/$f" |
+            adb -s "$E" exec-in "run-as local.lampax sh -c 'cat > files/$f'"
     done
 fi
-adb -s "$E" shell am start -n local.lampanative/.Main
+adb -s "$E" shell am start -n local.lampax/local.lampanative.Main

@@ -1,6 +1,6 @@
 #!/bin/bash
 # Same remote presses on the app now on screen, then its memory, CPU and dropped frames.
-# Usage: ANDROID_SERIAL=<tv ip>:5555 tools/measure.sh <package>   (local.lampanative or top.rootu.lampa; open it on its
+# Usage: ANDROID_SERIAL=<tv ip>:5555 tools/measure.sh <package>   (local.lampax or top.rootu.lampa; open it on its
 # home screen first)
 set -euo pipefail
 : "${ANDROID_SERIAL:?ANDROID_SERIAL=<tv ip>:5555}"

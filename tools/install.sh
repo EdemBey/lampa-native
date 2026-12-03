@@ -13,13 +13,13 @@ if adb shell dumpsys media_session | grep -q "state=PlaybackState {state=3"; the
     exit 1
 fi
 adb install -r app/build/lampa-native.apk
-adb shell cmd package compile -m speed -f local.lampanative
+adb shell cmd package compile -m speed -f local.lampax
 if ! adb shell su -c true > /dev/null 2>&1; then
     echo "Compiled (no root: older compiled files, if any, stay)"
     exit 0
 fi
-now=$(adb shell pm path local.lampanative | tr -d '\r' | sed 's|package:/||; s|/base.apk||; s|/|@|g')
-for f in $(adb shell su -c 'ls /data/dalvik-cache/arm' | tr -d '\r' | grep 'local.lampanative' | grep -v -F "$now"); do
+now=$(adb shell pm path local.lampax | tr -d '\r' | sed 's|package:/||; s|/base.apk||; s|/|@|g')
+for f in $(adb shell su -c 'ls /data/dalvik-cache/arm' | tr -d '\r' | grep 'local.lampax' | grep -v -F "$now"); do
     adb shell su -c "rm -f /data/dalvik-cache/arm/$f" # -f: the replaced install's own go meanwhile
 done
 echo "Compiled: $(adb shell su -c 'ls /data/dalvik-cache/arm' | grep -c -F "$now") files of this install kept"

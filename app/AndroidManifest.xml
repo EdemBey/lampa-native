@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:tools="http://schemas.android.com/tools"
-    package="local.lampanative"
+    package="local.lampax"
     android:versionCode="1"
     android:versionName="dev"> <!-- both set by build.sh from the commit -->
 
@@ -14,7 +14,7 @@
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
     <!-- PlayService: keeps the process out of the cached-app freezer while DDD plays through PlayProxy. -->
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
-    <!-- Voice search: the remote's microphone while its voice button is held (adb shell pm grant local.lampanative
+    <!-- Voice search: the remote's microphone while its voice button is held (adb shell pm grant local.lampax
          android.permission.RECORD_AUDIO grants it ahead, else Android asks at the first press). -->
     <uses-permission android:name="android.permission.RECORD_AUDIO" />
     <!-- Settings → Update hands the downloaded APK to the installer; Android asks once to allow it for this app. -->
@@ -38,7 +38,7 @@
         <!-- configChanges: the ones the app never reads (a keyboard or remote connecting, locale, dark mode). Android
              would recreate the activity on each, and a recreate brings back only the film page or its source list,
              not Settings, Search, a genre, the episodes or History. Size and density stay out: card sizes are made once. -->
-        <activity android:name=".Main" android:exported="true" android:hardwareAccelerated="false"
+        <activity android:name="local.lampanative.Main" android:exported="true" android:hardwareAccelerated="false"
             android:configChanges="keyboard|keyboardHidden|navigation|uiMode|locale|layoutDirection">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
@@ -50,20 +50,20 @@
         </activity>
         <!-- Ask about this moment, over DDD's paused player. Not exported: only our own PendingIntent (DDD's ask_intent)
              starts it. Translucent: an opaque one would stop DDD, which lets go of the film and the soundbar. -->
-        <activity android:name=".AskActivity" android:exported="false" android:hardwareAccelerated="false"
+        <activity android:name="local.lampanative.AskActivity" android:exported="false" android:hardwareAccelerated="false"
             android:launchMode="singleTop" android:theme="@android:style/Theme.Translucent.NoTitleBar.Fullscreen"
             android:configChanges="keyboard|keyboardHidden|navigation|uiMode|locale|layoutDirection">
             <meta-data android:name="can_accept_voice_input" android:value="true" />
         </activity>
         <!-- Obrut's human check (Turbo), the only WebView of the app: opened from the sources page, closed by Back. -->
-        <activity android:name=".TurboCheck" android:exported="false"
+        <activity android:name="local.lampanative.TurboCheck" android:exported="false"
             android:configChanges="keyboard|keyboardHidden|navigation|uiMode|locale|layoutDirection|orientation|screenSize|screenLayout|smallestScreenSize|density" />
         <!-- Our DDD fork's position while it plays (Main.Progress); it reaches us even with the app killed. Its
              data is the address playing (TorBox's https): a filter without schemes would match no such intent.
              Exported with no permission: DDD is another app, it can't hold one we define without a fork-wide change,
              and Android 11 can't tell the receiver the sender. So it acts only on the address playing, which the
              worker signs: another app can't know it. -->
-        <receiver android:name=".Main$Progress" android:exported="true" tools:ignore="ExportedReceiver">
+        <receiver android:name="local.lampanative.Main$Progress" android:exported="true" tools:ignore="ExportedReceiver">
             <intent-filter>
                 <action android:name="top.rootu.dddplayer.intent.action.PROGRESS" />
                 <data android:scheme="https" />
@@ -72,8 +72,8 @@
         </receiver>
         <!-- Foreground while DDD plays an address of PlayProxy (Playback.startPlayer): a cached process gets frozen.
              No foregroundServiceType: the platform needs none at targetSdk 30. -->
-        <service android:name=".PlayService" android:exported="false" />
+        <service android:name="local.lampanative.PlayService" android:exported="false" />
         <!-- The installer's answers to Settings → Update (Updater.Status): sent by the system to this class only. -->
-        <receiver android:name=".Updater$Status" android:exported="false" />
+        <receiver android:name="local.lampanative.Updater$Status" android:exported="false" />
     </application>
 </manifest>

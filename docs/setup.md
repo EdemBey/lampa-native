@@ -21,10 +21,15 @@
    **Update** row ("0.2.1 is out", with the notes) when there is a newer one: OK downloads it from GitHub, checks its
    size, checksum and signature, and Fire TV asks to install it. Your settings and history stay; the app closes, open
    it again. The first time, LampaX has to be allowed to install apps: Settings > My Fire TV > Developer options >
-   Install unknown apps (some Fire OS 8 builds leave apps off that list: `adb shell appops set local.lampanative
+   Install unknown apps (some Fire OS 8 builds leave apps off that list: `adb shell appops set local.lampax
    REQUEST_INSTALL_PACKAGES allow`). Or `adb install -r` the new APK. An APK you built yourself has no Update row:
    build the new one and `tools/install.sh` it. The two are signed with different keys, so Android refuses one over
-   the other. Switching between the two kinds needs `adb uninstall local.lampanative` first.
+   the other. Switching between the two kinds needs `adb uninstall local.lampax` first.
+
+   v1.0.0 and earlier were `local.lampanative`: the app id changed so it differs from the original project's. Android
+   sees the new one as another app, so the old one's Update row can't install it ("That isn't LampaX"): install the
+   new APK by hand, sign in to CUB and TorBox again (history and My list come back from CUB), then
+   `adb uninstall local.lampanative`.
 
 ## DDD player
 

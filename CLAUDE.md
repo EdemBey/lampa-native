@@ -6,7 +6,7 @@ Read this before changing anything. It is the short version of what the code, [d
 ## What the app is
 
 A native Android TV app (Java, platform Views) that does what the owner's **Lampa web app with his plugins** does,
-without the web engine: Lampa costs ~400 MB on a Fire TV Stick 4K, this app ≤ 80 MB. Package `local.lampanative`,
+without the web engine: Lampa costs ~400 MB on a Fire TV Stick 4K, this app ≤ 80 MB. Package `local.lampax` (the Java package stays `local.lampanative`),
 shown as **LampaX**.
 
 **The reference is the owner's Lampa, not an idea of a better one.** The UI, the texts, the numbers, the requests and
@@ -147,7 +147,7 @@ tools/check.sh           # shellcheck, javac -Xlint:all -Werror, host tests, wor
 app/build.sh             # app/build/lampa-native.apk
 tools/lint.sh            # Android Lint, warnings as errors
 tools/emulator.sh        # an Android TV emulator shaped like the stick, for looking at screens
-ANDROID_SERIAL=<tv>:5555 tools/measure.sh local.lampanative   # memory, CPU, frames on the real stick
+ANDROID_SERIAL=<tv>:5555 tools/measure.sh local.lampax   # memory, CPU, frames on the real stick
 ```
 
 - **Test first.** A change to logic comes with a failing test in `app/test` that it
