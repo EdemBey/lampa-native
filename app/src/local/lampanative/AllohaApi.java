@@ -127,9 +127,12 @@ final class AllohaApi {
         return out;
     }
 
-    // The search's query as the plugin's alloha search asks it: the Kinopoisk id, else the IMDb id; "" with neither.
+    // The search goes to Alloha's own API with the owner's token (the owner's choice: onomovie.ru, the plugin's players API,
+    // no longer answers). Its query: the Kinopoisk id, else the IMDb id; "" with neither.
+    static final String SEARCH = "https://api.alloha.tv/";
+
     static String query(int kp, String imdb) {
-        return kp > 0 ? "kinopoisk=" + kp : imdb == null || imdb.isEmpty() ? "" : "imdb=" + Url.enc(imdb);
+        return kp > 0 ? "kp=" + kp : imdb == null || imdb.isEmpty() ? "" : "imdb=" + Url.enc(imdb);
     }
 
     // The second ask: only after a Kinopoisk answer with no player, and only when an IMDb id (not the same number) exists.
@@ -137,17 +140,36 @@ final class AllohaApi {
         return kp > 0 && imdb != null && !imdb.isEmpty() && !imdb.equals(String.valueOf(kp)) ? "imdb=" + Url.enc(imdb) : "";
     }
 
-    // "Something" in the plugin's alloha_api_search: a data entry of type Alloha with an iframeUrl.
-    static boolean hasPlayer(String body) {
+    static String searchUrl(String token, String query) {
+        return SEARCH + "?token=" + Url.enc(token) + "&" + query;
+    }
+
+    // The answer's voices: data.translation_iframe, {name, quality, player page} each, in its order; none on an error or junk.
+    static List<String[]> translations(String body) {
+        List<String[]> out = new ArrayList<>();
         try {
-            JSONArray data = new JSONObject(body).optJSONArray("data");
-            for (int i = 0; data != null && i < data.length(); i++) {
-                JSONObject p = data.optJSONObject(i);
-                if (p != null && "Alloha".equals(p.optString("type")) && !p.optString("iframeUrl").isEmpty()) return true;
+            JSONObject j = new JSONObject(body);
+            JSONObject data = "success".equals(j.optString("status")) ? j.optJSONObject("data") : null;
+            JSONObject ts = data == null ? null : data.optJSONObject("translation_iframe");
+            for (java.util.Iterator<String> it = ts == null ? java.util.Collections.emptyIterator() : ts.keys(); it.hasNext(); ) {
+                JSONObject t = ts.optJSONObject(it.next());
+                String page = t == null ? "" : t.optString("iframe");
+                if (page.startsWith("http")) out.add(new String[] {t.optString("name"), t.optString("quality"), page});
             }
         } catch (org.json.JSONException e) {
             // an answer that isn't the JSON is nothing
         }
-        return false;
+        return out;
+    }
+
+    // build.sh writes ALLOHA_TOKEN into the manifest as hex, each byte XORed with MASK: not plain text in the APK. Not a
+    // secret all the same: the player shows it in its own urls to whoever watches. "": none built in, or not hex.
+    private static final byte[] MASK = "lampa-native".getBytes(java.nio.charset.StandardCharsets.US_ASCII);
+
+    static String unmask(String hex) {
+        if (hex == null || hex.length() % 2 != 0 || !hex.matches("[0-9a-f]*")) return "";
+        byte[] b = new byte[hex.length() / 2];
+        for (int i = 0; i < b.length; i++) b[i] = (byte) (Integer.parseInt(hex.substring(2 * i, 2 * i + 2), 16) ^ MASK[i % MASK.length]);
+        return new String(b, java.nio.charset.StandardCharsets.US_ASCII);
     }
 }

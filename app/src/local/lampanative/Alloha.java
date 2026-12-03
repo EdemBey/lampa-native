@@ -45,7 +45,8 @@ import org.json.JSONObject;
 final class Alloha implements Online.Provider {
 
     private static final String PARENT = "https://onomovie.ru";
-    private static final String API = PARENT + "/api/players?";
+    // the owner's Alloha API token, built in (AllohaApi.unmask of the manifest's alloha_token); "": Alloha finds nothing
+    private static volatile String token = "";
     private static final String LANG = "ru-RU,ru;q=0.9,en-US;q=0.8,en;q=0.7";
     private static final String HTML = "text/html,application/xhtml+xml,application/xml;q=0.9,image/avif,image/webp,image/apng,*/*;q=0.8";
     private static final String FORM = "application/x-www-form-urlencoded; charset=UTF-8";
@@ -105,6 +106,7 @@ final class Alloha implements Online.Provider {
     private Alloha() {}
 
     static void install(Context c) {
+        token = AllohaApi.unmask(Main.meta(c, "alloha_token"));
         pages = c.getSharedPreferences("alloha_pages", Context.MODE_PRIVATE);
         Online.register(new Alloha());
     }
@@ -275,38 +277,29 @@ final class Alloha implements Online.Provider {
         return out;
     }
 
-    // The players API for the card (one request, a second by the IMDb id when the first holds no Alloha player).
+    // Alloha's API for the card with the built-in token (AllohaApi.SEARCH): by the Kinopoisk id, again by the IMDb id when
+    // the first answer holds no player. The player pages it gives are the ones onomovie gave (stravers.live).
     private static List<String[]> search(Film film, Home.Card card) throws Exception {
         String title = film.name();
-        List<String[]> found = new ArrayList<>();
+        String t = token;
+        if (t.isEmpty()) {
+            Log.w(Main.TAG, "alloha: no token built in");
+            return new ArrayList<>();
+        }
         int year = CdnVideoHubRows.year(card.year());
         int kp = KpId.resolve(card.type(), card.id(), film.name(), film.original(), year, film.imdb());
         String query = AllohaApi.query(kp, film.imdb());
-        if (query.isEmpty()) return found;
-        Map<String, String> h = browser("same-origin", "empty", "cors");
+        if (query.isEmpty()) return new ArrayList<>();
+        Map<String, String> h = browser("cross-site", "empty", "cors");
         h.put("Accept", "application/json, text/plain, */*");
-        h.put("Referer", PARENT + "/");
-        Answer a = get(API + query, h);
-        if (a.code() != 200) {
-            Log.w(Main.TAG, "alloha: search HTTP " + a.code() + " for " + title);
-            return found;
-        }
-        String again = AllohaApi.hasPlayer(a.body()) ? "" : AllohaApi.again(kp, film.imdb());
+        Answer a = get(AllohaApi.searchUrl(t, query), h); // never logged: the url holds the token
+        List<String[]> found = a.code() == 200 ? AllohaApi.translations(a.body()) : new ArrayList<>();
+        String again = found.isEmpty() ? AllohaApi.again(kp, film.imdb()) : "";
         if (!again.isEmpty()) {
-            a = get(API + again, h);
-            if (a.code() != 200) return found;
+            a = get(AllohaApi.searchUrl(t, again), h);
+            if (a.code() == 200) found = AllohaApi.translations(a.body());
         }
-        JSONArray data = new JSONObject(a.body()).optJSONArray("data");
-        for (int i = 0; data != null && i < data.length(); i++) {
-            JSONObject player = data.optJSONObject(i);
-            if (player == null || !"Alloha".equals(player.optString("type"))) continue;
-            JSONArray translations = player.optJSONArray("translations");
-            for (int j = 0; translations != null && j < translations.length(); j++) {
-                JSONObject t = translations.optJSONObject(j);
-                String page = t == null ? "" : t.optString("iframeUrl");
-                if (page.startsWith("http")) found.add(new String[] {t.optString("name"), t.optString("quality"), page});
-            }
-        }
+        if (found.isEmpty()) Log.w(Main.TAG, "alloha: search HTTP " + a.code() + ", nothing for " + title);
         return found;
     }
 

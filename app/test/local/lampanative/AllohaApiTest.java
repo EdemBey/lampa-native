@@ -46,13 +46,19 @@ class AllohaApiTest {
     }
 
     void testSearchByIds() {
-        assert AllohaApi.query(4300, "tt123").equals("kinopoisk=4300") && AllohaApi.query(0, "tt123").equals("imdb=tt123");
+        assert AllohaApi.query(4300, "tt123").equals("kp=4300") && AllohaApi.query(0, "tt123").equals("imdb=tt123");
         assert AllohaApi.query(0, "").isEmpty() && AllohaApi.query(0, null).isEmpty();
         assert AllohaApi.again(4300, "tt123").equals("imdb=tt123");
         assert AllohaApi.again(4300, "").isEmpty() && AllohaApi.again(0, "tt123").isEmpty() && AllohaApi.again(4300, "4300").isEmpty();
-        assert AllohaApi.hasPlayer("{\"data\":[{\"type\":\"Other\",\"iframeUrl\":\"u\"},{\"type\":\"Alloha\",\"iframeUrl\":\"u\"}]}");
-        assert !AllohaApi.hasPlayer("{\"data\":[{\"type\":\"Alloha\",\"iframeUrl\":\"\"}]}") && !AllohaApi.hasPlayer("{}")
-            && !AllohaApi.hasPlayer("junk");
+        assert AllohaApi.searchUrl("a b", "kp=1").equals("https://api.alloha.tv/?token=a+b&kp=1");
+        var t = AllohaApi.translations("{\"status\":\"success\",\"data\":{\"translation_iframe\":{\"66\":{\"name\":\"Дублированный\","
+            + "\"quality\":\"WEB-DL\",\"iframe\":\"https://x.stravers.live/?token_movie=m&translation=66&token=t\"},"
+            + "\"10\":{\"name\":\"No page\",\"iframe\":\"\"}}}}");
+        assert t.size() == 1 && t.get(0)[0].equals("Дублированный") && t.get(0)[1].equals("WEB-DL") && t.get(0)[2].endsWith("&token=t") : t;
+        assert AllohaApi.translations("{\"status\":\"error\",\"error_info\":\"not movie\"}").isEmpty();
+        assert AllohaApi.translations("junk").isEmpty() && AllohaApi.translations("{}").isEmpty();
+        // build.sh writes the token as hex, each byte XORed with MASK (so it is not plain text in the APK)
+        assert AllohaApi.unmask("0d030e14").equals("abcd") && AllohaApi.unmask("").isEmpty() && AllohaApi.unmask("zz").isEmpty();
     }
 
     // The player page's fileList as Alloha sent it (TMDB 1845744's page, cut down): season 1 an array indexed by episode,

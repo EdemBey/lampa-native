@@ -5,6 +5,8 @@
 #                           key (release.yml sets it; a rebuild to compare with a release needs the same). Without it the
 #                           app never asks GitHub and has no Update row.
 #   KEYSTORE, KS_PASS, KEY_ALIAS   release signing; else the local debug key (made when missing).
+#   ALLOHA_TOKEN            the owner's Alloha API token, written into the manifest masked (AllohaApi.unmask); without
+#                           it Alloha finds nothing.
 # DEBUGGABLE=1: for the emulator (tools/emulator.sh), whose user build has no root: run-as copies the sign-in in.
 set -euo pipefail
 cd "$(dirname "$0")"
@@ -28,9 +30,23 @@ if [ -n "$UPDATE_REPO" ] && [[ ! $UPDATE_REPO =~ ^[A-Za-z0-9._-]+/[A-Za-z0-9._-]
     exit 1
 fi
 
+ALLOHA_TOKEN=${ALLOHA_TOKEN:-}
+if [[ ! $ALLOHA_TOKEN =~ ^[A-Za-z0-9]*$ ]]; then
+    echo "ALLOHA_TOKEN must be letters and digits" >&2
+    exit 1
+fi
+mask=lampa-native # AllohaApi.MASK
+alloha=""
+for ((i = 0; i < ${#ALLOHA_TOKEN}; i++)); do
+    c=$(printf '%d' "'${ALLOHA_TOKEN:i:1}")
+    m=$(printf '%d' "'${mask:i % ${#mask}:1}")
+    alloha+=$(printf '%02x' $((c ^ m)))
+done
+
 rm -rf build && mkdir -p build/classes build/gen
 cp -R res build/gen/res
-sed "s|android:name=\"update_repo\" android:value=\"\"|android:name=\"update_repo\" android:value=\"$UPDATE_REPO\"|" \
+sed -e "s|android:name=\"update_repo\" android:value=\"\"|android:name=\"update_repo\" android:value=\"$UPDATE_REPO\"|" \
+    -e "s|android:name=\"alloha_token\" android:value=\"\"|android:name=\"alloha_token\" android:value=\"$alloha\"|" \
     AndroidManifest.xml > build/gen/AndroidManifest.xml
 # Version: minutes since 2020 at the commit (its committer time: a commit dated before the last release's would
 # not update it), and its tag or hash.
