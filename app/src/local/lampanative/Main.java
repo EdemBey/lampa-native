@@ -805,7 +805,12 @@ public class Main extends Activity {
         frame.addView(poster, cardW, cardH);
         badges(frame, c, sure);
         String next = nextUnder ? cub.next().get(Timeline.card(c)) : null; // Continue's series: "S1 E4 · 12m left"
-        return ux.tile(frame, cardW, cardH, Theme.CARD * dp, c.name(), next != null ? next : c.year());
+        View tile = ux.tile(frame, cardW, cardH, Theme.CARD * dp, c.name(), next != null ? next : c.year());
+        if (next == null) {
+            ((ViewGroup) tile).getChildAt(2).setTag(YEAR_LINE);
+            if (Theme.hero()) seasonChip(frame, c);
+        }
+        return tile;
     }
 
     // A poster's badges (all its frame holds but the picture), again when /mine changes them (showMine): each corner's
@@ -836,17 +841,26 @@ public class Main extends Activity {
                 0xcc000000);
         }
         if (Theme.hero()) {
-            seasonChip(frame, c);
             extra.posterChip(frame, c);
         }
     }
 
-    // A series poster's bottom-left "S2 5/10" (amber, seasons.js) or "S1 ✓" (teal) once its season is known.
+    // A series' season (seasons.js "S2 5/10" amber, "S1 ✓" teal) in the line under its name, after the year, once
+    // known: the owner's choice, on the poster it covered the score. Continue's "S1 E4 · 12m left" line keeps its own.
     void seasonChip(FrameLayout frame, Home.Card c) {
+        if (!(frame.getParent() instanceof View ring) || !(ring.getParent() instanceof ViewGroup tile)
+            || !(tile.getChildAt(2) instanceof TextView sub) || sub.getTag() != YEAR_LINE) return;
         String label = seasons.label(c);
-        boolean done = label != null && label.endsWith("\u2713");
-        chip(frame, Gravity.BOTTOM | Gravity.START, label, done ? Color.WHITE : Color.BLACK, done ? 0xcc3da18d : 0xccffc107);
+        if (label == null) return;
+        SpannableStringBuilder line = new SpannableStringBuilder(c.year().isEmpty() ? "" : c.year() + " · ");
+        int from = line.length();
+        line.append(label);
+        int color = label.endsWith("\u2713") ? 0xff3da18d : 0xffffc107;
+        line.setSpan(new ForegroundColorSpan(color), from, line.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+        if (!TextUtils.equals(sub.getText(), line)) sub.setText(line);
     }
+
+    static final Object YEAR_LINE = new Object(); // the tag of a card's year line, the one a season joins
 
     // The chip in one corner of a frame: text null takes it off, else it is made or changed in place (its background's
     // color is its tag).

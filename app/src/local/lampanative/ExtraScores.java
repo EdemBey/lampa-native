@@ -1,5 +1,10 @@
 package local.lampanative;
 
+import android.graphics.Canvas;
+import android.graphics.Paint;
+import android.text.SpannableStringBuilder;
+import android.text.Spanned;
+import android.text.style.ReplacementSpan;
 import android.util.Log;
 import android.view.View;
 import android.view.ViewParent;
@@ -340,7 +345,48 @@ final class ExtraScores extends Main.Part {
     // Plugin default mode "shiki": an anime poster's Shikimori score "SH 8.3" takes the TMDB star's place.
     void posterChip(FrameLayout frame, Home.Card c) {
         ScoreCache.Entry s = shiki().get(c.type() + "_" + c.id());
-        if (s != null && s.a() > 0) m.chip(frame, Gravity.BOTTOM | Gravity.END, "SH " + ScoreCache.text(s.a()), 0xffffffff, 0xb3000000);
+        if (s == null || s.a() <= 0) return;
+        SpannableStringBuilder t = new SpannableStringBuilder("SH" + ScoreCache.text(s.a()));
+        t.setSpan(new Mark(m.dp(1)), 0, 2, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+        m.chip(frame, Gravity.BOTTOM | Gravity.END, t, 0xffffffff, 0xb3000000);
+    }
+
+    // shikimori.js .card__shiki span: "SH" at .6 of the score's size in a box of its outline, .3em before the score.
+    static final class Mark extends ReplacementSpan {
+        final int dp;
+
+        Mark(int dp) {
+            this.dp = dp;
+        }
+
+        @Override
+        public int getSize(Paint p, CharSequence text, int start, int end, Paint.FontMetricsInt fm) {
+            float size = p.getTextSize();
+            p.setTextSize(size * .6f);
+            float w = p.measureText(text, start, end);
+            p.setTextSize(size);
+            return Math.round(w + size * .6f * .4f + 2 * dp + size * .3f); // the padding .2em, the border, the gap
+        }
+
+        @Override
+        public void draw(Canvas c, CharSequence text, int start, int end, float x, int top, int y, int bottom, Paint p) {
+            float size = p.getTextSize();
+            Paint.Style style = p.getStyle();
+            float stroke = p.getStrokeWidth();
+            p.setTextSize(size * .6f);
+            float pad = size * .6f * .2f, w = p.measureText(text, start, end) + 2 * pad + 2 * dp;
+            Paint.FontMetrics f = p.getFontMetrics();
+            float h = (f.descent - f.ascent) * .8f + 2 * dp;
+            float textMid = y - size * .35f; // the score's x-height middle, so the box sits on its line
+            p.setStyle(Paint.Style.STROKE);
+            p.setStrokeWidth(dp);
+            c.drawRoundRect(x + dp / 2f, textMid - h / 2, x + w - dp / 2f, textMid + h / 2, 2 * dp, 2 * dp, p);
+            p.setStyle(Paint.Style.FILL);
+            c.drawText(text, start, end, x + dp + pad, textMid - (p.ascent() + p.descent()) / 2, p);
+            p.setStyle(style);
+            p.setStrokeWidth(stroke);
+            p.setTextSize(size);
+        }
     }
 
     // A poster on the screen. A card of unknown anime-ness (the worker's) costs one small TMDB read (a non-anime is
