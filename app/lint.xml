@@ -6,4 +6,6 @@
     <issue id="SetTextI18n" severity="ignore" />
     <!-- No XML layouts: views are built in code, so none needs the constructors layout tools inflate with. -->
     <issue id="ViewConstructor" severity="ignore" />
+    <!-- The icon and banner come as PNGs for xhdpi (the stick: density 320) and xxxhdpi; Android scales those for any other TV. -->
+    <issue id="IconMissingDensityFolder" severity="ignore" />
 </lint>
