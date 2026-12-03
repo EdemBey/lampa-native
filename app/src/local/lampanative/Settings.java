@@ -71,7 +71,7 @@ final class Settings extends Main.Part {
             "Proxy video stream (Ukr)", "Proxy server for HDrezka (Ukr)", "Prefer stream over HTTP", "Prefer MP4 stream",
             "Cookie for FanSerials", "Fill cookie for FanSerials", "Filmix", "Alloha token", "TorBox", "TorBox key", "Torrent parsers", "Worker"},
         {"Account", "CUB account", "Profile"},
-        {"Other", "Speed test", "About", "Kids mode", "Country"}};
+        {"Other", "Speed test", "About", "Kids mode", "Country", "Update"}}; // Update: the sheet shows only its folder's rows
     String sheetPage; // the folder the sheet shows, null: the tab's rows (all of them)
 
     // Rows scrolled up under the title fade out instead of being cut at its baseline.
