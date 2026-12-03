@@ -48,4 +48,23 @@ class AllohaApiTest {
         assert !AllohaApi.hasPlayer("{\"data\":[{\"type\":\"Alloha\",\"iframeUrl\":\"\"}]}") && !AllohaApi.hasPlayer("{}")
             && !AllohaApi.hasPlayer("junk");
     }
+
+    // The player page's fileList as Alloha sent it (TMDB 1845744's page, cut down): season 1 an array indexed by episode,
+    // season 2 an object; S2E9 only in AniStar (t158), so Студийная Банда (95) is not offered there.
+    void testSeasonsAndVoices() throws Exception {
+        org.json.JSONObject fl = new org.json.JSONObject("{\"type\":\"serial\",\"all\":{"
+            + "\"1\":[{\"t9\":{}},{\"t10\":{},\"t9\":{}}],"
+            + "\"2\":{\"8\":{\"t95\":{},\"t79\":{}},\"9\":{\"t158\":{}},\"x\":{\"t1\":{}}}}}");
+        Map<Integer, Map<Integer, java.util.Set<Integer>>> s = AllohaApi.seasons(fl);
+        assert s.keySet().toString().equals("[1, 2]") : s;
+        assert s.get(1).toString().equals("{0=[9], 1=[9, 10]}") : s;
+        assert s.get(2).toString().equals("{8=[79, 95], 9=[158]}") : s;
+        assert AllohaApi.seasons(new org.json.JSONObject("{\"type\":\"movie\",\"all\":{}}")).isEmpty();
+        java.util.List<String[]> found = java.util.List.of(
+            new String[] {"Студийная Банда", "", "https://a.stravers.live/?token_movie=m&translation=95"},
+            new String[] {"AniStar", "", "https://a.stravers.live/?token_movie=m&translation=158"},
+            new String[] {"?", "", "https://a.stravers.live/?token_movie=m"});
+        java.util.List<String[]> kept = AllohaApi.voicedIn(found, s.get(2).get(9));
+        assert kept.size() == 2 && kept.get(0)[0].equals("AniStar") && kept.get(1)[0].equals("?");
+    }
 }

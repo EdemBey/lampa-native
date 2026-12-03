@@ -27,22 +27,45 @@ final class AllohaApi {
         return x != null && x.scheme().equals("https") && x.port().isEmpty() && SUBTITLE_HOST.matcher(x.host()).matches();
     }
 
-    // The plugin's filter (alloha, l.16245): a serial's seasons and their episodes as the player page's fileList.all lists them
-    // (all[season][episode][voice]), numeric keys only, ascending; empty for a film or a page without the list.
-    static Map<Integer, List<Integer>> seasons(JSONObject fileList) {
-        Map<Integer, List<Integer>> out = new java.util.TreeMap<>();
+    // The plugin's filter (alloha, l.16245): a serial's seasons, their episodes and each episode's voices (translation ids) as
+    // the player page's fileList.all lists them (all[season][episode]["t<id>"]), ascending. A season comes as an object
+    // keyed by episode, or as an array (PHP's 0..n keys) whose index is the episode. Empty for a film or a page without it.
+    static Map<Integer, Map<Integer, java.util.Set<Integer>>> seasons(JSONObject fileList) {
+        Map<Integer, Map<Integer, java.util.Set<Integer>>> out = new java.util.TreeMap<>();
         JSONObject all = fileList == null || !"serial".equals(fileList.optString("type")) ? null : fileList.optJSONObject("all");
         for (java.util.Iterator<String> s = all == null ? java.util.Collections.emptyIterator() : all.keys(); s.hasNext(); ) {
             String sk = s.next();
-            JSONObject eps = all.optJSONObject(sk);
-            if (!sk.matches("\\d+") || eps == null) continue;
-            List<Integer> list = new ArrayList<>();
-            for (java.util.Iterator<String> e = eps.keys(); e.hasNext(); ) {
-                String ek = e.next();
-                if (ek.matches("\\d+")) list.add(Integer.parseInt(ek));
+            if (!sk.matches("\\d+")) continue;
+            Map<Integer, java.util.Set<Integer>> eps = new java.util.TreeMap<>();
+            JSONObject byKey = all.optJSONObject(sk);
+            JSONArray byIndex = all.optJSONArray(sk);
+            if (byKey != null) {
+                for (java.util.Iterator<String> e = byKey.keys(); e.hasNext(); ) {
+                    String ek = e.next();
+                    if (ek.matches("\\d+")) episode(eps, Integer.parseInt(ek), byKey.optJSONObject(ek));
+                }
             }
-            list.sort(null);
-            if (!list.isEmpty()) out.put(Integer.parseInt(sk), list);
+            for (int i = 0; byIndex != null && i < byIndex.length(); i++) episode(eps, i, byIndex.optJSONObject(i));
+            if (!eps.isEmpty()) out.put(Integer.parseInt(sk), eps);
+        }
+        return out;
+    }
+
+    private static void episode(Map<Integer, java.util.Set<Integer>> eps, int n, JSONObject voices) {
+        java.util.Set<Integer> ids = new java.util.TreeSet<>();
+        for (java.util.Iterator<String> v = voices == null ? java.util.Collections.emptyIterator() : voices.keys(); v.hasNext(); ) {
+            String vk = v.next();
+            if (vk.matches("t\\d+")) ids.add(Integer.parseInt(vk.substring(1)));
+        }
+        if (!ids.isEmpty()) eps.put(n, ids);
+    }
+
+    // The translations whose page's translation id is among voices; one without an id stays (nothing to tell it by).
+    static List<String[]> voicedIn(List<String[]> found, java.util.Set<Integer> voices) {
+        List<String[]> out = new ArrayList<>();
+        for (String[] t : found) {
+            String id = AllohaSign.param(t[2], "translation");
+            if (!id.matches("\\d+") || voices.contains(Integer.parseInt(id))) out.add(t);
         }
         return out;
     }

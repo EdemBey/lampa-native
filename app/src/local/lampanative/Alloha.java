@@ -227,17 +227,20 @@ final class Alloha implements Online.Provider {
             }
             if (season > 0 && !found.isEmpty()) {
                 // Lampa's episode as Alloha numbers it (the plugin places its list: watch.hashOf); its list unread: as asked
-                Map<Integer, List<Integer>> list = seasonsOf(key, found.get(0)[2]);
+                Map<Integer, Map<Integer, java.util.Set<Integer>>> list = seasonsOf(key, found.get(0)[2]);
                 WatchPlaceStore.WatchCard wc = WatchPlaceStore.cardOf(card, film);
                 if (!list.isEmpty()) {
                     Map<Integer, List<WatchPlaceRow.Elt>> by = new LinkedHashMap<>();
-                    list.forEach((s, eps) -> by.put(s, eps.stream().map(e -> new WatchPlaceRow.Elt(s, e)).collect(java.util.stream.Collectors.toList())));
+                    list.forEach((s, eps) -> by.put(s, eps.keySet().stream().map(e -> new WatchPlaceRow.Elt(s, e)).collect(java.util.stream.Collectors.toList())));
                     Workerless.Show show = Workerless.SHOWS.get(card.id());
                     int[] at = WatchPlaceRow.sourceOf(wc, name(), by, new WatchPlace.Place(season, episode), null, show != null && show.anime());
                     Log.i(Main.TAG, "alloha: S" + season + "E" + episode + " is " + (at == null ? "not listed" : "its S" + at[0] + "E" + at[1]));
                     if (at == null) return rows;
                     season = at[0];
                     episode = at[1];
+                    // only the voices that have this episode (the plugin's filter: all[season][episode]); else Alloha's 404 page
+                    java.util.Set<Integer> voices = list.getOrDefault(season, Map.of()).get(episode);
+                    if (voices != null) found = AllohaApi.voicedIn(found, voices);
                 }
             }
             for (String[] t : found) {
@@ -253,12 +256,12 @@ final class Alloha implements Online.Provider {
 
     // The title's seasons and episodes (the plugin's getPage: the player page's fileList.all, read once at its search); kept as the
     // translations are, a failed read is not kept (empty: the episode goes as asked).
-    private static final TitleKept<Map<Integer, List<Integer>>> SEASONS = new TitleKept<>();
+    private static final TitleKept<Map<Integer, Map<Integer, java.util.Set<Integer>>>> SEASONS = new TitleKept<>();
 
-    private static Map<Integer, List<Integer>> seasonsOf(String key, String page) {
-        TitleKept.Held<Map<Integer, List<Integer>>> held = SEASONS.get(key);
+    private static Map<Integer, Map<Integer, java.util.Set<Integer>>> seasonsOf(String key, String page) {
+        TitleKept.Held<Map<Integer, Map<Integer, java.util.Set<Integer>>>> held = SEASONS.get(key);
         if (held != null) return held.data();
-        Map<Integer, List<Integer>> out = Map.of();
+        Map<Integer, Map<Integer, java.util.Set<Integer>>> out = Map.of();
         try {
             Map<String, String> h = browser("cross-site", "iframe", "navigate");
             h.put("Accept", HTML);
