@@ -26,8 +26,6 @@ import org.json.JSONObject;
  * human" box, so a search without it comes back empty and says so: the box itself is the app's WebView path.
  */
 final class Turbo implements Online.Provider {
-    // onomovie's balancer list: the same API the plugin asks, one Turbo iframe per film or series.
-    private static final String API = "https://onomovie.ru/api/players?";
     private static final String PARENT = "https://onomovie.ru/";
     private static final String UA = "Mozilla/5.0"; // until a check has been passed: then the passing browser's own
     private static final String HTML = "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8";
@@ -293,15 +291,13 @@ final class Turbo implements Online.Provider {
     }
 
     // The balancer list for the id query (kinopoisk=… or imdb=…): the first Turbo iframe, "" when it names none.
-    private static String embed(String query) throws IOException {
-        Net.Answer a = get(API + query, null);
-        if (a.code() >= 400) {
-            Log.w(Main.TAG, "turbo: players HTTP " + a.code());
-            return "";
-        }
+    // The players list the plugin asks (kinobox, as Alloha asks it), one Turbo iframe per film or series.
+    private static String embed(String query) {
+        String body = Alloha.players(query);
+        if (body.isEmpty()) return "";
         JSONArray data;
         try {
-            data = new JSONObject(a.body()).optJSONArray("data");
+            data = new JSONObject(body).optJSONArray("data");
         } catch (JSONException e) {
             Log.w(Main.TAG, "turbo: players json", e);
             return "";

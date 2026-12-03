@@ -33,8 +33,6 @@
         android:networkSecurityConfig="@xml/net">
         <!-- Whose releases Settings → Update offers, "owner/name" on GitHub: build.sh writes the build's UPDATE_REPO. -->
         <meta-data android:name="update_repo" android:value="" />
-        <!-- The owner's Alloha API token: build.sh writes the build's ALLOHA_TOKEN, masked (AllohaApi.unmask). -->
-        <meta-data android:name="alloha_token" android:value="" />
         <!-- Software drawing here (the default); Main switches the GPU on when Settings choose it (Android can switch
              a window's GPU on, never off). -->
         <!-- configChanges: the ones the app never reads (a keyboard or remote connecting, locale, dark mode). Android

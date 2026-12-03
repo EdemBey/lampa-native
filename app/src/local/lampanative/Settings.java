@@ -69,7 +69,7 @@ final class Settings extends Main.Part {
         {"Player", "Play picks", "Audio languages"},
         {"Sources", "HDrezka", "Mirror for HDrezka", "Cookie for HDrezka", "Show Premium voices", "Fix video stream for HDrezka",
             "Proxy video stream (Ukr)", "Proxy server for HDrezka (Ukr)", "Prefer stream over HTTP", "Prefer MP4 stream",
-            "Cookie for FanSerials", "Fill cookie for FanSerials", "Filmix", "TorBox", "TorBox key", "Torrent parsers", "Worker"},
+            "Cookie for FanSerials", "Fill cookie for FanSerials", "Filmix", "Alloha token", "TorBox", "TorBox key", "Torrent parsers", "Worker"},
         {"Account", "CUB account", "Profile"},
         {"Other", "Speed test", "About", "Kids mode", "Country"}};
     String sheetPage; // the folder the sheet shows, null: the tab's rows (all of them)
@@ -223,6 +223,11 @@ final class Settings extends Main.Part {
                 Runnable back = sheet ? () -> showSettings("Filmix") : null;
                 filmixSheet(back);
             });
+        // Not in the plugin: the user's own Alloha API token, for when the players list (kinobox) has nothing; never logged.
+        String alloha = m.settings().getString(Alloha.TOKEN_KEY, "");
+        setting(list, help, "Alloha token", alloha.isEmpty() ? "Not specified" : "Set", "Your own Alloha API token: Alloha is "
+            + "searched with it when the players list finds nothing. It shows in the player's links. OK enters it; empty forgets it.",
+            v -> askRezkaText("Alloha token", alloha, t -> m.settings().edit().putString(Alloha.TOKEN_KEY, t.trim()).apply()));
         setting(list, help, "Stats overlay", stats(), "Memory, CPU and frames in the top right corner.", v -> {
             boolean on = !m.settings().getBoolean("stats", false);
             m.settings().edit().putBoolean("stats", on).apply();

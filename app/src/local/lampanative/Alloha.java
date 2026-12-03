@@ -45,8 +45,9 @@ import org.json.JSONObject;
 final class Alloha implements Online.Provider {
 
     private static final String PARENT = "https://onomovie.ru";
-    // the owner's Alloha API token, built in (AllohaApi.unmask of the manifest's alloha_token); "": Alloha finds nothing
-    private static volatile String token = "";
+    // Settings → Alloha token: the user's own, for Alloha's API when kinobox has nothing ("": none)
+    static final String TOKEN_KEY = "alloha_token";
+    private static volatile SharedPreferences settings;
     private static final String LANG = "ru-RU,ru;q=0.9,en-US;q=0.8,en;q=0.7";
     private static final String HTML = "text/html,application/xhtml+xml,application/xml;q=0.9,image/avif,image/webp,image/apng,*/*;q=0.8";
     private static final String FORM = "application/x-www-form-urlencoded; charset=UTF-8";
@@ -106,7 +107,7 @@ final class Alloha implements Online.Provider {
     private Alloha() {}
 
     static void install(Context c) {
-        token = AllohaApi.unmask(Main.meta(c, "alloha_token"));
+        settings = c.getSharedPreferences("settings", Context.MODE_PRIVATE);
         pages = c.getSharedPreferences("alloha_pages", Context.MODE_PRIVATE);
         Online.register(new Alloha());
     }
@@ -277,30 +278,46 @@ final class Alloha implements Online.Provider {
         return out;
     }
 
-    // Alloha's API for the card with the built-in token (AllohaApi.SEARCH): by the Kinopoisk id, again by the IMDb id when
-    // the first answer holds no player. The player pages it gives are the ones onomovie gave (stravers.live).
+    // The players list (kinobox: the browser's client, ChromeNet, with a Referer; it answers browsers only), by the Kinopoisk id,
+    // again by the IMDb id; nothing there: Alloha's own API with the user's own token, if one is set.
     private static List<String[]> search(Film film, Home.Card card) throws Exception {
         String title = film.name();
-        String t = token;
-        if (t.isEmpty()) {
-            Log.w(Main.TAG, "alloha: no token built in");
-            return new ArrayList<>();
-        }
         int year = CdnVideoHubRows.year(card.year());
         int kp = KpId.resolve(card.type(), card.id(), film.name(), film.original(), year, film.imdb());
         String query = AllohaApi.query(kp, film.imdb());
         if (query.isEmpty()) return new ArrayList<>();
-        Map<String, String> h = browser("cross-site", "empty", "cors");
-        h.put("Accept", "application/json, text/plain, */*");
-        Answer a = get(AllohaApi.searchUrl(t, query), h); // never logged: the url holds the token
-        List<String[]> found = a.code() == 200 ? AllohaApi.translations(a.body()) : new ArrayList<>();
+        List<String[]> found = AllohaApi.listed(players(query));
         String again = found.isEmpty() ? AllohaApi.again(kp, film.imdb()) : "";
-        if (!again.isEmpty()) {
-            a = get(AllohaApi.searchUrl(t, again), h);
+        if (!again.isEmpty()) found = AllohaApi.listed(players(again));
+        SharedPreferences p = settings;
+        String token = p == null ? "" : p.getString(TOKEN_KEY, "").trim();
+        if (found.isEmpty() && !token.isEmpty()) {
+            Map<String, String> h = browser("cross-site", "empty", "cors");
+            h.put("Accept", "application/json, text/plain, */*");
+            Answer a = get(AllohaApi.searchUrl(token, query), h); // never logged: the url holds the token
             if (a.code() == 200) found = AllohaApi.translations(a.body());
+            if (found.isEmpty() && !again.isEmpty()) {
+                a = get(AllohaApi.searchUrl(token, again), h);
+                if (a.code() == 200) found = AllohaApi.translations(a.body());
+            }
         }
-        if (found.isEmpty()) Log.w(Main.TAG, "alloha: search HTTP " + a.code() + ", nothing for " + title);
+        if (found.isEmpty()) Log.w(Main.TAG, "alloha: nothing for " + title + (token.isEmpty() ? " (no own token)" : ""));
         return found;
+    }
+
+    // kinobox's players list for a query ("" when it fails or refuses): Turbo asks it too.
+    static String players(String query) {
+        try {
+            Map<String, String> h = browser("cross-site", "empty", "cors");
+            h.put("Accept", "application/json, text/plain, */*");
+            h.put("Referer", PARENT + "/"); // any Referer will do; without one it answers 503 Offline
+            Answer a = get(AllohaApi.PLAYERS + query, h);
+            if (a.code() != 200) Log.w(Main.TAG, "players: HTTP " + a.code());
+            return a.code() == 200 ? a.body() : "";
+        } catch (IOException e) {
+            Log.w(Main.TAG, "players: " + e.getMessage());
+            return "";
+        }
     }
 
     // The row's link: the episode signed once and handed to the app's own proxy, which signs each segment as it asks

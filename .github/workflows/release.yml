@@ -31,11 +31,9 @@ jobs:
           KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
           KS_PASS: ${{ secrets.KS_PASS }}
           KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
-          ALLOHA_TOKEN: ${{ secrets.ALLOHA_TOKEN }} # the owner's Alloha API token (build.sh masks it into the manifest)
           UPDATE_REPO: ${{ github.repository }} # Settings → Update: these APKs update from here, a fork's from the fork
         run: |
           if [ -z "$KEYSTORE_BASE64" ]; then echo "::error::No KEYSTORE_BASE64 secret"; exit 1; fi
-          if [ -z "$ALLOHA_TOKEN" ]; then echo "::warning::No ALLOHA_TOKEN secret: Alloha finds nothing in this build"; fi
           printf %s "$KEYSTORE_BASE64" | base64 -d > "$RUNNER_TEMP/release.jks"
           KEYSTORE="$RUNNER_TEMP/release.jks" app/build.sh
           rm "$RUNNER_TEMP/release.jks"

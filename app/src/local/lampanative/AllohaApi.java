@@ -127,12 +127,14 @@ final class AllohaApi {
         return out;
     }
 
-    // The search goes to Alloha's own API with the owner's token (the owner's choice: onomovie.ru, the plugin's players API,
-    // no longer answers). Its query: the Kinopoisk id, else the IMDb id; "" with neither.
+    // The players list everyone asks: api.kinobox.tv, the API onomovie.ru showed (onomovie no longer answers); the same answer.
+    static final String PLAYERS = "https://api.kinobox.tv/api/players?";
+    // Alloha's own API, with the user's own token (Settings → Alloha token) when kinobox has nothing.
     static final String SEARCH = "https://api.alloha.tv/";
 
+    // The search's query as the plugin's alloha search asks it: the Kinopoisk id, else the IMDb id; "" with neither.
     static String query(int kp, String imdb) {
-        return kp > 0 ? "kp=" + kp : imdb == null || imdb.isEmpty() ? "" : "imdb=" + Url.enc(imdb);
+        return kp > 0 ? "kinopoisk=" + kp : imdb == null || imdb.isEmpty() ? "" : "imdb=" + Url.enc(imdb);
     }
 
     // The second ask: only after a Kinopoisk answer with no player, and only when an IMDb id (not the same number) exists.
@@ -140,11 +142,34 @@ final class AllohaApi {
         return kp > 0 && imdb != null && !imdb.isEmpty() && !imdb.equals(String.valueOf(kp)) ? "imdb=" + Url.enc(imdb) : "";
     }
 
-    static String searchUrl(String token, String query) {
-        return SEARCH + "?token=" + Url.enc(token) + "&" + query;
+    // The players list's Alloha voices: {name, quality, player page} each; none when it has no Alloha player, or isn't the JSON.
+    static List<String[]> listed(String body) {
+        List<String[]> out = new ArrayList<>();
+        try {
+            JSONArray data = new JSONObject(body).optJSONArray("data");
+            for (int i = 0; data != null && i < data.length(); i++) {
+                JSONObject player = data.optJSONObject(i);
+                if (player == null || !"Alloha".equals(player.optString("type"))) continue;
+                JSONArray ts = player.optJSONArray("translations");
+                for (int j = 0; ts != null && j < ts.length(); j++) {
+                    JSONObject t = ts.optJSONObject(j);
+                    String page = t == null ? "" : t.optString("iframeUrl");
+                    if (page.startsWith("http")) out.add(new String[] {t.optString("name"), t.optString("quality"), page});
+                }
+            }
+        } catch (org.json.JSONException e) {
+            // an answer that isn't the JSON ("Offline") is nothing
+        }
+        return out;
     }
 
-    // The answer's voices: data.translation_iframe, {name, quality, player page} each, in its order; none on an error or junk.
+    // Alloha's own API: kp= for the Kinopoisk id
+    static String searchUrl(String token, String query) {
+        String q = query.startsWith("kinopoisk=") ? "kp=" + query.substring("kinopoisk=".length()) : query;
+        return SEARCH + "?token=" + Url.enc(token) + "&" + q;
+    }
+
+    // Alloha's own answer: data.translation_iframe, {name, quality, player page} each, in its order; none on an error or junk.
     static List<String[]> translations(String body) {
         List<String[]> out = new ArrayList<>();
         try {
@@ -160,16 +185,5 @@ final class AllohaApi {
             // an answer that isn't the JSON is nothing
         }
         return out;
-    }
-
-    // build.sh writes ALLOHA_TOKEN into the manifest as hex, each byte XORed with MASK: not plain text in the APK. Not a
-    // secret all the same: the player shows it in its own urls to whoever watches. "": none built in, or not hex.
-    private static final byte[] MASK = "lampa-native".getBytes(java.nio.charset.StandardCharsets.US_ASCII);
-
-    static String unmask(String hex) {
-        if (hex == null || hex.length() % 2 != 0 || !hex.matches("[0-9a-f]*")) return "";
-        byte[] b = new byte[hex.length() / 2];
-        for (int i = 0; i < b.length; i++) b[i] = (byte) (Integer.parseInt(hex.substring(2 * i, 2 * i + 2), 16) ^ MASK[i % MASK.length]);
-        return new String(b, java.nio.charset.StandardCharsets.US_ASCII);
     }
 }
