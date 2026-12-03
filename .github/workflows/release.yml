@@ -1,6 +1,6 @@
-# A tag v* on a commit that is on main builds the APK signed with the release key (secrets KEYSTORE_BASE64, KS_PASS,
-# KEY_ALIAS, in the `release` environment) and puts it on the tag's GitHub release, a draft until its notes
-# are written (Settings → Update shows them as soon as it is published: gh release edit <tag> --draft=false). No key, no release: a key made per
+# A tag v* on a commit that is on main or lampax (this fork's release branch) builds the APK signed with the release key (secrets KEYSTORE_BASE64, KS_PASS,
+# KEY_ALIAS, in the `release` environment) and publishes it as the tag's GitHub release with generated notes, so
+# Settings → Update offers it at once. No key, no release: a key made per
 # run would stop every update installing. The build has the secrets and can only read; the publish can write and has
 # no secrets.
 name: release
@@ -17,8 +17,10 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with: { fetch-depth: 0, persist-credentials: false }
-      - name: Tag is on main
-        run: git merge-base --is-ancestor "$GITHUB_SHA" origin/main || { echo "::error::$GITHUB_REF_NAME is not on main"; exit 1; }
+      - name: Tag is on main or lampax
+        run: |
+          for b in main lampax; do git merge-base --is-ancestor "$GITHUB_SHA" "origin/$b" 2>/dev/null && exit 0; done
+          echo "::error::$GITHUB_REF_NAME is not on main or lampax"; exit 1
       - uses: actions/setup-java@77dd5b2ce225ea11469928ac317850245a74ae78 # v6.2.0
         with: { distribution: temurin, java-version: 21 }
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
@@ -51,6 +53,6 @@ jobs:
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with: { name: apk }
       - run: sha256sum -c lampa-native-*.apk.sha256
-      - run: gh release create "$GITHUB_REF_NAME" lampa-native-*.apk* --repo "$GITHUB_REPOSITORY" --verify-tag --generate-notes --draft
+      - run: gh release create "$GITHUB_REF_NAME" lampa-native-*.apk* --repo "$GITHUB_REPOSITORY" --verify-tag --generate-notes
         env:
           GH_TOKEN: ${{ github.token }}

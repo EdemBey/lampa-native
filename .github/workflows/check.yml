@@ -1,7 +1,7 @@
 # What the pre-commit and pre-push hooks run, on every push and pull request.
 name: check
 on:
-  push: { branches: [main] }
+  push: { branches: [main, lampax] }
   pull_request:
 permissions:
   contents: read
