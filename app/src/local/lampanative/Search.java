@@ -16,6 +16,9 @@ final class Search {
     // Alphabetical, 6 to a row: a remote moves through a b c faster than through QWERTY (Netflix, YouTube).
     static final String EN = "abcdefghijklmnopqrstuvwxyz1234567890";
     static final String RU = "абвгдеёжзийклмнопрстуфхцчшщъыьэюя";
+    // The search screen's keys as a computer keyboard lays them out (the alphabetical ones above stay for Kids)
+    static final List<String> QWERTY = List.of("1234567890", "qwertyuiop", "asdfghjkl", "zxcvbnm");
+    static final List<String> JCUKEN = List.of("1234567890", "йцукенгшщзхъ", "фывапролджэ", "ячсмитьбюё");
     static final int MAX = 100; // the worker reads 100 characters
     // Search before typing, under the recent searches: OK opens the genre's page (the worker's /genre, GENRE_PAGES)
     static final List<String> GENRES = List.of("Action", "Adventure", "Animation", "Comedy", "Crime", "Documentary",

@@ -2,12 +2,20 @@ package local.lampanative;
 
 import static local.lampanative.Net.*;
 
+import android.content.Context;
 import android.content.res.ColorStateList;
 import android.graphics.Color;
+import android.text.Editable;
+import android.text.InputFilter;
+import android.text.InputType;
 import android.text.TextUtils;
+import android.text.TextWatcher;
 import android.util.Log;
 import android.view.Gravity;
 import android.view.View;
+import android.view.inputmethod.EditorInfo;
+import android.view.inputmethod.InputMethodManager;
+import android.widget.EditText;
 import android.widget.FrameLayout;
 import android.widget.ImageView;
 import android.widget.LinearLayout;
@@ -46,6 +54,11 @@ final class SearchScreen extends Main.Part {
     String q = "", shownFor; // the query typed; the one the results are for (null: none yet)
     String inFlight; // the query asked and not answered yet: "dark" → "dark " meanwhile asks nothing more
     boolean ru = m.settings().getBoolean("search_ru", false);
+    // The device's own keyboard (Fire TV's, Gboard) instead of the keys here: its field stands in the query's place
+    boolean ime = m.settings().getBoolean("search_ime", false);
+    final EditText input = new EditText(m);
+    LinearLayout actions;
+    TextView switchKey;
     Search.Theme theme; // the theme whose picks are shown (null: a search's or voice's), and every pick it showed
     final Set<String> picked = new LinkedHashSet<>(); // once each: a repeat takes no slot
 
@@ -64,13 +77,42 @@ final class SearchScreen extends Main.Part {
         query.setSingleLine();
         query.setEllipsize(TextUtils.TruncateAt.START); // a long query keeps its end in view
         left.addView(query, m.dp(336), m.dp(56)); // the keyboard's width: the results don't move as it grows
+        input.setSingleLine();
+        input.setTextSize(22);
+        input.setTextColor(Color.WHITE);
+        input.setHintTextColor(0xff9a9a9a);
+        input.setHint("Enter text…");
+        input.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS);
+        input.setImeOptions(EditorInfo.IME_ACTION_SEARCH | EditorInfo.IME_FLAG_NO_EXTRACT_UI);
+        input.setFilters(new InputFilter[] {new InputFilter.LengthFilter(Search.MAX)});
+        input.addTextChangedListener(new TextWatcher() {
+            @Override
+            public void beforeTextChanged(CharSequence t, int a, int b, int c) {
+            }
+
+            @Override
+            public void onTextChanged(CharSequence t, int a, int b, int c) {
+            }
+
+            @Override
+            public void afterTextChanged(Editable e) {
+                if (ime && !e.toString().equals(q)) set(e.toString());
+            }
+        });
+        input.setOnEditorActionListener((v, action, ev) -> { // Search on the device's keyboard: on to the results
+            hideIme();
+            if (!results.requestFocus()) switchKey.requestFocus();
+            return true;
+        });
+        input.setOnClickListener(v -> showIme()); // OK on the field brings the keyboard back
+        left.addView(input, m.dp(336), m.dp(56));
         TextView hint = m.ux.text(m.kids ? "" : "Hold the voice button and say a title", 15, 0xff9a9a9a);
         hint.setPadding(m.dp(22), m.dp(8), 0, m.dp(12));
         left.addView(hint);
         keys.setOrientation(LinearLayout.VERTICAL);
         left.addView(keys);
         layout();
-        LinearLayout actions = new LinearLayout(m);
+        actions = new LinearLayout(m);
         actions.addView(m.ux.key("Space", 2, v -> set(Search.type(q, " "))));
         actions.addView(m.ux.key("⌫", 1, v -> set(Search.erase(q))));
         actions.addView(m.ux.key(ru ? "EN" : "RU", 1, v -> {
@@ -81,6 +123,12 @@ final class SearchScreen extends Main.Part {
         }));
         actions.addView(m.ux.key("Clear", 2, v -> set("")));
         left.addView(actions);
+        switchKey = m.ux.key("", 6, v -> {
+            ime = !ime;
+            m.settings().edit().putBoolean("search_ime", ime).apply();
+            mode(true);
+        });
+        left.addView(switchKey);
         body.addView(left);
         ScrollView sv = new ScrollView(m);
         sv.setSmoothScrollingEnabled(false);
@@ -90,19 +138,60 @@ final class SearchScreen extends Main.Part {
         body.addView(sv, new LinearLayout.LayoutParams(0, -1, 1));
         screen.setTag(this); // the voice button finds the open search by it
         m.pushLevel(screen, "", pics, false);
-        keys.post(() -> ((LinearLayout) keys.getChildAt(0)).getChildAt(0).requestFocus());
         set("");
+        mode(false);
     }
 
-    // 6 keys a row of the layout chosen.
+    // The keys here, or the device's keyboard over its field; focus on the first key, or the field with the keyboard up
+    // (switched: at once; opening the search: once the screen is laid out).
+    void mode(boolean now) {
+        int keysShown = ime ? View.GONE : View.VISIBLE;
+        query.setVisibility(keysShown);
+        keys.setVisibility(keysShown);
+        actions.setVisibility(keysShown);
+        input.setVisibility(ime ? View.VISIBLE : View.GONE);
+        switchKey.setText(ime ? "On-screen keyboard" : "Device keyboard");
+        if (ime) input.setText(q);
+        else hideIme();
+        Runnable focus = () -> {
+            if (!ime) {
+                ((LinearLayout) keys.getChildAt(0)).getChildAt(0).requestFocus();
+                return;
+            }
+            input.requestFocus();
+            input.setSelection(input.length());
+            showIme();
+        };
+        if (now) focus.run();
+        else keys.post(focus);
+    }
+
+    void showIme() {
+        ((InputMethodManager) m.getSystemService(Context.INPUT_METHOD_SERVICE)).showSoftInput(input, InputMethodManager.SHOW_IMPLICIT);
+    }
+
+    void hideIme() {
+        ((InputMethodManager) m.getSystemService(Context.INPUT_METHOD_SERVICE)).hideSoftInputFromWindow(input.getWindowToken(), 0);
+    }
+
+    // The chosen language's keys as a computer keyboard has them (QWERTY, ЙЦУКЕН), each row centred; the keys share
+    // the width of the 6 standard keys under them, narrower the longer the longest row.
     void layout() {
         keys.removeAllViews();
-        String all = ru ? Search.RU : Search.EN;
-        LinearLayout row = null;
-        for (int i = 0; i < all.length(); i++) {
-            if (i % 6 == 0) keys.addView(row = new LinearLayout(m));
-            String k = all.substring(i, i + 1);
-            row.addView(m.ux.key(k, 1, v -> set(Search.type(q, k)))); // lower case, as typed
+        List<String> rows = ru ? Search.JCUKEN : Search.QWERTY;
+        int most = 0;
+        for (String r : rows) most = Math.max(most, r.length());
+        int width = m.dp(336), space = m.dp(4), w = width / most - space;
+        for (String r : rows) {
+            LinearLayout row = new LinearLayout(m);
+            row.setGravity(Gravity.CENTER_HORIZONTAL);
+            keys.addView(row, new LinearLayout.LayoutParams(width, -2));
+            for (int i = 0; i < r.length(); i++) {
+                String k = r.substring(i, i + 1);
+                TextView key = m.ux.key(k, 1, v -> set(Search.type(q, k))); // lower case, as typed
+                key.getLayoutParams().width = w;
+                row.addView(key);
+            }
         }
     }
 
@@ -114,6 +203,7 @@ final class SearchScreen extends Main.Part {
         sure.clear();
         query.setText(q.isEmpty() ? "Enter text…" : q + "▏");
         query.setTextColor(q.isEmpty() ? 0xff9a9a9a : Color.WHITE);
+        input.setHint("Enter text…");
         m.ui.removeCallbacks(soon);
         m.ui.postDelayed(soon, q.isEmpty() ? 0 : 300);
     }
@@ -238,6 +328,10 @@ final class SearchScreen extends Main.Part {
         q = "";
         query.setText(what);
         query.setTextColor(0xff9a9a9a);
+        if (ime) { // the device keyboard's field: emptied, the status as its hint
+            input.setText("");
+            input.setHint(what);
+        }
     }
 
     // A press: its number (answers to an older one are dropped), the meter at 0 until speech comes.
@@ -251,7 +345,9 @@ final class SearchScreen extends Main.Part {
 
     // The microphone's level while the button is held: it hears you.
     void level(int ask, int level) {
-        if (ask == asks && m.recording) query.setText(Voice.meter(level));
+        if (ask != asks || !m.recording) return;
+        query.setText(Voice.meter(level));
+        if (ime) input.setHint(Voice.meter(level));
     }
 
     // Waiting for the worker or Claude Code: the system's small spinner and what is going on.
@@ -274,6 +370,7 @@ final class SearchScreen extends Main.Part {
         q = text;
         query.setText(text);
         query.setTextColor(Color.WHITE);
+        if (ime) input.setText(text); // q is it already: no second search
         thinking("Finding…");
     }
 

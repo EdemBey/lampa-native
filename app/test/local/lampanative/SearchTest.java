@@ -43,6 +43,10 @@ class SearchTest {
     void testKeyboards() {
         assert Search.EN.length() == 36 && Search.EN.startsWith("abcdef") && Search.EN.endsWith("567890");
         assert Search.RU.length() == 33 && Search.RU.startsWith("абвгде") && Search.RU.contains("ё");
+        // the computer layouts hold every letter and digit of the alphabetical ones, once each
+        for (String[] l : new String[][] {{String.join("", Search.QWERTY), Search.EN}, {String.join("", Search.JCUKEN), Search.RU + "1234567890"}}) {
+            assert l[0].length() == l[1].length() && l[0].chars().allMatch(c -> l[1].indexOf(c) >= 0) : l[0];
+        }
     }
 
     // Space: never first, never twice; ⌫ takes the last character.
