@@ -70,11 +70,16 @@ final class TurboRows {
     // One episode's (or a film's) voices as rows, "auto" first, then the qualities best first.
     static List<Online.Row> voiceRows(JSONArray voices, String embed, String title, String place) {
         List<Online.Row> rows = new ArrayList<>();
+        Map<String, Integer> seen = new java.util.HashMap<>();
         for (int i = 0; voices != null && i < voices.length(); i++) {
             JSONObject voice = voices.optJSONObject(i);
             if (voice == null) continue;
             String name = voice.optString("title").trim();
             if (name.isEmpty()) name = title; // filtred(): media.title || select_title
+            // Two voices of one name (Goliath S3: "TVShows" English and Russian) would merge, rows go by name: the later
+            // ones get " 2", " 3", as the plugin's shape() numbers them (turbo(), online_mod.js).
+            int n = seen.merge(name, 1, Integer::sum);
+            if (n > 1) name = name + " " + n;
             List<String[]> parts = parts(voice.optString("file"));
             // "auto" is the whole manifest obrut itself plays: the voice's first line, its qualities after it.
             for (String[] p : parts) {

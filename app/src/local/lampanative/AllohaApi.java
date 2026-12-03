@@ -81,6 +81,7 @@ final class AllohaApi {
     // bnsi.hlsSource as resolveInfo() of alloha.mjs reads it: the first link of each quality, and only tracks that have one.
     static List<AllohaSign.Source> sources(JSONArray hlsSource) {
         List<AllohaSign.Source> out = new ArrayList<>();
+        Map<String, Integer> seen = new java.util.HashMap<>(); // Alloha's own labels, how many times each came
         for (int i = 0; hlsSource != null && i < hlsSource.length(); i++) {
             JSONObject x = hlsSource.optJSONObject(i);
             if (x == null) continue;
@@ -102,6 +103,12 @@ final class AllohaApi {
             }
             if (qualities.isEmpty()) continue;
             String label = truthy(x.opt("label")) ? String.valueOf(x.opt("label")) : null;
+            // Two tracks of one name (Goliath S3: "TVShows" English and Russian) would always pick the first: the later
+            // ones get " 2", " 3" as Alloha numbers its own; bare() still matches them to the name in another episode.
+            // shortcut: the first keeps the plain name because the socket reports the default's label; a default that
+            // is not the first of its name would be reported numbered, fix if Alloha refuses that.
+            int n = label == null ? 1 : seen.merge(label, 1, Integer::sum);
+            if (n > 1) label = label + " " + n;
             Object id = x.opt("audioId");
             out.add(new AllohaSign.Source(label, id == null || id == JSONObject.NULL ? null : String.valueOf(id),
                 truthy(x.opt("default")), qualities));

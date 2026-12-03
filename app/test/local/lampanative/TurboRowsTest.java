@@ -86,6 +86,17 @@ class TurboRowsTest {
         assert none.getJSONObject(0).getBoolean("selected");
     }
 
+    // Two voices of one name (Goliath S3 "TVShows", English and Russian) stay two voices, each with its own qualities.
+    void testSameNamedVoices() {
+        JSONArray file = new JSONArray(List.of(
+            new JSONObject().put("title", "TVShows").put("file", "[720p]https://a.obrut.show/en"),
+            new JSONObject().put("title", "TVShows").put("file", "[720p]https://a.obrut.show/ru")));
+        List<Online.Row> rows = TurboRows.rows(file, "https://obrut.show/e", "t", 1, 1);
+        assert TurboRows.voices(rows) == 2 && rows.get(0).voice().equals("TVShows") && rows.get(1).voice().equals("TVShows 2") : rows;
+        JSONArray v = new JSONObject(TurboRows.voiceovers(rows, "https://a.obrut.show/ru", x -> x)).getJSONArray("voiceovers");
+        assert v.length() == 2 && v.getJSONObject(1).getBoolean("selected") && v.getJSONObject(1).getString("url").endsWith("/ru") : v;
+    }
+
     // proxyPlaylist() without the CDN hop: relative lines and URI="" attributes become absolute.
     void testAbsolute() {
         String out = TurboRows.absolute("#EXTM3U\n#EXT-X-MEDIA:URI=\"a/b.m3u8\"\n#EXTINF:6,\nseg1.ts\nhttps://x.test/s2.ts\n",

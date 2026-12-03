@@ -35,6 +35,12 @@ class AllohaApiTest {
         assert s.size() == 2 && s.get(0).label().equals("Dub") && s.get(0).audioId().equals("2") && s.get(0).isDefault();
         assert s.get(0).qualities().equals(q("360", "u1")) : s.get(0).qualities();
         assert s.get(1).label() == null && s.get(1).audioId() == null && !s.get(1).isDefault();
+        // Goliath S3: two tracks named "TVShows" (one English, one Russian) must stay two voices.
+        var d = AllohaApi.sources(new JSONArray("[{\"label\":\"TVShows\",\"default\":true,\"quality\":{\"720\":\"a\"}},"
+            + "{\"label\":\"TVShows\",\"quality\":{\"720\":\"b\"}},{\"label\":\"TVShows\",\"quality\":{\"720\":\"c\"}}]"));
+        assert d.get(0).label().equals("TVShows") && d.get(1).label().equals("TVShows 2") && d.get(2).label().equals("TVShows 3")
+            : d;
+        assert AllohaVoices.pick(d, "TVShows 2") == d.get(1) && AllohaVoices.pick(d, "TVShows") == d.get(0);
         var t = AllohaApi.subtitles(new JSONArray("[{\"label\":\"Ru\",\"src\":\"https://s\",\"default\":1},{\"label\":\"x\"},null]"));
         assert t.size() == 1 && t.get(0).isDefault() && t.get(0).src().equals("https://s");
     }
