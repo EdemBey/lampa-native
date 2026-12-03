@@ -1,8 +1,13 @@
-# What the pre-commit and pre-push hooks run, on every push and pull request.
+# What the pre-commit hook runs (tools/check.sh), on a push or pull request that changes the app or the check itself.
+# Docs, README, screenshots and the other scripts in tools/ alone run nothing (the hooks shellcheck those). The APK
+# build and Lint run in the pre-push hook; the release's APK is release.yml's.
 name: check
 on:
-  push: { branches: [main, lampax] }
+  push:
+    branches: [main, lampax]
+    paths: [app/**, tools/check.sh, tools/TestRunner.java, .github/workflows/check.yml]
   pull_request:
+    paths: [app/**, tools/check.sh, tools/TestRunner.java, .github/workflows/check.yml]
 permissions:
   contents: read
 concurrency: { group: "${{ github.workflow }}-${{ github.ref }}", cancel-in-progress: true }
@@ -17,8 +22,5 @@ jobs:
         with: { distribution: temurin, java-version: 21 }
       - name: Android SDK
         run: |
-          yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "build-tools;36.1.0" "platforms;android-36" > /dev/null
-          echo "$ANDROID_HOME/cmdline-tools/latest/bin" >> "$GITHUB_PATH"
+          yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-36" > /dev/null
       - run: tools/check.sh
-      - run: app/build.sh
-      - run: tools/lint.sh
