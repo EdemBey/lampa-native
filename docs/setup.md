@@ -2,7 +2,7 @@
 
 ## You need
 
-- An Android TV device with Android 11 or later (a Fire TV on Fire OS 8, such as the 2023 Fire TV Stick 4K, a Chromecast with Google TV, …) and
+- An Android TV device with Android 9 or later (a Fire TV on Fire OS 8, such as the 2023 Fire TV Stick 4K, a Chromecast with Google TV, …) and
   [adb](https://developer.android.com/tools/adb) on a computer, with ADB debugging on in the TV's developer options.
 - [DDD player](https://github.com/usmanec/dddplayer/releases) on the TV.
 - Optional: a [TorBox](https://torbox.app) account (paid) for torrents, and a [CUB](https://cub.red) account (Lampa's

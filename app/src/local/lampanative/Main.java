@@ -178,6 +178,7 @@ public class Main extends Activity {
         else Process.killProcess(Process.myPid());
     };
     Runnable prefetchBackdrop; // 1.5 s of rest on the same card
+    boolean backdropPending; // prefetchBackdrop posted, not run yet: Handler.hasCallbacks is API 29, Android 9 boxes are 28
     String prefetched; // the film (its /card URL) whose page was last preloaded or opened
     volatile boolean stopped; // audioReads' thread reads it too
     Timeline.Playing playing; // the playback DDD will answer about
@@ -444,9 +445,10 @@ public class Main extends Activity {
         pix.collectSoon();
         // A card rested on just before Play or Home: its preloads not started yet stay unstarted (one already
         // downloading finishes); a backdrop cancelled so is preloaded when the card is rested on after the way back
-        if (ui.hasCallbacks(prefetchBackdrop)) prefetched = null;
+        if (backdropPending) prefetched = null;
         ui.removeCallbacks(prefetch);
         ui.removeCallbacks(prefetchBackdrop);
+        backdropPending = false;
         if (Timeline.endsBehindPlayer(!soft, playing != null, pageTop != null)) {
             ui.postDelayed(endBehindPlayer, Timeline.END_BEHIND_PLAYER_MS);
         }
@@ -899,6 +901,7 @@ public class Main extends Activity {
     void prefetch(Home.Card c, boolean focused) {
         ui.removeCallbacks(prefetch);
         ui.removeCallbacks(prefetchBackdrop);
+        backdropPending = false;
         if (!focused || Film.url(c).equals(prefetched)) return; // not again after Back
         prefetch = () -> {
             prefetched = Film.url(c);
@@ -912,15 +915,19 @@ public class Main extends Activity {
         };
         ui.postDelayed(prefetch, 500);
         if (!TmdbGuard.has(c.backdrop())) return;
-        prefetchBackdrop = () -> background.execute(() -> {
-            try {
-                cache(BACKDROP + c.backdrop());
-                Log.i(TAG, "preloaded backdrop " + c.backdrop());
-            } catch (IOException e) {
-                // OK will try again
-            }
-        });
+        prefetchBackdrop = () -> {
+            backdropPending = false;
+            background.execute(() -> {
+                try {
+                    cache(BACKDROP + c.backdrop());
+                    Log.i(TAG, "preloaded backdrop " + c.backdrop());
+                } catch (IOException e) {
+                    // OK will try again
+                }
+            });
+        };
         ui.postDelayed(prefetchBackdrop, 1500);
+        backdropPending = true;
     }
 
     // A page (a film, the settings) takes Home's place in the same window. Home's views stay, so Back is instant

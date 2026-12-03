@@ -42,7 +42,7 @@ at=$(git log -1 --format=%ct 2>/dev/null || date +%s)
     --target-sdk-version 30 --replace-version --version-code $(((at - 1577836800) / 60)) \
     --version-name "$(git describe --tags --always 2>/dev/null || echo dev)" ${DEBUG[@]+"${DEBUG[@]}"}
 javac -encoding UTF-8 --release 21 -classpath "$LIBS_CP" -d build/classes src/local/lampanative/*.java
-"$BT/d8" --release --min-api 30 --lib "$JAR" --output build "${D8_LIBS[@]}" build/classes/local/lampanative/*.class
+"$BT/d8" --release --min-api 28 --lib "$JAR" --output build "${D8_LIBS[@]}" build/classes/local/lampanative/*.class
 # The same commit gives the same APK: classes.dex dated at the commit, no extra file attributes, no v1 signature
 # (its entries carry the signing time). TZ: zip stores local time.
 stamp=$(date -u -r "$at" +%Y%m%d%H%M.%S 2>/dev/null || date -u -d "@$at" +%Y%m%d%H%M.%S)

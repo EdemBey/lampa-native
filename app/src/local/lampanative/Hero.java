@@ -18,6 +18,8 @@ import android.graphics.Typeface;
 import android.graphics.drawable.BitmapDrawable;
 import android.graphics.drawable.Drawable;
 import android.graphics.drawable.GradientDrawable;
+import android.graphics.drawable.ShapeDrawable;
+import android.graphics.drawable.shapes.RectShape;
 import android.text.PrecomputedText;
 import android.text.SpannableStringBuilder;
 import android.text.Spanned;
@@ -289,11 +291,20 @@ final class Hero extends Main.Part {
         };
         head.setGravity(Gravity.CENTER_VERTICAL);
         head.setPadding(m.dp(24), 0, m.dp(24), 0);
-        GradientDrawable grad = new GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM,
+        Drawable grad = new GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM,
             new int[] {0xd905060a, 0x0005060a});
         if (!onHome) { // theme.js .head: rgba(5,6,10,.85 -> .7) over the bar, then .7 -> 0 over the fade; firmer here (.95 -> .88): captions must not read through the title
             float bar = headH() / (float) (headH() + fadeH());
-            grad.setColors(new int[] {0xf205060a, 0xe005060a, 0x0005060a}, new float[] {0, bar, 1});
+            // a shader, not GradientDrawable.setColors(colors, offsets): that one is API 29, and Android 9 boxes are 28
+            ShapeDrawable fade = new ShapeDrawable(new RectShape());
+            fade.setShaderFactory(new ShapeDrawable.ShaderFactory() {
+                @Override
+                public Shader resize(int w, int h) {
+                    return new LinearGradient(0, 0, 0, h, new int[] {0xf205060a, 0xe005060a, 0x0005060a},
+                        new float[] {0, bar, 1}, Shader.TileMode.CLAMP);
+                }
+            });
+            grad = fade;
             head.setPadding(m.dp(24), 0, m.dp(24), fadeH());
         }
         head.setBackground(grad);

@@ -34,8 +34,8 @@ Rules that follow from it:
 
 ## Hard limits (each one measured; numbers in docs/design.md)
 
-- **Device:** Fire TV Stick 4K, Android 11 (API 30, `minSdk`/`targetSdk` 30), 1.7 GB RAM, 4 slow cores,
-  PowerVR GE9215, 1920×1080 at density 2.0. Every API you call must exist on API 30: Android Lint fails the push
+- **Device:** Fire TV Stick 4K, Android 11 (API 30, `targetSdk` 30; `minSdk` 28 so Android 9 boxes install it too), 1.7 GB RAM, 4 slow cores,
+  PowerVR GE9215, 1920×1080 at density 2.0. Every API you call must exist on API 28: Android Lint fails the push
   otherwise (`Url`, `Body` and the regex counting in `Rezka` exist because of that).
 - **Budgets:** ≤ 80 MB in menus, ≤ 40 MB in the background while DDD plays, ~0 % CPU idle, < 5 % dropped frames.
 - **No libraries** beyond okhttp 3.12.13 and okio 1.17.5 (for Alloha's player socket). No Kotlin, Compose,
@@ -152,7 +152,7 @@ ANDROID_SERIAL=<tv>:5555 tools/measure.sh local.lampax   # memory, CPU, frames o
 
 - **Test first.** A change to logic comes with a failing test in `app/test` that it
   makes pass. View glue in the Parts is exempt.
-- **Java 21 at compile time** (records, sealed types, pattern `switch`, text blocks): d8 desugars them for API 30.
+- **Java 21 at compile time** (records, sealed types, pattern `switch`, text blocks): d8 desugars them for API 28.
 - **The emulator is for looks; numbers come from the stick.** The emulator's GPU is the Mac's. A change that can
   cost memory or frames is measured with `tools/measure.sh` and logged in `docs/measurements.md`.
 - **Comments say why**, in plain sentences, with the reference line where a port came from. Don't restate the code.
@@ -167,6 +167,6 @@ ANDROID_SERIAL=<tv>:5555 tools/measure.sh local.lampax   # memory, CPU, frames o
 - Commit keys, tokens, cookies, passwords, personal paths or the play token. `app/local.env` is
   git-ignored for that reason.
 - Add a dependency, an animation, a background timer or a second service.
-- Call an API newer than 30 without a fallback.
+- Call an API newer than 28 without a fallback.
 - Ship a feature the reference doesn't have, or drop one it has.
 - Drive someone's TV over adb without asking: it takes over their screen.

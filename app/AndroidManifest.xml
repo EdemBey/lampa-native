@@ -5,10 +5,11 @@
     android:versionCode="1"
     android:versionName="dev"> <!-- both set by build.sh from the commit -->
 
-    <!-- minSdk lives here (not only in aapt2's flags) so Android Lint checks API levels against the stick. -->
+    <!-- minSdk lives here (not only in aapt2's flags) so Android Lint checks API levels: 28, so older Android 9 TV boxes
+         install it too; the stick (Android 11) stays the device everything is measured on. -->
     <!-- targetSdk 30 is what build.sh passes to aapt2 (the stick is Android 11); declared here so Lint sees both. Not a Play app:
          Play's target floor does not apply. -->
-    <uses-sdk android:minSdkVersion="30" android:targetSdkVersion="30" tools:ignore="OldTargetApi,ExpiredTargetSdkVersion" />
+    <uses-sdk android:minSdkVersion="28" android:targetSdkVersion="30" tools:ignore="OldTargetApi,ExpiredTargetSdkVersion" />
     <uses-permission android:name="android.permission.INTERNET" />
     <!-- The platform's Chromium network stack (HttpEngine) registers a network callback and crashes the app without it. -->
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
