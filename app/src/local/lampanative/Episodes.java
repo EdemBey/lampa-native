@@ -208,9 +208,7 @@ final class Episodes extends Main.Part {
         right.scrollTo(0, 0);
         // names, runtimes, stills: "Episode 5" rows until then (or for good, offline). No worker: TMDB's own season.
         m.load(level, "season " + c.id() + "/" + s.number(), () -> {
-            if (Home.worker.isEmpty()) {
-                return Film.parseTmdbSeason(new String(read(Film.tmdbSeasonUrl(c, s.number(), null)), StandardCharsets.UTF_8));
-            }
+            if (Home.worker.isEmpty()) return tmdbSeason(s.number());
             return new Film.SeasonDetail("", "", 0,
                 Film.season(new String(read(Film.seasonUrl(c, s.number())), StandardCharsets.UTF_8)));
         }, got -> {
@@ -223,6 +221,24 @@ final class Episodes extends Main.Part {
         PrimitiveIterator.OfInt e = IntStream.rangeClosed(1, s.episodes()).iterator();
         next = () -> e.hasNext() ? episodeRow(s, e.nextInt()) : null;
         m.ux.addRows(episodes, next, 10);
+    }
+
+    // TMDB's season n, as Lampa's Api gives it: for a series it split by air dates (Workerless.card) a part of season 1
+    // (TMDB has no season n, or its season 1 has more episodes than the page's).
+    private Film.SeasonDetail tmdbSeason(int n) throws Exception {
+        Film.SeasonDetail got = null;
+        try {
+            got = Film.parseTmdbSeason(new String(read(Film.tmdbSeasonUrl(c, n, null)), StandardCharsets.UTF_8));
+        } catch (Status e) {
+            if (e.code != 404 || n == 1) throw e;
+        }
+        if (got != null && n != 1) return got;
+        Film.SeasonDetail one = got != null ? got
+            : Film.parseTmdbSeason(new String(read(Film.tmdbSeasonUrl(c, 1, null)), StandardCharsets.UTF_8));
+        Film.SeasonDetail part = one.episodes().size() > f.episodes().get(0).episodes() ? Film.lampaPart(one, n) : null;
+        if (part != null) return part;
+        if (got == null) throw new Status(404);
+        return got;
     }
 
     // An episode's row: its still with the number, the name and the runtime, a thin bar, "★ 7.9 • 1 November".

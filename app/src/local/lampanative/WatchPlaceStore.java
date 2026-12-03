@@ -45,6 +45,22 @@ final class WatchPlaceStore {
         }
     }
 
+    // The film page's series as the watch reads it: TMDB's own seasons, its only season's split as Lampa shows it (the film's
+    // seasons are then the split's parts); null until Workerless.card opened it in this run (or with a worker).
+    static WatchCard cardOf(Home.Card c, Film f) {
+        Workerless.Show s = c == null || !"tv".equals(c.type()) ? null : Workerless.SHOWS.get(c.id());
+        if (s == null) return null;
+        List<TmdbSeason> seasons = new ArrayList<>();
+        Map<Integer, Integer> splits = null;
+        if (s.split() != null) {
+            seasons.add(new TmdbSeason(1, s.split().stream().mapToInt(Integer::intValue).sum()));
+            splits = splitCounts(s.split());
+        } else {
+            for (Film.Season x : f.episodes()) seasons.add(new TmdbSeason(x.number(), x.episodes()));
+        }
+        return new WatchCard(WatchCard.idOf("tmdb", c.id()), c.id(), Timeline.original(f), true, seasons.size(), seasons, splits);
+    }
+
     // splitOf (783): the split of a single TMDB season, only while TMDB still has the one season
     static Map<Integer, Integer> splitOf(WatchCard card) {
         return card != null && card.countSeasons() == 1 ? card.splits() : null;

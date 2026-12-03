@@ -323,7 +323,30 @@ final class Workerless {
             if (tv && number > 0 && count > 0) episodes.put(new JSONArray().put(number).put(count));
         }
 
-        if (tv) noteShow(Integer.parseInt(p[3]), episodes, m.optJSONObject("last_episode_to_air"));
+        JSONObject lastAired = m.optJSONObject("last_episode_to_air");
+        List<Integer> sizes = null;
+        // Lampa splits a series' only season by air dates (Film.lampaPart): its seasons, and the sources' numbers
+        if (tv && episodes.length() == 1 && episodes.getJSONArray(0).getInt(0) == 1) {
+            List<Film.Episode> one = new ArrayList<>(Film.parseTmdbSeason(tmdb(type + "/" + p[3] + "/season/1", "").toString()).episodes());
+            one.sort(Comparator.comparingInt(Film.Episode::number));
+            sizes = Film.splitSizes(one);
+            if (sizes.size() > 1) {
+                episodes = new JSONArray();
+                for (int i = 0; i < sizes.size(); i++) episodes.put(new JSONArray().put(i + 1).put(sizes.get(i)));
+                if (lastAired != null && lastAired.optInt("season_number") == 1) {
+                    int s = 1, e = lastAired.optInt("episode_number");
+                    for (; s < sizes.size() && e > sizes.get(s - 1); s++) e -= sizes.get(s - 1); // lampaOf: the last part keeps the overflow
+                    lastAired = new JSONObject().put("season_number", s).put("episode_number", e);
+                }
+            }
+        }
+
+        if (tv) {
+            noteShow(Integer.parseInt(p[3]), episodes, lastAired);
+            List<Integer> genreIds = new ArrayList<>();
+            for (int i = 0; genres != null && i < genres.length(); i++) genreIds.add(genres.optJSONObject(i) == null ? 0 : genres.optJSONObject(i).optInt("id"));
+            SHOWS.put(Integer.parseInt(p[3]), new Show(sizes, Shikimori.isAnime(m.optString("original_language"), genreIds)));
+        }
 
         // The director first (a person's page follows, a director too), then the cast: the first 12 with a photo.
         // people names them only when no one has one, as the worker's page does.
@@ -426,6 +449,12 @@ final class Workerless {
             .put("cert", family ? cert(m, type) : "")
             .toString();
     }
+
+    /** What a source's episodes are placed by (WatchPlaceStore.cardOf): the sizes of Lampa's split of TMDB's only season (null: several
+     * seasons), and whether it is an anime. Known once the card was opened in this run. */
+    record Show(List<Integer> split, boolean anime) {}
+
+    static final Map<Integer, Show> SHOWS = new ConcurrentHashMap<>();
 
     // A series' episode counts and last aired episode, kept for /mine's next episode (no request of their own).
     static void noteShow(int id, JSONArray episodes, JSONObject last) {

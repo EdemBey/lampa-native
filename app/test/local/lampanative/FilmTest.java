@@ -228,4 +228,28 @@ class FilmTest {
         Film.Extra tv = Film.parseExtra("{\"first_air_date\":\"2011-09-20\",\"keywords\":{\"results\":[{\"name\":\"sitcom\"}]}}", "tv");
         assert tv.tags().equals(List.of("sitcom")) && tv.companies().isEmpty() && tv.similar().isEmpty() : tv;
     }
+
+    // Lampa's split of a single TMDB season (TMDB 105009: 63 episodes, Lampa's 24 + 13 + 13 + 13): a gap of over 90 days
+    // starts a season, an undated episode stays in the one before, parts renumber from 1 and keep season 1's head.
+    void testLampaSplit() {
+        List<Film.Episode> eps = new java.util.ArrayList<>();
+        String[] firsts = {"2021-04-11", "2023-01-08", "2023-10-04", "2026-10-03"};
+        int[] sizes = {24, 13, 13, 13};
+        int n = 0;
+        for (int p = 0; p < 4; p++) {
+            java.time.LocalDate d = java.time.LocalDate.parse(firsts[p]);
+            for (int i = 0; i < sizes[p]; i++) eps.add(new Film.Episode(++n, "E" + n, 24, "", "", d.plusDays(7L * i).toString(), 0));
+        }
+        java.util.Collections.reverse(eps); // TMDB's order is not trusted: by number, as Lampa sorts
+        Film.SeasonDetail one = new Film.SeasonDetail("plot", "2021-04-11", 80, eps);
+        assert Film.lampaPart(one, 1).episodes().size() == 24;
+        Film.SeasonDetail four = Film.lampaPart(one, 4);
+        assert four.episodes().size() == 13 && four.episodes().get(0).number() == 1 && four.episodes().get(0).name().equals("E51")
+            && four.episodes().get(12).name().equals("E63") && four.overview().equals("plot") : four;
+        assert Film.lampaPart(one, 5) == null;
+        List<Film.Episode> gapless = List.of(new Film.Episode(1, "", 0, "", "", "2020-01-01", 0),
+            new Film.Episode(2, "", 0, "", "", "", 0), new Film.Episode(3, "", 0, "", "", "2020-03-25", 0),
+            new Film.Episode(4, "", 0, "", "", "2020-07-01", 0));
+        assert Film.splitSizes(gapless).equals(List.of(3, 1)) : Film.splitSizes(gapless); // Mar 25 -> Jul 1: 96 of Lampa's days
+    }
 }

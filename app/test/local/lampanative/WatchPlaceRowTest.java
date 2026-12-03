@@ -584,4 +584,38 @@ class WatchPlaceRowTest {
         assert !WatchPlaceRow.asks(items.get(1), NO_ARM) && WatchPlaceStore.answered(answered.getJSONObject("tmdb_90"), c(1, 12, 2, 12));
         assert new HashMap<>(WatchPlaceRow.manualPatch("k", 1, 2, 3)).size() == 1;
     }
+
+    // sourceOf: Lampa's episode found in a source's own numbering (TMDB 105009: one season of 63, Lampa's 24/13/13/13)
+    static Map<Integer, List<Elt>> list(String src, int... seasonCount) {
+        Map<Integer, List<Elt>> by = new java.util.LinkedHashMap<>();
+        for (int i = 0; i < seasonCount.length; i += 2) {
+            List<Elt> elts = new ArrayList<>();
+            for (int e = 1; e <= seasonCount[i + 1]; e++) {
+                Elt el = el(seasonCount[i], e);
+                el.src = src;
+                elts.add(el);
+            }
+            by.put(seasonCount[i], elts);
+        }
+        return by;
+    }
+
+    void testSourceOf() {
+        WatchCard tr = card(105009, "Tokyo Revengers", 1, c(1, 24, 2, 13, 3, 13, 4, 13), 1, 63);
+        Place s4e1 = new Place(4, 1);
+        // Alloha numbering as Lampa does: its own numbers
+        assert Arrays.equals(WatchPlaceRow.sourceOf(tr, "alloha", list("", 1, 24, 2, 13, 3, 13, 4, 13), s4e1, null, true), new int[] {4, 1});
+        // one run of 63: the split's place in it
+        assert Arrays.equals(WatchPlaceRow.sourceOf(tr, "alloha", list("", 1, 63), s4e1, null, true), new int[] {1, 51});
+        // a source without the season: none
+        assert WatchPlaceRow.sourceOf(tr, "alloha", list("", 1, 24, 2, 13), s4e1, null, true) == null;
+        // Kodik's titles are parts (one Shikimori id each): YummyAnime's TV parts place them
+        WatchPlace.Alt alt = new WatchPlace.Alt().y(24, 13, 13, 13).ys("1", "2", "3", "4");
+        assert WatchPlaceRow.sourceOf(tr, "kodik", list("shiki:1", 1, 24), s4e1, alt, true) == null;
+        assert Arrays.equals(WatchPlaceRow.sourceOf(tr, "kodik", list("shiki:1", 1, 24), new Place(1, 5), alt, true), new int[] {1, 5});
+        assert Arrays.equals(WatchPlaceRow.sourceOf(tr, "kodik", list("shiki:4", 1, 13), s4e1, alt, true), new int[] {1, 1});
+        // no card (a worker's page): its own numbers only
+        assert Arrays.equals(WatchPlaceRow.sourceOf(null, "alloha", list("", 1, 24, 2, 13, 3, 13, 4, 13), s4e1, null, true), new int[] {4, 1});
+        assert WatchPlaceRow.sourceOf(null, "alloha", list("", 1, 63), s4e1, null, true) == null;
+    }
 }

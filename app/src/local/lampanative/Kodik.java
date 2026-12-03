@@ -75,6 +75,19 @@ final class Kodik implements Online.Provider {
 
     private static volatile Only only;
 
+    /** The film page's YummyAnime order (yani_order_urls, yani_shikimori): with urls, Kodik opens the whole franchise (mode MERGED). */
+    record Order(List<String> urls, List<String> own) {}
+
+    private static final Map<String, Order> ORDERS = new ConcurrentHashMap<>();
+    private static final Map<String, KodikParts.Merged> MERGED = new ConcurrentHashMap<>();
+    private static volatile Yani.Fetch yani;
+
+    // The film page, once its YummyAnime rows came (card: TitleKept.key of the film); f reads api.yani.tv
+    static void order(String card, List<String> urls, List<String> own, Yani.Fetch f) {
+        yani = f;
+        ORDERS.put(card, new Order(urls, own));
+    }
+
     // The film page sets it right before the picker opens on the part and clears it for every other way in.
     static void openOn(Only o) {
         only = o;
@@ -102,7 +115,7 @@ final class Kodik implements Online.Provider {
         TitleKept.Held<List<JSONObject>> h = HELD.take(key, this);
         if (h != null) {
             problem = h.problem();
-            return h.data() == null ? new ArrayList<>() : rowsOf(h.data(), season, episode, film.name());
+            return h.data() == null ? new ArrayList<>() : rowsOf(h.data(), film, card, season, episode);
         }
         LAST.remove();
         List<Online.Row> rows = Online.replay(this, film, card, season, episode);
@@ -110,8 +123,10 @@ final class Kodik implements Online.Provider {
         return rows;
     }
 
-    private static List<Online.Row> rowsOf(List<JSONObject> items, int season, int episode, String film) {
-        List<Online.Row> rows = KodikRows.rows(items, season, episode, film);
+    private static List<Online.Row> rowsOf(List<JSONObject> items, Film film, Home.Card card, int season, int episode) {
+        int[] at = single(only, card) ? new int[] {season, episode} : placed(items, film, card, season, episode);
+        if (at == null) return new ArrayList<>();
+        List<Online.Row> rows = KodikRows.rows(items, at[0], at[1], film.name());
         IDS.putAll(KodikRows.idsOf(items, rows));
         return rows;
     }
@@ -135,9 +150,21 @@ final class Kodik implements Online.Provider {
                 List<JSONObject> one = onePart(token, o);
                 if (one != null) {
                     LAST.set(one);
-                    return rowsOf(one, season, episode, film.name());
+                    return rowsOf(one, film, card, season, episode);
                 }
             }
+            Order order = pick == null && !part ? ORDERS.get(TitleKept.key(card)) : null;
+            if (order != null && !order.urls().isEmpty()) { // l.15529: the franchise's parts as seasons (mergeParts)
+                long[] ids = YaniOrder.shikimoriIds(order.urls(), order.own(), yani, 3000);
+                long own = order.own().isEmpty() || !order.own().get(0).matches("\\d+") ? 0 : Long.parseLong(order.own().get(0));
+                KodikParts.Merged mg = KodikParts.merge(fetchParts(token, ids), -1, KodikParts.preselectId(0, own), film.name());
+                if (mg != null) {
+                    MERGED.put(TitleKept.key(card), mg);
+                    LAST.set(mg.items());
+                    return rowsOf(mg.items(), film, card, season, episode);
+                }
+            }
+            MERGED.remove(TitleKept.key(card));
             JSONObject media;
             if (pick != null) {
                 media = (JSONObject) pick.data();
@@ -180,7 +207,7 @@ final class Kodik implements Online.Provider {
             if (url.isEmpty()) return rows;
             List<JSONObject> its = KodikRows.ofTitle(results(url), media);
             LAST.set(its);
-            rows = rowsOf(its, season, episode, film.name());
+            rows = rowsOf(its, film, card, season, episode);
         } catch (IOException | JSONException e) {
             problem = problem != null ? problem : KodikRows.DOWN; // no log here: the url holds the token
             rows.clear();
@@ -200,6 +227,15 @@ final class Kodik implements Online.Provider {
         }
         if (one.length() > 0 && one.optJSONObject(0) != null) return KodikRows.ofTitle(one, one.optJSONObject(0));
         long[] ids = YaniOrder.shikimoriIds(o.urls(), o.own(), o.yani(), 3000);
+        List<KodikParts.Fetched> all = fetchParts(token, ids);
+        int at = KodikParts.neighbour(all, o.part(), ids.length);
+        if (at < 0) return null;
+        List<JSONObject> rows = all.get(at).results();
+        return KodikRows.ofTitle(new JSONArray(rows), rows.get(0));
+    }
+
+    // kodik_api_search_parts (l.15114): every part's results by its Shikimori id, 4 at a time, 15 s in all (empty: none or failed)
+    private static List<KodikParts.Fetched> fetchParts(String token, long[] ids) {
         List<KodikParts.Fetched> all = new ArrayList<>();
         List<java.util.concurrent.Future<KodikParts.Fetched>> asked = new ArrayList<>();
         java.util.concurrent.ExecutorService pool = java.util.concurrent.Executors.newFixedThreadPool(4);
@@ -222,10 +258,91 @@ final class Kodik implements Online.Provider {
                 all.add(new KodikParts.Fetched(0, List.of()));
             }
         }
-        int at = KodikParts.neighbour(all, o.part(), ids.length);
-        if (at < 0) return null;
-        List<JSONObject> rows = all.get(at).results();
-        return KodikRows.ofTitle(new JSONArray(rows), rows.get(0));
+        return all;
+    }
+
+    // Lampa's episode as this list numbers it (the plugin places every row: watch.hashOf, watch_info shiki and, merged, the part);
+    // without the card's seasons or YummyAnime's parts, as asked (the plugin would ask the user). null: the list has no such episode.
+    private static int[] placed(List<JSONObject> items, Film film, Home.Card card, int season, int episode) {
+        WatchPlaceStore.WatchCard wc = WatchPlaceStore.cardOf(card, film);
+        WatchPlace.Alt alt = wc == null || season <= 0 ? null : alt(card, film);
+        if (alt == null) return new int[] {season, episode};
+        KodikParts.Merged mg = MERGED.get(TitleKept.key(card));
+        KodikParts.Merged m = mg != null && mg.items() == items ? mg : null;
+        Map<Integer, List<WatchPlaceRow.Elt>> by = new java.util.LinkedHashMap<>();
+        for (String sid : KodikRows.seasonIds(items)) {
+            if (!sid.matches("\\d+")) continue;
+            int s = Integer.parseInt(sid);
+            java.util.TreeSet<Integer> eps = new java.util.TreeSet<>();
+            String shiki = "";
+            for (JSONObject c : items) {
+                JSONObject cs = c.optJSONObject("seasons"), es = cs == null || cs.optJSONObject(sid) == null ? null : cs.optJSONObject(sid).optJSONObject("episodes");
+                if (es == null) continue;
+                if (shiki.isEmpty() && c.has("shikimori_id") && !c.isNull("shikimori_id")) shiki = c.optString("shikimori_id");
+                for (java.util.Iterator<String> it = es.keys(); it.hasNext(); ) {
+                    String k = it.next();
+                    if (k.matches("\\d+")) eps.add(Integer.parseInt(k));
+                }
+            }
+            WatchPlace.Part[] memo = {null};
+            List<WatchPlaceRow.Elt> elts = new ArrayList<>();
+            for (int e : eps) {
+                WatchPlaceRow.Elt el = new WatchPlaceRow.Elt(s, e);
+                el.src = shiki.isEmpty() ? "" : "shiki:" + shiki; // l.15753
+                if (m != null) el.part = () -> memo[0] != null ? memo[0] : (memo[0] = KodikParts.partOf(m, s, alt.ys));
+                elts.add(el);
+            }
+            by.put(s, elts);
+        }
+        Workerless.Show show = Workerless.SHOWS.get(card.id());
+        int[] at = WatchPlaceRow.sourceOf(wc, KodikRows.NAME, by, new WatchPlace.Place(season, episode), alt, show != null && show.anime());
+        SearchTitles.log("kodik: S" + season + "E" + episode + " is " + (at == null ? "not listed" : "its S" + at[0] + "E" + at[1]) + (m != null ? " (parts merged)" : ""));
+        return at;
+    }
+
+    // yummy (l.1053): YummyAnime's TV parts of the franchise in viewing order (episodes each, their Shikimori ids), by the Kinopoisk id,
+    // else by the order's first page; kept for the run. null: not known (no reader yet, or YummyAnime has none).
+    private static final Map<String, WatchPlace.Alt> ALTS = new ConcurrentHashMap<>();
+
+    private static WatchPlace.Alt alt(Home.Card card, Film film) {
+        String key = TitleKept.key(card);
+        WatchPlace.Alt have = ALTS.get(key);
+        Yani.Fetch f = yani;
+        if (have != null || f == null) return have;
+        try {
+            int year = 0;
+            try {
+                year = Integer.parseInt(card.year().trim());
+            } catch (RuntimeException e) {
+                // no year
+            }
+            int kp = KpId.resolve(card.type(), card.id(), film.name(), film.original(), year, film.imdb());
+            Order order = ORDERS.get(key);
+            JSONObject first;
+            if (kp > 0) {
+                JSONArray list = new JSONObject(f.get(YaniOrder.kpUrl(kp))).optJSONArray("response");
+                first = list == null ? null : list.optJSONObject(0);
+            } else {
+                first = order == null || order.urls().isEmpty() ? null : new JSONObject().put("anime_url", order.urls().get(0));
+            }
+            if (first == null) return null;
+            JSONObject full = new JSONObject(f.get(Yani.API + WatchPlaceStore.yummyPath(first))).optJSONObject("response");
+            List<WatchPlaceStore.YummyPart> parts = new ArrayList<>();
+            for (JSONObject v : WatchPlaceStore.yummyTv(full, first)) {
+                JSONObject part = new JSONObject(f.get(Yani.API + WatchPlaceStore.yummyPath(v))).optJSONObject("response");
+                parts.add(part == null ? new WatchPlaceStore.YummyPart(0, "") : WatchPlaceStore.yummyPart(part));
+            }
+            WatchPlaceStore.Yummy y = WatchPlaceStore.yummyParts(parts);
+            if (y.parts() == null) return null;
+            WatchPlace.Alt alt = new WatchPlace.Alt();
+            alt.y = y.parts();
+            alt.ys = y.ids();
+            ALTS.put(key, alt);
+            SearchTitles.log("kodik: YummyAnime's TV parts " + java.util.Arrays.toString(alt.y) + " " + alt.ys);
+            return alt;
+        } catch (IOException | JSONException e) {
+            return null;
+        }
     }
 
     private static String token() {

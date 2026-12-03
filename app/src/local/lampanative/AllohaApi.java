@@ -27,6 +27,26 @@ final class AllohaApi {
         return x != null && x.scheme().equals("https") && x.port().isEmpty() && SUBTITLE_HOST.matcher(x.host()).matches();
     }
 
+    // The plugin's filter (alloha, l.16245): a serial's seasons and their episodes as the player page's fileList.all lists them
+    // (all[season][episode][voice]), numeric keys only, ascending; empty for a film or a page without the list.
+    static Map<Integer, List<Integer>> seasons(JSONObject fileList) {
+        Map<Integer, List<Integer>> out = new java.util.TreeMap<>();
+        JSONObject all = fileList == null || !"serial".equals(fileList.optString("type")) ? null : fileList.optJSONObject("all");
+        for (java.util.Iterator<String> s = all == null ? java.util.Collections.emptyIterator() : all.keys(); s.hasNext(); ) {
+            String sk = s.next();
+            JSONObject eps = all.optJSONObject(sk);
+            if (!sk.matches("\\d+") || eps == null) continue;
+            List<Integer> list = new ArrayList<>();
+            for (java.util.Iterator<String> e = eps.keys(); e.hasNext(); ) {
+                String ek = e.next();
+                if (ek.matches("\\d+")) list.add(Integer.parseInt(ek));
+            }
+            list.sort(null);
+            if (!list.isEmpty()) out.put(Integer.parseInt(sk), list);
+        }
+        return out;
+    }
+
     private static boolean truthy(Object v) {
         if (v == null || v == JSONObject.NULL) return false;
         if (v instanceof String s) return !s.isEmpty();

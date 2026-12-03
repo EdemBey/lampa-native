@@ -409,6 +409,50 @@ record Film(String name, String original, String line, String overview, List<Sco
         return o.isNull(key) ? "" : o.optString(key);
     }
 
+    // Lampa.Utils.splitEpisodesIntoSeasons: TMDB's season 1 as Lampa shows it, a new season after a gap of over 90
+    // days between air dates (a day counted y*365 + m*30 + d, as Lampa does); the parts' sizes, in episode order.
+    static List<Integer> splitSizes(List<Episode> byNumber) {
+        List<Integer> out = new ArrayList<>();
+        int last = 0, n = 0;
+        for (Episode e : byNumber) {
+            int day = lampaDay(e.airDate());
+            if (day > 0 && last > 0 && day - last > 90) {
+                out.add(n);
+                n = 0;
+            }
+            if (day > 0) last = day;
+            n++;
+        }
+        if (n > 0) out.add(n);
+        return out;
+    }
+
+    private static int lampaDay(String date) {
+        String[] p = date == null ? new String[0] : date.split("-");
+        try {
+            return p.length == 3 ? Integer.parseInt(p[0]) * 365 + Integer.parseInt(p[1]) * 30 + Integer.parseInt(p[2]) : 0;
+        } catch (NumberFormatException e) {
+            return 0;
+        }
+    }
+
+    // Lampa's season n of TMDB's season 1 (Api seasons/seasonFix): its episodes numbered from 1, the head of season 1
+    // kept; null when the split has no part n.
+    static SeasonDetail lampaPart(SeasonDetail one, int n) {
+        List<Episode> all = new ArrayList<>(one.episodes());
+        all.sort((a, b) -> Integer.compare(a.number(), b.number()));
+        List<Integer> sizes = splitSizes(all);
+        if (n < 1 || n > sizes.size()) return null;
+        int from = 0;
+        for (int i = 1; i < n; i++) from += sizes.get(i - 1);
+        List<Episode> out = new ArrayList<>();
+        for (int i = 0; i < sizes.get(n - 1); i++) {
+            Episode e = all.get(from + i);
+            out.add(new Episode(i + 1, e.name(), e.runtime(), e.overview(), e.still(), e.airDate(), e.vote()));
+        }
+        return new SeasonDetail(one.overview(), one.airDate(), one.vote(), out);
+    }
+
     static SeasonDetail parseTmdbSeason(String json) throws JSONException {
         JSONObject o = new JSONObject(json);
         JSONArray a = o.optJSONArray("episodes");

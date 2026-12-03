@@ -209,6 +209,7 @@ final class Alloha implements Online.Provider {
     @Override
     public void forget(Home.Card card) {
         TRANSLATIONS.forget(TitleKept.key(card));
+        SEASONS.forget(TitleKept.key(card));
     }
 
     // The balancer's own list for the film: one row per translation, its page the link is asked of. The Kinopoisk id
@@ -224,6 +225,21 @@ final class Alloha implements Online.Provider {
             if (held == null && !found.isEmpty()) {
                 TRANSLATIONS.put(key, new TitleKept.Held<>(found, null, null, false, null), TitleKept.LIFE);
             }
+            if (season > 0 && !found.isEmpty()) {
+                // Lampa's episode as Alloha numbers it (the plugin places its list: watch.hashOf); its list unread: as asked
+                Map<Integer, List<Integer>> list = seasonsOf(key, found.get(0)[2]);
+                WatchPlaceStore.WatchCard wc = WatchPlaceStore.cardOf(card, film);
+                if (!list.isEmpty()) {
+                    Map<Integer, List<WatchPlaceRow.Elt>> by = new LinkedHashMap<>();
+                    list.forEach((s, eps) -> by.put(s, eps.stream().map(e -> new WatchPlaceRow.Elt(s, e)).collect(java.util.stream.Collectors.toList())));
+                    Workerless.Show show = Workerless.SHOWS.get(card.id());
+                    int[] at = WatchPlaceRow.sourceOf(wc, name(), by, new WatchPlace.Place(season, episode), null, show != null && show.anime());
+                    Log.i(Main.TAG, "alloha: S" + season + "E" + episode + " is " + (at == null ? "not listed" : "its S" + at[0] + "E" + at[1]));
+                    if (at == null) return rows;
+                    season = at[0];
+                    episode = at[1];
+                }
+            }
             for (String[] t : found) {
                 rows.add(new Online.Row(name(), title, t[0], t[1], "", "", AllohaSign.withEpisode(t[2], season, episode), Map.of()));
             }
@@ -233,6 +249,27 @@ final class Alloha implements Online.Provider {
             rows.clear();
         }
         return rows;
+    }
+
+    // The title's seasons and episodes (the plugin's getPage: the player page's fileList.all, read once at its search); kept as the
+    // translations are, a failed read is not kept (empty: the episode goes as asked).
+    private static final TitleKept<Map<Integer, List<Integer>>> SEASONS = new TitleKept<>();
+
+    private static Map<Integer, List<Integer>> seasonsOf(String key, String page) {
+        TitleKept.Held<Map<Integer, List<Integer>>> held = SEASONS.get(key);
+        if (held != null) return held.data();
+        Map<Integer, List<Integer>> out = Map.of();
+        try {
+            Map<String, String> h = browser("cross-site", "iframe", "navigate");
+            h.put("Accept", HTML);
+            h.put("Referer", PARENT + "/");
+            Matcher list = FILE_LIST.matcher(get(page, h).body().replace("\n", ""));
+            if (list.find()) out = AllohaApi.seasons(new JSONObject(list.group(1).replace("\\'", "'")));
+        } catch (Exception e) {
+            Log.w(Main.TAG, "alloha: no season list: " + e);
+        }
+        if (!out.isEmpty()) SEASONS.put(key, new TitleKept.Held<>(out, null, null, false, null), TitleKept.LIFE);
+        return out;
     }
 
     // The players API for the card (one request, a second by the IMDb id when the first holds no Alloha player).

@@ -139,6 +139,8 @@ final class FilmPage extends Main.Part {
             extras.put(Timeline.card(c), shown.x());
             if (shown.yani() != null) yanis.put(Timeline.card(c), shown.yani());
             else yanis.remove(Timeline.card(c));
+            YaniOrder.Data yo = shown.yani(); // Kodik opens the franchise by its order and places it by YummyAnime's parts
+            Kodik.order(Timeline.card(c), yo == null ? List.of() : yo.urls(), yo == null ? List.of() : yo.shikimori(), YaniScreen::read);
             fill(column, info, f, shown.x(), c, pics, true);
             loadMarks(f);
             Log.i(Main.TAG, "film details " + (System.currentTimeMillis() - t) + " ms after OK");

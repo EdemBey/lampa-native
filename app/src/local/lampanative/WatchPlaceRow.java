@@ -102,6 +102,22 @@ final class WatchPlaceRow {
         return el.place;
     }
 
+    // A source's list placed as the plugin's list is (hashOf per element, the season's elements its items): the source's own
+    // [season, episode] of Lampa's pin, else its own numbers when nothing in its list is placed and it numbers by TMDB (pinRow's
+    // raw); null: the source has no such episode. bySeason: the source's seasons and their elements, in its order.
+    static int[] sourceOf(WatchCard card, String balancer, Map<Integer, List<Elt>> bySeason, Place pin, Alt alt, boolean anime) {
+        int[] raw = null;
+        for (List<Elt> items : bySeason.values()) {
+            for (Elt el : items) {
+                Place p = hashOf(card, balancer, el, items, bySeason.size(), null, alt, anime, mal -> null);
+                if (p != null && p.season() == pin.season() && p.episode() == pin.episode()) return new int[] {el.season, el.episode};
+                if (p == null && raw == null && el.season != null && el.season == pin.season() && el.episode != null
+                    && el.episode == pin.episode() && el.src.isEmpty()) raw = new int[] {el.season, el.episode};
+            }
+        }
+        return raw;
+    }
+
     // waiting (1305): the row is not placed only because arm has not answered yet for one of the franchise's parts: it will be placed
     // without the user, so it is neither asked about nor kept in a cache
     static boolean waiting(Elt el, Function<String, Arm> armOf) {
