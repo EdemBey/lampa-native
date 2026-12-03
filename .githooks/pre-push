@@ -1,6 +1,6 @@
 #!/bin/bash
 # Checks exactly what is pushed (each pushed commit's files, not the working folder): the commit checks, the APK
-# build and Android Lint, ~30 s. The Claude Code review is run by hand: tools/review.sh (PLAN.md, Development).
+# build and Android Lint, ~30 s.
 set -euo pipefail
 repo=$(git rev-parse --show-toplevel)
 snap="$(git rev-parse --absolute-git-dir)/push-snapshot"

@@ -76,7 +76,7 @@ import org.json.JSONException;
 import org.json.JSONObject;
 
 /**
- * Home screen: Lampa's TMDB rows from the worker's /home, drawn with plain views. Memory rules from PLAN.md:
+ * Home screen: Lampa's TMDB rows from the worker's /home, drawn with plain views. Memory rules from docs/design.md:
  * only pictures near the viewport of the level shown hold a bitmap, and none do while the app is in the background.
  */
 @SuppressWarnings("this-escape") // the screens' parts (ux, filmPage, ...) are made with the activity and only keep it

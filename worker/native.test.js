@@ -631,25 +631,25 @@ import { readFileSync } from 'node:fs';
 
 function d1() {
   const db = new DatabaseSync(':memory:');
-  db.exec(readFileSync(new URL('./timeline.sql', import.meta.url), 'utf8'));
-  db.exec(readFileSync(new URL('./titles.sql', import.meta.url), 'utf8'));
-  db.exec(readFileSync(new URL('./shows.sql', import.meta.url), 'utf8'));
-  db.exec(readFileSync(new URL('./fresh.sql', import.meta.url), 'utf8'));
-  db.exec(readFileSync(new URL('./uhd.sql', import.meta.url), 'utf8'));
-  db.exec(readFileSync(new URL('./foryou.sql', import.meta.url), 'utf8'));
-  db.exec(readFileSync(new URL('./marks.sql', import.meta.url), 'utf8'));
-  db.exec(readFileSync(new URL('./segments.sql', import.meta.url), 'utf8'));
-  db.exec(readFileSync(new URL('./follows.sql', import.meta.url), 'utf8'));
-  db.exec(readFileSync(new URL('./news.sql', import.meta.url), 'utf8'));
-  db.exec(readFileSync(new URL('./audio.sql', import.meta.url), 'utf8'));
-  db.exec(readFileSync(new URL('./grades.sql', import.meta.url), 'utf8'));
-  db.exec(readFileSync(new URL('./top10.sql', import.meta.url), 'utf8'));
-  db.exec(readFileSync(new URL('./plays.sql', import.meta.url), 'utf8'));
-  db.exec(readFileSync(new URL('./year.sql', import.meta.url), 'utf8'));
-  db.exec(readFileSync(new URL('./ratings.sql', import.meta.url), 'utf8'));
-  db.exec(readFileSync(new URL('./kids.sql', import.meta.url), 'utf8'));
+  db.exec(readFileSync(new URL('./sql/timeline.sql', import.meta.url), 'utf8'));
+  db.exec(readFileSync(new URL('./sql/titles.sql', import.meta.url), 'utf8'));
+  db.exec(readFileSync(new URL('./sql/shows.sql', import.meta.url), 'utf8'));
+  db.exec(readFileSync(new URL('./sql/fresh.sql', import.meta.url), 'utf8'));
+  db.exec(readFileSync(new URL('./sql/uhd.sql', import.meta.url), 'utf8'));
+  db.exec(readFileSync(new URL('./sql/foryou.sql', import.meta.url), 'utf8'));
+  db.exec(readFileSync(new URL('./sql/marks.sql', import.meta.url), 'utf8'));
+  db.exec(readFileSync(new URL('./sql/segments.sql', import.meta.url), 'utf8'));
+  db.exec(readFileSync(new URL('./sql/follows.sql', import.meta.url), 'utf8'));
+  db.exec(readFileSync(new URL('./sql/news.sql', import.meta.url), 'utf8'));
+  db.exec(readFileSync(new URL('./sql/audio.sql', import.meta.url), 'utf8'));
+  db.exec(readFileSync(new URL('./sql/grades.sql', import.meta.url), 'utf8'));
+  db.exec(readFileSync(new URL('./sql/top10.sql', import.meta.url), 'utf8'));
+  db.exec(readFileSync(new URL('./sql/plays.sql', import.meta.url), 'utf8'));
+  db.exec(readFileSync(new URL('./sql/year.sql', import.meta.url), 'utf8'));
+  db.exec(readFileSync(new URL('./sql/ratings.sql', import.meta.url), 'utf8'));
+  db.exec(readFileSync(new URL('./sql/kids.sql', import.meta.url), 'utf8'));
 
-  db.exec(readFileSync(new URL('./notes.sql', import.meta.url), 'utf8'));
+  db.exec(readFileSync(new URL('./sql/notes.sql', import.meta.url), 'utf8'));
 
   const stmt = (sql, args = []) => ({
     bind: (...a) => stmt(sql, a),

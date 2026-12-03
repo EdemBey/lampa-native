@@ -203,7 +203,7 @@ final class Settings extends Main.Part {
             }).show();
         });
         // The plugin's general settings (initSettings): the stream's scheme and container. The others have no counterpart here
-        // (full episode title, last balancer, proxy, secret password: see PLUGIN_PARITY.md #20).
+        // (full episode title, last balancer, proxy, secret password).
         for (String[] f : new String[][] {{"Prefer stream over HTTP", "prefer_http", "0"}, {"Prefer MP4 stream", "prefer_mp4", "1"}}) {
             boolean on = m.settings().getBoolean(f[1], f[2].equals("1"));
             setting(list, help, f[0], on ? "On" : "Off", "", v -> {

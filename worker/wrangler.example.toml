@@ -10,7 +10,7 @@ workers_dev = true
 binding = "GRADES"
 id = "<KV_ID>"
 
-# Resume points shared with Lampa, the search index, marks, follows, skip times… (the *.sql files: setup.sh).
+# Resume points shared with Lampa, the search index, marks, follows, skip times… (the sql/*.sql files: setup.sh).
 [[d1_databases]]
 binding = "DB"
 database_name = "<D1_NAME>"

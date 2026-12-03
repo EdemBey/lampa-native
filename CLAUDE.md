@@ -1,0 +1,174 @@
+# LampaX: guide for contributors and coding agents
+
+Read this before changing anything. It is the short version of what the code, [docs/design.md](docs/design.md) and
+[CONTRIBUTING.md](CONTRIBUTING.md) say at length.
+
+## What the app is
+
+A native Android TV app (Java, platform Views) that does what the owner's **Lampa web app with his plugins** does,
+without the web engine: Lampa costs ~400 MB on a Fire TV Stick 4K, this app ≤ 80 MB. Package `local.lampanative`,
+shown as **LampaX**.
+
+**The reference is the owner's Lampa, not an idea of a better one.** The UI, the texts, the numbers, the requests and
+the order of steps come from the reference sources, ported line by line into Java:
+
+- [EdemBey/lampa-torbox](https://github.com/EdemBey/lampa-torbox): Lampa plus the plugins in `plugin/`:
+  `online_mod.js` (the balancers, "Where to watch", the hand-over to the player), `torbox-lampa-plugin.js` (TorBox
+  sources, filter and sort), `theme.js` (the look: billboard, cards, buttons), `seasons.js`, `shikimori.js`,
+  `yummyani.js`, `snow.js`, `garland.js`, `buttons_fix.js`, `lang_menu.js`; the helper server in `server/`
+  (`alloha.mjs`, `alloha-sign.mjs`, `turbo.mjs`).
+- Lampa's own core (`app.min.js`, `interaction/…`) for everything the plugins leave to it (menus, Reactions, the menu
+  editor, CUB's device sign-in).
+
+Rules that follow from it:
+
+1. Port what the reference shows and does. Add nothing it doesn't have: no menu items, pauses, caches, messages or
+   "improvements" of your own.
+2. Where the app's logic differs from the plugin (search, title match, episode mapping, what goes to the player), the
+   app is wrong. Fix it the plugin's way; don't list it as an option.
+3. If something can't be ported one to one, stop and say what is missing. Don't invent a substitute.
+4. Cite the source in a comment where you port it: `online_mod.js kodik(), lines 15076-16077`, `theme.js
+   .full-start-new`. Plugin line numbers drift: find the function by name first.
+5. Texts come from the plugin's strings or Lampa's sources, never written fresh.
+6. No WebView and no JavaScript runtime in the product. A plugin's JavaScript is read and rewritten in Java.
+
+## Hard limits (each one measured; numbers in docs/design.md)
+
+- **Device:** Fire TV Stick 4K, Android 11 (API 30, `minSdk`/`targetSdk` 30), 1.7 GB RAM, 4 slow cores,
+  PowerVR GE9215, 1920×1080 at density 2.0. Every API you call must exist on API 30: Android Lint fails the push
+  otherwise (`Url`, `Body` and the regex counting in `Rezka` exist because of that).
+- **Budgets:** ≤ 80 MB in menus, ≤ 40 MB in the background while DDD plays, ~0 % CPU idle, < 5 % dropped frames.
+- **No libraries** beyond okhttp 3.12.13 and okio 1.17.5 (for Alloha's player socket). No Kotlin, Compose,
+  androidx, Gradle. `app/build.sh` builds with plain SDK tools.
+- **No animations, no blur.** Rows jump by whole cards; focus is a white halo. The seasonal snow and garland are the
+  owner's plugins, ported, and the only moving things.
+- **Pictures are the main cost:** sized exactly (TMDB `w300` posters, `w1280` backdrops), loaded near the viewport
+  and dropped when they leave it (`Posters`), all of them dropped in `onStop`.
+- **One process, one foreground service** (`PlayService`, only while the player plays through `PlayProxy`), no
+  timers.
+
+## Layout
+
+```
+app/AndroidManifest.xml, res/   the manifest, three drawables, the network security config
+app/src/local/lampanative/      every class, one package (package-private access is used on purpose)
+app/test/local/lampanative/     host tests: plain Java with -ea, run by tools/TestRunner.java
+app/build.sh                    the APK (aapt2, javac, d8, apksigner)
+tools/                          check.sh, lint.sh, install.sh, measure.sh, emulator.sh, connect.sh, hooks installer
+worker/cloudflare-worker.js     the Cloudflare worker (one file); tests in worker/native.test.js (node --test)
+worker/sql/                     the D1 tables; setup.sh runs them all
+worker/home-server/             optional Mac-side Python services (Claude for voice, notes, Ask; intros; IMDb ratings)
+docs/                           design.md (budgets, rules), setup.md, measurements.md, screenshots
+```
+
+## Architecture
+
+**Screens.** `Main` is the single Activity: the head bar, Home's rows and the shared helpers (thread pool `async`,
+`Ui` widgets, `Theme`). Every other screen is a `Main.Part` in its own file and gets the activity as `m`:
+`FilmPage`, `Episodes` ("Choose player"), `WhereScreen` ("Where to watch"), `OnlinePicker` (a balancer's page, "Online
+Mod"), `SourcesScreen` (TorBox), `Settings`, `SearchScreen`, `Discover`, `Section`, `History`, `KidsScreen`,
+`RatingsScreen`, `YaniScreen`, `MenuScreens`, `VoiceSearch`, `SignIn`, `Year`. A file stays under 2000 lines; when one
+grows, a screen moves out into its own Part.
+
+**Pure logic vs view glue.** Logic lives in classes that import nothing from `android.*` and are tested on the host
+JVM: `Home`, `Film`, `Sources`, `Timeline`, `Search`, `Kids`, `Where`, `EpisodePlan`, `Layout`… Balancers follow the
+same split: `Kodik` (network, Android) + `KodikRows` (pure: requests, parsing, the plugin's choices, tested). Same for
+`Collaps/CollapsRows`, `Filmix/FilmixRows`, `FanCdn/FanCdnRows`, `FanSerials/FanSerialsRows`, `CdnVideoHub/…Rows`,
+`AniLibria/…Rows`, `NarutoBased/…Rows`, `Turbo/TurboRows`, `Rezka/RezkaSite`, `Alloha/AllohaApi/AllohaSign`. New logic
+goes into the pure class, with its test first.
+
+**Data.** The TV asks one server per screen and draws the answer:
+
+- With a worker (`Home.worker` set): `Net` → the user's Cloudflare worker, which merges TMDB, MDBList, CUB, TorBox
+  and the streams addon into one small JSON per screen (`/home`, `/card`, `/streams`, `/timeline`, `/mine`…) and keeps
+  the API keys as secrets.
+- Without one: `Workerless` builds the same answers on the device from TMDB, `LocalMine`/`LocalStore` keep your data
+  in preferences, and `TorBoxDirect` answers the TorBox routes with the user's own key. `Net` routes between them, so
+  screens don't know which one answered.
+- CUB (Lampa's account: history, bookmarks, marks) through `Cub`, signed in the way Lampa signs in a device
+  (`SignIn`). Resume points are keyed and counted as Lampa does (`Timeline`), so Lampa and the app share them.
+
+**Online sources (balancers).** Each is an `Online.Provider`: `find(film, card, season, episode)` returns `Online.Row`s
+(a voice and quality each), `link(row)` resolves one to a URL when OK is pressed, and optional hooks give the
+player its `qualities`, `subtitles`, `skips`, `voiceoverPath` and `itemKey`. `Online.all()` orders them as the plugin
+does (`Online.ORDER`). `OnlinePicker` draws one balancer's list; `WhereScreen` asks all of them at once.
+`WatchPlace*` places a source's own season and episode numbers onto TMDB's, as the plugin's `watch` blocks do;
+`KodikParts` joins a franchise's parts. `SearchTitles`, `KpId` and `Similar` are the plugin's title search and match:
+by Kinopoisk or IMDb id, the original title and year, never by title alone.
+
+**Playback.** The app never plays video itself. `Playback` and `OnlinePicker` hand the link to **DDD player**
+(`top.rootu.dddplayer`) by intent with the resume point, and read the position back when the player returns.
+`DddExtras` builds the plugin's `X-DDD-*` headers (qualities, other episodes' qualities, item keys and positions,
+skip segments, voiceover path). The owner's
+[DDD fork](https://github.com/fedossayenko/dddplayer/tree/feat/audio-lang-extra) reads them; stock DDD ignores them
+and still plays. Alloha's CDN needs every request signed, so its HLS goes through `PlayProxy` on 127.0.0.1 (with
+`HlsRewrite`, `AllohaSign`, `ChromeNet` for a Chrome-like TLS handshake) while `PlayService` keeps the process alive.
+`AllohaRoute` and `TurboRoute` serve the helper routes (`/sub.vtt`, `/voiceovers`…) that `server/` serves for the
+web Lampa.
+
+**Keys.** Third-party keys that the reference plugins carry (Kodik, Kinopoisk ratings…) are not ours. They are never
+written into the repository, tests, logs or files: `PluginKeys` and `KpKeyLoader` fetch them at run time from the
+same public plugin URL Lampa loads. The worker's own keys are Cloudflare secrets (`worker/set-*-key.sh`).
+
+## How online_mod.js is laid out
+
+The plugin is ~24,000 lines. Where things are (approximate; search by name):
+
+| Lines | What |
+|---|---|
+| 1–1200 | the hand-over to DDD (`X-DDD-*`, qualities, playlist); TMDB episode mapping: `watchIndex`, `watchProofs`, `watchRules`, `watchStores` |
+| 1200–2190 | `watchTimeline`, `watchResume` ("Continue"), `watchMenu`, `similarTitles`, `animeSkip`, `startPlayer` |
+| 2190–4000 | helpers, hosts, proxies, `Utils`, the Kinopoisk id search (`KP`), lumex |
+| 4000–6290 | HDrezka (`rezka2`), sign-in, the Anubis check |
+| 6290–8900 | kinobase, collaps, cdnmovies, filmix |
+| 8900–11390 | zetflix, fancdn, fanserials |
+| 11390–14030 | videoseed, vibix, redheadsound, cdnvideohub, anilibria |
+| 14030–16800 | anilibria2, animelib, kodik, alloha |
+| 16800–19530 | turbo, kinopub, narutobased; the balancer list and order (~19254–19483) |
+| 19530–21930 | a source's page (`component`), the localized strings, templates |
+| 21930–23960 | "Where to watch" (`variantsScreen`), the card's buttons, settings (`initSettings`), Trakt |
+
+Ported: Alloha, Kodik, HDrezka, Collaps, Collaps (DASH), Filmix, FanCDN, FanSerials, CDNVideoHub, AniLibria.top,
+Naruto Based, Turbo. The plugin's disabled balancers (lumex, kinobase, cdnmovies, zetflix, videoseed, vibix,
+redheadsound, animelib, kinopub…) are not ported.
+
+What the player gets, plugin → app:
+
+| Header / extra | Plugin | App |
+|---|---|---|
+| `X-DDD-Quality`, `X-DDD-Quality-Sources` | `getDefaultQuality`, ~94, ~340 | `DddExtras.headers`, `Provider.qualities` |
+| `X-DDD-Item-Keys`, `X-DDD-Positions` | ~387 | `DddExtras`, `Provider.itemKey`, `Timeline` |
+| `X-DDD-Segments` (intro, recap, credits) | `animeSkip` ~1717, ~2091 | `OnlineSkips`, `Provider.skips` |
+| `X-DDD-Voiceover-Path` (voices as audio: Turbo, Alloha) | ~2118 | `Provider.voiceoverPath`, `TurboRoute`, `AllohaVoices`, `PlayProxy` |
+| subtitles | each balancer's `subtitles:` | `Provider.subtitles`, `Playback.startPlayer` |
+
+## Working on it
+
+```sh
+tools/install-hooks.sh   # once per clone: check.sh before each commit; build and lint before each push
+tools/check.sh           # shellcheck, javac -Xlint:all -Werror, host tests, worker tests (seconds)
+app/build.sh             # app/build/lampa-native.apk
+tools/lint.sh            # Android Lint, warnings as errors
+tools/emulator.sh        # an Android TV emulator shaped like the stick, for looking at screens
+ANDROID_SERIAL=<tv>:5555 tools/measure.sh local.lampanative   # memory, CPU, frames on the real stick
+```
+
+- **Test first.** A change to logic comes with a failing test in `app/test` (or `worker/native.test.js`) that it
+  makes pass. View glue in the Parts is exempt.
+- **Java 21 at compile time** (records, sealed types, pattern `switch`, text blocks): d8 desugars them for API 30.
+- **The emulator is for looks; numbers come from the stick.** The emulator's GPU is the Mac's. A change that can
+  cost memory or frames is measured with `tools/measure.sh` and logged in `docs/measurements.md`.
+- **Comments say why**, in plain sentences, with the reference line where a port came from. Don't restate the code.
+- **Releases:** a `v*` tag on `lampax` builds the signed APK and publishes it (`.github/workflows/release.yml`);
+  Settings → Update finds it. The notes say when the worker needs `./setup.sh` again.
+- The worker changes with the app: a new route, table or column goes into `cloudflare-worker.js`, `worker/sql/` and
+  `setup.sh`'s column list, with a test.
+
+## Never
+
+- Commit keys, tokens, cookies, passwords, personal paths or the play token. `app/local.env` and
+  `worker/wrangler.toml` are git-ignored for that reason.
+- Add a dependency, an animation, a background timer or a second service.
+- Call an API newer than 30 without a fallback.
+- Ship a feature the reference doesn't have, or drop one it has.
+- Drive someone's TV over adb without asking: it takes over their screen.

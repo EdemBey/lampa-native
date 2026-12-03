@@ -3,8 +3,7 @@
 # tests. Enable once per clone: tools/install-hooks.sh
 set -euo pipefail
 repo=$(git rev-parse --show-toplevel)
-snap="$(git rev-parse --absolute-git-dir)/commit-snapshot"
-rm -rf "$snap"
+snap=$(mktemp -d "${TMPDIR:-/tmp}/lampa-commit.XXXXXX") # its own per commit: parallel commits wiped each other's
 git checkout-index -a --prefix="$snap/"
 mkdir -p "$repo/tools/lib"
 ln -s "$repo/tools/lib" "$snap/tools/lib" # the pinned org.json jar, so it isn't downloaded again

@@ -4,3 +4,6 @@ app/local.env
 .DS_Store
 __pycache__/
 app/assets/lampa/
+.claude/
+/*.png
+prompts/

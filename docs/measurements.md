@@ -1,6 +1,6 @@
 # LampaX — measurement log
 
-Every measurement made on the stick, newest last; the steps and budgets they belong to are in [PLAN.md](../PLAN.md).
+Every measurement made on the stick, newest last; the budgets are in [design.md](design.md).
 
 | Date | Step | What | RAM (PSS) | CPU scrolling | Dropped frames | Notes |
 |---|---|---|---|---|---|---|
