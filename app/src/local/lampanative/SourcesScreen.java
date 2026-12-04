@@ -50,8 +50,8 @@ final class SourcesScreen extends Main.Part {
         // worker that has never been asked.
         if (!Online.all().isEmpty() && prefer == null && !autoplay) {
             String last = m.kept("online").getString("balancer", "");
-            // no worker: the balancers, unless TorBox (the user's own key) was chosen
-            boolean online = Home.worker.isEmpty() ? !TorBoxDirect.hasKey() || !last.equals(OnlinePicker.TORBOX)
+            // no worker: the balancers, unless TorBox (the user's own key, or magnets without one) was chosen
+            boolean online = Home.worker.isEmpty() ? !last.equals(OnlinePicker.TORBOX)
                 : !last.isEmpty() && !last.equals(OnlinePicker.TORBOX);
             if (online) {
                 new OnlinePicker(m).open(f, c, season, episode);
@@ -75,31 +75,23 @@ final class SourcesScreen extends Main.Part {
         LinearLayout block = new LinearLayout(m);
         block.setOrientation(LinearLayout.VERTICAL);
         block.addView(words);
-        boolean torbox = !Home.worker.isEmpty() || TorBoxDirect.hasKey(); // the worker's list, or TorBox called direct
-        TextView filter = null; // only with TorBox's list: the plugin's Filter and Sort buttons
-        TextView sort = null;
-        if (torbox) {
-            LinearLayout bar = new LinearLayout(m);
-            filter = m.ux.button("Filter", null);
-            sort = m.ux.button("Sort", null);
-            for (TextView b : new TextView[] {filter, sort}) {
-                b.setTextSize(18);
-                b.setMinHeight(m.dp(44));
-                b.setPadding(m.dp(20), 0, m.dp(20), 0);
-            }
-            bar.addView(filter);
-            bar.addView(sort, m.ux.spaced());
-            LinearLayout.LayoutParams row = new LinearLayout.LayoutParams(-2, -2);
-            row.topMargin = m.dp(12);
-            block.addView(bar, row);
+        // the plugin's Filter and Sort buttons
+        LinearLayout bar = new LinearLayout(m);
+        TextView filter = m.ux.button("Filter", null);
+        TextView sort = m.ux.button("Sort", null);
+        for (TextView b : new TextView[] {filter, sort}) {
+            b.setTextSize(18);
+            b.setMinHeight(m.dp(44));
+            b.setPadding(m.dp(20), 0, m.dp(20), 0);
         }
+        bar.addView(filter);
+        bar.addView(sort, m.ux.spaced());
+        LinearLayout.LayoutParams row = new LinearLayout.LayoutParams(-2, -2);
+        row.topMargin = m.dp(12);
+        block.addView(bar, row);
         LinearLayout.LayoutParams under = new LinearLayout.LayoutParams(-1, -2);
         under.bottomMargin = m.dp(18);
         list.addView(block, 0, under);
-        if (!torbox) { // TorBox's list needs the worker or your TorBox key (Settings)
-            list.addView(m.ux.text("TorBox needs a worker or your TorBox key (Settings).", 16, 0xff9a9a9a));
-            return;
-        }
         TextView status = m.ux.text("Loading sources…", 16, 0xff9a9a9a);
         list.addView(status);
         // A fast Watch waits for the preload instead of asking TorBox twice.

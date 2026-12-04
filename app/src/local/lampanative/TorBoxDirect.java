@@ -48,7 +48,6 @@ final class TorBoxDirect {
 
     private static final String TORRENTIO = "https://torrentio.strem.fun/";
     private static final String API = "https://api.torbox.app/v1/api/";
-    private static final String OPENTRACKR = "http://tracker.opentrackr.org:1337";
     // An episode's playlist: the pack's links fetched 8 at a time, for at most 12 s (the plugin's buildPlaylist); the
     // ones not in by then are left out
     private static final int PLAYLIST_THREADS = 8;
@@ -94,9 +93,10 @@ final class TorBoxDirect {
         return null;
     }
 
-    // The paths it answers, and only with a key: without one a request fails as it did ("No worker set").
+    // The paths it answers. Without a key Torrentio still lists the releases and /play hands the player a magnet (the
+    // owner's call, 2026-12-04); the account (/torbox) needs the key.
     static boolean serves(String path) {
-        return hasKey() && (path.startsWith("/streams/") || path.startsWith("/play/") || path.equals("/torbox"));
+        return path.startsWith("/streams/") || path.startsWith("/play/") || hasKey() && path.equals("/torbox");
     }
 
     // The route's answer, built off the UI thread (Workerless.Local asks when the body is read).
@@ -168,7 +168,8 @@ final class TorBoxDirect {
     }
 
     private static List<Entry> torrentio(String at) throws IOException, JSONException {
-        HttpURLConnection c = Net.open(TORRENTIO + "torbox=" + Url.enc(key()) + "/stream/" + at + ".json", 10000);
+        // no key: Torrentio's plain list (infoHash and fileIdx kept, no links)
+        HttpURLConnection c = Net.open(TORRENTIO + (hasKey() ? "torbox=" + Url.enc(key()) + "/" : "") + "stream/" + at + ".json", 10000);
         c.setInstanceFollowRedirects(false);
         Net.Answer a = Net.send(c, null, "");
         if (a.code() != 200) throw new IOException("Torrentio HTTP " + a.code());
@@ -266,7 +267,7 @@ final class TorBoxDirect {
 
     // The hashes TorBox has cached; null when it can't say (the rows then read unknown).
     private static Set<String> cached(List<String> hashes) {
-        if (hashes.isEmpty()) return null;
+        if (hashes.isEmpty() || !hasKey()) return null;
         Set<String> has = new HashSet<>();
         try {
             for (int i = 0; i < hashes.size(); i += 100) { // TorBox takes 100 hashes a call (plugin checkCached)
@@ -306,8 +307,7 @@ final class TorBoxDirect {
     // torboxLink + linkIn).
     private static Got link(String hash, int fileIdx, String name, int season, int episode) throws IOException, JSONException {
         // with opentrackr: the peers of a release are not always in the DHT
-        JSONObject made = api("torrents/createtorrent", "magnet=" + Url.enc("magnet:?xt=urn:btih:" + hash + "&tr="
-            + Url.enc(OPENTRACKR + "/announce")));
+        JSONObject made = api("torrents/createtorrent", "magnet=" + Url.enc(TorBoxRows.magnet(hash, -1, "")));
         JSONObject d = made.optJSONObject("data");
         int id = d == null ? -1 : d.has("torrent_id") ? d.optInt("torrent_id", -1) : d.optInt("id", -1);
         if (id < 0) { // already in the account (or refused): look for it there
@@ -386,6 +386,10 @@ final class TorBoxDirect {
         int season = number(param(query, "s")), episode = number(param(query, "e"));
         // The plugin's onTorrentClick: a film's row with Torrentio's link plays it as it is (it holds the key; only DDD
         // gets it); an episode goes through TorBox, as that link is tied to one file of a pack.
+        if (!hasKey()) { // no TorBox: the release itself, the player (DDD) fetches it; no playlist
+            String magnet = TorBoxRows.magnet(hash.toLowerCase(Locale.ROOT), idx, param(query, "name"));
+            return new LocalMine.Result(200, new JSONObject().put("url", magnet).put("time", time).put("percent", percent).toString());
+        }
         String direct = DIRECT.get(hash);
         if (direct != null && series.isEmpty() && season < 1) {
             return new LocalMine.Result(200, new JSONObject().put("url", direct).put("time", time).put("percent", percent).toString());

@@ -292,7 +292,8 @@ final class Settings extends Main.Part {
         LinearLayout torbox = setting(list, help, "TorBox", torboxLine, "The TorBox account the worker plays from: its plan "
             + "and the torrents in it.", v -> { });
         setting(list, help, "TorBox key", TorBoxDirect.hasKey() ? "Set" : "Not specified", "Your own TorBox API key: with no "
-            + "worker, torrents play straight from Torrentio and TorBox. A worker, when set, is used instead. OK enters it; "
+            + "worker, torrents play straight from Torrentio and TorBox. Without it DDD gets the torrent's magnet. A worker, "
+            + "when set, is used instead. OK enters it; "
             + "empty forgets it.", v -> askTorBoxKey());
         setting(list, help, "Torrent parsers", Prefs.flag(TorBoxDirect.PARSERS_KEY, false) ? "On" : "Off", "With your TorBox key "
             + "and no worker: also search the public Jackett parsers MaxVol and Jacred, as the TorBox plugin does (more "

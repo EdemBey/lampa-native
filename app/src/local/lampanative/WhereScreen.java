@@ -431,7 +431,7 @@ final class WhereScreen extends Main.Part {
         list.addView(failedWrap);
         LinearLayout utils = new LinearLayout(m);
         utils.setPadding(0, m.dp(EM), 0, 0);
-        if ((!Home.worker.isEmpty() || TorBoxDirect.hasKey()) && !m.kids) {
+        if (!m.kids) { // no worker and no key too: magnets to DDD
             TextView b = util("TorBox");
             b.setOnClickListener(v -> { // as the Balancer sheet's TorBox: its own page on top of this one
                 m.kept("online").edit().putString("balancer", OnlinePicker.TORBOX).apply();

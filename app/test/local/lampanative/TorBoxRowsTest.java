@@ -20,6 +20,14 @@ class TorBoxRowsTest {
               "behaviorHints": {"filename": "Other.mkv"}, "url": "https://x.example/d.mkv"}]""");
     }
 
+    void testMagnetWithoutKey() {
+        String m = TorBoxRows.magnet(A, 4, "Dune S01E05.mkv");
+        assert m.startsWith("magnet:?xt=urn:btih:" + A + "&dn=Dune+S01E05.mkv&tr=http%3A%2F%2Ftracker.opentrackr.org") : m;
+        assert m.endsWith("&so=4") : "the episode's file of a pack: " + m;
+        assert TorBoxRows.magnet(A, -1, "").equals("magnet:?xt=urn:btih:" + A
+            + "&tr=http%3A%2F%2Ftracker.opentrackr.org%3A1337%2Fannounce") : "no file, no name: as TorBox's createtorrent sent it";
+    }
+
     void testHashFromResolveAndBinge() throws Exception {
         JSONArray s = streams();
         assert TorBoxRows.hashOf(s.getJSONObject(0)).equals(A) : "the resolve URL's, lower-cased";

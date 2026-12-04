@@ -181,6 +181,13 @@ final class TorBoxRows {
 
     private static final Pattern BTIH = Pattern.compile("(?i)xt=urn:btih:([^&]+)");
 
+    // A release as a magnet: opentrackr for the peers the DHT lacks, dn its name, so= (BEP 53) Torrentio's file of it
+    // (-1: none). Without a TorBox key the player gets this itself (the owner's call, 2026-12-04: the plugin needs a key).
+    static String magnet(String hash, int fileIdx, String name) {
+        return "magnet:?xt=urn:btih:" + hash + (name.isEmpty() ? "" : "&dn=" + Url.enc(name))
+            + "&tr=" + Url.enc("http://tracker.opentrackr.org:1337/announce") + (fileIdx >= 0 ? "&so=" + fileIdx : "");
+    }
+
     // The plugin's Utils.btihFromMagnetOrFields: the hash field (hex or base32), else the magnet's btih. "" when none.
     static String btih(JSONObject o) {
         for (String f : new String[] {"InfoHash", "infoHash", "Hash", "hash"}) {

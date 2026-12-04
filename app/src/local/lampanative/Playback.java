@@ -171,7 +171,8 @@ final class Playback extends Main.Part {
                              Map<String, String> headers, List<Online.Track> subs, String thumbnail,
                              List<List<Online.Track>> itemSubs) {
         Intent i = new Intent(Intent.ACTION_VIEW);
-        i.setDataAndType(Uri.parse(url), "video/*");
+        // a magnet (TorBox's list with no key) has no type: DDD's magnet filter takes it only so
+        if (url.startsWith("magnet:")) i.setData(Uri.parse(url)); else i.setDataAndType(Uri.parse(url), "video/*");
         i.setPackage(DDD);
         if (!headers.isEmpty()) {
             ArrayList<String> h = new ArrayList<>(headers.size() * 2);
