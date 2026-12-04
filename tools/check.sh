@@ -32,9 +32,13 @@ OKHTTP=tools/lib/okhttp-3.12.13.jar:tools/lib/okio-1.17.5.jar
 
 out=$(mktemp -d "${TMPDIR:-/tmp}/lampa-check.XXXXXX")
 javac --release 21 -Xlint:all -Werror -encoding UTF-8 -cp "$JAR:$OKHTTP" -d "$out/app" app/src/local/lampanative/*.java
+# The cronet APK's own engine, against the app and Cronet's classes (tools/cronet.sh fetches them, pinned).
+tools/cronet.sh
+CRONET_CP=$(printf '%s:' tools/lib/cronet/jars/*.jar)
+javac --release 21 -Xlint:all -Werror -encoding UTF-8 -cp "$JAR:$out/app:${CRONET_CP%:}" -d "$out/cronet" app/cronet/local/lampanative/*.java app/cronet/androidx/core/os/*.java
 
 # One file that every screen has to be read through is how Main grew to 3,700 lines: past 2000 a screen gets its own part
-for f in app/src/local/lampanative/*.java app/test/local/lampanative/*.java; do
+for f in app/src/local/lampanative/*.java app/cronet/local/lampanative/*.java app/test/local/lampanative/*.java; do
     if [ "$(wc -l <"$f")" -gt 2000 ]; then
         echo "$f is over 2000 lines: move a screen into its own file (Main.Part)" >&2
         exit 1

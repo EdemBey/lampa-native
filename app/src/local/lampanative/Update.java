@@ -21,7 +21,7 @@ final class Update {
     static final String HAND = "Your build was made by hand (another signature), so it can't be updated from here. See README, Updating.";
     static final String ALLOW = "Let LampaX install apps (Fire TV: Settings > My Fire TV > Developer options > "
         + "Install unknown apps), then press OK on Update again.";
-    static final long MAX_BYTES = 20 << 20; // an APK of ours is a few hundred KB
+    static final long MAX_BYTES = 20 << 20; // an APK of ours: under 1 MB, the cronet one about 6 MB
     static final int NOTES_CHARS = 80; // three lines beside the rows
     private static final Pattern VERSION = Pattern.compile("v?(\\d+(?:\\.\\d+)+)(?:-\\d+-g[0-9a-f]+)?");
     private static final Pattern LINK = Pattern.compile("\\[([^\\]]*)]\\([^)]*\\)");
@@ -58,6 +58,17 @@ final class Update {
     // The release in releases/latest's answer: null unless its tag is a version and an asset lampa-native-*.apk has a
     // SHA-256 digest, a size and a GitHub address.
     static Release parse(String json) {
+        return parse(json, false);
+    }
+
+    // cronet: this box needs the APK with Cronet inside (below Android 14, app/build.sh CRONET=1), lampa-native-*-cronet.apk;
+    // else the plain one. A release that has no cronet APK (before v1.2) still updates such a box, to its plain APK.
+    static Release parse(String json, boolean cronet) {
+        Release own = pick(json, cronet);
+        return own != null || !cronet ? own : pick(json, false);
+    }
+
+    private static Release pick(String json, boolean cronet) {
         try {
             JSONObject o = new JSONObject(json);
             String tag = o.getString("tag_name");
@@ -69,7 +80,8 @@ final class Update {
                 String digest = a.isNull("digest") ? "" : a.getString("digest");
                 String url = a.getString("browser_download_url");
                 long size = a.getLong("size");
-                if (a.getString("name").matches("lampa-native-.*\\.apk") && digest.matches("sha256:[0-9a-f]{64}")
+                String name = a.getString("name");
+                if (name.matches("lampa-native-.*\\.apk") && name.endsWith("-cronet.apk") == cronet && digest.matches("sha256:[0-9a-f]{64}")
                     && size > 0 && size <= MAX_BYTES && github(url)) {
                     return new Release(tag, notes(body), body.contains("setup.sh"), size, url, digest.substring(7));
                 }

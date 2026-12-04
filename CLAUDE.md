@@ -39,7 +39,10 @@ Rules that follow from it:
   otherwise (`Url`, `Body` and the regex counting in `Rezka` exist because of that).
 - **Budgets:** ≤ 80 MB in menus, ≤ 40 MB in the background while DDD plays, ~0 % CPU idle, < 5 % dropped frames.
 - **No libraries** beyond okhttp 3.12.13 and okio 1.17.5 (for Alloha's player socket). No Kotlin, Compose,
-  androidx, Gradle. `app/build.sh` builds with plain SDK tools.
+  androidx, Gradle. `app/build.sh` builds with plain SDK tools. One exception, the owner's call (2026-12-04): a
+  second APK, `CRONET=1 app/build.sh` → `lampa-native-*-cronet.apk`, carries cronet-embedded 119 and
+  protobuf-javalite (`tools/cronet.sh`, `app/cronet/`) for Android 9–13, because kinobox and Alloha's CDN cut off any
+  handshake but Chromium's and only Android 14 has Cronet built in. The plain APK stays library-free.
 - **No animations, no blur.** Rows jump by whole cards; focus is a white halo. The seasonal snow and garland are the
   owner's plugins, ported, and the only moving things.
 - **Pictures are the main cost:** sized exactly (TMDB `w300` posters, `w1280` backdrops), loaded near the viewport

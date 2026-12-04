@@ -100,7 +100,8 @@ final class Updater extends Main.Part {
         m.load(null, "update check", () -> {
             Net.Answer a = Net.send(Net.open(Update.api(m.updateRepo), 15000), null, null);
             if (a.code() != 200) throw new Net.Status(a.code());
-            return Update.parse(a.body());
+            // Below Android 14 the box needs Chromium inside the APK (ChromeNet): the cronet build.
+            return Update.parse(a.body(), android.os.Build.VERSION.SDK_INT < 34);
         }, got -> {
             Update.Release before = latest();
             p.edit().putString("update", got == null ? "" : got.json()).apply();

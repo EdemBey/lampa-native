@@ -19,6 +19,23 @@ class UpdateTest {
             + ",\"browser_download_url\":\"" + url + "\"}]}";
     }
 
+    // A release with both APKs, the cronet one first (as gh lists them by name): each build takes its own.
+    void testCronetApk() {
+        String base = "https://github.com/o/r/releases/download/v1.2/";
+        String two = "{\"tag_name\":\"v1.2\",\"body\":\"\",\"assets\":["
+            + "{\"name\":\"lampa-native-v1.2-cronet.apk\",\"size\":6000000,\"digest\":\"sha256:" + "1".repeat(64)
+            + "\",\"browser_download_url\":\"" + base + "lampa-native-v1.2-cronet.apk\"},"
+            + "{\"name\":\"lampa-native-v1.2.apk\",\"size\":900000,\"digest\":\"sha256:" + SHA
+            + "\",\"browser_download_url\":\"" + base + "lampa-native-v1.2.apk\"}]}";
+        Update.Release plain = Update.parse(two, false);
+        assert plain != null && plain.url().endsWith("v1.2.apk") && plain.sha256().equals(SHA) : plain;
+        Update.Release cronet = Update.parse(two, true);
+        assert cronet != null && cronet.url().endsWith("-cronet.apk") && cronet.size() == 6000000 : cronet;
+        // A release from before the cronet APK: the box below Android 14 still updates, to the plain one.
+        Update.Release old = Update.parse(api("v1.1", BODY, "lampa-native-v1.1.apk", "sha256:" + SHA, URL), true);
+        assert old != null && old.url().equals(URL) : old;
+    }
+
     void testParse() {
         Update.Release r = Update.parse(api("v0.2.1", BODY, "lampa-native-v0.2.1.apk", "sha256:" + SHA, URL));
         assert r != null && r.tag().equals("v0.2.1") && r.size() == 168475 && r.url().equals(URL) && r.sha256().equals(SHA) : r;
