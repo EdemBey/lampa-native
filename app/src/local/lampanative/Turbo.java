@@ -26,9 +26,10 @@ import org.json.JSONObject;
  * human" box, so a search without it comes back empty and says so: the box itself is the app's WebView path.
  */
 final class Turbo implements Online.Provider {
-    private static final String PARENT = "https://onomovie.ru/";
+    private static final String PARENT = "https://on.kinohub.vip/"; // the site kinobox's links are issued to
     private static final String UA = "Mozilla/5.0"; // until a check has been passed: then the passing browser's own
     private static final String HTML = "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8";
+    static final String DOMAIN_KEY = "own_domain", ID_KEY = "own_id"; // in the "turbo" preferences
     private static final String ASK = "Turbo asks to confirm you are human. Choose Pass the check.";
 
     // What the last passed check left (TurboApproval); kept in the app's private preferences, never logged.
@@ -147,10 +148,23 @@ final class Turbo implements Online.Provider {
             Log.w(Main.TAG, "turbo: no ids for " + film.name());
             return "";
         }
+        // Settings → Turbo domain and id: the user's own obrut link by the same ids, kinobox not asked.
+        SharedPreferences p = prefs;
+        String own = p == null ? "" : TurboRows.ownEmbed(p.getString(DOMAIN_KEY, ""), p.getString(ID_KEY, ""), kp, imdb);
+        if (TurboRows.trusted(own)) return own;
         String embed = kp > 0 ? embed("kinopoisk=" + kp) : "";
         if (embed.isEmpty() && !imdb.isEmpty()) embed = embed("imdb=" + encode(imdb));
         if (embed.isEmpty()) Log.w(Main.TAG, "turbo: no iframe for " + film.name());
+        else rememberOwn(p, embed); // the fields were empty (own above was not trusted): keep this domain and id
         return embed;
+    }
+
+    // kinobox's Turbo iframe fills Settings → Turbo domain and id when they are empty, so the next find opens the user's
+    // own link and does not ask kinobox again (until the domain goes stale and the fields are cleared by hand).
+    private static void rememberOwn(SharedPreferences p, String embed) {
+        if (p == null) return;
+        String[] parts = TurboRows.ownParts(embed);
+        if (parts != null) p.edit().putString(DOMAIN_KEY, parts[0]).putString(ID_KEY, parts[1]).apply();
     }
 
     // The obrut stream link answers with the CDN link in its Location, and takes the embed's site as its referrer:

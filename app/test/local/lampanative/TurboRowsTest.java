@@ -136,4 +136,24 @@ class TurboRowsTest {
         List<Online.Row> rows = TurboRows.voiceRows(TurboRows.episodeVoices(series(), 0, 0), "e", "t", "0:0");
         assert TurboRows.voices(rows) == 2;
     }
+
+    // The owner's link: by the Kinopoisk id, else the IMDb id; nothing without a setting or an id.
+    void testOwnEmbed() {
+        assert TurboRows.ownEmbed("148624aa", "4YjM", 6712328, "tt1").equals("https://148624aa.obrut.show/embed/4YjM/kinopoisk/6712328");
+        assert TurboRows.ownEmbed("https://148624aa.obrut.show/", "4YjM", 0, "tt0944947")
+            .equals("https://148624aa.obrut.show/embed/4YjM/imdb/tt0944947");
+        assert TurboRows.ownEmbed("148624aa", "", 6712328, null).isEmpty();
+        assert TurboRows.ownEmbed("148624aa", "4YjM", 0, "").isEmpty();
+        assert TurboRows.trusted(TurboRows.ownEmbed("148624aa", "4YjM", 1, null));
+    }
+
+    // A kinobox Turbo iframe fills the user's fields: host and id out, null when the url is not that shape.
+    void testOwnParts() {
+        String[] q = TurboRows.ownParts("https://92d73433.obrut.show/embed/MjM/content/1gDO4ETM");
+        assert q != null && q[0].equals("92d73433.obrut.show") && q[1].equals("MjM");
+        // what ownParts saved opens the same obrut link
+        assert TurboRows.ownEmbed(q[0], q[1], 6712328, null).equals("https://92d73433.obrut.show/embed/MjM/kinopoisk/6712328");
+        assert TurboRows.ownParts("https://cdn-x.superdupercdn.com/stream/a") == null;
+        assert TurboRows.ownParts("") == null;
+    }
 }

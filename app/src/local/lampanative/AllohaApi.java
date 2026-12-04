@@ -4,6 +4,7 @@ import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import org.json.JSONArray;
 import org.json.JSONObject;
@@ -129,6 +130,24 @@ final class AllohaApi {
 
     // The players list everyone asks: api.kinobox.tv, the API onomovie.ru showed (onomovie no longer answers); the same answer.
     static final String PLAYERS = "https://api.kinobox.tv/api/players?";
+    // Asked as kinobox's own page asks it (web.kino.bz/assets/index.js, class Je): ts is one random 0..9999 per session
+    // (sessionId = Math.trunc(Math.random()*1e4)), and fetchWithCache keeps each answer two hours.
+    static final int TS = (int) (Math.random() * 10_000);
+    static final long PLAYERS_LIFE = 2 * 60 * 60_000L;
+    static final TitleKept<String> KEPT = new TitleKept<>();
+
+    static String playersUrl(String query, int ts) {
+        return PLAYERS + query + "&ts=" + ts;
+    }
+
+    // The kept answer for the query, else ask (url → body, "" on a failure) and keep a good one: Alloha and Turbo share it.
+    static String players(String query, TitleKept<String> kept, java.util.function.Function<String, String> ask) {
+        TitleKept.Held<String> h = kept.get(query);
+        if (h != null) return h.data();
+        String body = ask.apply(playersUrl(query, TS));
+        if (!body.isEmpty()) kept.put(query, new TitleKept.Held<>(body, null, null, false, null), PLAYERS_LIFE);
+        return body;
+    }
     // Alloha's own API, with the user's own token (Settings → Alloha token) when kinobox has nothing.
     static final String SEARCH = "https://api.alloha.tv/";
 
@@ -138,6 +157,15 @@ final class AllohaApi {
     }
 
     // The second ask: only after a Kinopoisk answer with no player, and only when an IMDb id (not the same number) exists.
+    // The kinobox Alloha iframe carries the account token in its url (…?token_movie=…&token=48ac…): it is the same token
+    // Alloha's own API takes, so it is kept once and used for every later film. token_movie (a per-film value) is skipped.
+    private static final Pattern TOKEN = Pattern.compile("[?&]token=([0-9a-f]+)");
+
+    static String token(String playersBody) {
+        Matcher m = TOKEN.matcher(playersBody);
+        return m.find() ? m.group(1) : "";
+    }
+
     static String again(int kp, String imdb) {
         return kp > 0 && imdb != null && !imdb.isEmpty() && !imdb.equals(String.valueOf(kp)) ? "imdb=" + Url.enc(imdb) : "";
     }

@@ -226,10 +226,10 @@ final class Settings extends Main.Part {
                 Runnable back = sheet ? () -> showSettings("Filmix") : null;
                 filmixSheet(back);
             });
-        // Not in the plugin: the user's own Alloha API token, for when the players list (kinobox) has nothing; never logged.
+        // Not in the plugin: the user's own Alloha API token; set, Alloha is searched in its own API, kinobox not asked; never logged.
         String alloha = m.settings().getString(Alloha.TOKEN_KEY, "");
         setting(list, help, "Alloha token", alloha.isEmpty() ? "Not specified" : "Set", "Your own Alloha API token: Alloha is "
-            + "searched with it when the players list finds nothing. It shows in the player's links. OK enters it; empty forgets it.",
+            + "searched with it in Alloha's own API instead of the players list. It shows in the player's links. OK enters it; empty forgets it.",
             v -> askRezkaText("Alloha token", alloha, t -> m.settings().edit().putString(Alloha.TOKEN_KEY, t.trim()).apply()));
         // Not in the plugin: the user's own obrut subdomain and id; Turbo then opens its own link by the Kinopoisk id.
         SharedPreferences turbo = m.getSharedPreferences("turbo", android.content.Context.MODE_PRIVATE);

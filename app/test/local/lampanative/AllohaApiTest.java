@@ -21,6 +21,23 @@ class AllohaApiTest {
         }
     }
 
+    void testPlayersAskLikeKinoboxPage() {
+        assert AllohaApi.playersUrl("kinopoisk=5512084", 4754).equals("https://api.kinobox.tv/api/players?kinopoisk=5512084&ts=4754");
+        assert AllohaApi.TS >= 0 && AllohaApi.TS < 10_000;
+        long[] now = {0};
+        TitleKept<String> kept = new TitleKept<>(() -> now[0]);
+        int[] asked = {0};
+        java.util.function.Function<String, String> ask = u -> { asked[0]++; return u.contains("imdb") ? "" : "{\"data\":[]}"; };
+        assert AllohaApi.players("kinopoisk=1", kept, ask).equals("{\"data\":[]}");
+        assert AllohaApi.players("kinopoisk=1", kept, ask).equals("{\"data\":[]}") && asked[0] == 1; // Turbo after Alloha: kept
+        now[0] = AllohaApi.PLAYERS_LIFE;
+        AllohaApi.players("kinopoisk=1", kept, ask);
+        assert asked[0] == 2; // two hours on: asked again
+        AllohaApi.players("imdb=tt1", kept, ask);
+        AllohaApi.players("imdb=tt1", kept, ask);
+        assert asked[0] == 4; // a failed answer is not kept
+    }
+
     void testIframeAndSubtitleHostRules() {
         assert AllohaApi.isAllowedIframe("https://lutheran-as.stravers.live/?token=t");
         assert !AllohaApi.isAllowedIframe("http://x.stravers.live/") && !AllohaApi.isAllowedIframe("https://stravers.live.evil.com/");
@@ -85,5 +102,13 @@ class AllohaApiTest {
             new String[] {"?", "", "https://a.stravers.live/?token_movie=m"});
         java.util.List<String[]> kept = AllohaApi.voicedIn(found, s.get(2).get(9));
         assert kept.size() == 2 && kept.get(0)[0].equals("AniStar") && kept.get(1)[0].equals("?");
+    }
+
+    // The account token out of a kinobox Alloha iframe (token, not token_movie); "" when none.
+    void testToken() {
+        String body = "{\"data\":[{\"type\":\"Alloha\",\"iframeUrl\":\"https://sansa.stravers.live/"
+            + "?token_movie=0fe003893283a129b2d6bf622aecfe&token=48ac5259825fb8f20103dac69a9029\"}]}";
+        assert AllohaApi.token(body).equals("48ac5259825fb8f20103dac69a9029");
+        assert AllohaApi.token("{\"data\":[]}").isEmpty();
     }
 }

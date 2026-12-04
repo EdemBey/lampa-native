@@ -44,7 +44,7 @@ import org.json.JSONObject;
  */
 final class Alloha implements Online.Provider {
 
-    private static final String PARENT = "https://onomovie.ru";
+    private static final String PARENT = "https://on.kinohub.vip"; // the site kinobox's Alloha links are issued to: any other Referer gets 404
     // Settings → Alloha token: the user's own, for Alloha's API when kinobox has nothing ("": none)
     static final String TOKEN_KEY = "alloha_token";
     private static volatile SharedPreferences settings;
@@ -278,46 +278,72 @@ final class Alloha implements Online.Provider {
         return out;
     }
 
-    // The players list (kinobox: the browser's client, ChromeNet, with a Referer; it answers browsers only), by the Kinopoisk id,
-    // again by the IMDb id; nothing there: Alloha's own API with the user's own token, if one is set.
+    // With the user's own token (Settings → Alloha token): Alloha's own API alone, by the Kinopoisk id, again by the IMDb
+    // id; kinobox is not asked. Without it: the players list (kinobox: the browser's client, ChromeNet, with a Referer;
+    // it answers browsers only), the same two ways.
     private static List<String[]> search(Film film, Home.Card card) throws Exception {
         String title = film.name();
         int year = CdnVideoHubRows.year(card.year());
         int kp = KpId.resolve(card.type(), card.id(), film.name(), film.original(), year, film.imdb());
         String query = AllohaApi.query(kp, film.imdb());
         if (query.isEmpty()) return new ArrayList<>();
-        List<String[]> found = AllohaApi.listed(players(query));
-        String again = found.isEmpty() ? AllohaApi.again(kp, film.imdb()) : "";
-        if (!again.isEmpty()) found = AllohaApi.listed(players(again));
+        String again = AllohaApi.again(kp, film.imdb());
         SharedPreferences p = settings;
         String token = p == null ? "" : p.getString(TOKEN_KEY, "").trim();
-        if (found.isEmpty() && !token.isEmpty()) {
-            Map<String, String> h = browser("cross-site", "empty", "cors");
-            h.put("Accept", "application/json, text/plain, */*");
-            Answer a = get(AllohaApi.searchUrl(token, query), h); // never logged: the url holds the token
-            if (a.code() == 200) found = AllohaApi.translations(a.body());
-            if (found.isEmpty() && !again.isEmpty()) {
-                a = get(AllohaApi.searchUrl(token, again), h);
-                if (a.code() == 200) found = AllohaApi.translations(a.body());
-            }
+        List<String[]> found;
+        if (token.isEmpty()) {
+            String body = players(query);
+            found = AllohaApi.listed(body);
+            if (found.isEmpty() && !again.isEmpty()) found = AllohaApi.listed(body = players(again));
+            if (!found.isEmpty()) rememberToken(p, body); // keep kinobox's token: the next film asks Alloha's own API
+        } else {
+            found = own(token, query);
+            if (found.isEmpty() && !again.isEmpty()) found = own(token, again);
         }
-        if (found.isEmpty()) Log.w(Main.TAG, "alloha: nothing for " + title + (token.isEmpty() ? " (no own token)" : ""));
+        if (found.isEmpty()) Log.w(Main.TAG, "alloha: nothing for " + title + (token.isEmpty() ? " (no own token)" : " (own token)"));
         return found;
     }
 
+    // The account token from a kinobox Alloha iframe saved to Settings → Alloha token (never logged): from then on Alloha
+    // searches its own API and does not ask kinobox.
+    private static void rememberToken(SharedPreferences p, String playersBody) {
+        if (p == null) return;
+        String t = AllohaApi.token(playersBody);
+        if (!t.isEmpty()) p.edit().putString(TOKEN_KEY, t).apply();
+    }
+
+    private static List<String[]> own(String token, String query) throws IOException {
+        Map<String, String> h = browser("cross-site", "empty", "cors");
+        h.put("Accept", "application/json, text/plain, */*");
+        Answer a = get(AllohaApi.searchUrl(token, query), h); // never logged: the url holds the token
+        return a.code() == 200 ? AllohaApi.translations(a.body()) : new ArrayList<>();
+    }
+
     // kinobox's players list for a query ("" when it fails or refuses): Turbo asks it too.
+    // One at a time, so Turbo, asking right after Alloha, reads the kept answer instead of asking again.
+    private static final Object PLAYERS_LOCK = new Object(); // not the class's: remember() must not wait on the network
+
     static String players(String query) {
-        try {
-            Map<String, String> h = browser("cross-site", "empty", "cors");
-            h.put("Accept", "application/json, text/plain, */*");
-            h.put("Referer", PARENT + "/"); // any Referer will do; without one it answers 503 Offline
-            Answer a = get(AllohaApi.PLAYERS + query, h);
-            if (a.code() != 200) Log.w(Main.TAG, "players: HTTP " + a.code());
-            return a.code() == 200 ? a.body() : "";
-        } catch (IOException e) {
-            Log.w(Main.TAG, "players: " + e.getMessage());
-            return "";
+        synchronized (PLAYERS_LOCK) {
+            return askPlayers(query);
         }
+    }
+
+    private static String askPlayers(String query) {
+        return AllohaApi.players(query, AllohaApi.KEPT, url -> {
+            try {
+                Map<String, String> h = browser("cross-site", "empty", "cors");
+                h.put("Accept", "*/*");
+                h.put("Origin", PARENT); // kinobox's page on kinohub sends these two
+                h.put("Referer", PARENT + "/");
+                Answer a = get(url, h);
+                if (a.code() != 200) Log.w(Main.TAG, "players: HTTP " + a.code());
+                return a.code() == 200 ? a.body() : "";
+            } catch (IOException e) {
+                Log.w(Main.TAG, "players: " + e.getMessage());
+                return "";
+            }
+        });
     }
 
     // The row's link: the episode signed once and handed to the app's own proxy, which signs each segment as it asks

@@ -180,6 +180,28 @@ final class TurboRows {
         return next.toString();
     }
 
+    // The user's fields filled from a kinobox Turbo iframe (https://<domain>/embed/<id>/...): [domain, id], null when it
+    // is not that shape. The host is kept whole (92d73433.obrut.show), which ownEmbed takes as it is.
+    static String[] ownParts(String embed) {
+        if (embed == null) return null;
+        Matcher m = Pattern.compile("^https://([^/]+\\.obrut\\.show)/embed/([^/]+)/").matcher(embed);
+        return m.find() ? new String[]{m.group(1), m.group(2)} : null;
+    }
+
+    // The user's own obrut link (Settings → Turbo domain, Turbo id): obrut opens a title by its Kinopoisk or IMDb id
+    // itself (/embed/<id>/kinopoisk/6712328 is the same Clayface page as /embed/<id>/content/1gDO4ETM; checked
+    // 2026-12-03, an unknown id answers 404), so no catalog id is needed. A bare subdomain gets .obrut.show; "" when a
+    // setting or both title ids are missing.
+    static String ownEmbed(String domain, String id, int kp, String imdb) {
+        String d = domain == null ? "" : domain.trim().replaceFirst("^https?://", "").replaceAll("/.*", "");
+        String i = id == null ? "" : id.trim();
+        String tt = imdb == null ? "" : imdb.trim();
+        if (d.isEmpty() || i.isEmpty()) return "";
+        if (!d.contains(".")) d += ".obrut.show";
+        if (kp > 0) return "https://" + d + "/embed/" + i + "/kinopoisk/" + kp;
+        return tt.matches("tt\\d+") ? "https://" + d + "/embed/" + i + "/imdb/" + tt : "";
+    }
+
     // The embed url comes from a third-party API: https on obrut only.
     static boolean trusted(String url) {
         try {
