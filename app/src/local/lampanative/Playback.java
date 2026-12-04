@@ -173,6 +173,11 @@ final class Playback extends Main.Part {
         Intent i = new Intent(Intent.ACTION_VIEW);
         // a magnet (TorBox's list with no key) has no type: DDD's magnet filter takes it only so
         if (url.startsWith("magnet:")) i.setData(Uri.parse(url)); else i.setDataAndType(Uri.parse(url), "video/*");
+        String[] at = url.startsWith("magnet:") ? TorBoxRows.magnetStart(url) : null;
+        if (at != null) { // DDD's torrent://<hash>/<file>/<name> (TorrentLogic.buildUri): the episode, not the pack's first file
+            i.putExtra("top.rootu.dddplayer.start_uri", new Uri.Builder().scheme("torrent").authority(at[0])
+                .appendPath(at[1]).appendPath(at[2]).build().toString());
+        }
         i.setPackage(DDD);
         if (!headers.isEmpty()) {
             ArrayList<String> h = new ArrayList<>(headers.size() * 2);

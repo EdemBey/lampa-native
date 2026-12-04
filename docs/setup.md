@@ -4,8 +4,9 @@
 
 - An Android TV device with Android 9 or later (a Fire TV on Fire OS 8, such as the 2023 Fire TV Stick 4K, a Chromecast with Google TV, …) and
   [adb](https://developer.android.com/tools/adb) on a computer, with ADB debugging on in the TV's developer options.
-- [DDD player](https://github.com/usmanec/dddplayer/releases) on the TV.
-- Optional: a [TorBox](https://torbox.app) account (paid) for torrents, and a [CUB](https://cub.red) account (Lampa's
+- [DDD Player Plus](https://github.com/EdemBey/dddplayer/releases) 1.11.0 or later on the TV: required, it plays
+  everything. Torrents without a TorBox key stream in its built-in torrent engine.
+- Optional: a [TorBox](https://torbox.app) account (paid) for cached torrents, and a [CUB](https://cub.red) account (Lampa's
   sync: history, My list, marks, grades shared with Lampa).
 
 ## Setup

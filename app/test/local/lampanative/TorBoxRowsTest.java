@@ -28,6 +28,13 @@ class TorBoxRowsTest {
             + "&tr=http%3A%2F%2Ftracker.opentrackr.org%3A1337%2Fannounce") : "no file, no name: as TorBox's createtorrent sent it";
     }
 
+    void testMagnetStart() {
+        String[] at = TorBoxRows.magnetStart(TorBoxRows.magnet(A, 4, "Dune S01E05.mkv"));
+        assert at != null && at[0].equals(A) && at[1].equals("4") && at[2].equals("Dune S01E05.mkv") : java.util.Arrays.toString(at);
+        assert TorBoxRows.magnetStart(TorBoxRows.magnet(A, -1, "Dune.mkv")) == null : "no file index: DDD starts at its first";
+        assert TorBoxRows.magnetStart(TorBoxRows.magnet(A, 2, "")) == null : "no name: no address DDD would match";
+    }
+
     void testHashFromResolveAndBinge() throws Exception {
         JSONArray s = streams();
         assert TorBoxRows.hashOf(s.getJSONObject(0)).equals(A) : "the resolve URL's, lower-cased";

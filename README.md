@@ -5,6 +5,10 @@ TMDB, pick a release from TorBox or one of the online sources Lampa's plugins us
 [DDD player](https://github.com/usmanec/dddplayer). Built for a Fire TV Stick 4K (Android 11, 1.7 GB RAM), so it
 uses as little memory and CPU as it can: plain Java views, no Gradle, and only two small libraries (okhttp and okio).
 
+> **Required: [DDD Player Plus](https://github.com/EdemBey/dddplayer/releases) 1.11.0 or later.** LampaX has no
+> player of its own: every film and episode, from any source, plays in DDD. Install it on the TV before LampaX.
+> Torrents without a TorBox key need 1.11.0 or later: its built-in torrent engine plays the magnet LampaX hands it.
+
 <p>
   <img src="docs/home.jpg" width="98%" alt="Home: the featured title over its backdrop and the Continue browsing row">
 </p>
@@ -29,7 +33,8 @@ Measured on the stick (the same 39 remote presses; details in [docs/measurements
   popular on the streaming services, TMDB's rows; Search, Coming up and Settings at the top.
 - **Film and series pages**: TMDB, IMDb, Kinopoisk, Rotten Tomatoes, Metacritic and Letterboxd scores, cast,
   trailer, seasons and episodes with watch marks, every episode's IMDb rating on one grid, More like this.
-- **Sources**: TorBox's cached releases from a Torrentio-style addon, filtered by audio language; and online sources
+- **Sources**: releases from Torrentio, filtered by audio language: through TorBox with your key, or with no key as
+  a torrent DDD streams itself; and online sources
   (Alloha, Kodik, HDrezka, Collaps, Filmix, FanCDN, FanSerials and more, picked per title like Lampa's balancers). ▶ Play picks the biggest
   cached release in your languages.
 - **Plays in DDD player** with the resume point, kept in sync with Lampa through a CUB account (history, My list,

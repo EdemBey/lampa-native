@@ -188,6 +188,21 @@ final class TorBoxRows {
             + "&tr=" + Url.enc("http://tracker.opentrackr.org:1337/announce") + (fileIdx >= 0 ? "&so=" + fileIdx : "");
     }
 
+    // magnet()'s release, file index and name back, for DDD's start_uri: DDD 1.11 opens a magnet as a playlist of its
+    // video files from the first and ignores so=; this names the episode's. null: no so= or no dn.
+    static String[] magnetStart(String magnet) {
+        String hash = "", idx = "", name = "";
+        for (String p : magnet.substring(magnet.indexOf('?') + 1).split("&")) {
+            int eq = p.indexOf('=');
+            if (eq < 0) continue;
+            String k = p.substring(0, eq), v = Url.dec(p.substring(eq + 1));
+            if (k.equals("xt")) hash = v.substring(v.lastIndexOf(':') + 1).toLowerCase(Locale.ROOT);
+            else if (k.equals("so")) idx = v;
+            else if (k.equals("dn")) name = v;
+        }
+        return hash.isEmpty() || idx.isEmpty() || name.isEmpty() ? null : new String[] {hash, idx, name};
+    }
+
     // The plugin's Utils.btihFromMagnetOrFields: the hash field (hex or base32), else the magnet's btih. "" when none.
     static String btih(JSONObject o) {
         for (String f : new String[] {"InfoHash", "infoHash", "Hash", "hash"}) {
