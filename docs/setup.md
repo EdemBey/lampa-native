@@ -34,12 +34,17 @@
 
 ## DDD player
 
-The app hands the film to `top.rootu.dddplayer` with the resume point and gets the position back when you leave the
+The app hands the film to DDD Player Plus (`io.github.edembey.dddplayer`, 1.12.1 and later) or DDD (`top.rootu.dddplayer`)
+with the resume point and gets the position back when you leave the
 player. A [fork](https://github.com/fedossayenko/dddplayer/tree/feat/audio-lang-extra) adds what the app sends
 on top: the audio language and tracks you picked last time, skip intro/recap/credits, a next-episode card, the
 position every 30 seconds (so a power cut loses nothing), Ask about this moment on the paused screen, and Kids mode's time left (`stop_after_ms`: it closes by itself
 when that has played). Stock DDD ignores those and plays all the same: Kids mode then counts when the player closes (with
 pauses, when it can't tell them apart), and the limit shows only there.
+With other video players installed (Vimu, VLC…), Play asks which one plays (Choose player, with the apps' icons);
+Set as default (the switch at its top) keeps the pick, and Settings → Player → Reset default player forgets it. Another player gets the
+link alone (no resume, qualities, skips or position back); picking it says so and, when DDD Player Plus isn't installed,
+offers to download its latest release from GitHub and install it.
 
 ## What the app talks to
 

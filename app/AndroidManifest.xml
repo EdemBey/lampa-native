@@ -25,6 +25,21 @@
     <uses-feature android:name="android.software.leanback" android:required="false" />
     <uses-feature android:name="android.hardware.microphone" android:required="false" /> <!-- voice: the remote's -->
 
+    <!-- The players Playback offers (Android 11 hides other apps from targetSdk 30 without this): every app that opens a
+         video or a magnet, and DDD Player Plus and DDD by name. -->
+    <queries>
+        <intent>
+            <action android:name="android.intent.action.VIEW" />
+            <data android:mimeType="video/*" />
+        </intent>
+        <intent>
+            <action android:name="android.intent.action.VIEW" />
+            <data android:scheme="magnet" />
+        </intent>
+        <package android:name="io.github.edembey.dddplayer" />
+        <package android:name="top.rootu.dddplayer" />
+    </queries>
+
     <application
         android:label="LampaX"
         android:icon="@drawable/icon"

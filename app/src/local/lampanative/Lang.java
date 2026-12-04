@@ -177,6 +177,7 @@ final class Lang {
         "Flake type", "Тип снежинок", // snow flake_name
         "Flakes", "Снежинки", // snow style_flakes
         "For example: nxjekeb57385b", "Например: nxjekeb57385b", // online_mod online_mod_filmix_param_placeholder
+        "For full functions, play it in DDD Player Plus.", "Для полного функционала смотрите в DDD Player Plus.", // the owner's text
         "Forget the picked title", "Сбросить выбранный тайтл", // online_mod online_mod_variants_reset
         "Free", "Бесплатно", // lampa extensions_price_free
         "French", "Французский", // lampa filter_lang_fr
@@ -209,6 +210,7 @@ final class Lang {
         "In detail", "Подробно", // lampa full_detail
         "Indonesian", "Индонезийский", // lampa filter_lang_id
         "Information", "Информация", // lampa menu_about
+        "Install DDD Player Plus", "Установить DDD Player Plus", // the owner's text
         "Interesting", "Смотрибельно", // lampa reactions_think
         "Interface", "Интерфейс", // lampa settings_main_interface
         "Irish", "Ирландский", // lampa filter_lang_ga
@@ -313,6 +315,7 @@ final class Lang {
         "Reload all", "Обновить все", // online_mod online_mod_variants_retry_all
         "Remove from history", "Удалить из истории", // lampa fav_remove_title
         "Render mode", "Режим отрисовки", // garland mode_name
+        "Reset default player", "Сбросить плеер по умолчанию", // the owner's text
         "Reset filter", "Сбросить фильтр", // lampa torrent_parser_reset
         "Reset filters", "Сбросить фильтры", // torbox-lampa-plugin torbox_filter_reset
         "Reset timecode", "Сбросить тайм-код", // lampa time_reset
@@ -331,6 +334,7 @@ final class Lang {
         "Seeders (desc)", "По сидам (убыв.)", // torbox-lampa-plugin torbox_sort_seeders_desc
         "Serbian", "Сербский", // lampa filter_lang_sr
         "Series", "Сериалы", // lampa menu_tv
+        "Set as default", "Установить по умолчанию", // the owner's text
         "Settings", "Настройки", // lampa title_settings
         "Settle grain size", "Размер снега на карточках", // snow pile_size_name
         "Settle on cards", "Оседание на карточках", // snow settle_name

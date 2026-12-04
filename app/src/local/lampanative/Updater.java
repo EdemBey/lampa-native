@@ -169,6 +169,24 @@ final class Updater extends Main.Part {
         else redraw(); // the rows drawn again meanwhile
     }
 
+    // Playback's "Install DDD Player Plus": its latest release from GitHub, downloaded, checked and handed to the installer
+    // the way an update of ours is (Fire TV asks to install it).
+    void installPlayer() {
+        if (!m.getPackageManager().canRequestPackageInstalls()) {
+            allow();
+            return;
+        }
+        Toast.makeText(m, Lang.t("Install DDD Player Plus") + "…", Toast.LENGTH_SHORT).show();
+        m.load(null, "player", () -> {
+            Net.Answer a = Net.send(Net.open(Update.api(Update.PLAYER_REPO), 15000), null, null);
+            if (a.code() != 200) throw new Net.Status(a.code());
+            Update.Release r = Update.player(a.body());
+            return r == null ? "No DDD Player Plus release to download." : fetch(r, null);
+        }, problem -> {
+            if (problem != null && !m.stopped) Toast.makeText(m, problem, Toast.LENGTH_LONG).show();
+        }, () -> Toast.makeText(m, "Couldn't download DDD Player Plus. Try again later.", Toast.LENGTH_LONG).show());
+    }
+
     // Android's screen for letting this app install apps. Fire OS may have none, or leave this app off its list: the
     // Toast says where the switch is either way.
     private void allow() {
@@ -192,10 +210,12 @@ final class Updater extends Main.Part {
             }
             PackageInfo p = m.getPackageManager().getPackageArchiveInfo(apk.getPath(), PackageManager.GET_SIGNING_CERTIFICATES);
             if (p == null) return "Couldn't read the download, so it wasn't installed.";
-            String why = Update.refusal(p.packageName, p.getLongVersionCode(), certs(p), m.getPackageName(), o.code(), o.certs());
+            // o null: DDD Player Plus (installPlayer); Android checks its signature against one installed itself
+            String why = o == null ? (DddExtras.PLUS.equals(p.packageName) ? null : "That isn't DDD Player Plus, so it wasn't installed.")
+                : Update.refusal(p.packageName, p.getLongVersionCode(), certs(p), m.getPackageName(), o.code(), o.certs());
             if (why != null) return why;
             if (m.stopped || m.isDestroyed()) return null; // a film plays, or Home: Android lets no one ask from there
-            commit(apk, r.size());
+            commit(apk, r.size(), p.packageName);
             return null;
         } catch (IOException e) {
             Log.w(TAG, "update", e);
@@ -208,12 +228,12 @@ final class Updater extends Main.Part {
     }
 
     // The APK copied into an install session; Android answers Status below.
-    private void commit(File apk, long size) throws IOException {
+    private void commit(File apk, long size, String pkg) throws IOException {
         PackageInstaller installer = m.getPackageManager().getPackageInstaller();
         // one left unanswered (Home pressed on Android's question, the process ended) keeps its copy of the APK for days
         for (PackageInstaller.SessionInfo left : installer.getMySessions()) installer.abandonSession(left.getSessionId());
         PackageInstaller.SessionParams params = new PackageInstaller.SessionParams(PackageInstaller.SessionParams.MODE_FULL_INSTALL);
-        params.setAppPackageName(m.getPackageName());
+        params.setAppPackageName(pkg);
         params.setSize(size);
         int id = installer.createSession(params);
         try (PackageInstaller.Session session = installer.openSession(id)) {
@@ -223,7 +243,7 @@ final class Updater extends Main.Part {
             }
             // explicit (our class) and mutable (the installer adds the status to it; on Android 11 all are, the bit is
             // Android 12's)
-            session.commit(PendingIntent.getBroadcast(m, 0, new Intent(m, Status.class),
+            session.commit(PendingIntent.getBroadcast(m, 0, new Intent(m, Status.class).putExtra("player", !pkg.equals(m.getPackageName())),
                 (Build.VERSION.SDK_INT >= 31 ? PendingIntent.FLAG_MUTABLE : 0) | PendingIntent.FLAG_UPDATE_CURRENT).getIntentSender());
         } catch (IOException | RuntimeException e) {
             installer.abandonSession(id);
@@ -249,7 +269,7 @@ final class Updater extends Main.Part {
                     say = "This TV can't ask to install the update. Use adb (README, Updating).";
                 }
             } else if (status == PackageInstaller.STATUS_SUCCESS) { // in the updated app: Android closed this one
-                say = "LampaX is updated. Open it again.";
+                say = i.getBooleanExtra("player", false) ? "DDD Player Plus is installed." : "LampaX is updated. Open it again.";
             } else {
                 say = Update.failed(status, i.getStringExtra(PackageInstaller.EXTRA_STATUS_MESSAGE));
             }

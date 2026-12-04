@@ -8,6 +8,13 @@ class DddExtrasTest {
         return new Online.Track(l, u);
     }
 
+    void testPlayersDddFirstThenTheOthersOnce() {
+        assert DddExtras.players(List.of("vimu", DddExtras.DDD, "vlc", "vimu", DddExtras.PLUS))
+            .equals(List.of(DddExtras.PLUS, DddExtras.DDD, "vimu", "vlc"));
+        assert DddExtras.players(List.of()).isEmpty();
+        assert DddExtras.ddd(DddExtras.PLUS) && DddExtras.ddd(DddExtras.DDD) && !DddExtras.ddd("vimu");
+    }
+
     void testListOfTwoQualities() {
         String j = DddExtras.qualityJson(List.of(t("1080p", "https://a/1"), t("720p", "//a/2")), "https://a/1");
         String plain = j.replace("\\/", "/"); // Android's org.json escapes slashes, the host's doesn't

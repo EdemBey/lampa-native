@@ -8,6 +8,9 @@ uses as little memory and CPU as it can: plain Java views, no Gradle, and only t
 > **Required: [DDD Player Plus](https://github.com/EdemBey/dddplayer/releases) 1.11.0 or later.** LampaX has no
 > player of its own: every film and episode, from any source, plays in DDD. Install it on the TV before LampaX.
 > Torrents without a TorBox key need 1.11.0 or later: its built-in torrent engine plays the magnet LampaX hands it.
+> DDD Player Plus 1.12.1 and later has its own package, `io.github.edembey.dddplayer`; LampaX finds it or the older
+> `top.rootu.dddplayer`. With other players installed it asks which one plays; another player gets the link alone, and
+> LampaX offers to install DDD Player Plus from there.
 
 <p>
   <img src="docs/home.jpg" width="98%" alt="Home: the featured title over its backdrop and the Continue browsing row">

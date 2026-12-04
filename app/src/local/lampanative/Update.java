@@ -68,7 +68,20 @@ final class Update {
         return own != null || !cronet ? own : pick(json, false);
     }
 
+    // DDD Player Plus's releases (Playback offers it when another player is picked); its APK: app-release.apk, 50 MB
+    static final String PLAYER_REPO = "EdemBey/dddplayer";
+    static final long PLAYER_MAX_BYTES = 150 << 20;
+
+    // The player's latest release: its first APK with a digest, size and GitHub address; null: none
+    static Release player(String json) {
+        return pick(json, n -> n.endsWith(".apk"), PLAYER_MAX_BYTES);
+    }
+
     private static Release pick(String json, boolean cronet) {
+        return pick(json, n -> n.matches("lampa-native-.*\\.apk") && n.endsWith("-cronet.apk") == cronet, MAX_BYTES);
+    }
+
+    private static Release pick(String json, java.util.function.Predicate<String> named, long max) {
         try {
             JSONObject o = new JSONObject(json);
             String tag = o.getString("tag_name");
@@ -81,8 +94,7 @@ final class Update {
                 String url = a.getString("browser_download_url");
                 long size = a.getLong("size");
                 String name = a.getString("name");
-                if (name.matches("lampa-native-.*\\.apk") && name.endsWith("-cronet.apk") == cronet && digest.matches("sha256:[0-9a-f]{64}")
-                    && size > 0 && size <= MAX_BYTES && github(url)) {
+                if (named.test(name) && digest.matches("sha256:[0-9a-f]{64}") && size > 0 && size <= max && github(url)) {
                     return new Release(tag, notes(body), body.contains("setup.sh"), size, url, digest.substring(7));
                 }
             }

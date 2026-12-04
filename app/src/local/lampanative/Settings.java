@@ -67,7 +67,7 @@ final class Settings extends Main.Part {
     // Back goes up one level, then closes. at: a row (its folder opens, focused on it) or a folder (the list, on it).
     static final String[][] FOLDERS = {
         {"Interface", "Interface language", "Drawing", "Appearance", "Snow", "Garland", "Stats overlay"},
-        {"Player", "Play picks", "Audio languages"},
+        {"Player", "Play picks", "Reset default player", "Audio languages"},
         {"Sources", "HDrezka", "Mirror for HDrezka", "Cookie for HDrezka", "Show Premium voices", "Fix video stream for HDrezka",
             "Proxy video stream (Ukr)", "Proxy server for HDrezka (Ukr)", "Prefer stream over HTTP", "Prefer MP4 stream",
             "Cookie for FanSerials", "Fill cookie for FanSerials", "Filmix", "Alloha token", "Turbo domain", "Turbo id", "TorBox", "TorBox key", "Torrent parsers", "Worker"},
@@ -325,6 +325,12 @@ final class Settings extends Main.Part {
             + "starts the biggest release TorBox has cached in your audio languages. Ask each time: the sources list.", v -> {
                 m.settings().edit().putBoolean("picks", !m.picks()).apply();
                 ((TextView) ((LinearLayout) v).getChildAt(1)).setText(m.picks() ? "Best cached" : "Ask each time");
+            });
+        String player = m.settings().getString("player", ""); // Playback's Choose player → Set as default
+        setting(list, help, "Reset default player", player.isEmpty() ? "Not set" : Playback.label(m.getPackageManager(), player),
+            "The player set as default in Choose player. OK forgets it: Choose player asks each time again.", v -> {
+                m.settings().edit().remove("player").apply();
+                ((TextView) ((LinearLayout) v).getChildAt(1)).setText(Lang.t("Not set"));
             });
         setting(list, help, "Audio languages", m.shownLangs().replace("all languages", "All"), "Sources in these "
             + "languages first. OK picks them.", v -> {

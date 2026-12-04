@@ -48,6 +48,16 @@ class UpdateTest {
         assert Update.parse(api("v0.2.1", late, "lampa-native-v0.2.1.apk", "sha256:" + SHA, URL)).setup() : "however far down";
     }
 
+    // DDD Player Plus's release (v1.12.1: app-release.apk, 50 MB, over our own APK's limit); no digest: none
+    void testPlayerRelease() {
+        String url = "https://github.com/EdemBey/dddplayer/releases/download/v1.12.1/app-release.apk";
+        String json = api("v1.12.1", null, "app-release.apk", "sha256:" + SHA, url).replace("168475", "49885617");
+        Update.Release r = Update.player(json);
+        assert r != null && r.url().equals(url) && r.size() == 49885617 && r.sha256().equals(SHA) : r;
+        assert Update.parse(json) == null : "not ours";
+        assert Update.player(api("v1.12.1", null, "app-release.apk", null, url)) == null;
+    }
+
     void testApi() {
         assert Update.api("me/lampa-native").equals("https://api.github.com/repos/me/lampa-native/releases/latest");
     }

@@ -16,6 +16,22 @@ import org.json.JSONTokener;
 final class DddExtras {
     private DddExtras() {}
 
+    // The players' packages: DDD Player Plus (the owner's fork, its own package since v1.12.1, 4PDA's rule for forks),
+    // then DDD. Both keep DDD's Intent API (its extras' names, top.rootu.dddplayer.start_uri) and class names.
+    static final String PLUS = "io.github.edembey.dddplayer", DDD = "top.rootu.dddplayer";
+
+    static boolean ddd(String pkg) {
+        return PLUS.equals(pkg) || DDD.equals(pkg);
+    }
+
+    // Every app that opens the video (found: Android's order, an app once per activity), Plus and DDD first.
+    static List<String> players(List<String> found) {
+        List<String> out = new ArrayList<>();
+        for (String p : new String[] {PLUS, DDD}) if (found.contains(p)) out.add(p);
+        for (String p : found) if (!out.contains(p)) out.add(p);
+        return out;
+    }
+
     static final String QUALITY = "X-DDD-Quality";
 
     // [{"name","url"}] of the usable (http) links once each, "Auto" first when the link played is none of them (DDD

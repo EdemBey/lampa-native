@@ -3,17 +3,23 @@ package local.lampanative;
 import static local.lampanative.Net.*;
 
 import android.app.Activity;
+import android.app.AlertDialog;
 import android.app.PendingIntent;
 import android.content.ActivityNotFoundException;
 import android.content.ComponentName;
 import android.content.Context;
 import android.content.Intent;
 import android.content.SharedPreferences;
+import android.content.pm.PackageManager;
+import android.content.pm.ResolveInfo;
 import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
 import android.util.Log;
 import android.view.View;
+import android.widget.ImageView;
+import android.widget.LinearLayout;
+import android.widget.TextView;
 import android.widget.Toast;
 import java.io.FileNotFoundException;
 import java.nio.charset.StandardCharsets;
@@ -23,6 +29,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.concurrent.FutureTask;
 import java.util.concurrent.TimeUnit;
+import java.util.function.Consumer;
 
 /**
  * Playback: OK on a source asks the worker for TorBox's link (with the skip times and the season's stills), hands it to DDD, and
@@ -35,8 +42,6 @@ final class Playback extends Main.Part {
     }
 
     static final int PLAY = 1;
-
-    static final String DDD = "top.rootu.dddplayer";
 
     // Timeline.Last's hash for an online play: "online:" + the balancer's name, its name field the voice ("" the film's own).
     static final String ONLINE = "online:";
@@ -170,6 +175,85 @@ final class Playback extends Main.Part {
                              String[] stills, String[] overviews, Map<String, String> skips, String film,
                              Map<String, String> headers, List<Online.Track> subs, String thumbnail,
                              List<List<Online.Track>> itemSubs) {
+        Consumer<String> start = pkg -> startPlayer(pkg, url, title, audio, p, titles, stills, overviews, skips, film,
+            headers, subs, thumbnail, itemSubs);
+        PackageManager pm = m.getPackageManager();
+        // every app that opens this link, as startPlayer hands it (a magnet: the torrent players only)
+        Intent probe = new Intent(Intent.ACTION_VIEW);
+        if (url.startsWith("magnet:")) probe.setData(Uri.parse(url)); else probe.setDataAndType(Uri.parse(url), "video/*");
+        List<String> found = new ArrayList<>();
+        for (ResolveInfo r : pm.queryIntentActivities(probe, 0)) found.add(r.activityInfo.packageName);
+        List<String> players = DddExtras.players(found);
+        String chosen = m.settings().getString("player", ""); // Set as default (Settings → Player clears it)
+        if (players.contains(chosen)) {
+            start.accept(chosen);
+            return;
+        }
+        if (players.size() == 1 && DddExtras.ddd(players.get(0))) {
+            start.accept(players.get(0));
+            return;
+        }
+        if (players.size() <= 1) { // none, or one that isn't DDD
+            notDdd(players.isEmpty() ? null : players.get(0), players, start);
+            return;
+        }
+        choose(players, start);
+    }
+
+    // The owner's ask: every player installed, with its icon, the user picks; Set as default keeps the pick. DDD's extras
+    // (resume, qualities, skips, the position back) work in DDD only, so picking another says so first. Back plays nothing.
+    private void choose(List<String> players, Consumer<String> start) {
+        PackageManager pm = m.getPackageManager();
+        LinearLayout list = m.ux.sheet(Lang.t("Choose player"), null, null);
+        boolean[] keep = {false};
+        // first: the switch, then the players; on, the one picked plays from now on without asking
+        list.addView(m.ux.sheetRow(Lang.t("Set as default"), null, Lang.t("Off"), v -> {
+            keep[0] = !keep[0];
+            ((TextView) ((LinearLayout) v).getChildAt(1)).setText(Lang.t(keep[0] ? "On" : "Off"));
+        }));
+        for (String pkg : players) {
+            LinearLayout row = m.ux.sheetRow(label(pm, pkg), null, "", v -> {
+                if (keep[0]) m.settings().edit().putString("player", pkg).apply();
+                m.closeOverlay();
+                if (DddExtras.ddd(pkg)) start.accept(pkg); else notDdd(pkg, players, start);
+            });
+            ImageView icon = new ImageView(m);
+            try {
+                icon.setImageDrawable(pm.getApplicationIcon(pkg));
+            } catch (PackageManager.NameNotFoundException e) {
+                // gone meanwhile: the name alone
+            }
+            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(m.dp(32), m.dp(32));
+            lp.setMarginEnd(m.dp(12));
+            row.addView(icon, 0, lp);
+            list.addView(row);
+        }
+        list.getChildAt(1).requestFocus(); // the first player
+    }
+
+    // Another player picked (pkg; null: none installed): it plays with the link alone. DDD Player Plus can be
+    // installed from here when it isn't (its latest release from GitHub, Updater).
+    private void notDdd(String pkg, List<String> players, Consumer<String> start) {
+        AlertDialog.Builder b = new AlertDialog.Builder(m).setMessage(Lang.t("For full functions, play it in DDD Player Plus."));
+        if (pkg != null) b.setTitle(label(m.getPackageManager(), pkg)).setPositiveButton(Lang.t("Play"), (d, w) -> start.accept(pkg));
+        if (!players.contains(DddExtras.PLUS)) b.setNeutralButton(Lang.t("Install DDD Player Plus"), (d, w) -> m.updater.installPlayer());
+        b.show();
+    }
+
+    // The app's name as its launcher shows it (its package when Android hides it)
+    static CharSequence label(PackageManager pm, String pkg) {
+        try {
+            return pm.getApplicationLabel(pm.getApplicationInfo(pkg, 0));
+        } catch (PackageManager.NameNotFoundException e) {
+            return pkg;
+        }
+    }
+
+    // pkg: the player's package (DddExtras.players)
+    private void startPlayer(String pkg, String url, String title, String audio, Timeline.Playing p, String[] titles,
+                             String[] stills, String[] overviews, Map<String, String> skips, String film,
+                             Map<String, String> headers, List<Online.Track> subs, String thumbnail,
+                             List<List<Online.Track>> itemSubs) {
         Intent i = new Intent(Intent.ACTION_VIEW);
         // a magnet (TorBox's list with no key) has no type: DDD's magnet filter takes it only so
         if (url.startsWith("magnet:")) i.setData(Uri.parse(url)); else i.setDataAndType(Uri.parse(url), "video/*");
@@ -178,7 +262,7 @@ final class Playback extends Main.Part {
             i.putExtra("top.rootu.dddplayer.start_uri", new Uri.Builder().scheme("torrent").authority(at[0])
                 .appendPath(at[1]).appendPath(at[2]).build().toString());
         }
-        i.setPackage(DDD);
+        i.setPackage(pkg);
         if (!headers.isEmpty()) {
             ArrayList<String> h = new ArrayList<>(headers.size() * 2);
             headers.forEach((k, v) -> {
@@ -240,10 +324,10 @@ final class Playback extends Main.Part {
         i.putExtra("return_progress", true); // our DDD fork: the position while it plays too (Progress)
         // our DDD fork: the playing time left today, then it closes with end_by "limit"
         if (m.kids) i.putExtra("stop_after_ms", m.kidsScreen.left());
-        if (film != null && !m.homeServer.isEmpty()) { // our DDD fork: Ask about this moment
+        if (film != null && !m.homeServer.isEmpty() && DddExtras.ddd(pkg)) { // our DDD fork: Ask about this moment
             i.putExtra("ask_intent", askIntent(film));
             // its activity that alone carries Fire TV's can_accept_voice_input: the mic key comes to it, not Alexa
-            i.setComponent(new ComponentName(DDD, DDD + ".ui.PlayerAskActivity"));
+            i.setComponent(new ComponentName(pkg, DddExtras.DDD + ".ui.PlayerAskActivity")); // the class keeps DDD's name
         }
 
         m.playing = p;
@@ -265,7 +349,7 @@ final class Playback extends Main.Part {
             if (proxied) PlayService.stop(m);
             m.playing = null;
             m.getSharedPreferences("playing", Context.MODE_PRIVATE).edit().clear().apply(); // nothing is playing
-            Toast.makeText(m, "DDD player isn't installed.", Toast.LENGTH_LONG).show();
+            Toast.makeText(m, "The player isn't installed.", Toast.LENGTH_LONG).show();
         }
     }
 
