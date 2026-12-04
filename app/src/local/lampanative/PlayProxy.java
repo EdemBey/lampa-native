@@ -36,6 +36,9 @@ final class PlayProxy {
     private static final int HEAD_MS = 5000; // the whole request head, not per byte: a slow client holds no thread
     private static final int CONNECTIONS = 32; // the player needs 2-4
     private static final String HLS = "application/vnd.apple.mpegurl";
+    // alloha.mjs /play.m3u8: the .m3u8 is what tells the player it is HLS. DDD's quality switch reloads the item with
+    // the new address and no type, so ExoPlayer guesses it from the path; a bare /hls was opened as a file and failed.
+    private static final String PLAYLIST = "/play.m3u8";
     private static final String TEXT = "text/plain; charset=utf-8";
     private static final String BYTES = "application/octet-stream";
 
@@ -104,7 +107,7 @@ final class PlayProxy {
     static String hls(String key, String quality, String audio) {
         String base = PlayProxy.base;
         if (base == null) return null;
-        return base + "/hls?k=" + HlsRewrite.encode(key) + "&q=" + HlsRewrite.encode(quality == null ? "" : quality)
+        return base + PLAYLIST + "?k=" + HlsRewrite.encode(key) + "&q=" + HlsRewrite.encode(quality == null ? "" : quality)
             + (audio == null || audio.isEmpty() ? "" : "&a=" + HlsRewrite.encode(audio));
     }
 
@@ -169,10 +172,10 @@ final class PlayProxy {
             String target = request.target();
             String path = target.substring(0, target.indexOf('?') < 0 ? target.length() : target.indexOf('?'));
             Map<String, String> query = query(target);
-            if ("/hls".equals(path) || "/seg".equals(path)) {
+            if (PLAYLIST.equals(path) || "/seg".equals(path)) {
                 if (!"GET".equals(request.method())) {
                     reply(out, 405, TEXT, Map.of("Allow", "GET"), "only GET".getBytes(StandardCharsets.UTF_8));
-                } else if ("/hls".equals(path)) {
+                } else if (PLAYLIST.equals(path)) {
                     playlist(out, query);
                 } else {
                     segment(out, query, request.headers().get("range"));
