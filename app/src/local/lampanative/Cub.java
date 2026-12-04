@@ -109,8 +109,8 @@ final class Cub {
     // The same for a date read already (Film.airs reads it once); null: no date yet.
     static String[] day(LocalDate d, LocalDate today) {
         if (d == null) return new String[] {"Later", "no date yet"};
-        String named = d.format(DateTimeFormatter.ofPattern("d MMM", Locale.ENGLISH));
-        String weekday = d.getDayOfWeek().getDisplayName(TextStyle.FULL, Locale.ENGLISH);
+        String named = d.format(DateTimeFormatter.ofPattern("d MMM", Lang.locale()));
+        String weekday = d.getDayOfWeek().getDisplayName(TextStyle.FULL, Lang.locale());
         if (!d.isAfter(today)) return new String[] {"Today", weekday.substring(0, 3) + " " + named};
         if (d.equals(today.plusDays(1))) return new String[] {"Tomorrow", weekday.substring(0, 3) + " " + named};
         return new String[] {weekday, named};
@@ -165,10 +165,10 @@ final class Cub {
         String time = at.format(DateTimeFormatter.ofPattern("HH:mm"));
         if (!d.isBefore(today)) return new String[] {"Today", time};
         if (d.equals(today.minusDays(1))) return new String[] {"Yesterday", time};
-        if (d.isAfter(today.minusDays(7))) return new String[] {"This week", d.getDayOfWeek().getDisplayName(TextStyle.FULL, Locale.ENGLISH)};
-        String month = d.getMonth().getDisplayName(TextStyle.FULL, Locale.ENGLISH);
+        if (d.isAfter(today.minusDays(7))) return new String[] {"This week", d.getDayOfWeek().getDisplayName(TextStyle.FULL, Lang.locale())};
+        String month = d.getMonth().getDisplayName(TextStyle.FULL, Lang.locale());
         return new String[] {d.getYear() == today.getYear() ? month : month + " " + d.getYear(),
-            d.format(DateTimeFormatter.ofPattern("d MMM", Locale.ENGLISH))};
+            d.format(DateTimeFormatter.ofPattern("d MMM", Lang.locale()))};
     }
 
     /** What's new (/mine's "news", newest first): when (ms), the film or series it opens, its head ("Foundation · S3 E6",
@@ -180,8 +180,8 @@ final class Cub {
         LocalDate d = at.toLocalDate();
         if (!d.isBefore(today)) return at.format(DateTimeFormatter.ofPattern("HH:mm"));
         if (d.equals(today.minusDays(1))) return "Yesterday";
-        if (d.isAfter(today.minusDays(7))) return d.getDayOfWeek().getDisplayName(TextStyle.FULL, Locale.ENGLISH);
-        return d.format(DateTimeFormatter.ofPattern("d MMM", Locale.ENGLISH));
+        if (d.isAfter(today.minusDays(7))) return d.getDayOfWeek().getDisplayName(TextStyle.FULL, Lang.locale());
+        return d.format(DateTimeFormatter.ofPattern("d MMM", Lang.locale()));
     }
 
     // The grade a poster shows, as Lampa tags its cards: GRADES' item; none for "not mine" or no grade.
@@ -440,11 +440,10 @@ final class Cub {
         return base + " Before " + dayOf(y.since()) + " a title counts on the day it was last played.";
     }
 
-    private static final DateTimeFormatter DAY_MONTH = DateTimeFormatter.ofPattern("d MMMM", Locale.ENGLISH);
 
     // The worker's local day (ms at its midnight, as UTC) as "4 October"
     private static String dayOf(long ms) {
-        return LocalDate.ofEpochDay(Math.floorDiv(ms, 86_400_000L)).format(DAY_MONTH);
+        return LocalDate.ofEpochDay(Math.floorDiv(ms, 86_400_000L)).format(DateTimeFormatter.ofPattern("d MMMM", Lang.locale()));
     }
 
     private static String count(int n, String one) {

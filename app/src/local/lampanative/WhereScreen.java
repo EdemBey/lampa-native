@@ -222,9 +222,9 @@ final class WhereScreen extends Main.Part {
         FrameLayout still = new FrameLayout(m);
         String img = detail != null && TmdbGuard.has(detail.still()) ? detail.still() : card.backdrop();
         still.addView(m.pix.picture(TmdbGuard.has(img) ? Main.TILE + img : null, pics, EM * m.dp), -1, -1);
-        if (!movie()) still.addView(badgeText("S" + season + " · E" + episode), corner(Gravity.TOP | Gravity.START));
+        if (!movie()) still.addView(badgeText(Lang.t("S") + season + " · " + Lang.t("E") + episode), corner(Gravity.TOP | Gravity.START));
         int minutes = movie() ? film.runtime() : detail != null ? detail.runtime() : 0;
-        if (minutes > 0) still.addView(badgeText(minutes + " min"), corner(Gravity.TOP | Gravity.END));
+        if (minutes > 0) still.addView(badgeText(minutes + " " + Lang.t("min")), corner(Gravity.TOP | Gravity.END));
         stillBar = new LinearLayout(m);
         ((LinearLayout) stillBar).setBackgroundColor(0x33ffffff);
         stillFill = new View(m);
@@ -353,7 +353,7 @@ final class WhereScreen extends Main.Part {
         ((LinearLayout.LayoutParams) stillRest.getLayoutParams()).weight = 100 - Math.min(pct, 100);
         stillBar.requestLayout();
         boolean on = at != null && at.time() > 0 && at.duration() > 0;
-        stopped.setText(on ? "Stopped at " + Kids.clock(at.time()) + " of " + Kids.clock(at.duration()) : "");
+        stopped.setText(on ? Lang.f("Stopped at {t} of {d}", "t", Kids.clock(at.time()), "d", Kids.clock(at.duration())) : ""); // online_mod_variants_stopped
         stopped.setVisibility(on ? View.VISIBLE : View.GONE);
     }
 
@@ -374,7 +374,7 @@ final class WhereScreen extends Main.Part {
         TextView t = m.ux.text("Where to watch", 24, Color.WHITE);
         t.setTypeface(Typeface.DEFAULT_BOLD);
         where.addView(t);
-        where.addView(m.ux.text("Sources: " + Online.all().size(), 13, 0x80ffffff));
+        where.addView(m.ux.text(Lang.t("Sources:") + " " + Online.all().size(), 13, 0x80ffffff));
         head.addView(where, new LinearLayout.LayoutParams(0, -2, 1));
         LinearLayout prog = new LinearLayout(m);
         prog.setOrientation(LinearLayout.VERTICAL);
@@ -475,7 +475,7 @@ final class WhereScreen extends Main.Part {
     }
 
     private void markTitle() {
-        if (mark != null) mark.setText(watched() ? "Mark as unwatched" : "Mark as watched");
+        if (mark != null) mark.setText(Lang.t(watched() ? "Mark as unwatched" : "Mark as watched"));
     }
 
     // The mark button (episode.emit('mark')): watched puts the point at 100 %, unwatched takes it back to the start, as History's
@@ -567,8 +567,8 @@ final class WhereScreen extends Main.Part {
         resume.setAlpha(g == null ? 0.7f : 1f);
         // «Continue from 12:34» when the episode's timeline has a time (the plugin's film has no timeline here), else the plain title
         Timeline.Point at = m.marks.get(Timeline.key(film, season, episode));
-        String from = g != null && !movie() && at != null && at.time() > 0 ? "Continue from " + Kids.clock(at.time()) : "Watch in your voice";
-        resumeTitle.setText(g != null ? from : s.st() == Where.State.LOADING ? "Looking for your voice…" : s.st() == Where.State.CHOOSE ? Where.PICK : "Your voice was not found");
+        String from = g != null && !movie() && at != null && at.time() > 0 ? Lang.t("Continue") + " " + Lang.t("from") + " " + Kids.clock(at.time()) : "Watch in your voice";
+        resumeTitle.setText(Lang.t(g != null ? from : s.st() == Where.State.LOADING ? "Looking for your voice…" : s.st() == Where.State.CHOOSE ? Where.PICK : "Your voice was not found"));
         List<String> line = new ArrayList<>();
         if (!l.name().isEmpty()) line.add(l.name());
         line.add(s.name);
@@ -680,7 +680,7 @@ final class WhereScreen extends Main.Part {
     }
 
     private String best(Src s) {
-        return s.badge().isEmpty() ? "" : "best " + s.badge();
+        return s.badge().isEmpty() ? "" : Lang.t("best") + " " + s.badge();
     }
 
     private String voice(OnlineList.Group g) {
@@ -707,20 +707,20 @@ final class WhereScreen extends Main.Part {
         switch (st) {
             case LOADING -> s.head.sub.setText("Searching…");
             case ERROR -> {
-                s.head.sub.setText(s.message);
+                s.head.sub.setText(Lang.t(s.message));
                 s.head.right.addView(chip("Error", "error"));
             }
             case CHOOSE -> {
-                s.head.sub.setText(Where.CHOOSE_SUB);
+                s.head.sub.setText(Lang.t(Where.CHOOSE_SUB));
                 s.head.right.addView(chip(Where.PICK, "choose"));
             }
             case EMPTY -> {
-                s.head.sub.setText(movie() ? "The source has no such film" : "The source has no such episode");
+                s.head.sub.setText(Lang.t(movie() ? "The source has no such film" : "The source has no such episode"));
                 s.head.right.addView(chip(movie() ? "No film" : "No episode", ""));
             }
             case OK -> {
                 if (!s.badge().isEmpty()) s.head.right.addView(chip(s.badge(), s.badge()), chipGap());
-                s.head.right.addView(chip("voices: " + s.groups.size(), ""), chipGap());
+                s.head.right.addView(chip(Lang.t("voices: ") + s.groups.size(), ""), chipGap());
                 LinearLayout line = null;
                 for (int i = 0; i < s.groups.size(); i++) {
                     if (i % 3 == 0) {
@@ -814,7 +814,7 @@ final class WhereScreen extends Main.Part {
             if (!s.groups.contains(g)) return;
             s.head.right.removeAllViews();
             if (!s.badge().isEmpty()) s.head.right.addView(chip(s.badge(), s.badge()), chipGap());
-            s.head.right.addView(chip("voices: " + s.groups.size(), ""), chipGap());
+            s.head.right.addView(chip(Lang.t("voices: ") + s.groups.size(), ""), chipGap());
             summary();
         };
         if (CHECKED.containsKey(url)) {
@@ -929,7 +929,7 @@ final class WhereScreen extends Main.Part {
         ((LinearLayout.LayoutParams) barRest.getLayoutParams()).weight = 100 - sum.progress() * 100;
         barFill.requestLayout();
         statBadge.setText(sum.best().isEmpty() ? "—" : sum.best());
-        statBest.setText("best" + (sum.bestSource().isEmpty() ? "" : " · " + sum.bestSource()));
+        statBest.setText(Lang.t("best") + (sum.bestSource().isEmpty() ? "" : " · " + sum.bestSource()));
         statVoices.setText(String.valueOf(sum.voices()));
         resume();
     }

@@ -96,7 +96,9 @@ final class Where {
             voices += s.voices();
             if (top == null || rank(s.badge()) > rank(top.badge())) top = s;
         }
-        String found = "Found in " + ok + " of " + all.size() + (loading > 0 ? " · " + loading + " still searching" : "");
+        // online_mod.js variantsScreen: online_mod_variants_found + ' · ' + online_mod_variants_searching
+        String found = Lang.f("Found in {x} of {n}", "x", String.valueOf(ok), "n", String.valueOf(all.size()))
+            + (loading > 0 ? " · " + Lang.f("{k} still searching", "k", String.valueOf(loading)) : "");
         float progress = all.isEmpty() ? 1f : (all.size() - loading) / (float) all.size();
         return new Summary(found, progress, top == null ? "" : top.badge(), top == null || top.badge().isEmpty() ? "" : top.title(), voices);
     }

@@ -13,6 +13,7 @@ import android.net.Uri;
 import android.os.Process;
 import android.os.SystemClock;
 import android.text.InputType;
+import android.text.SpannableString;
 import android.text.TextUtils;
 import android.view.Gravity;
 import android.view.View;
@@ -65,11 +66,11 @@ final class Settings extends Main.Part {
     // Reference's .settings: the sheet lists folders; OK opens one in the same sheet (rebuilt: it is built when opened),
     // Back goes up one level, then closes. at: a row (its folder opens, focused on it) or a folder (the list, on it).
     static final String[][] FOLDERS = {
-        {"Interface", "Drawing", "Appearance", "Snow", "Garland", "Stats overlay"},
+        {"Interface", "Interface language", "Drawing", "Appearance", "Snow", "Garland", "Stats overlay"},
         {"Player", "Play picks", "Audio languages"},
         {"Sources", "HDrezka", "Mirror for HDrezka", "Cookie for HDrezka", "Show Premium voices", "Fix video stream for HDrezka",
             "Proxy video stream (Ukr)", "Proxy server for HDrezka (Ukr)", "Prefer stream over HTTP", "Prefer MP4 stream",
-            "Cookie for FanSerials", "Fill cookie for FanSerials", "Filmix", "Alloha token", "TorBox", "TorBox key", "Torrent parsers", "Worker"},
+            "Cookie for FanSerials", "Fill cookie for FanSerials", "Filmix", "Alloha token", "Turbo domain", "Turbo id", "TorBox", "TorBox key", "Torrent parsers", "Worker"},
         {"Account", "CUB account", "Profile"},
         {"Other", "Speed test", "About", "Kids mode", "Country", "Update"}}; // Update: the sheet shows only its folder's rows
     String sheetPage; // the folder the sheet shows, null: the tab's rows (all of them)
@@ -158,6 +159,8 @@ final class Settings extends Main.Part {
             m.updater.row(list, help); // only when GitHub has a newer release
             if (!sheet && list.getChildCount() == 0 && "Update".equals(settingsAt)) settingsAt = "Drawing";
         }
+        // Lampa's Settings → Interface first row: the language's name; OK opens the choice (services/settings.js init)
+        setting(list, help, "Interface language", new SpannableString(Lang.CODES.get(Lang.code)), "", v -> showLanguages()); // its own name: not translated (Ui.text)
         setting(list, help, "Drawing", drawing(), "GPU (default): smoothest scrolling, ~10% of a core on the UI thread. Software: about a third of the "
             + "memory, but ~90% of a core while scrolling. OK switches and restarts the app.", v -> {
                 //noinspection ApplySharedPref: on disk now, this process ends below
@@ -228,6 +231,15 @@ final class Settings extends Main.Part {
         setting(list, help, "Alloha token", alloha.isEmpty() ? "Not specified" : "Set", "Your own Alloha API token: Alloha is "
             + "searched with it when the players list finds nothing. It shows in the player's links. OK enters it; empty forgets it.",
             v -> askRezkaText("Alloha token", alloha, t -> m.settings().edit().putString(Alloha.TOKEN_KEY, t.trim()).apply()));
+        // Not in the plugin: the user's own obrut subdomain and id; Turbo then opens its own link by the Kinopoisk id.
+        SharedPreferences turbo = m.getSharedPreferences("turbo", android.content.Context.MODE_PRIVATE);
+        String tDomain = turbo.getString(Turbo.DOMAIN_KEY, ""), tId = turbo.getString(Turbo.ID_KEY, "");
+        setting(list, help, "Turbo domain", tDomain.isEmpty() ? "Not specified" : tDomain, "Your own obrut subdomain, for example "
+            + "148624aa. With Turbo id set, Turbo opens titles on your own link by their Kinopoisk or IMDb id. OK enters it; empty forgets it.",
+            v -> askRezkaText("Turbo domain", tDomain, t -> turbo.edit().putString(Turbo.DOMAIN_KEY, t.trim()).apply()));
+        setting(list, help, "Turbo id", tId.isEmpty() ? "Not specified" : "Set", "Your own obrut id as it stands in your link "
+            + "(.../embed/<id>/content/...). OK enters it; empty forgets it.",
+            v -> askRezkaText("Turbo id", tId, t -> turbo.edit().putString(Turbo.ID_KEY, t.trim()).apply()));
         setting(list, help, "Stats overlay", stats(), "Memory, CPU and frames in the top right corner.", v -> {
             boolean on = !m.settings().getBoolean("stats", false);
             m.settings().edit().putBoolean("stats", on).apply();
@@ -379,6 +391,33 @@ final class Settings extends Main.Part {
 
     // Settings → Appearance: the three looks, the current one checked; picking one starts the app again with it (every
     // view is built in its preset: the rows alone would leave the pages in the old one).
+    // Lampa's language choice (interaction/lang.js open): the languages by name, the title and subtitle in the language
+    // under focus; a pick is stored as 'language' and the app starts again (window.location.reload()), Back keeps it.
+    void showLanguages() {
+        LinearLayout list = m.ux.sheet(Lang.title(Lang.code), Lang.subtitle(Lang.code), null);
+        ViewGroup top = Theme.hero() ? (ViewGroup) list.getParent().getParent() : list; // where Ui.sheet put them
+        TextView head = (TextView) top.getChildAt(0), sub = (TextView) top.getChildAt(1);
+        for (var l : Lang.CODES.entrySet()) {
+            String code = l.getKey();
+            LinearLayout row = m.ux.sheetRow(new SpannableString(l.getValue()), null, Ui.check(code.equals(Lang.code)), v -> {
+                if (code.equals(Lang.code)) {
+                    m.closeOverlay();
+                    return;
+                }
+                //noinspection ApplySharedPref: on disk now, this process ends below
+                m.settings().edit().putString("language", code).commit();
+                restart();
+            });
+            row.setOnFocusChangeListener((v, focused) -> {
+                if (!focused) return;
+                head.setText(Lang.title(code));
+                sub.setText(Lang.subtitle(code));
+            });
+            list.addView(row);
+            if (code.equals(Lang.code)) row.requestFocus();
+        }
+    }
+
     void showAppearance() {
         LinearLayout list = m.ux.sheet("Appearance", null, null);
         for (String p : ThemePreset.ALL) {

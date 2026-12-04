@@ -176,12 +176,12 @@ final class Discover extends Main.Part {
     // New filters: the pills say them, the posters again from page 1.
     void set(Person.Filters to) {
         f = to;
-        type.setText(f.series() ? "Series" : "Films");
-        if (genrePill != null) genrePill.setText("Genre: " + (genre.isEmpty() ? "Any" : genre));
+        type.setText(Lang.t(f.series() ? "Series" : "Films"));
+        if (genrePill != null) genrePill.setText(Lang.t("Genre: ") + Lang.t(genre.isEmpty() ? "Any" : genre));
         years.setText("Years: " + Person.Filters.label(Person.Filters.YEARS, f.years()));
-        country.setText("Country: " + Person.Filters.country(f.country()));
+        country.setText(Lang.t("Country: ") + Person.Filters.country(f.country()));
         score.setText("Score: " + Person.Filters.label(Person.Filters.SCORES, f.score()));
-        sort.setText("Sort: " + Person.Filters.label(Person.Filters.SORTS, f.sort()));
+        sort.setText(Lang.t("Sort: ") + Person.Filters.label(Person.Filters.SORTS, f.sort()));
         watched.setText("Watched: " + (hide ? "Hidden" : "Shown"));
         words.setText(f.line(hide));
         reload();

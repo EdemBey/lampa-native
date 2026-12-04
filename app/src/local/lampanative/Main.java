@@ -306,6 +306,9 @@ public class Main extends Activity {
         if (soft) getWindow().setFormat(PixelFormat.RGB_565);
         super.onCreate(saved);
         Theme.load(this);
+        // Lampa reads Storage 'language' once at start (app.js loadLang) and sets tmdb_lang with it (services/settings.js)
+        Lang.code = settings().getString("language", Lang.code);
+        Workerless.LANG = Lang.ru() ? "ru" : "en-US";
         // The ground is the window's, once: Home's own was a second full-screen fill under the backdrop (GPU drawing).
         if (!soft) getWindow().setBackgroundDrawable(new ColorDrawable(Theme.bg()));
         alive++;
@@ -751,7 +754,7 @@ public class Main extends Activity {
         FrameLayout frame = new FrameLayout(this);
         frame.addView(picture, w, h);
         String fresh = cub.fresh().get(key);
-        if (fresh != null) frame.addView(ux.chip(ux.text("New · " + fresh, 15, 0xff111111), 0xff21d07a), ux.badge(Gravity.TOP | Gravity.START));
+        if (fresh != null) frame.addView(ux.chip(ux.text(Lang.t("New · ") + fresh, 15, 0xff111111), 0xff21d07a), ux.badge(Gravity.TOP | Gravity.START));
         String left = Timeline.posterLeft(cub.left().get(key)), next = cub.next().get(key); // a series: "S3 E5 · up next"
         return homeCard(c, ux.tile(frame, w, h, Theme.CARD * dp, c.name(), next != null ? next : left != null ? left : c.year()),
             rowTitle);
@@ -822,7 +825,7 @@ public class Main extends Activity {
         String key = Timeline.card(c);
         String fresh = cub.fresh().get(key);
         String[] grade = fresh == null && sure == null ? Cub.posterGrade(cub.grades().get(key)) : null;
-        if (fresh != null) chip(frame, Gravity.TOP | Gravity.START, "New · " + fresh, 0xff111111, 0xff21d07a);
+        if (fresh != null) chip(frame, Gravity.TOP | Gravity.START, Lang.t("New · ") + fresh, 0xff111111, 0xff21d07a);
         else if (sure != null) chip(frame, Gravity.TOP | Gravity.START, sure, Color.WHITE, 0xcc000000);
         else if (grade != null) { // GRADES' own colors (CubTest checks each)
             chip(frame, Gravity.TOP | Gravity.START, grade[1], Color.parseColor(grade[2]), 0xcc000000);

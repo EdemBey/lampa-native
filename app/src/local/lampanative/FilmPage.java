@@ -925,7 +925,7 @@ final class FilmPage extends Main.Part {
             if (hides && to == null) watch.setVisibility(View.VISIBLE);
             if (to == null) return;
             String left = series ? null : Timeline.posterLeft(m.cub.left().get(Timeline.card(c)));
-            b.setText(series ? "▶  Continue · S" + to[0] + " E" + to[1] : left == null ? "▶  Continue" : "▶  Continue · " + left);
+            b.setText(Lang.t("▶  Continue") + (series ? " · " + Lang.t("S") + to[0] + " " + Lang.t("E") + to[1] : left == null ? "" : " · " + left));
             if (!was && watch.hasFocus()) b.requestFocus(); // shown now: the one to press
             else if (!was) refocusBelow(Ui.levelOf(column), watch, b); // the page is under the episodes: Back lands on it
             if (hides) watch.setVisibility(View.GONE);
@@ -1057,7 +1057,7 @@ final class FilmPage extends Main.Part {
         state.setPadding(m.dp(12), m.dp(8), m.dp(12), 0);
         list.addView(state);
         boolean tv = c.type().equals("tv");
-        String year = c.year(), suffix = Wiki.suffix(tv, f.line().contains("Animation"));
+        String year = c.year(), suffix = Wiki.suffix(tv, (f.line().contains("Animation") || f.line().contains("мультфильм")));
         m.load(null, "wiki " + c.id(), () -> {
             List<List<Wiki.Hit>> all = new ArrayList<>();
             for (String t : Wiki.titles(f.name(), f.original())) {

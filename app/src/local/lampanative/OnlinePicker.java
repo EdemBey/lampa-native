@@ -922,7 +922,7 @@ final class OnlinePicker extends Main.Part {
                 if (cancelled.get()) break; // next(): cancelled, finish with what is resolved
                 int d = done;
                 m.ui.post(() -> { // update(): "Preparing playlist: 3 / 120"
-                    if (say[0] != null) say[0].setText("Preparing playlist: " + d + " / " + limit);
+                    if (say[0] != null) say[0].setText(Lang.t("Preparing playlist: ") + d + " / " + limit);
                 });
                 AtomicBoolean missing = new AtomicBoolean();
                 FutureTask<Resolved> task = new FutureTask<>(() -> {

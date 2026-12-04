@@ -676,7 +676,7 @@ final class Ui {
 
     static TextView text(Context c, CharSequence s, int sp, int color) {
         TextView t = new TextView(c);
-        t.setText(s);
+        t.setText(s instanceof String w ? Lang.t(w) : s); // every widget's words, in the interface language (Lang)
         t.setTextSize(sp);
         t.setTextColor(color);
         return t;

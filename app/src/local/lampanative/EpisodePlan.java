@@ -24,6 +24,6 @@ final class EpisodePlan {
     static String daysLeft(int episode, String airDate, LocalDate today) {
         LocalDate at = Cub.date(airDate);
         if (at == null || !at.isAfter(today)) return "";
-        return episode + " - Days left: " + ChronoUnit.DAYS.between(today, at);
+        return episode + Lang.t(" - Days left: ") + ChronoUnit.DAYS.between(today, at);
     }
 }

@@ -138,12 +138,12 @@ final class Episodes extends Main.Part {
         lp.setMargins(m.dp(4), m.dp(4), m.dp(4), m.dp(12));
         h.setLayoutParams(lp);
         h.setTag((Runnable) () -> { // now, and again by remark(): /season came, or the marks
-            seasonName.setText("Season " + shown.number());
+            seasonName.setText(Lang.t("Season ") + shown.number());
             List<String> meta = new ArrayList<>();
-            if (detail != null && detail.vote() > 0) meta.add("Rating: " + Home.voteText(detail.vote()));
+            if (detail != null && detail.vote() > 0) meta.add(Lang.t("Rating: ") + Home.voteText(detail.vote()));
             String date = detail == null ? "" : Film.humanShortDate(detail.airDate());
-            if (!date.isEmpty()) meta.add("date of release: " + date);
-            meta.add("Episodes: " + shown.episodes());
+            if (!date.isEmpty()) meta.add(Lang.t("date of release: ") + date);
+            meta.add(Lang.t("Episodes: ") + shown.episodes());
             String done = line(shown), more = done.contains(" · ") ? done.substring(done.indexOf(" · ")) : "";
             seasonMeta.setText(String.join(" • ", meta) + more); // " · 3 watched · watching E4"
             seasonPlot.setText(detail == null ? "" : detail.overview());
@@ -182,7 +182,7 @@ final class Episodes extends Main.Part {
     private void seasonsSheet() {
         LinearLayout list = m.ux.sheet("Seasons", f.name(), null);
         for (Film.Season s : f.episodes()) {
-            list.addView(m.ux.sheetRow("Season " + s.number(), line(s), Ui.check(s == shown), r -> {
+            list.addView(m.ux.sheetRow(Lang.t("Season ") + s.number(), line(s), Ui.check(s == shown), r -> {
                 m.closeOverlay();
                 episodesOf(s);
                 header.requestFocus();
@@ -300,7 +300,7 @@ final class Episodes extends Main.Part {
         r.addView(lines, new LinearLayout.LayoutParams(0, -2, 1));
         Runnable set = () -> { // now, and again by remark(): /season came, or the marks
             Film.Episode a = detail == null ? null : detail.episodes().stream().filter(x -> x.number() == episode).findFirst().orElse(null);
-            name.setText(a == null || a.name().isEmpty() ? "Episode " + episode : a.name());
+            name.setText(a == null || a.name().isEmpty() ? Lang.t("Episode ") + episode : a.name());
             length.setText(a == null ? "" : Film.clockRuntime(a.runtime()));
             Timeline.Point p = m.marks.get(Timeline.key(f, s.number(), episode));
             SpannableStringBuilder d = new SpannableStringBuilder();

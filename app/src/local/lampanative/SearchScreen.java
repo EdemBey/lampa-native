@@ -201,7 +201,7 @@ final class SearchScreen extends Main.Part {
         theme = null; // typing: a search's results now
         asks++; // and a voice or theme answer still coming is dropped
         sure.clear();
-        query.setText(q.isEmpty() ? "Enter text…" : q + "▏");
+        query.setText(q.isEmpty() ? Lang.t("Enter text…") : q + "▏");
         query.setTextColor(q.isEmpty() ? 0xff9a9a9a : Color.WHITE);
         input.setHint("Enter text…");
         m.ui.removeCallbacks(soon);

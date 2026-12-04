@@ -48,7 +48,7 @@ record Film(String name, String original, String line, String overview, List<Sco
 
     // When a film started now ends ("ends at 23:41"); "" without a runtime.
     static String endsAt(int runtime, LocalTime now) {
-        return runtime > 0 ? "ends at " + now.plusMinutes(runtime).format(DateTimeFormatter.ofPattern("HH:mm")) : "";
+        return runtime > 0 ? Lang.t("ends at ") + now.plusMinutes(runtime).format(DateTimeFormatter.ofPattern("HH:mm")) : "";
     }
 
     /** A score as drawn: "RT" / "99%", colored by score (0-100). The verdict comes first. */
@@ -76,7 +76,7 @@ record Film(String name, String original, String line, String overview, List<Sco
 
     // What a source list or DDD calls what is played: "Foundation · S3 E5", a film's name alone (season 0).
     String heading(int season, int episode) {
-        return season > 0 ? name + " · S" + season + " E" + episode : name;
+        return season > 0 ? name + " · " + Lang.t("S") + season + " " + Lang.t("E") + episode : name; // online_mod_season_short, _episode_short
     }
 
     // Whether there is something to watch: an IMDb id for the sources, and for a series an episode out (a series with
@@ -93,7 +93,7 @@ record Film(String name, String original, String line, String overview, List<Sco
 
     // An episode row's title: "8 · Better Call Saul"; TMDB's stand-in name till it has one ("Episode 9") just once.
     static String title(int number, Episode e) {
-        return e == null || e.name().isEmpty() || e.name().equals("Episode " + number) ? "Episode " + number
+        return e == null || e.name().isEmpty() || e.name().equals("Episode " + number) ? Lang.t("Episode ") + number
             : number + " · " + e.name();
     }
 
@@ -215,8 +215,8 @@ record Film(String name, String original, String line, String overview, List<Sco
         if (series) {
             int sc = f.episodes().size(), ec = 0;
             for (Season s : f.episodes()) ec += s.episodes();
-            if (sc > 0) parts.add("Seasons: " + sc);
-            if (ec > 0) parts.add("Episodes: " + ec);
+            if (sc > 0) parts.add(Lang.t("Seasons: ") + sc);
+            if (ec > 0) parts.add(Lang.t("Episodes: ") + ec);
         } else {
             String rt = clockRuntime(f.runtime());
             if (!rt.isEmpty()) parts.add(rt);
@@ -318,6 +318,7 @@ record Film(String name, String original, String line, String overview, List<Sco
         String cert = usCert(m, tv);
         String status = m.optString("status");
         if (status.equalsIgnoreCase("Returning Series")) status = "Returning series";
+        status = Lang.t(status); // Lampa's tv_status_* strings
         String released = humanDate(date);
         long b = m.optLong("budget", 0);
         String budget = b > 0 ? "$ " + spacedDigits(b) : "";
@@ -378,12 +379,12 @@ record Film(String name, String original, String line, String overview, List<Sco
 
     static String humanDate(String iso) {
         LocalDate d = Cub.date(iso);
-        return d == null ? "" : d.format(DateTimeFormatter.ofPattern("d MMMM yyyy", Locale.ENGLISH));
+        return d == null ? "" : d.format(DateTimeFormatter.ofPattern("d MMMM yyyy", Lang.locale()));
     }
 
     static String humanShortDate(String iso) {
         LocalDate d = Cub.date(iso);
-        return d == null ? "" : d.format(DateTimeFormatter.ofPattern("d MMMM", Locale.ENGLISH));
+        return d == null ? "" : d.format(DateTimeFormatter.ofPattern("d MMMM", Lang.locale()));
     }
 
     static String spacedDigits(long n) {

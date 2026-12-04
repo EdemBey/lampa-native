@@ -48,7 +48,7 @@ final class Workerless {
         String v = k == null ? null : k.await();
         return v == null ? "" : v;
     }
-    static final String LANG = "en-US"; // the worker's rows and pages: English everywhere
+    static String LANG = "en-US"; // TMDB's language: Lampa's tmdb_lang, set with the interface language (Main.onCreate)
 
     // The worker's TMDB rows without its Netflix and JustWatch ones (those need its data), 20 cards each: TMDB's page 1
     private static final String[][] HOME_ROWS = {
@@ -131,6 +131,7 @@ final class Workerless {
             return read(a, path, query);
         }
         LocalMine.Result r = mine.handle(body != null, path, query, body == null ? new byte[0] : body, c, System.currentTimeMillis());
+        if (body == null && path.equals("/mine") && r.code() == 200) r = renamed(r);
         if (mine.takeChanged()) save.run();
         // The device keeps it first (nothing lost when CUB fails); CUB's answer is the worker's: 502 when it refuses
         if (a != null && write != null && body != null && r.code() == 204) return write(a, write, tmdb);
@@ -171,18 +172,54 @@ final class Workerless {
         return new LocalMine.Result(204, "");
     }
 
-    // The worker's englishCards: CUB keeps Lampa's card as it was shown (other languages); TMDB's en-US one for
-    // up to 15 not asked yet in this run (the rest keep CUB's card until a later answer), asked together.
+    // The worker's englishCards: CUB keeps Lampa's card as it was shown (other languages); TMDB's one in the interface
+    // language (LANG) for up to 15 not asked yet in this run (the rest keep CUB's card until a later answer), asked together.
     private static final Map<String, Home.Card> ENGLISH = new ConcurrentHashMap<>();
     private static final int ENGLISH_MAX = 15;
 
     private static LocalMine.Cloud english(LocalMine.Cloud c) {
-        Map<String, Home.Card> wanted = new java.util.LinkedHashMap<>();
+        List<Home.Card> cards = new ArrayList<>();
         for (List<LocalMine.Entry> l : List.of(c.history(), c.book(), c.scheduled())) {
-            for (LocalMine.Entry e : l) {
-                String k = e.card().type() + "/" + e.card().id();
-                if (!ENGLISH.containsKey(k)) wanted.putIfAbsent(k, e.card());
+            for (LocalMine.Entry e : l) cards.add(e.card());
+        }
+        english(cards);
+        return c.map(x -> ENGLISH.getOrDefault(x.type() + "/" + x.id(), x));
+    }
+
+    // The device's own /mine: its cards were kept in the language they were shown in; their names as TMDB gives them
+    // in the interface language now (the same cards as englishCards, by [id, type, name, year, poster…] in each row).
+    private static LocalMine.Result renamed(LocalMine.Result r) {
+        try {
+            JSONObject o = new JSONObject(r.body());
+            JSONArray rows = o.optJSONArray("rows");
+            if (rows == null) return r;
+            List<JSONArray> all = new ArrayList<>();
+            List<Home.Card> cards = new ArrayList<>();
+            for (int i = 0; i < rows.length(); i++) {
+                JSONArray row = rows.getJSONArray(i).getJSONArray(1);
+                for (int j = 0; j < row.length(); j++) {
+                    all.add(row.getJSONArray(j));
+                    cards.add(Home.card(row.getJSONArray(j)));
+                }
             }
+            english(cards);
+            for (JSONArray a : all) {
+                Home.Card n = ENGLISH.get(a.optString(1) + "/" + a.optInt(0));
+                if (n == null) continue;
+                a.put(2, n.name());
+                if (!n.poster().isEmpty()) a.put(4, n.poster()); // TMDB's poster in that language, as its name
+            }
+            return new LocalMine.Result(r.code(), o.toString());
+        } catch (JSONException e) {
+            return r;
+        }
+    }
+
+    private static void english(List<Home.Card> cards) {
+        Map<String, Home.Card> wanted = new java.util.LinkedHashMap<>();
+        for (Home.Card card : cards) {
+            String k = card.type() + "/" + card.id();
+            if (!ENGLISH.containsKey(k)) wanted.putIfAbsent(k, card);
         }
         List<Callable<Void>> asks = new ArrayList<>();
         for (Map.Entry<String, Home.Card> w : wanted.entrySet()) {
@@ -212,7 +249,6 @@ final class Workerless {
                 pool.shutdown();
             }
         }
-        return c.map(x -> ENGLISH.getOrDefault(x.type() + "/" + x.id(), x));
     }
 
     // A film played here goes to the front of History (the worker's POST /mine/history/<type>/<id>).

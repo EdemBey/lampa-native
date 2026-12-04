@@ -175,7 +175,8 @@ final class Home {
     }
 
     static String heroChip(Card c) {
-        return "tv".equals(c.type()) ? "SERIES" : "MOVIES";
+        // theme.js bbRender: Lampa.Lang.translate(tv ? 'menu_tv' : 'menu_movies'), upper-cased by its CSS
+        return Lang.t("tv".equals(c.type()) ? "Series" : "Movies").toUpperCase(java.util.Locale.ROOT);
     }
 
     // Billboard meta line (theme.js bbMeta): year + up to 3 genres, without runtime ("1h 49m") or season count ("2 seasons").
