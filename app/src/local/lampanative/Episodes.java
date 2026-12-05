@@ -141,7 +141,7 @@ final class Episodes extends Main.Part {
             seasonName.setText(Lang.t("Season ") + shown.number());
             List<String> meta = new ArrayList<>();
             if (detail != null && detail.vote() > 0) meta.add(Lang.t("Rating: ") + Home.voteText(detail.vote()));
-            String date = detail == null ? "" : Film.humanShortDate(detail.airDate());
+            String date = detail == null ? "" : Film.humanShortDate(detail.airDate(), LocalDate.now());
             if (!date.isEmpty()) meta.add(Lang.t("date of release: ") + date);
             meta.add(Lang.t("Episodes: ") + shown.episodes());
             String done = line(shown), more = done.contains(" · ") ? done.substring(done.indexOf(" · ")) : "";
@@ -306,7 +306,7 @@ final class Episodes extends Main.Part {
             SpannableStringBuilder d = new SpannableStringBuilder();
             if (a != null && a.vote() > 0) d.append("★ ").append(Home.voteText(a.vote()));
             String airs = a == null ? "" : Film.airs(a.airDate(), LocalDate.now()); // not out yet: when it is
-            String when = !airs.isEmpty() ? airs : a == null ? "" : Film.humanShortDate(a.airDate());
+            String when = !airs.isEmpty() ? airs : a == null ? "" : Film.humanShortDate(a.airDate(), LocalDate.now());
             if (!when.isEmpty()) d.append(d.length() > 0 ? " • " : "").append(when);
             String mark = Timeline.episodeMark(p);
             if (!mark.isEmpty()) d.append(d.length() > 0 ? " • " : "").append(mark);

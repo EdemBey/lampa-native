@@ -382,9 +382,10 @@ record Film(String name, String original, String line, String overview, List<Sco
         return d == null ? "" : d.format(DateTimeFormatter.ofPattern("d MMMM yyyy", Lang.locale()));
     }
 
-    static String humanShortDate(String iso) {
+    // An episode's or a season's day as Lampa writes it (Utils.parseTime(air_date).full): its year only when not this one
+    static String humanShortDate(String iso, LocalDate today) {
         LocalDate d = Cub.date(iso);
-        return d == null ? "" : d.format(DateTimeFormatter.ofPattern("d MMMM", Lang.locale()));
+        return d == null ? "" : d.format(DateTimeFormatter.ofPattern(d.getYear() == today.getYear() ? "d MMMM" : "d MMMM yyyy", Lang.locale()));
     }
 
     static String spacedDigits(long n) {

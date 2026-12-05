@@ -253,6 +253,14 @@ class FilmTest {
         assert Film.splitSizes(gapless).equals(List.of(3, 1)) : Film.splitSizes(gapless); // Mar 25 -> Jul 1: 96 of Lampa's days
     }
 
+    // Lampa's parseTime(air_date).full: the year only when it is not this one
+    void testAirDateYearWhenNotThisOne() {
+        java.time.LocalDate today = java.time.LocalDate.of(2026, 12, 5);
+        assert Film.humanShortDate("2025-10-04", today).equals("4 October 2025") : Film.humanShortDate("2025-10-04", today);
+        assert Film.humanShortDate("2026-10-04", today).equals("4 October");
+        assert Film.humanShortDate("", today).isEmpty();
+    }
+
     // One Piece S23 on TMDB is 1156..1180: the screen counts a season from 1, the plugin's runOn tells the two apart
     void testRunOnSeasonCountsFromOne() {
         Film.SeasonDetail s23 = new Film.SeasonDetail("", "", 0, List.of(
