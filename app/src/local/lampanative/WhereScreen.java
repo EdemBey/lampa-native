@@ -430,9 +430,8 @@ final class WhereScreen extends Main.Part {
         failedWrap.addView(failedBox, fb);
         list.addView(failedWrap);
         LinearLayout utils = new LinearLayout(m);
-        utils.setPadding(0, m.dp(EM), 0, 0);
         if (!m.kids) { // no worker and no key too: magnets to DDD
-            TextView b = util("TorBox");
+            TextView b = util(Lang.t("Torrents")); // the plugin's "TorBox": the owner's call (2026-12-05), Lampa's word
             b.setOnClickListener(v -> { // as the Balancer sheet's TorBox: its own page on top of this one
                 m.kept("online").edit().putString("balancer", OnlinePicker.TORBOX).apply();
                 m.sourcesScreen.showSources(film, card, season, episode, null, false);
@@ -445,10 +444,10 @@ final class WhereScreen extends Main.Part {
             mark.setOnClickListener(v -> toggleMark());
             utils.addView(mark, utilGap());
         }
-        if (utils.getChildCount() > 0) {
+        if (utils.getChildCount() > 0) { // above the sources, not under them as the plugin's: the owner's call (2026-12-05)
             LinearLayout.LayoutParams up = new LinearLayout.LayoutParams(-1, -2);
-            up.topMargin = m.dp(EM);
-            list.addView(utils, up);
+            up.bottomMargin = m.dp(EM);
+            list.addView(utils, 0, up);
         }
         return col;
     }

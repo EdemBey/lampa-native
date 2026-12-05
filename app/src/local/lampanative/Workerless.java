@@ -518,6 +518,11 @@ final class Workerless {
         noteShow(m.optInt("id"), split.episodes(), split.lastAired());
     }
 
+    // The aired episode after (s, e), as Continue's next: null when not known or not out
+    static int[] nextAired(int id, int s, int e) {
+        return mine.after(id, s, e);
+    }
+
     // A series' seasons as its card was last opened (Seasons.lampa); null: never
     static int[][] seasonsOf(int id) {
         return mine.seasons(id);

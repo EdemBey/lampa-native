@@ -242,6 +242,7 @@ final class Lang {
         "Maori", "Маори", // lampa filter_lang_mi
         "Mark as unwatched", "Отметить как непросмотренную", // lampa episode_mark_unwatched
         "Mark as watched", "Отметить как просмотренную", // lampa episode_mark_watched
+        "Torrents", "Торренты", // lampa menu_torrents
         "Mbps", "Мбит/с", // lampa torrent_item_mb
         "Medium", "Среднее", // garland quality_medium
         "Melodrama", "Мелодрама", // lampa filter_genre_md

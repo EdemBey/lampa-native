@@ -271,6 +271,14 @@ class TimelineTest {
         assert Timeline.Playing.of(p.save()).equals(p) : "the playlist survives process death too";
     }
 
+    // A torrent's next episode is asked for only when DDD stopped on the playlist's last one (its 3 here: 9, 10, S2E1)
+    void testStoppedOnLast() {
+        Timeline.Playing p = new Timeline.Playing("9", "tv_93740", 1, 9, 0, Timeline.link(200, SEASON).playlist());
+        assert !p.lastAt(null) && !p.lastAt("https://w/stream/11/5?b") : "DDD had more to go on to";
+        assert p.lastAt("https://w/stream/11/6?c");
+        assert new Timeline.Playing("4", "tv_1", 1, 4, 0).lastAt(null) : "one file, no list";
+    }
+
     // What DDD is playing survives process death (onSaveInstanceState → onCreate).
     void testPlayingRoundTrip() {
         Timeline.Playing p = new Timeline.Playing("46902274", "tv_1399", 1, 5, 3_000_000);

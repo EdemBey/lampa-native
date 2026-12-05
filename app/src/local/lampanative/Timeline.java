@@ -438,6 +438,13 @@ final class Timeline {
             return this;
         }
 
+        // Whether the episode DDD stopped on (its address, as at()) is the playlist's last: nothing more for it to play
+        boolean lastAt(String url) {
+            int i = start();
+            for (int j = 0; j < playlist.size(); j++) if (j != i && playlist.get(j).url().equals(url)) i = j;
+            return i >= playlist.size() - 1;
+        }
+
         // The episodes DDD went past before the one it stopped on, from the one it started on: watched to the end.
         List<Episode> before(String url) {
             int s = start();

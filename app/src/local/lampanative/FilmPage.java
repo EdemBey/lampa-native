@@ -145,6 +145,7 @@ final class FilmPage extends Main.Part {
             loadMarks(f);
             Log.i(Main.TAG, "film details " + (System.currentTimeMillis() - t) + " ms after OK");
             if (sources != null && m.pageTop == sv) reopen(f, c, sources[0], sources[1], null, false, sources.length > 2);
+            else if (m.pageTop == sv) m.playback.nextAfterReopen(f, c); // restored behind DDD after Continue
         }, () -> m.restoring = false); // the page keeps what the card gave it
         // ponytail: a restore whose /card fails stays without its backdrop; Back and in again shows it
     }
@@ -1392,5 +1393,6 @@ final class FilmPage extends Main.Part {
         }
         if (where && !Online.all().isEmpty()) new WhereScreen(m).show(f, c, season, episode, null);
         else m.sourcesScreen.showSources(f, c, season, episode, prefer, autoplay);
+        m.playback.nextAfterReopen(f, c); // a torrent episode ended behind DDD while the app restarted
     }
 }

@@ -101,6 +101,12 @@ final class LocalMine {
     }
 
     // A series' counts, from the card the page just read: kept only when they changed (a card opens often).
+    // The aired episode after (s, e) of a series noted (Show.after): null when not noted, or none out yet
+    synchronized int[] after(int id, int s, int e) {
+        Show x = shows.get(id);
+        return x == null ? null : x.after(s, e);
+    }
+
     // A series' seasons as noted (Lampa's split when it splits TMDB's only one); null: not opened yet
     synchronized int[][] seasons(int id) {
         Show s = shows.get(id);

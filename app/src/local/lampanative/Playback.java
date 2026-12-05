@@ -43,6 +43,13 @@ final class Playback extends Main.Part {
 
     static final int PLAY = 1;
 
+    // The torrent episode DDD plays, from the source list or the film page's Continue: its film for the next one's page
+    private Film playedFilm;
+    private Home.Card playedCard;
+    // The next torrent episode to open once its film is read again (the app restarted behind DDD: nextAfterReopen)
+    private String nextCard;
+    private int[] next;
+
     // Timeline.Last's hash for an online play: "online:" + the balancer's name, its name field the voice ("" the film's own).
     static final String ONLINE = "online:";
 
@@ -131,6 +138,12 @@ final class Playback extends Main.Part {
                         startPlayer(l.url(), f.heading(season, episode), m.kids ? Kids.audio(m.kidsScreen.langs())
                             : Sources.audio(m.langs()), new Timeline.Playing(key, Timeline.card(c), season, episode, startMs,
                             playlist), titles, stills, overviews, skip, m.kids || m.homeServer.isEmpty() ? null : Ask.film(f, c, l.stream()));
+                        // a torrent's episode: its next one's page once it ends (in "playing": the app may restart behind DDD)
+                        if (season > 0 && !m.kids) {
+                            m.getSharedPreferences("playing", Context.MODE_PRIVATE).edit().putBoolean("torrent", true).apply();
+                            playedFilm = f;
+                            playedCard = c;
+                        }
 
                     });
                     return;
@@ -254,6 +267,9 @@ final class Playback extends Main.Part {
                              String[] stills, String[] overviews, Map<String, String> skips, String film,
                              Map<String, String> headers, List<Online.Track> subs, String thumbnail,
                              List<List<Online.Track>> itemSubs) {
+        playedFilm = null; // play() sets them again after this for a torrent
+        playedCard = null;
+        next = null;
         Intent i = new Intent(Intent.ACTION_VIEW);
         // a magnet (TorBox's list with no key) has no type: DDD's magnet filter takes it only so
         if (url.startsWith("magnet:")) i.setData(Uri.parse(url)); else i.setDataAndType(Uri.parse(url), "video/*");
@@ -367,6 +383,7 @@ final class Playback extends Main.Part {
     // never answers.
     void result(int request, int result, Intent data) {
         Timeline.Playing started = m.playing;
+        boolean torrent = m.getSharedPreferences("playing", Context.MODE_PRIVATE).getBoolean("torrent", false);
         m.playing = null;
         if (request == PLAY) PlayService.stop(m);
         // Its answer carries the final position: the reports of Progress end with the playback (else its address
@@ -374,11 +391,42 @@ final class Playback extends Main.Part {
         if (request == PLAY && m.kids) m.kidsScreen.ended(data);
         if (request == PLAY) m.getSharedPreferences("playing", Context.MODE_PRIVATE).edit().clear().apply();
         if (request != PLAY || started == null) return;
-        if (result == Activity.RESULT_OK && data != null) answered(started, data);
+        if (result == Activity.RESULT_OK && data != null && answered(started, data) && torrent) nextTorrent(started, data);
         if (m.kids) m.kidsScreen.afterPlay(started.card());
     }
 
-    private void answered(Timeline.Playing started, Intent data) {
+    // A torrent's episode watched to the end with nothing after it in DDD's list: the next aired episode's torrent page
+    // at once (the owner's call, 2026-12-05; Lampa and the plugin go back to the list)
+    private void nextTorrent(Timeline.Playing started, Intent data) {
+        String at = data.getData() == null ? null : data.getData().toString();
+        if (!started.lastAt(at)) return;
+        Timeline.Playing p = started.at(at);
+        String[] card = p.card().split("_"); // Timeline.card: "tv_37854"
+        int[] n = card.length == 2 && card[1].matches("\\d+") ? Workerless.nextAired(Integer.parseInt(card[1]), p.season(), p.episode()) : null;
+        if (n == null) return;
+        if (playedCard != null && Timeline.card(playedCard).equals(p.card())) {
+            openNext(playedFilm, playedCard, n);
+            return;
+        }
+        nextCard = p.card(); // restarted behind DDD: the film page or source list comes back once its film is read again
+        next = n;
+    }
+
+    // The film page restored (and its source list, if it was open): the next torrent episode on top, when one waits for it
+    void nextAfterReopen(Film f, Home.Card c) {
+        int[] n = next;
+        if (n == null || !Timeline.card(c).equals(nextCard)) return;
+        next = null;
+        openNext(f, c, n);
+    }
+
+    private void openNext(Film f, Home.Card c, int[] n) {
+        m.kept("online").edit().putString("balancer", OnlinePicker.TORBOX).apply(); // as WhereScreen's Torrents button
+        m.sourcesScreen.showSources(f, c, n[0], n[1], null, false);
+    }
+
+    // Whether the episode DDD stopped on was watched to the end (DDD says so, or past 96 %)
+    private boolean answered(Timeline.Playing started, Intent data) {
         String at = data.getData() == null ? null : data.getData().toString();
         Timeline.Playing p = started.at(at);
         for (Timeline.Episode e : started.before(at)) {
@@ -405,14 +453,15 @@ final class Playback extends Main.Part {
         // Ended: DDD says so, or (the official client's rule) it stopped past 96 % of the film
         long pos = data.getLongExtra("position", 0), dur = data.getLongExtra("duration", 0);
         Log.i(Main.TAG, "player answered " + pos + "/" + dur + " ms, end_by " + data.getStringExtra("end_by"));
-        long[] t = p.saved(pos, dur, "completion".equals(data.getStringExtra("end_by")) || dur > 0 && pos * 100 >= dur * 96);
-        if (t == null) return;
+        boolean ended = "completion".equals(data.getStringExtra("end_by")) || dur > 0 && pos * 100 >= dur * 96;
+        long[] t = p.saved(pos, dur, ended);
+        if (t == null) return ended;
         m.marks.put(p.key(), new Timeline.Point((int) t[0], (int) t[1], (int) t[2]));
         m.played.add(p.key());
         m.filmPage.remark(); // the episode's row under the sources
         if (m.kids) { // stays on the TV: no grade asked, nothing sent
             KidsScreen.save(m, p, t);
-            return;
+            return ended;
         }
         if (p.season() == 0 && t[2] >= 90 && !m.cub.grades().containsKey(p.card()) && m.account() != null) {
             m.filmPage.askGradeFor = p.card();
@@ -423,5 +472,6 @@ final class Playback extends Main.Part {
             if (code != 204) Log.w(Main.TAG, "timeline: HTTP " + code);
             m.loadMine(); // the film just played, in Continue browsing
         }, () -> { }); // ponytail: lost; keep it on the stick and send it later if this shows up
+        return ended;
     }
 }
