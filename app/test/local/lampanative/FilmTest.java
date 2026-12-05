@@ -252,4 +252,17 @@ class FilmTest {
             new Film.Episode(4, "", 0, "", "", "2020-07-01", 0));
         assert Film.splitSizes(gapless).equals(List.of(3, 1)) : Film.splitSizes(gapless); // Mar 25 -> Jul 1: 96 of Lampa's days
     }
+
+    // One Piece S23 on TMDB is 1156..1180: the screen counts a season from 1, the plugin's runOn tells the two apart
+    void testRunOnSeasonCountsFromOne() {
+        Film.SeasonDetail s23 = new Film.SeasonDetail("", "", 0, List.of(
+            new Film.Episode(1157, "Cubes", 24, "", "/b.jpg", "2026-04-12", 0),
+            new Film.Episode(1156, "Elbaf", 24, "", "/a.jpg", "2026-04-05", 0)));
+        Film.SeasonDetail got = Film.fromOne(s23);
+        assert got.episodes().get(1).number() == 1 && got.episodes().get(1).name().equals("Elbaf")
+            && got.episodes().get(0).number() == 2 && got.episodes().get(0).still().equals("/b.jpg") : got;
+        Film.SeasonDetail plain = new Film.SeasonDetail("", "", 0, List.of(new Film.Episode(2, "", 0, "", "", "", 0),
+            new Film.Episode(3, "", 0, "", "", "", 0))); // a missing first episode, numbers within the count: as TMDB has it
+        assert Film.fromOne(plain) == plain;
+    }
 }

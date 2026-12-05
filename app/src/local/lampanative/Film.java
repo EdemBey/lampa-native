@@ -454,6 +454,18 @@ record Film(String name, String original, String line, String overview, List<Sco
         return new SeasonDetail(one.overview(), one.airDate(), one.vote(), out);
     }
 
+    // A season TMDB numbers on from the earlier ones (One Piece S23 = 1156..1180), counted from 1 as the screen and the
+    // sources count it: online_mod.js watchIndex.runOn (~457), a first number above the season's own count.
+    static SeasonDetail fromOne(SeasonDetail s) {
+        int first = s.episodes().stream().mapToInt(Episode::number).min().orElse(0);
+        if (first <= s.episodes().size()) return s;
+        List<Episode> out = new ArrayList<>();
+        for (Episode e : s.episodes()) {
+            out.add(new Episode(e.number() - first + 1, e.name(), e.runtime(), e.overview(), e.still(), e.airDate(), e.vote()));
+        }
+        return new SeasonDetail(s.overview(), s.airDate(), s.vote(), out);
+    }
+
     static SeasonDetail parseTmdbSeason(String json) throws JSONException {
         JSONObject o = new JSONObject(json);
         JSONArray a = o.optJSONArray("episodes");

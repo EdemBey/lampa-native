@@ -232,7 +232,7 @@ final class Episodes extends Main.Part {
         } catch (Status e) {
             if (e.code != 404 || n == 1) throw e;
         }
-        if (got != null && n != 1) return got;
+        if (got != null && n != 1) return Film.fromOne(got);
         Film.SeasonDetail one = got != null ? got
             : Film.parseTmdbSeason(new String(read(Film.tmdbSeasonUrl(c, 1, null)), StandardCharsets.UTF_8));
         Film.SeasonDetail part = one.episodes().size() > f.episodes().get(0).episodes() ? Film.lampaPart(one, n) : null;
