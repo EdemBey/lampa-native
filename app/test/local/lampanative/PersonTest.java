@@ -55,6 +55,15 @@ class PersonTest {
             ]}""", false);
         assert parsed.pages() == 12 && parsed.cards().size() == 1 : parsed;
         assert parsed.cards().get(0).equals(new Home.Card(603, "movie", "The Matrix", "1999", "/m.jpg", 82, "/mb.jpg"));
+        // CUB's anime rows mix films into a series list: each is what its own fields say, as Lampa opens it
+        Person.Found mixed = Person.Found.parseTmdb("""
+            {"results": [
+              {"id": 13916, "name": "Death Note", "original_name": "デスノート", "first_air_date": "2006-10-04", "poster_path": "/d.jpg"},
+              {"id": 51482, "title": "Death Note Relight", "original_title": "DEATH NOTE リライト", "release_date": "2007-08-31",
+               "poster_path": "/r.jpg"}
+            ]}""", true);
+        assert mixed.cards().get(0).type().equals("tv") && mixed.cards().get(1).type().equals("movie")
+            && mixed.cards().get(1).name().equals("Death Note Relight") && mixed.cards().get(1).year().equals("2007") : mixed;
     }
 
     void testWorkerlessPerson() throws Exception {

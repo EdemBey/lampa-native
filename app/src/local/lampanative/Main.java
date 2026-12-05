@@ -853,8 +853,11 @@ public class Main extends Activity {
     // A series' season (seasons.js "S2 5/10" amber, "S1 ✓" teal) in the line under its name, after the year, once
     // known: the owner's choice, on the poster it covered the score. Continue's "S1 E4 · 12m left" line keeps its own.
     void seasonChip(FrameLayout frame, Home.Card c) {
-        if (!(frame.getParent() instanceof View ring) || !(ring.getParent() instanceof ViewGroup tile)
-            || !(tile.getChildAt(2) instanceof TextView sub) || sub.getTag() != YEAR_LINE) return;
+        if (!(frame.getParent() instanceof View ring) || !(ring.getParent() instanceof ViewGroup tile)) return;
+        // CUB's rows are Russian in any interface language (Lampa hides its Anime menu for that): TMDB's name in it
+        String name = seasons.name(c);
+        if (name != null && tile.getChildAt(1) instanceof TextView title && !TextUtils.equals(title.getText(), name)) title.setText(name);
+        if (!(tile.getChildAt(2) instanceof TextView sub) || sub.getTag() != YEAR_LINE) return;
         String label = seasons.label(c);
         if (label == null) return;
         SpannableStringBuilder line = new SpannableStringBuilder(c.year().isEmpty() ? "" : c.year() + " · ");

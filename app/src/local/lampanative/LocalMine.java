@@ -101,6 +101,12 @@ final class LocalMine {
     }
 
     // A series' counts, from the card the page just read: kept only when they changed (a card opens often).
+    // A series' seasons as noted (Lampa's split when it splits TMDB's only one); null: not opened yet
+    synchronized int[][] seasons(int id) {
+        Show s = shows.get(id);
+        return s == null ? null : s.seasons;
+    }
+
     synchronized void note(int id, int[][] seasons, int lastS, int lastE) {
         Show n = new Show(seasons, lastS, lastE), was = shows.get(id);
         if (was != null && java.util.Arrays.deepEquals(was.seasons, seasons) && was.lastS == lastS && was.lastE == lastE) return;

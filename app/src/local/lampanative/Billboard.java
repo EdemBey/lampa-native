@@ -161,7 +161,8 @@ final class Billboard extends Main.Part {
         card = c;
         box.setVisibility(View.VISIBLE);
         chip.setText(Home.heroChip(c));
-        name.setText(c.name());
+        String known = m.seasons.name(c); // TMDB's in the interface language when the badge was asked
+        name.setText(known != null ? known : c.name());
         text.setMaxLines(3);
         cap = 3;
         meta.setText(c.year());
@@ -269,6 +270,7 @@ final class Billboard extends Main.Part {
             d -> {
                 Film f = d.film();
                 if (!same(c, card)) return;
+                if (!f.name().isEmpty()) name.setText(f.name()); // the list's may be in another language (CUB's are Russian)
                 String mLine = Home.heroMeta(c.year(), f.line());
                 if (!mLine.isEmpty()) {
                     meta.setText(mLine);

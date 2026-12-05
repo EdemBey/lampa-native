@@ -135,10 +135,12 @@ record Person(String line, String about, List<Home.Row> rows) {
             JSONObject o = new JSONObject(json);
             JSONArray a = o.optJSONArray("results");
             List<Home.Card> cards = new ArrayList<>();
-            String type = series ? "tv" : "movie";
             for (int i = 0; a != null && i < a.length(); i++) {
                 JSONObject m = a.optJSONObject(i);
                 if (m == null || Home.path(m, "poster_path").isEmpty()) continue;
+                // Lampa opens a card as a series when it has original_name (app.min.js `data.original_name ? 'tv' :
+                // 'movie'`): CUB's anime rows mix in films; the list's own kind only when neither field is there
+                String type = m.has("original_name") ? "tv" : m.has("original_title") ? "movie" : series ? "tv" : "movie";
                 cards.add(Home.Card.tmdb(m, type));
             }
             return new Found(cards, Math.min(500, Math.max(1, o.optInt("total_pages", 1))));

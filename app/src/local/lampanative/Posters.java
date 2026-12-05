@@ -158,11 +158,10 @@ final class Posters extends Main.Part {
         if (m.stopped) return;
         m.snow.moved(); // the caps settle on where the posters are now
         boolean dropped = false;
-        var screen = m.getResources().getDisplayMetrics();
         for (ImageView p : m.page == null ? m.posters : m.pictures) {
             boolean near = near(p);
-            if (near && Layout.onScreen(m.at[0], m.at[1], p.getWidth(), p.getHeight(), screen.widthPixels,
-                screen.heightPixels)) {
+            // the badges are asked with the picture, near the screen: asked once on it they came in under the eye
+            if (near) {
                 m.seasons.want(p);
                 if (Theme.hero()) m.extra.want(p);
             }

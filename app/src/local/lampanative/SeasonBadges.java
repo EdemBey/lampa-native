@@ -35,22 +35,34 @@ final class SeasonBadges extends Main.Part {
     // The badge's text for a card: null for a film, an unasked series and one with no badge.
     String label(Home.Card c) {
         Seasons.Rec r = "tv".equals(c.type()) ? cache().get(c.id()) : null;
-        return r == null ? null : r.label();
+        return r == null ? null : Seasons.lampa(r, Workerless.seasonsOf(c.id())).label();
     }
 
-    // A poster that is on the screen: its series' season is asked unless known or asked.
+    // A series' TMDB name in the interface language, once its badge was asked; null: not known
+    String name(Home.Card c) {
+        Seasons.Rec r = "tv".equals(c.type()) ? cache().get(c.id()) : null;
+        return r == null || r.name().isEmpty() ? null : r.name();
+    }
+
+    // A poster near the screen: its series' season is asked unless known or asked, a known one drawn.
     void want(ImageView p) {
-        if (active >= PARALLEL) return; // asked again at the next window update
         ViewParent f = p.getParent(), tile = f == null || f.getParent() == null ? null : f.getParent().getParent();
-        if (!(f instanceof FrameLayout frame) || !(tile instanceof View t) || !(t.getTag() instanceof Home.Card c)
-            || !"tv".equals(c.type()) || cache().containsKey(c.id()) || !asked.add(c.id())) return;
+        if (!(f instanceof FrameLayout frame) || !(tile instanceof View t) || !(m.extra.card(t) instanceof Home.Card c)
+            || !"tv".equals(c.type())) return;
+        // an answer that came while its row was built again went to the old tile: the new one gets it here
+        if (cache().containsKey(c.id())) {
+            m.seasonChip(frame, c);
+            return;
+        }
+        if (active >= PARALLEL || !asked.add(c.id())) return; // asked again at the next window update
         active++;
         m.lookup(() -> {
             Seasons.Rec r = null;
             try {
-                r = Seasons.compact(new JSONObject(new String(Net.read(Workerless.API + "tv/" + c.id() + "?language="
-                    + Workerless.LANG + "&api_key=" + Workerless.key()), java.nio.charset.StandardCharsets.UTF_8)),
-                    System.currentTimeMillis());
+                JSONObject d = new JSONObject(new String(Net.read(Workerless.API + "tv/" + c.id() + "?language="
+                    + Workerless.LANG + "&api_key=" + Workerless.key()), java.nio.charset.StandardCharsets.UTF_8));
+                r = Seasons.compact(d, System.currentTimeMillis());
+                if (r.s() == 1 && Workerless.seasonsOf(c.id()) == null) Workerless.noteSeasons(d); // Lampa's split, before opening
             } catch (Exception e) {
                 android.util.Log.w(Main.TAG, "season " + c.id(), e);
             }

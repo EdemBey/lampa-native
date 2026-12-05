@@ -361,20 +361,11 @@ final class Workerless {
 
         JSONObject lastAired = m.optJSONObject("last_episode_to_air");
         List<Integer> sizes = null;
-        // Lampa splits a series' only season by air dates (Film.lampaPart): its seasons, and the sources' numbers
-        if (tv && episodes.length() == 1 && episodes.getJSONArray(0).getInt(0) == 1) {
-            List<Film.Episode> one = new ArrayList<>(Film.parseTmdbSeason(tmdb(type + "/" + p[3] + "/season/1", "").toString()).episodes());
-            one.sort(Comparator.comparingInt(Film.Episode::number));
-            sizes = Film.splitSizes(one);
-            if (sizes.size() > 1) {
-                episodes = new JSONArray();
-                for (int i = 0; i < sizes.size(); i++) episodes.put(new JSONArray().put(i + 1).put(sizes.get(i)));
-                if (lastAired != null && lastAired.optInt("season_number") == 1) {
-                    int s = 1, e = lastAired.optInt("episode_number");
-                    for (; s < sizes.size() && e > sizes.get(s - 1); s++) e -= sizes.get(s - 1); // lampaOf: the last part keeps the overflow
-                    lastAired = new JSONObject().put("season_number", s).put("episode_number", e);
-                }
-            }
+        if (tv) {
+            Split split = split(Integer.parseInt(p[3]), episodes, lastAired);
+            sizes = split.sizes();
+            episodes = split.episodes();
+            lastAired = split.lastAired();
         }
 
         if (tv) {
@@ -491,6 +482,46 @@ final class Workerless {
     record Show(List<Integer> split, boolean anime) {}
 
     static final Map<Integer, Show> SHOWS = new ConcurrentHashMap<>();
+
+    /** Lampa's split of a series' only TMDB season: its sizes (null: several seasons), the parts as {season, count} and
+     * the last aired episode placed in them. */
+    record Split(List<Integer> sizes, JSONArray episodes, JSONObject lastAired) {}
+
+    // Lampa splits a series' only season by air dates (Film.lampaPart): its seasons, and the sources' numbers
+    static Split split(int id, JSONArray episodes, JSONObject lastAired) throws IOException, JSONException {
+        if (episodes.length() != 1 || episodes.getJSONArray(0).getInt(0) != 1) return new Split(null, episodes, lastAired);
+        List<Film.Episode> one = new ArrayList<>(Film.parseTmdbSeason(tmdb("tv/" + id + "/season/1", "").toString()).episodes());
+        one.sort(Comparator.comparingInt(Film.Episode::number));
+        List<Integer> sizes = Film.splitSizes(one);
+        if (sizes.size() < 2) return new Split(sizes, episodes, lastAired);
+        JSONArray parts = new JSONArray();
+        for (int i = 0; i < sizes.size(); i++) parts.put(new JSONArray().put(i + 1).put(sizes.get(i)));
+        if (lastAired != null && lastAired.optInt("season_number") == 1) {
+            int s = 1, e = lastAired.optInt("episode_number");
+            for (; s < sizes.size() && e > sizes.get(s - 1); s++) e -= sizes.get(s - 1); // lampaOf: the last part keeps the overflow
+            lastAired = new JSONObject().put("season_number", s).put("episode_number", e);
+        }
+        return new Split(sizes, parts, lastAired);
+    }
+
+    // A series' seasons noted from its tv/{id} before its card is opened, so its poster's badge counts Lampa's seasons
+    // (the owner's call, 2026-12-05: seasons.js knows the split only once the card was opened)
+    static void noteSeasons(JSONObject m) throws IOException, JSONException {
+        JSONArray episodes = new JSONArray(), all = m.optJSONArray("seasons");
+        for (int i = 0; all != null && i < all.length(); i++) {
+            JSONObject s = all.optJSONObject(i);
+            if (s != null && s.optInt("season_number") > 0 && s.optInt("episode_count") > 0) {
+                episodes.put(new JSONArray().put(s.optInt("season_number")).put(s.optInt("episode_count")));
+            }
+        }
+        Split split = split(m.optInt("id"), episodes, m.optJSONObject("last_episode_to_air"));
+        noteShow(m.optInt("id"), split.episodes(), split.lastAired());
+    }
+
+    // A series' seasons as its card was last opened (Seasons.lampa); null: never
+    static int[][] seasonsOf(int id) {
+        return mine.seasons(id);
+    }
 
     // A series' episode counts and last aired episode, kept for /mine's next episode (no request of their own).
     static void noteShow(int id, JSONArray episodes, JSONObject last) {

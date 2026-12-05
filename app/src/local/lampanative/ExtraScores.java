@@ -339,6 +339,11 @@ final class ExtraScores extends Main.Part {
         tracked.put(tile, c);
     }
 
+    // A tile's card: Home's carry it as their tag, the others' (a section, a list) were tracked
+    Home.Card card(View tile) {
+        return tile.getTag() instanceof Home.Card h ? h : tracked.get(tile);
+    }
+
     private final Set<String> animeCards = new HashSet<>(); // cards seen with the anime flag: want() asks Shikimori for them
     private int detailing; // TMDB details being read to learn whether a poster is anime
 
@@ -394,8 +399,8 @@ final class ExtraScores extends Main.Part {
     void want(ImageView p) {
         ViewParent f = p.getParent(), tile = f == null || f.getParent() == null ? null : f.getParent().getParent();
         if (!(f instanceof FrameLayout frame) || !(tile instanceof View t)
-            || (t.getTag() instanceof Home.Card h ? h : tracked.get(t)) == null) return;
-        Home.Card c = t.getTag() instanceof Home.Card h ? h : tracked.get(t);
+            || card(t) == null) return;
+        Home.Card c = card(t);
         String k = c.type() + "_" + c.id();
         if (Boolean.TRUE.equals(c.anime())) animeCards.add(k); // the billboard (Hero asks with anime false) follows
         if (detailing >= 2 || queue.size() >= QUEUE) return;
