@@ -236,7 +236,10 @@ final class Alloha implements Online.Provider {
                     Map<Integer, List<WatchPlaceRow.Elt>> by = new LinkedHashMap<>();
                     list.forEach((s, eps) -> by.put(s, eps.keySet().stream().map(e -> new WatchPlaceRow.Elt(s, e)).collect(java.util.stream.Collectors.toList())));
                     Workerless.Show show = Workerless.SHOWS.get(card.id());
-                    int[] at = WatchPlaceRow.sourceOf(wc, name(), by, new WatchPlace.Place(season, episode), null, show != null && show.anime());
+                    boolean anime = show != null && show.anime();
+                    // the card's other season lists (YummyAnime, TMDB's groups) as the plugin's hashOf has them (watch.alt, anime only)
+                    WatchPlace.Alt alt = anime ? Kodik.alt(card, film) : null;
+                    int[] at = WatchPlaceRow.sourceOf(wc, name(), by, new WatchPlace.Place(season, episode), alt, anime);
                     Log.i(Main.TAG, "alloha: S" + season + "E" + episode + " is " + (at == null ? "not listed" : "its S" + at[0] + "E" + at[1]));
                     if (at == null) return rows;
                     season = at[0];

@@ -300,15 +300,42 @@ final class Kodik implements Online.Provider {
         return at;
     }
 
-    // yummy (l.1053): YummyAnime's TV parts of the franchise in viewing order (episodes each, their Shikimori ids), by the Kinopoisk id,
-    // else by the order's first page; kept for the run. null: not known (no reader yet, or YummyAnime has none).
+    // watch.alt (l.908): the card's other season lists, kept for the run: YummyAnime's TV parts (yummy) and TMDB's episode
+    // groups, "Seasons" (g) and Absolute (a). null: none known. Alloha and Turbo place their lists by it too.
     private static final Map<String, WatchPlace.Alt> ALTS = new ConcurrentHashMap<>();
 
-    private static WatchPlace.Alt alt(Home.Card card, Film film) {
+    static WatchPlace.Alt alt(Home.Card card, Film film) {
         String key = TitleKept.key(card);
         WatchPlace.Alt have = ALTS.get(key);
+        if (have != null) return have;
+        WatchPlace.Alt alt = yummy(card, film);
+        if (alt == null) alt = new WatchPlace.Alt();
+        WatchPlaceStore.WatchCard wc = WatchPlaceStore.cardOf(card, film);
+        if (wc != null) {
+            // the card's episode group list is asked once for both (groups, runs)
+            try {
+                JSONArray all = Workerless.tmdb("tv/" + card.id() + "/episode_groups", "").optJSONArray("results");
+                String g = WatchPlaceStore.groupsPick(all), r = WatchPlaceStore.runsPick(wc.seasons(), all);
+                alt.g = g == null ? null : WatchPlaceStore.groupsOf(wc.seasons(), Workerless.tmdb("tv/episode_group/" + g, ""));
+                alt.a = r == null ? null : WatchPlaceStore.runsOf(Workerless.tmdb("tv/episode_group/" + r, ""));
+                alt.aKnown = true;
+            } catch (IOException | JSONException e) {
+                // no groups: YummyAnime's parts alone
+            }
+        }
+        if (alt.y == null && alt.g == null && alt.a == null) return null;
+        SearchTitles.log("alt: YummyAnime " + java.util.Arrays.toString(alt.y) + " groups " + java.util.Arrays.toString(alt.g)
+            + " absolute runs " + (alt.a == null ? 0 : alt.a.length));
+        ALTS.put(key, alt);
+        return alt;
+    }
+
+    // yummy (l.1053): YummyAnime's TV parts of the franchise in viewing order (episodes each, their Shikimori ids), by the Kinopoisk id,
+    // else by the order's first page. null: not known (no reader yet, or YummyAnime has none).
+    private static WatchPlace.Alt yummy(Home.Card card, Film film) {
         Yani.Fetch f = yani;
-        if (have != null || f == null) return have;
+        if (f == null) return null;
+        String key = TitleKept.key(card);
         try {
             int year = 0;
             try {
@@ -337,8 +364,6 @@ final class Kodik implements Online.Provider {
             WatchPlace.Alt alt = new WatchPlace.Alt();
             alt.y = y.parts();
             alt.ys = y.ids();
-            ALTS.put(key, alt);
-            SearchTitles.log("kodik: YummyAnime's TV parts " + java.util.Arrays.toString(alt.y) + " " + alt.ys);
             return alt;
         } catch (IOException | JSONException e) {
             return null;

@@ -123,6 +123,28 @@ final class TurboRows {
         return null;
     }
 
+    // A series' playlist: season -> episode -> voices (rows()' third shape).
+    static boolean series(JSONArray file) {
+        JSONObject first = file == null ? null : file.optJSONObject(0);
+        JSONArray folded = first == null ? null : first.optJSONArray("folder");
+        JSONObject inner = folded == null ? null : folded.optJSONObject(0);
+        return inner != null && inner.optJSONArray("folder") != null;
+    }
+
+    // seasonSpan() of the plugin's turbo(): each season's [min, max] episode number (episodeNum), null for an empty one.
+    static int[][] span(JSONArray file) {
+        int[][] out = new int[file.length()][];
+        for (int i = 0; i < file.length(); i++) {
+            JSONObject se = file.optJSONObject(i);
+            JSONArray eps = se == null ? null : se.optJSONArray("folder");
+            for (int j = 0; eps != null && j < eps.length(); j++) {
+                int n = episodeNum(eps.optJSONObject(j), j);
+                out[i] = out[i] == null ? new int[] {n, n} : new int[] {Math.min(out[i][0], n), Math.max(out[i][1], n)};
+            }
+        }
+        return out;
+    }
+
     // A row's place "season:episode" back as numbers; null for a film's row.
     static int[] place(String size) {
         Matcher m = Pattern.compile("^(\\d{1,6}):(\\d{1,6})$").matcher(size == null ? "" : size);

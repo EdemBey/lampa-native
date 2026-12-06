@@ -128,6 +128,13 @@ final class Turbo implements Online.Provider {
             JSONArray file = playlist(embed);
             if (file != null) {
                 keep(EMBEDS, key, embed);
+                if (season > 0 && TurboRows.series(file)) {
+                    // Lampa's episode as Turbo numbers it: the plugin places every row (watch.hashOf) with its seasons' span
+                    int[] at = placed(file, card, film, season, episode);
+                    if (at == null) return rows;
+                    season = at[0];
+                    episode = at[1];
+                }
                 rows.addAll(TurboRows.rows(file, embed, film.name(), season, episode));
             }
             Log.i(Main.TAG, "turbo: " + rows.size() + " rows for " + film.name());
@@ -136,6 +143,30 @@ final class Turbo implements Online.Provider {
             rows.clear();
         }
         return rows;
+    }
+
+    // Lampa's season and episode as Turbo numbers them (turbo() of the plugin: element season choice.season + 1, episode
+    // episodeNum, watch_info.span seasonSpan, placed by watch.hashOf with the card's alt); null: Turbo has no such episode.
+    private static int[] placed(JSONArray file, Home.Card card, Film film, int season, int episode) {
+        int[][] span = TurboRows.span(file);
+        Map<Integer, List<WatchPlaceRow.Elt>> by = new java.util.LinkedHashMap<>();
+        for (int i = 0; i < file.length(); i++) {
+            List<WatchPlaceRow.Elt> elts = new ArrayList<>();
+            JSONObject se = file.optJSONObject(i);
+            JSONArray eps = se == null ? null : se.optJSONArray("folder");
+            for (int j = 0; eps != null && j < eps.length(); j++) {
+                WatchPlaceRow.Elt el = new WatchPlaceRow.Elt(i + 1, TurboRows.episodeNum(eps.optJSONObject(j), j));
+                el.span = () -> span;
+                elts.add(el);
+            }
+            by.put(i + 1, elts);
+        }
+        Workerless.Show show = Workerless.SHOWS.get(card.id());
+        boolean anime = show != null && show.anime();
+        WatchPlace.Alt alt = anime ? Kodik.alt(card, film) : null;
+        int[] at = WatchPlaceRow.sourceOf(WatchPlaceStore.cardOf(card, film), "turbo", by, new WatchPlace.Place(season, episode), alt, anime);
+        Log.i(Main.TAG, "turbo: S" + season + "E" + episode + " is " + (at == null ? "not listed" : "its S" + at[0] + "E" + at[1]));
+        return at;
     }
 
     // turbo().search: the Kinopoisk id first (kinopoisk=), the IMDb id (imdb=) when that has no Turbo iframe or there is no kp.

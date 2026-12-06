@@ -49,6 +49,9 @@ class TurboRowsTest {
         assert TurboRows.rows(file, "e", "t", 1, 1).isEmpty(); // none has it
         assert TurboRows.rows(file, "e", "t", 0, 0).get(0).url().endsWith("/3"); // a film asked of a series: the first
         assert TurboRows.episodeNum(new JSONObject().put("title", "Bonus"), 2) == 3;
+        // the seasons' span the plugin's seasonSpan gives hashOf: [min, max] of the numbers ("Bonus" is its place, 3)
+        assert TurboRows.series(file) && java.util.Arrays.deepEquals(TurboRows.span(file), new int[][] {{3, 4}});
+        assert !TurboRows.series(new JSONArray("[{\"title\":\"A\",\"file\":\"[720]https://a.obrut.show/f\"}]"));
     }
 
     void testHosts() {
