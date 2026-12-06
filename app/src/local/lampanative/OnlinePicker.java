@@ -896,7 +896,7 @@ final class OnlinePicker extends Main.Part {
                 m.kept(VIEWED).edit().putBoolean(seen, true).apply();
                 if (rows != null && m.alive(root)) FilmPage.remarkView(rows);
             });
-            List<Integer> plan = first == null || total < 2 ? List.of() : OnlineList.playlist(total, episode);
+            List<Integer> plan = first == null || total < 2 ? List.of() : OnlineList.playlist(total, episode, m.settings().getInt("playlist_max", OnlineList.PLAYLIST_DEFAULT));
             if (plan.size() > 1) m.ui.post(() -> { // Lampa.Loading.start: a layer with the count; Back is its cancel
                 FrameLayout shade = new FrameLayout(m);
                 shade.setBackgroundColor(0x8c000000);

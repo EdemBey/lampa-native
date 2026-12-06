@@ -62,19 +62,19 @@ final class OnlineList {
         return number(quality) * 2 + (quality != null && quality.contains("Ultra") ? 1 : 0);
     }
 
-    // The episodes of a season's playlist, as the plugin builds it: every episode of the voice's list in order, the pressed one
-    // first of the player (resolveLazyPlaylist: the other items resolved in order, the first 120 only).
-    static List<Integer> playlist(int count, int pressed) {
+    // The episodes of a season's playlist in order: max of them (Settings → Playlist size; 0: all) around the pressed one,
+    // as many before it as after where the season allows (the plugin takes every episode, resolveLazyPlaylist).
+    static List<Integer> playlist(int count, int pressed, int max) {
+        int n = max <= 0 ? count : Math.min(max, count);
+        int from = Math.max(1, Math.min(pressed - (n - 1) / 2, count - n + 1));
         List<Integer> out = new ArrayList<>();
-        int others = 0;
-        for (int e = 1; e <= count; e++) {
-            if (e != pressed && others++ >= PLAYLIST_MAX) continue;
-            out.add(e);
-        }
+        for (int e = from; e < from + n; e++) out.add(e);
+        if (!out.contains(pressed)) out.add(pressed); // a pressed episode past the list's count still plays
         return out;
     }
 
-    static final int PLAYLIST_MAX = 120; // resolveLazyPlaylist: Math.min(lazy.length, 120)
+    static final int PLAYLIST_DEFAULT = 25;
+    static final int[] PLAYLIST_SIZES = {0, 1, 5, 10, 15, 20, 25, 30, 35, 40, 45, 50, 55, 60, 65, 70, 75, 80, 85, 90, 95, 100};
 
     // "360p ~ 1080p": the lowest and the best of what the voice has (qualities() is best first); one: itself; none: "".
     static String range(List<String> qualities) {

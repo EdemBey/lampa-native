@@ -67,7 +67,7 @@ final class Settings extends Main.Part {
     // Back goes up one level, then closes. at: a row (its folder opens, focused on it) or a folder (the list, on it).
     static final String[][] FOLDERS = {
         {"Interface", "Interface language", "Drawing", "Appearance", "Snow", "Garland", "Stats overlay"},
-        {"Player", "Play picks", "Reset default player", "Audio languages"},
+        {"Player", "Play picks", "Playlist size", "Reset default player", "Audio languages"},
         {"Sources", "HDrezka", "Mirror for HDrezka", "Cookie for HDrezka", "Show Premium voices", "Fix video stream for HDrezka",
             "Proxy video stream (Ukr)", "Proxy server for HDrezka (Ukr)", "Prefer stream over HTTP", "Prefer MP4 stream",
             "Cookie for FanSerials", "Fill cookie for FanSerials", "Filmix", "Alloha token", "Turbo domain", "Turbo id", "TorBox", "TorBox key", "Torrent parsers", "Worker"},
@@ -326,6 +326,9 @@ final class Settings extends Main.Part {
                 m.settings().edit().putBoolean("picks", !m.picks()).apply();
                 ((TextView) ((LinearLayout) v).getChildAt(1)).setText(m.picks() ? "Best cached" : "Ask each time");
             });
+        setting(list, help, "Playlist size", playlistSize(m.settings().getInt("playlist_max", OnlineList.PLAYLIST_DEFAULT)),
+            "How many episodes of the season go to the player around the one you pressed, as many before it as after.",
+            v -> showPlaylistSizes());
         String player = m.settings().getString("player", ""); // Playback's Choose player → Set as default
         setting(list, help, "Reset default player", player.isEmpty() ? "Not set" : Playback.label(m.getPackageManager(), player),
             "The player set as default in Choose player. OK forgets it: Choose player asks each time again.", v -> {
@@ -422,6 +425,25 @@ final class Settings extends Main.Part {
             });
             list.addView(row);
             if (code.equals(Lang.code)) row.requestFocus();
+        }
+    }
+
+    private static String playlistSize(int n) {
+        return n <= 0 ? Lang.t("Unlimited") : String.valueOf(n);
+    }
+
+    // Settings → Playlist size: Unlimited, 1, 5, 10 … 100; OK keeps it and goes back to the row.
+    void showPlaylistSizes() {
+        int now = m.settings().getInt("playlist_max", OnlineList.PLAYLIST_DEFAULT);
+        LinearLayout list = m.ux.sheet("Playlist size", null, null);
+        for (int n : OnlineList.PLAYLIST_SIZES) {
+            LinearLayout row = m.ux.sheetRow(playlistSize(n), null, Ui.check(n == now), v -> {
+                m.settings().edit().putInt("playlist_max", n).apply();
+                m.closeOverlay();
+                showSettings("Playlist size");
+            });
+            list.addView(row);
+            if (n == now) row.requestFocus();
         }
     }
 

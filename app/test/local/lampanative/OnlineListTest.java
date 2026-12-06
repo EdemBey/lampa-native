@@ -61,9 +61,12 @@ class OnlineListTest {
     }
 
     void testPlaylistEpisodes() {
-        assert OnlineList.playlist(5, 3).equals(List.of(1, 2, 3, 4, 5)) : "earlier ones too, the pressed at its place";
-        List<Integer> big = OnlineList.playlist(200, 150);
-        assert big.size() == 121 && big.get(0) == 1 && big.get(119) == 120 && big.get(120) == 150 : big;
-        assert OnlineList.playlist(1, 1).equals(List.of(1));
+        assert OnlineList.playlist(5, 3, 0).equals(List.of(1, 2, 3, 4, 5)) : "all: earlier ones too, the pressed at its place";
+        assert OnlineList.playlist(200, 150, 25).equals(java.util.stream.IntStream.rangeClosed(138, 162).boxed().toList());
+        assert OnlineList.playlist(200, 3, 5).equals(List.of(1, 2, 3, 4, 5)) : "at the start: more after";
+        assert OnlineList.playlist(200, 199, 5).equals(List.of(196, 197, 198, 199, 200)) : "at the end: more before";
+        assert OnlineList.playlist(200, 7, 1).equals(List.of(7));
+        assert OnlineList.playlist(3, 5, 25).equals(List.of(1, 2, 3, 5)) : "a pressed one past the count";
+        assert OnlineList.playlist(1, 1, 25).equals(List.of(1));
     }
 }

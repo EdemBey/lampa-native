@@ -69,6 +69,9 @@ final class Lang {
     static {
         String[] rows = {
         "Account", "Аккаунт", // lampa settings_cub_account
+        "Playlist size", "Максимальное количество для плейлиста", // app
+        "How many episodes of the season go to the player around the one you pressed, as many before it as after.", "Сколько серий сезона уходит в плеер вокруг нажатой: поровну до и после.", // app
+        "Unlimited", "Неограничено", // app
         "Action", "Боевик", // lampa filter_genre_ac
         "Action & Adventure", "Боевик и Приключения", // lampa filter_genre_aa
         "actions and order", "действия и порядок", // online_mod online_mod_variants_hint_hold
