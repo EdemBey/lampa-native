@@ -106,19 +106,33 @@ final class WatchPlaceRow {
     // [season, episode] of Lampa's pin, else its own numbers when nothing in its list is placed and it numbers by TMDB (pinRow's
     // raw); null: the source has no such episode. bySeason: the source's seasons and their elements, in its order.
     static int[] sourceOf(WatchCard card, String balancer, Map<Integer, List<Elt>> bySeason, Place pin, Alt alt, boolean anime) {
-        // the screens count a season TMDB numbers on (One Piece S23 = 1156..) from 1 (Film.fromOne); places are TMDB's numbers
-        WatchPlace.Verdict t = WatchPlace.tmdb(alt, WatchPlace.Verdict.at(pin.season(), pin.episode()), card == null ? Map.of() : WatchPlaceStore.counts(card));
-        pin = new Place(t.season(), t.episode());
-        int[] raw = null;
+        return sourceOf(card, placeAll(card, balancer, bySeason, alt, anime), pin, alt);
+    }
+
+    /** A list placed once: its elements by their place (the first of each), and by their own numbers those left unplaced. */
+    record Placed(Map<Place, int[]> placed, Map<Place, int[]> raw) {}
+
+    // sourceOf's pass over the list, kept by a caller whose list is asked for many pins (a playlist's every episode)
+    static Placed placeAll(WatchCard card, String balancer, Map<Integer, List<Elt>> bySeason, Alt alt, boolean anime) {
+        Map<Place, int[]> placed = new java.util.HashMap<>(), raw = new java.util.HashMap<>();
         for (List<Elt> items : bySeason.values()) {
             for (Elt el : items) {
                 Place p = hashOf(card, balancer, el, items, bySeason.size(), null, alt, anime, mal -> null);
-                if (p != null && p.season() == pin.season() && p.episode() == pin.episode()) return new int[] {el.season, el.episode};
-                if (p == null && raw == null && el.season != null && el.season == pin.season() && el.episode != null
-                    && el.episode == pin.episode() && el.src.isEmpty()) raw = new int[] {el.season, el.episode};
+                if (el.season == null || el.episode == null) continue;
+                int[] own = {el.season, el.episode};
+                if (p != null) placed.putIfAbsent(p, own);
+                else if (el.src.isEmpty()) raw.putIfAbsent(new Place(el.season, el.episode), own);
             }
         }
-        return raw;
+        return new Placed(placed, raw);
+    }
+
+    static int[] sourceOf(WatchCard card, Placed all, Place pin, Alt alt) {
+        // the screens count a season TMDB numbers on (One Piece S23 = 1156..) from 1 (Film.fromOne); places are TMDB's numbers
+        WatchPlace.Verdict t = WatchPlace.tmdb(alt, WatchPlace.Verdict.at(pin.season(), pin.episode()), card == null ? Map.of() : WatchPlaceStore.counts(card));
+        Place at = new Place(t.season(), t.episode());
+        int[] hit = all.placed().get(at);
+        return hit != null ? hit : all.raw().get(at);
     }
 
     // waiting (1305): the row is not placed only because arm has not answered yet for one of the franchise's parts: it will be placed

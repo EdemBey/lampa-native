@@ -263,39 +263,52 @@ final class Kodik implements Online.Provider {
 
     // Lampa's episode as this list numbers it (the plugin places every row: watch.hashOf, watch_info shiki and, merged, the part);
     // without the card's seasons or YummyAnime's parts, as asked (the plugin would ask the user). null: the list has no such episode.
+    private record Placing(List<JSONObject> items, WatchPlace.Alt alt, KodikParts.Merged merged, WatchPlaceRow.Placed all) {}
+
+    private static volatile Placing PLACING; // the last list placed
+
     private static int[] placed(List<JSONObject> items, Film film, Home.Card card, int season, int episode) {
         WatchPlaceStore.WatchCard wc = WatchPlaceStore.cardOf(card, film);
         WatchPlace.Alt alt = wc == null || season <= 0 ? null : alt(card, film);
         if (alt == null) return new int[] {season, episode};
         KodikParts.Merged mg = MERGED.get(TitleKept.key(card));
         KodikParts.Merged m = mg != null && mg.items() == items ? mg : null;
-        Map<Integer, List<WatchPlaceRow.Elt>> by = new java.util.LinkedHashMap<>();
-        for (String sid : KodikRows.seasonIds(items)) {
-            if (!sid.matches("\\d+")) continue;
-            int s = Integer.parseInt(sid);
-            java.util.TreeSet<Integer> eps = new java.util.TreeSet<>();
-            String shiki = "";
-            for (JSONObject c : items) {
-                JSONObject cs = c.optJSONObject("seasons"), es = cs == null || cs.optJSONObject(sid) == null ? null : cs.optJSONObject(sid).optJSONObject("episodes");
-                if (es == null) continue;
-                if (shiki.isEmpty() && c.has("shikimori_id") && !c.isNull("shikimori_id")) shiki = c.optString("shikimori_id");
-                for (java.util.Iterator<String> it = es.keys(); it.hasNext(); ) {
-                    String k = it.next();
-                    if (k.matches("\\d+")) eps.add(Integer.parseInt(k));
-                }
-            }
-            WatchPlace.Part[] memo = {null};
-            List<WatchPlaceRow.Elt> elts = new ArrayList<>();
-            for (int e : eps) {
-                WatchPlaceRow.Elt el = new WatchPlaceRow.Elt(s, e);
-                el.src = shiki.isEmpty() ? "" : "shiki:" + shiki; // l.15753
-                if (m != null) el.part = () -> memo[0] != null ? memo[0] : (memo[0] = KodikParts.partOf(m, s, alt.ys));
-                elts.add(el);
-            }
-            by.put(s, elts);
-        }
         Workerless.Show show = Workerless.SHOWS.get(card.id());
-        int[] at = WatchPlaceRow.sourceOf(wc, KodikRows.NAME, by, new WatchPlace.Place(season, episode), alt, show != null && show.anime());
+        // a playlist asks every episode of its list: the list is placed once, while the same list and alt are asked
+        Placing last = PLACING;
+        WatchPlaceRow.Placed all;
+        if (last != null && last.items() == items && last.alt() == alt && last.merged() == m) {
+            all = last.all();
+        } else {
+            Map<Integer, List<WatchPlaceRow.Elt>> by = new java.util.LinkedHashMap<>();
+            for (String sid : KodikRows.seasonIds(items)) {
+                if (!sid.matches("\\d+")) continue;
+                int s = Integer.parseInt(sid);
+                java.util.TreeSet<Integer> eps = new java.util.TreeSet<>();
+                String shiki = "";
+                for (JSONObject c : items) {
+                    JSONObject cs = c.optJSONObject("seasons"), es = cs == null || cs.optJSONObject(sid) == null ? null : cs.optJSONObject(sid).optJSONObject("episodes");
+                    if (es == null) continue;
+                    if (shiki.isEmpty() && c.has("shikimori_id") && !c.isNull("shikimori_id")) shiki = c.optString("shikimori_id");
+                    for (java.util.Iterator<String> it = es.keys(); it.hasNext(); ) {
+                        String k = it.next();
+                        if (k.matches("\\d+")) eps.add(Integer.parseInt(k));
+                    }
+                }
+                WatchPlace.Part[] memo = {null};
+                List<WatchPlaceRow.Elt> elts = new ArrayList<>();
+                for (int e : eps) {
+                    WatchPlaceRow.Elt el = new WatchPlaceRow.Elt(s, e);
+                    el.src = shiki.isEmpty() ? "" : "shiki:" + shiki; // l.15753
+                    if (m != null) el.part = () -> memo[0] != null ? memo[0] : (memo[0] = KodikParts.partOf(m, s, alt.ys));
+                    elts.add(el);
+                }
+                by.put(s, elts);
+            }
+            all = WatchPlaceRow.placeAll(wc, KodikRows.NAME, by, alt, show != null && show.anime());
+            PLACING = new Placing(items, alt, m, all);
+        }
+        int[] at = WatchPlaceRow.sourceOf(wc, all, new WatchPlace.Place(season, episode), alt);
         SearchTitles.log("kodik: S" + season + "E" + episode + " is " + (at == null ? "not listed" : "its S" + at[0] + "E" + at[1]) + (m != null ? " (parts merged)" : ""));
         return at;
     }
