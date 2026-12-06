@@ -38,6 +38,8 @@ final class Episodes extends Main.Part {
     TextView seasonName, seasonMeta, seasonPlot;
     View level;
     Film.Season shown;
+    // a season TMDB numbers on from the earlier ones: how far (One Piece S2: 61), by season number
+    private final java.util.Map<Integer, Integer> runsOn = new java.util.concurrent.ConcurrentHashMap<>();
     Film.SeasonDetail detail; // the shown season's rating, date, description and episodes (names, runtimes, stills), once in
     final List<ImageView> stills = new ArrayList<>(); // the poster and the rows' (the picture window's of this level)
     Supplier<View> next; // its episodes' rows not built yet
@@ -232,7 +234,12 @@ final class Episodes extends Main.Part {
         } catch (Status e) {
             if (e.code != 404 || n == 1) throw e;
         }
-        if (got != null && n != 1) return Film.fromOne(got);
+        if (got != null && n != 1) {
+            Film.SeasonDetail one = Film.fromOne(got);
+            // TMDB's own number of the season's first episode, shown beside the one counted from 1 (One Piece S2E2 (63))
+            if (one != got) runsOn.put(n, got.episodes().stream().mapToInt(Film.Episode::number).min().orElse(1) - 1);
+            return one;
+        }
         Film.SeasonDetail one = got != null ? got
             : Film.parseTmdbSeason(new String(read(Film.tmdbSeasonUrl(c, 1, null)), StandardCharsets.UTF_8));
         Film.SeasonDetail part = one.episodes().size() > f.episodes().get(0).episodes() ? Film.lampaPart(one, n) : null;
@@ -300,7 +307,8 @@ final class Episodes extends Main.Part {
         r.addView(lines, new LinearLayout.LayoutParams(0, -2, 1));
         Runnable set = () -> { // now, and again by remark(): /season came, or the marks
             Film.Episode a = detail == null ? null : detail.episodes().stream().filter(x -> x.number() == episode).findFirst().orElse(null);
-            name.setText(a == null || a.name().isEmpty() ? Lang.t("Episode ") + episode : a.name());
+            Integer on = runsOn.get(s.number());
+            name.setText((a == null || a.name().isEmpty() ? Lang.t("Episode ") + episode : a.name()) + (on == null ? "" : " (" + (episode + on) + ")"));
             length.setText(a == null ? "" : Film.clockRuntime(a.runtime()));
             Timeline.Point p = m.marks.get(Timeline.key(f, s.number(), episode));
             SpannableStringBuilder d = new SpannableStringBuilder();
