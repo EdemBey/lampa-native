@@ -215,11 +215,20 @@ final class Episodes extends Main.Part {
                 Film.season(new String(read(Film.seasonUrl(c, s.number())), StandardCharsets.UTF_8)));
         }, got -> {
             if (shown != s) return;
-            detail = got;
+            // a season TMDB numbers on (One Piece S2 = 62..): counted from 1, TMDB's number kept to show beside it
+            Film.SeasonDetail one = Film.fromOne(got);
+            if (one != got) runsOn.put(s.number(), got.episodes().stream().mapToInt(Film.Episode::number).min().orElse(1) - 1);
+            detail = one;
             FilmPage.remarkView(header);
             FilmPage.remarkView(episodes);
             m.pix.updateWindow();
         }, () -> { });
+        Workerless.Show show = Workerless.SHOWS.get(c.id());
+        if (show != null && show.anime() && Kodik.altKept(c) == null) { // TMDB's numbers beside ours (runOn) need the card's alt
+            m.load(level, "alt " + c.id(), () -> Kodik.alt(c, f), a -> {
+                if (shown == s) FilmPage.remarkView(episodes);
+            }, () -> { });
+        }
         PrimitiveIterator.OfInt e = IntStream.rangeClosed(1, s.episodes()).iterator();
         next = () -> e.hasNext() ? episodeRow(s, e.nextInt()) : null;
         m.ux.addRows(episodes, next, 10);
@@ -234,18 +243,23 @@ final class Episodes extends Main.Part {
         } catch (Status e) {
             if (e.code != 404 || n == 1) throw e;
         }
-        if (got != null && n != 1) {
-            Film.SeasonDetail one = Film.fromOne(got);
-            // TMDB's own number of the season's first episode, shown beside the one counted from 1 (One Piece S2E2 (63))
-            if (one != got) runsOn.put(n, got.episodes().stream().mapToInt(Film.Episode::number).min().orElse(1) - 1);
-            return one;
-        }
+        if (got != null && n != 1) return got; // counted from 1 where it lands (show), the worker's season too
         Film.SeasonDetail one = got != null ? got
             : Film.parseTmdbSeason(new String(read(Film.tmdbSeasonUrl(c, 1, null)), StandardCharsets.UTF_8));
         Film.SeasonDetail part = one.episodes().size() > f.episodes().get(0).episodes() ? Film.lampaPart(one, n) : null;
         if (part != null) return part;
         if (got == null) throw new Status(404);
         return got;
+    }
+
+    // The season's TMDB numbering from the card's Absolute runs, once loaded (the worker's season comes counted from 1); null: none.
+    private Integer runOn(int season) {
+        WatchPlace.Alt alt = Kodik.altKept(c);
+        if (alt == null || alt.a == null) return null;
+        java.util.Map<Integer, Integer> counts = new java.util.HashMap<>();
+        for (Film.Season x : f.episodes()) counts.put(x.number(), x.episodes());
+        int first = WatchPlace.runOn(alt.a, season, counts);
+        return first > 1 ? first - 1 : null;
     }
 
     // An episode's row: its still with the number, the name and the runtime, a thin bar, "★ 7.9 • 1 November".
@@ -308,6 +322,7 @@ final class Episodes extends Main.Part {
         Runnable set = () -> { // now, and again by remark(): /season came, or the marks
             Film.Episode a = detail == null ? null : detail.episodes().stream().filter(x -> x.number() == episode).findFirst().orElse(null);
             Integer on = runsOn.get(s.number());
+            if (on == null) on = runOn(s.number());
             name.setText((a == null || a.name().isEmpty() ? Lang.t("Episode ") + episode : a.name()) + (on == null ? "" : " (" + (episode + on) + ")"));
             length.setText(a == null ? "" : Film.clockRuntime(a.runtime()));
             Timeline.Point p = m.marks.get(Timeline.key(f, s.number(), episode));

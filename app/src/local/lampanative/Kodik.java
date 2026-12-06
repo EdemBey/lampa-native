@@ -317,6 +317,11 @@ final class Kodik implements Online.Provider {
     // groups, "Seasons" (g) and Absolute (a). null: none known. Alloha and Turbo place their lists by it too.
     private static final Map<String, WatchPlace.Alt> ALTS = new ConcurrentHashMap<>();
 
+    // the card's alt if it was loaded already (no fetch): what a screen can show without asking
+    static WatchPlace.Alt altKept(Home.Card card) {
+        return ALTS.get(TitleKept.key(card));
+    }
+
     static WatchPlace.Alt alt(Home.Card card, Film film) {
         String key = TitleKept.key(card);
         WatchPlace.Alt have = ALTS.get(key);
