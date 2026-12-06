@@ -106,6 +106,9 @@ final class WatchPlaceRow {
     // [season, episode] of Lampa's pin, else its own numbers when nothing in its list is placed and it numbers by TMDB (pinRow's
     // raw); null: the source has no such episode. bySeason: the source's seasons and their elements, in its order.
     static int[] sourceOf(WatchCard card, String balancer, Map<Integer, List<Elt>> bySeason, Place pin, Alt alt, boolean anime) {
+        // the screens count a season TMDB numbers on (One Piece S23 = 1156..) from 1 (Film.fromOne); places are TMDB's numbers
+        WatchPlace.Verdict t = WatchPlace.tmdb(alt, WatchPlace.Verdict.at(pin.season(), pin.episode()), card == null ? Map.of() : WatchPlaceStore.counts(card));
+        pin = new Place(t.season(), t.episode());
         int[] raw = null;
         for (List<Elt> items : bySeason.values()) {
             for (Elt el : items) {
