@@ -109,30 +109,56 @@ final class WatchPlaceRow {
         return sourceOf(card, placeAll(card, balancer, bySeason, alt, anime), pin, alt);
     }
 
-    /** A list placed once: its elements by their place (the first of each), and by their own numbers those left unplaced. */
-    record Placed(Map<Place, int[]> placed, Map<Place, int[]> raw) {}
+    /** A list placed as far as it was asked: its elements by their place (the first of each) and, unplaced, by their own numbers. */
+    static final class Placed {
+        final Map<Place, int[]> placed = new java.util.HashMap<>(), raw = new java.util.HashMap<>();
+        private final WatchCard card;
+        private final String balancer;
+        private final Map<Integer, List<Elt>> bySeason;
+        private final Alt alt;
+        private final boolean anime;
+        private final java.util.Iterator<List<Elt>> seasons;
+        private List<Elt> items;
+        private int next;
 
-    // sourceOf's pass over the list, kept by a caller whose list is asked for many pins (a playlist's every episode)
-    static Placed placeAll(WatchCard card, String balancer, Map<Integer, List<Elt>> bySeason, Alt alt, boolean anime) {
-        Map<Place, int[]> placed = new java.util.HashMap<>(), raw = new java.util.HashMap<>();
-        for (List<Elt> items : bySeason.values()) {
-            for (Elt el : items) {
+        Placed(WatchCard card, String balancer, Map<Integer, List<Elt>> bySeason, Alt alt, boolean anime) {
+            this.card = card;
+            this.balancer = balancer;
+            this.bySeason = bySeason;
+            this.alt = alt;
+            this.anime = anime;
+            this.seasons = bySeason.values().iterator();
+        }
+
+        // places elements in the list's order until pin is placed or the list ends (hashOf is slow on a long list: a
+        // playlist's episodes go on where the last one stopped)
+        synchronized int[] find(Place pin) {
+            while (!placed.containsKey(pin)) {
+                while (items == null || next >= items.size()) {
+                    if (!seasons.hasNext()) return placed.getOrDefault(pin, raw.get(pin));
+                    items = seasons.next();
+                    next = 0;
+                }
+                Elt el = items.get(next++);
                 Place p = hashOf(card, balancer, el, items, bySeason.size(), null, alt, anime, mal -> null);
                 if (el.season == null || el.episode == null) continue;
                 int[] own = {el.season, el.episode};
                 if (p != null) placed.putIfAbsent(p, own);
                 else if (el.src.isEmpty()) raw.putIfAbsent(new Place(el.season, el.episode), own);
             }
+            return placed.get(pin);
         }
-        return new Placed(placed, raw);
+    }
+
+    // sourceOf's pass over the list, kept by a caller whose list is asked for many pins (a playlist's every episode)
+    static Placed placeAll(WatchCard card, String balancer, Map<Integer, List<Elt>> bySeason, Alt alt, boolean anime) {
+        return new Placed(card, balancer, bySeason, alt, anime);
     }
 
     static int[] sourceOf(WatchCard card, Placed all, Place pin, Alt alt) {
         // the screens count a season TMDB numbers on (One Piece S23 = 1156..) from 1 (Film.fromOne); places are TMDB's numbers
         WatchPlace.Verdict t = WatchPlace.tmdb(alt, WatchPlace.Verdict.at(pin.season(), pin.episode()), card == null ? Map.of() : WatchPlaceStore.counts(card));
-        Place at = new Place(t.season(), t.episode());
-        int[] hit = all.placed().get(at);
-        return hit != null ? hit : all.raw().get(at);
+        return all.find(new Place(t.season(), t.episode()));
     }
 
     // waiting (1305): the row is not placed only because arm has not answered yet for one of the franchise's parts: it will be placed

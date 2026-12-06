@@ -222,7 +222,7 @@ final class WhereScreen extends Main.Part {
         FrameLayout still = new FrameLayout(m);
         String img = detail != null && TmdbGuard.has(detail.still()) ? detail.still() : card.backdrop();
         still.addView(m.pix.picture(TmdbGuard.has(img) ? Main.TILE + img : null, pics, EM * m.dp), -1, -1);
-        if (!movie()) still.addView(badgeText(Lang.t("S") + season + " · " + Lang.t("E") + episode), corner(Gravity.TOP | Gravity.START));
+        if (!movie()) still.addView(badgeText(Lang.t("S") + season + " · " + Lang.t("E") + episode + tmdbNumber()), corner(Gravity.TOP | Gravity.START));
         int minutes = movie() ? film.runtime() : detail != null ? detail.runtime() : 0;
         if (minutes > 0) still.addView(badgeText(minutes + " " + Lang.t("min")), corner(Gravity.TOP | Gravity.END));
         stillBar = new LinearLayout(m);
@@ -986,6 +986,24 @@ final class WhereScreen extends Main.Part {
                 List<Online.Row> rows = new ArrayList<>();
                 for (WhereCache.Row r : hit.rows()) rows.add(new Online.Row(s.p.name(), film.name(), r.voice(), r.quality(), "", "", "", Map.of()));
                 s.groups = OnlineList.group(rows);
+                // the kept answer has no links: the source is asked now, so a voice pressed later plays without asking it again
+                m.async(() -> {
+                    List<Online.Row> live;
+                    try {
+                        synchronized (s.p) {
+                            live = find(s, false).rows();
+                        }
+                    } catch (RuntimeException e) {
+                        return; // the press asks again
+                    }
+                    List<OnlineList.Group> gs = OnlineList.group(live);
+                    m.ui.post(() -> {
+                        if (mine != s.gen || gs.isEmpty()) return;
+                        s.groups = gs;
+                        s.cached = false;
+                        fill(s);
+                    });
+                });
             }
             fill(s);
             return;
@@ -1021,6 +1039,12 @@ final class WhereScreen extends Main.Part {
         cache().forget(key(s));
         LISTS.remove(key(s));
         ask(s, true);
+    }
+
+    // TMDB's own number beside ours, as the episode list shows it (One Piece S2E3 (64)); "" when they are the same
+    private String tmdbNumber() {
+        Integer on = Episodes.runOn(card, film, season);
+        return on == null ? "" : " (" + (episode + on) + ")";
     }
 
     // ---- doing ----

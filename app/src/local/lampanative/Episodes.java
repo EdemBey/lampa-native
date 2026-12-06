@@ -254,6 +254,10 @@ final class Episodes extends Main.Part {
 
     // The season's TMDB numbering from the card's Absolute runs, once loaded (the worker's season comes counted from 1); null: none.
     private Integer runOn(int season) {
+        return runOn(c, f, season);
+    }
+
+    static Integer runOn(Home.Card c, Film f, int season) {
         WatchPlace.Alt alt = Kodik.altKept(c);
         if (alt == null || alt.a == null) return null;
         java.util.Map<Integer, Integer> counts = new java.util.HashMap<>();
@@ -323,7 +327,7 @@ final class Episodes extends Main.Part {
             Film.Episode a = detail == null ? null : detail.episodes().stream().filter(x -> x.number() == episode).findFirst().orElse(null);
             Integer on = runsOn.get(s.number());
             if (on == null) on = runOn(s.number());
-            name.setText((a == null || a.name().isEmpty() ? Lang.t("Episode ") + episode : a.name()) + (on == null ? "" : " (" + (episode + on) + ")"));
+            name.setText(a == null || a.name().isEmpty() ? Lang.t("Episode ") + episode : a.name());
             length.setText(a == null ? "" : Film.clockRuntime(a.runtime()));
             Timeline.Point p = m.marks.get(Timeline.key(f, s.number(), episode));
             SpannableStringBuilder d = new SpannableStringBuilder();
@@ -342,7 +346,9 @@ final class Episodes extends Main.Part {
             };
             played.setVisibility(in == 100 ? View.VISIBLE : View.GONE);
             String left = a == null ? "" : EpisodePlan.daysLeft(episode, a.airDate(), LocalDate.now());
-            num.setText(left.isEmpty() ? String.format(java.util.Locale.ROOT, "%02d", episode) : left);
+            // TMDB's number under ours (One Piece S2: 02 / (63)): the name's end is cut on a long name
+            num.setText(left.isEmpty() ? String.format(java.util.Locale.ROOT, "%02d", episode) + (on == null ? "" : "\n(" + (episode + on) + ")") : left);
+            num.setGravity(Gravity.CENTER);
             num.setTextSize(left.isEmpty() ? 28 : 15);
             ((LinearLayout.LayoutParams) fill.getLayoutParams()).weight = in;
             ((LinearLayout.LayoutParams) rest.getLayoutParams()).weight = 100 - in;
