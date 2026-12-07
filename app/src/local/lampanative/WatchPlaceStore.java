@@ -276,9 +276,13 @@ final class WatchPlaceStore {
     /** A YummyAnime TV part as yummy reads it (line 1053): its episodes (0: an announced part) and its shikimori (else MAL) id. */
     record YummyPart(int episodes, String shiki) {}
 
-    // yummy's walk (1061-1066): the TV parts of the viewing order, the first page itself when the order lists none
+    // yummy's walk (1061-1066): the TV parts of the viewing order, the first page itself when the order lists none.
+    // The owner's call (2026-12-07), not in the plugin: a page that is not TV itself (an ONA, OVA or special with its own TMDB card,
+    // Squishy! Black Clover) is its one part; the franchise's TV parts are another show's seasons and placed it on Black Clover TV.
     static List<JSONObject> yummyTv(JSONObject full, JSONObject first) {
         List<JSONObject> tv = new ArrayList<>();
+        JSONObject own = full == null ? null : full.optJSONObject("type");
+        if (own != null && !own.optString("alias").isEmpty() && !"tv".equals(own.optString("alias"))) return new ArrayList<>(List.of(first));
         JSONArray order = full == null ? null : full.optJSONArray("viewing_order");
         for (int i = 0; order != null && i < order.length(); i++) {
             JSONObject v = order.optJSONObject(i);

@@ -621,11 +621,24 @@ final class Ui {
             r.addView(lines, new LinearLayout.LayoutParams(0, -2, 1));
         }
         lines.setOrientation(LinearLayout.VERTICAL);
-        TextView t = text(c, title, 18, Theme.text());
+        // The owner's call (2026-12-06): a title too long for the row scrolls while its row has focus, so it can be read.
+        // Marquee runs only on a selected TextView: selected follows the row's focus (its state, duplicated), every row
+        // whatever focus listener its caller sets.
+        TextView t = new TextView(c) {
+            @Override
+            protected void drawableStateChanged() {
+                super.drawableStateChanged();
+                boolean on = android.util.StateSet.stateSetMatches(Main.FOCUSED, getDrawableState());
+                if (on != isSelected()) setSelected(on);
+            }
+        };
+        t.setText(title instanceof String w ? Lang.t(w) : title);
+        t.setTextSize(18);
         t.setTextColor(new ColorStateList(new int[][] {Main.FOCUSED, {}}, new int[] {0xff111111, Theme.text()}));
         t.setDuplicateParentStateEnabled(true);
         t.setSingleLine();
-        t.setEllipsize(TextUtils.TruncateAt.END);
+        t.setEllipsize(TextUtils.TruncateAt.MARQUEE);
+        t.setMarqueeRepeatLimit(-1);
         lines.addView(t);
         if (detail != null) {
             TextView d = text(c, detail, 15, 0xffb0b0b0);

@@ -101,7 +101,7 @@ final class Kodik implements Online.Provider {
     // The part's own find is kept apart from the card's usual one
     private static String heldKey(String card) {
         Only o = only;
-        return o != null && o.card().equals(card) ? card + "#" + o.shikimori() : card;
+        return o != null && o.card().equals(card) ? card + "#" + o.shikimori() + "@" + o.part() : card;
     }
 
     @Override
@@ -124,9 +124,11 @@ final class Kodik implements Online.Provider {
     }
 
     private static List<Online.Row> rowsOf(List<JSONObject> items, Film film, Home.Card card, int season, int episode) {
-        int[] at = single(only, card) ? new int[] {season, episode} : placed(items, film, card, season, episode);
+        // episode 0 (an OVA kept there): Kodik's season is the one the season's episode 1 is placed in
+        int first = episode == 0 && season > 0 ? 1 : episode;
+        int[] at = single(only, card) ? new int[] {season, first} : placed(items, film, card, season, first);
         if (at == null) return new ArrayList<>();
-        List<Online.Row> rows = KodikRows.rows(items, at[0], at[1], film.name());
+        List<Online.Row> rows = first != episode ? KodikRows.zero(items, at[0], film.name()) : KodikRows.rows(items, at[0], at[1], film.name());
         IDS.putAll(KodikRows.idsOf(items, rows));
         return rows;
     }
@@ -145,6 +147,9 @@ final class Kodik implements Online.Provider {
                 return rows;
             }
             Only o = only;
+            if (pick == null && o != null && o.card().equals(TitleKept.key(card)) && o.shikimori() == 0) {
+                return rows; // OVA with no Shikimori id: do not fall back to the parent show
+            }
             boolean part = pick == null && single(o, card);
             if (part) { // l.15497: the one part's rows, else the neighbouring part, else the title search alone
                 List<JSONObject> one = onePart(token, o);
@@ -185,6 +190,13 @@ final class Kodik implements Online.Provider {
                 JSONArray found = byId.isEmpty() ? new JSONArray() : results(byId);
                 if (found.length() == 0 && kp > 0 && !imdb.isEmpty()) found = results(KodikRows.byImdbUrl(token, imdb));
                 KodikRows.Pick got = KodikRows.pick(found, imdb, kp, originals, t.shown(), year);
+                // the card's own Shikimori id names one title: its first result, before the title search (KodikRows.byShikimoriUrl)
+                Order own = part ? null : ORDERS.get(TitleKept.key(card));
+                String shiki = own == null || own.own().isEmpty() ? "" : KodikRows.byShikimoriUrl(token, own.own().get(0));
+                if (got.media() == null && !got.similars() && !shiki.isEmpty()) {
+                    JSONArray byShiki = results(shiki);
+                    if (byShiki.length() > 0 && byShiki.optJSONObject(0) != null) got = new KodikRows.Pick(byShiki.optJSONObject(0), List.of());
+                }
                 if (!part && got.media() == null && !got.similars()) {
                     String word = KodikRows.longestWord(t.shown());
                     if (!word.isEmpty()) got = search(token, KodikRows.byTitlePartUrl(token, word), kp, imdb, originals, t.shown(), year);

@@ -47,9 +47,10 @@ final class SearchTitles {
         if (s != null) s.accept(line);
     }
 
-    // type: "movie" or "tv" (the card's own).
+    // type: "movie" or "tv" (the card's own); anything else (e.g. a YummyAnime OVA) skips TMDB.
     static Titles of(String type, int id, String name, String original) {
         Titles own = new Titles(name, original == null || original.isEmpty() ? List.of() : List.of(original));
+        if (!"tv".equals(type) && !"movie".equals(type)) return own;
         String k = type + "_" + id;
         Titles hit = CACHE.get(k);
         if (hit != null) return hit;

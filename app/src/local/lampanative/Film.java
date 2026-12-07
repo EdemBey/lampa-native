@@ -54,6 +54,12 @@ record Film(String name, String original, String line, String overview, List<Sco
     /** A score as drawn: "RT" / "99%", colored by score (0-100). The verdict comes first. */
     record Score(String label, String text, int score) {}
 
+    // An OVA of this show as a film of its own (its torrents: the owner's call, 2026-12-07): its name, so its point and
+    // history key are its own, and imdb the id its sources are asked by (TorBoxRows.kitsuFilm); none of the show's seasons.
+    Film ova(String title, String id) {
+        return new Film(title, "", "", "", List.of(), List.of(), id, List.of(), "", List.of(), "", List.of(), "", 0, List.of(), "", family, "");
+    }
+
     /** A season and how many episodes it has (series only, no specials). */
     record Season(int number, int episodes) {}
 

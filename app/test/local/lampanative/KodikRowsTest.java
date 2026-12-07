@@ -46,6 +46,9 @@ class KodikRowsTest {
         assert KodikRows.byIdUrl("T", 0, "tt1").equals("https://kodik-api.com/search?token=T&limit=100&imdb_id=tt1");
         assert KodikRows.byIdUrl("T", 5, "tt1").equals("https://kodik-api.com/search?token=T&limit=100&kinopoisk_id=5");
         assert KodikRows.byIdUrl("T", 0, "").isEmpty();
+        // the card's own Shikimori id (YummyAnime's page), asked when the Kinopoisk and IMDb ids name nothing
+        assert KodikRows.byShikimoriUrl("T", "40031").equals("https://kodik-api.com/search?token=T&limit=100&shikimori_id=40031");
+        assert KodikRows.byShikimoriUrl("T", "").isEmpty() && KodikRows.byShikimoriUrl("T", "x1").isEmpty();
         assert KodikRows.byTitleUrl("T", "Тест 1").equals("https://kodik-api.com/search?token=T&limit=100&translation_type=voice&title=%D0%A2%D0%B5%D1%81%D1%82%201");
         JSONObject media = new JSONArray(SERIES).optJSONObject(0);
         assert KodikRows.detailUrl("T", media).equals("https://kodik-api.com/search?token=T&limit=100&with_episodes=true&shikimori_id=900");
@@ -75,6 +78,17 @@ class KodikRowsTest {
         p = KodikRows.pick(all, "tt9", 0, List.of("Nope"), "Нет", 2020);
         assert p.media() == null && !p.similars();
         assert KodikRows.pick(new JSONArray(), "tt1", 0, List.of(), "a", 0).media() == null;
+    }
+
+    void testEpisodeZero() {
+        // an OVA Kodik keeps as episode 0 of a season (online_mod.js lists it as the season's "0"): asked only as 0
+        JSONObject c = new JSONObject("{\"translation\":{\"id\":1,\"title\":\"AniDub\"},\"quality\":\"WEB-DL 720p\","
+            + "\"seasons\":{\"1\":{\"episodes\":{\"0\":\"//kodik.info/seria/0\",\"1\":\"//kodik.info/seria/1\"}}}}");
+        List<Online.Row> rows = KodikRows.zero(List.of(c), 1, "Тест");
+        assert rows.size() == 1 && rows.get(0).url().equals("//kodik.info/seria/0") : rows;
+        // a season without one: nothing (not its lowest episode, as episode 0 asks of a film)
+        List<JSONObject> items = KodikRows.ofTitle(new JSONArray(SERIES), new JSONObject().put("title", "Тест"));
+        assert KodikRows.zero(items, 1, "Тест").isEmpty();
     }
 
     void testSeriesRowsAVoiceEach() {

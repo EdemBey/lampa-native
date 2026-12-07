@@ -86,6 +86,14 @@ final class SourcesScreen extends Main.Part {
         }
         bar.addView(filter);
         bar.addView(sort, m.ux.spaced());
+        // the way back to the online balancers (OnlinePicker's Balancer sheet came here); an OVA's (Kitsu) list has none to go to
+        if (!Online.all().isEmpty() && !f.imdb().startsWith("kitsu:")) {
+            TextView balancer = m.ux.button("Balancer", v -> balancerSheet(f, c, season, episode));
+            balancer.setTextSize(18);
+            balancer.setMinHeight(m.dp(44));
+            balancer.setPadding(m.dp(20), 0, m.dp(20), 0);
+            bar.addView(balancer, m.ux.spaced());
+        }
         LinearLayout.LayoutParams row = new LinearLayout.LayoutParams(-2, -2);
         row.topMargin = m.dp(12);
         block.addView(bar, row);
@@ -108,6 +116,21 @@ final class SourcesScreen extends Main.Part {
         loadSources(req, 0, before);
     }
 
+    // The torrents list's Balancer sheet: the online balancers and the torrents (this list, checked); a balancer is
+    // remembered and opens on the same episode in place of this list.
+    private void balancerSheet(Film f, Home.Card c, int season, int episode) {
+        LinearLayout list = m.ux.sheet("Balancer", null, () -> { });
+        for (Online.Provider p : Online.all()) {
+            list.addView(m.ux.sheetRow(OnlinePicker.label(p), null, Ui.check(false), r -> {
+                m.closeOverlay();
+                m.kept("online").edit().putString("balancer", OnlinePicker.label(p)).apply();
+                m.popLevel(false);
+                new OnlinePicker(m).show(f, c, season, episode, OnlinePicker.label(p), p);
+            }));
+        }
+        list.addView(m.ux.sheetRow(OnlinePicker.TORBOX, null, Ui.check(true), r -> m.closeOverlay()));
+    }
+
     // One source list being filled: what it lists, where, every row read so far (all), the rows not built yet, the ones
     // built (to keep focus on its release), the one focused unasked (auto), and when Watch was pressed.
     record SourceList(Film f, Home.Card c, int season, int episode, String title, String langs, LinearLayout list,
@@ -121,9 +144,14 @@ final class SourcesScreen extends Main.Part {
     // One page of the sources, off the UI thread. Torrentio refusing the worker (its 502: 429 from Cloudflare's shared IPs)
     // sends this and the next 10 minutes' pages through the stick.
     Sources.Page page(String imdb, int season, int episode, String langs, int from) throws IOException, JSONException {
+        return page(imdb, season, episode, langs, from, 0);
+    }
+
+    // kitsu: the anime's Kitsu id, asked beside the IMDb id (0: none; kitsuOf)
+    Sources.Page page(String imdb, int season, int episode, String langs, int from, int kitsu) throws IOException, JSONException {
         if (!Sources.refusedLately(m.refusedAt, System.currentTimeMillis())) {
             try {
-                return Sources.parse(new String(read(Sources.url(imdb, season, episode, langs, from)), StandardCharsets.UTF_8));
+                return Sources.parse(new String(read(TorBoxRows.withKitsu(Sources.url(imdb, season, episode, langs, from), kitsu)), StandardCharsets.UTF_8));
             } catch (Status e) {
                 if (!Sources.fallsBack(e.code)) throw e;
                 Log.w(Main.TAG, "sources: the addon refused the worker (429), asked from here for 10 minutes");
@@ -152,7 +180,7 @@ final class SourcesScreen extends Main.Part {
             } catch (Exception e) {
                 // the preload failed: asked again below
             }
-            return page(imdb, req.season(), req.episode(), req.langs(), from);
+            return page(imdb, req.season(), req.episode(), req.langs(), from, kitsuOf(req.f(), req.c(), req.season()));
         }, p -> { // alive: not left
             for (Sources.Source s : p.streams()) { // each release once in all the pages: it plays once
                 if (req.autoplay() && s.hash().equals(req.prefer())) {
@@ -169,6 +197,25 @@ final class SourcesScreen extends Main.Part {
             req.status().setText(from > 0 ? "The rest of the sources didn't load. Press Back and try again."
                 : "Can't load the sources. Press Back and try again.");
         });
+    }
+
+    // An anime's Kitsu id for this season (the owner's call, 2026-12-07: Torrentio files many anime under Kitsu only): a series'
+    // season by YummyAnime's TV part in its place (TorBoxRows.malFor), a film by its YummyAnime page; 0: not an anime or none.
+    // An OVA's list (its "IMDb id" is Kitsu's already) asks nothing more. Off the UI thread.
+    private int kitsuOf(Film f, Home.Card c, int season) {
+        if (f.imdb().startsWith("kitsu:")) return 0;
+        String mal = "";
+        if (season > 0) {
+            Workerless.Show show = Workerless.SHOWS.get(c.id());
+            WatchPlace.Alt alt = show != null && show.anime() ? Kodik.alt(c, f) : null;
+            Map<Integer, Integer> counts = new java.util.HashMap<>();
+            for (Film.Season s : f.episodes()) counts.put(s.number(), s.episodes());
+            if (alt != null) mal = TorBoxRows.malFor(alt.y, alt.ys, counts, season);
+        } else {
+            YaniOrder.Data y = m.filmPage.yanis.get(Timeline.card(c));
+            if (y != null && !y.shikimori().isEmpty()) mal = y.shikimori().get(0);
+        }
+        return TorBoxDirect.kitsu(mal);
     }
 
     SharedPreferences saved() {

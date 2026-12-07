@@ -125,4 +125,26 @@ class TorBoxRowsTest {
         assert TorBoxRows.redact("GET /torbox=SECRET/stream/movie/tt1.json").equals("GET /torbox=***/stream/movie/tt1.json");
         assert TorBoxRows.redact("requestdl?token=SECRET&torrent_id=1").equals("requestdl?token=***&torrent_id=1");
     }
+
+    void testKitsu() {
+        // Kitsu's mapping of a MAL id (Naruto's OVA 1074 is Kitsu's 960); none: 0
+        JSONObject m = new JSONObject("{\"data\":[{\"id\":\"1\",\"type\":\"mappings\"}],\"included\":[{\"id\":\"960\",\"type\":\"anime\"}]}");
+        assert TorBoxRows.kitsuOf(m) == 960;
+        assert TorBoxRows.kitsuOf(new JSONObject("{\"data\":[]}")) == 0;
+        assert TorBoxRows.kitsuUrl(1074).endsWith("filter%5BexternalId%5D=1074&include=item");
+        // an OVA's torrents: played as a film (its own key), asked of Torrentio as Kitsu's episode, which names the file in a pack
+        assert TorBoxRows.torrentioAt("movie", "kitsu:960:1").equals("series/kitsu:960:1");
+        assert TorBoxRows.torrentioAt("movie", "tt0409591").equals("movie/tt0409591");
+        assert TorBoxRows.torrentioAt("series", "tt0409591:1:2").equals("series/tt0409591:1:2");
+        assert TorBoxRows.kitsuFilm(960).equals("kitsu:960:1");
+        // a TMDB season is the TV part of the same place and size; another split of the seasons: none
+        java.util.Map<Integer, Integer> two = java.util.Map.of(1, 24, 2, 13);
+        assert TorBoxRows.malFor(new int[] {24, 13}, List.of("100", "200"), two, 2).equals("200");
+        assert TorBoxRows.malFor(new int[] {24, 13}, List.of("100", "200"), java.util.Map.of(1, 37), 1).isEmpty();
+        assert TorBoxRows.malFor(new int[] {24, 12}, List.of("100", "200"), two, 1).isEmpty();
+        assert TorBoxRows.malFor(new int[] {8}, List.of("40031"), java.util.Map.of(1, 8), 1).equals("40031");
+        assert TorBoxRows.malFor(null, null, two, 1).isEmpty() && TorBoxRows.malFor(new int[] {8}, List.of(""), java.util.Map.of(1, 8), 1).isEmpty();
+        assert TorBoxRows.withKitsu("/streams/series/tt1/1/2?lang=", 42426).equals("/streams/series/tt1/1/2?lang=&kitsu=42426");
+        assert TorBoxRows.withKitsu("/x?lang=", 0).equals("/x?lang=");
+    }
 }

@@ -445,6 +445,19 @@ final class Lang {
         "Found in {x} of {n}", "Нашли в {x} из {n}", // online_mod online_mod_variants_found
         "{k} still searching", "ещё ищут {k}", // online_mod online_mod_variants_searching
         "Stopped at {t} of {d}", "Вы остановились на {t} из {d}", // online_mod online_mod_variants_stopped
+        "Watch order", "Порядок просмотра", // yummyani
+        "Watch order · YummyAnime", "Порядок просмотра · YummyAnime", // yummyani
+        "AI recommendations · YummyAnime", "Рекомендации нейросети · YummyAnime", // yummyani
+        "Viewer recommendations · YummyAnime", "Рекомендации зрителей · YummyAnime", // yummyani
+        "in Lampa — inside the series", "в Lampa — внутри сериала", // yummyani
+        "Seasonal anime", "Аниме сезона", // yummyani
+        "Ongoing", "Онгоинги", // yummyani
+        "Top 100", "Топ 100", // yummyani
+        "Random", "Случайное", // yummyani
+        "Random anime", "Случайное аниме", // yummyani
+        "YummyAnime: failed to load data", "YummyAnime: не удалось получить данные", // yummyani
+        "not found on Kodik", "нет в Kodik", // yummyani
+        "not found on TMDB", "не найдено в TMDB", // yummyani
         };
         for (int i = 0; i < rows.length; i += 2) RU.put(rows[i], rows[i + 1]);
     }

@@ -189,6 +189,20 @@ public final class Online {
         register(new Collaps(true));
     }
 
+    // The sources that answer a season's episode 0 or an OVA (Kodik's and Alloha's lists have them); the others know none.
+    // A film (season 0) or any other episode: all.
+    static final List<String> ZERO = List.of(KodikRows.NAME, "Alloha");
+
+    static List<Provider> of(int season, int episode) {
+        return of(season, episode, false);
+    }
+
+    static List<Provider> of(int season, int episode, boolean ova) {
+        List<Provider> out = all();
+        if (ova || season > 0 && episode == 0) out.removeIf(p -> !ZERO.contains(p.name()));
+        return out;
+    }
+
     public static synchronized List<Provider> all() {
         List<Provider> sorted = new ArrayList<>(ALL);
         sorted.sort(java.util.Comparator.comparingInt(p -> ORDER.indexOf(p.name())));

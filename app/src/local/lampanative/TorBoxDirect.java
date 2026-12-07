@@ -133,20 +133,39 @@ final class TorBoxDirect {
 
     // ---- /streams
 
+    private static final Map<String, Integer> KITSU = new ConcurrentHashMap<>(); // MAL id -> Kitsu's (0: none), for the run
+
+    // Kitsu's id for a MAL id (TorBoxRows.kitsuOf); 0: none or Kitsu didn't answer (asked again next time)
+    static int kitsu(String mal) {
+        if (mal == null || !mal.matches("\\d+")) return 0;
+        Integer kept = KITSU.get(mal);
+        if (kept != null) return kept;
+        try {
+            int k = TorBoxRows.kitsuOf(new JSONObject(new String(Net.read(TorBoxRows.kitsuUrl(Integer.parseInt(mal))), StandardCharsets.UTF_8)));
+            KITSU.put(mal, k);
+            return k;
+        } catch (IOException | JSONException | NumberFormatException e) {
+            Log.w(Main.TAG, "kitsu " + mal + ": " + e);
+            return 0;
+        }
+    }
+
     private record Listed(long at, List<Entry> list) {}
 
     private static final Map<String, Listed> LISTED = new ConcurrentHashMap<>(); // Torrentio's list per id: the second page's
 
-    private static List<Entry> listed(String kind, String id) throws IOException, JSONException {
-        String at = kind + "/" + id;
+    // kitsu: the same episode by Kitsu's id ("" none), asked too and merged by hash (TorBoxRows.malFor)
+    private static List<Entry> listed(String kind, String id, String kitsu) throws IOException, JSONException {
+        String at = TorBoxRows.torrentioAt(kind, id);
+        String held = kitsu.isEmpty() ? at : at + "|" + kitsu;
         long now = System.currentTimeMillis();
-        Listed l = LISTED.get(at);
+        Listed l = LISTED.get(held);
         if (l != null && now - l.at() < LISTED_FOR) return l.list();
         LISTED.values().removeIf(x -> now - x.at() >= LISTED_FOR);
         // The plugin's searchPublicTrackers: Torrentio and the parsers at once, merged by hash. A Torrentio that fails
         // (a bad key's "TB error" too) leaves the parsers' rows; none from either throws Torrentio's error.
-        // the third-party parsers only when Settings turns them on (off by default)
-        FutureTask<List<Entry>> parsers = new FutureTask<>(() -> !Prefs.flag(PARSERS_KEY, false) ? List.<Entry>of() : parsed(id.split(":")[0], id.contains(":") ? Integer.parseInt(id.split(":")[1]) : 0));
+        // the third-party parsers only when Settings turns them on (off by default), and by an IMDb id (not an OVA's Kitsu one)
+        FutureTask<List<Entry>> parsers = new FutureTask<>(() -> !Prefs.flag(PARSERS_KEY, false) || !id.startsWith("tt") ? List.<Entry>of() : parsed(id.split(":")[0], id.contains(":") ? Integer.parseInt(id.split(":")[1]) : 0));
         new Thread(parsers, "parsers").start();
         List<Entry> tio = List.of();
         IOException failed = null;
@@ -154,6 +173,13 @@ final class TorBoxDirect {
             tio = torrentio(at);
         } catch (IOException e) {
             failed = e;
+        }
+        if (!kitsu.isEmpty()) {
+            try {
+                tio = merge(tio, torrentio(kitsu));
+            } catch (IOException e) {
+                Log.w(Main.TAG, "torrentio " + kitsu + ": " + e); // IMDb's list stays
+            }
         }
         List<Entry> found;
         try {
@@ -163,7 +189,7 @@ final class TorBoxDirect {
         }
         List<Entry> list = merge(found, tio);
         if (list.isEmpty() && failed != null) throw failed;
-        LISTED.put(at, new Listed(now, list));
+        LISTED.put(held, new Listed(now, list));
         return list;
     }
 
@@ -253,7 +279,10 @@ final class TorBoxDirect {
     private static LocalMine.Result streams(String path, String query) throws IOException, JSONException {
         String[] p = path.split("/"); // "", streams, movie|series, imdb[, season, episode]
         String id = p[2].equals("series") ? p[3] + ":" + p[4] + ":" + p[5] : p[3];
-        List<Entry> all = listed(p[2], id);
+        String k = param(query, "kitsu");
+        // Kitsu numbers each entry's episodes from 1: the screens' episode (a film: its one)
+        String kitsu = !k.matches("\\d+") ? "" : "series/kitsu:" + k + ":" + (p[2].equals("series") ? p[5] : "1");
+        List<Entry> all = listed(p[2], id, kitsu);
         Set<String> wanted = new HashSet<>();
         for (String code : param(query, "lang").split(",")) if (!code.isEmpty()) wanted.add(code);
         int from;

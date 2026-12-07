@@ -303,6 +303,12 @@ class WatchPlaceRowTest {
         List<WatchPlaceStore.YummyPart> hole = List.of(new WatchPlaceStore.YummyPart(24, "1"), new WatchPlaceStore.YummyPart(0, "2"), new WatchPlaceStore.YummyPart(13, "3"));
         assert WatchPlaceStore.yummyParts(hole).parts() == null && WatchPlaceStore.yummyParts(hole).ids().size() == 3;
         assert WatchPlaceStore.yummyTv(new JSONObject("{}"), new JSONObject("{\"anime_url\":\"first\"}")).size() == 1;
+        // a card whose own page is not TV (Squishy! Black Clover: an ONA in Black Clover's order): the franchise's TV parts are
+        // another show's seasons, the page itself is the one part (else Black Clover TV lands on the ONA's S1E1)
+        JSONObject ona = new JSONObject(full.toString()).put("type", new JSONObject().put("alias", "ona"));
+        List<JSONObject> own = WatchPlaceStore.yummyTv(ona, new JSONObject("{\"anime_url\":\"first\"}"));
+        assert own.size() == 1 && WatchPlaceStore.yummyPath(own.get(0)).equals("/anime/first?need_videos=false");
+        assert WatchPlaceStore.yummyTv(new JSONObject(full.toString()).put("type", new JSONObject().put("alias", "tv")), new JSONObject("{}")).size() == 4;
         // the YummyAnime fetch keeps the parts' shikimori ids
         WatchPlaceStore.YummyPart withId = WatchPlaceStore.yummyPart(new JSONObject("{\"episodes\":{\"count\":24,\"aired\":24},\"remote_ids\":{\"shikimori_id\":100}}"));
         assert withId.episodes() == 24 && withId.shiki().equals("100");

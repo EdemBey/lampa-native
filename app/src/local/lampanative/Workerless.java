@@ -142,6 +142,8 @@ final class Workerless {
     private static LocalMine.Result read(Cub.Account a, String path, String query) {
         LocalMine.Cloud c = LocalMine.cloud(dump(a));
         if (c == null) return new LocalMine.Result(502, "{}");
+        // /mine: the cards its rows show are renamed (english over all of CUB's ~650 reached Continue's only after many runs)
+        if (path.equals("/mine")) return renamed(mine.view(c).handle(false, path, query, new byte[0], null, System.currentTimeMillis()));
         LocalMine view = mine.view(english(c));
         return view.handle(false, path, query, new byte[0], null, System.currentTimeMillis());
     }
@@ -176,6 +178,7 @@ final class Workerless {
     // language (LANG) for up to 15 not asked yet in this run (the rest keep CUB's card until a later answer), asked together.
     private static final Map<String, Home.Card> ENGLISH = new ConcurrentHashMap<>();
     private static final int ENGLISH_MAX = 15;
+    private static volatile String englishLang = LANG; // the language ENGLISH's names are in
 
     private static LocalMine.Cloud english(LocalMine.Cloud c) {
         List<Home.Card> cards = new ArrayList<>();
@@ -216,6 +219,12 @@ final class Workerless {
     }
 
     private static void english(List<Home.Card> cards) {
+        synchronized (ENGLISH) { // the interface language changed: the names kept are in the old one
+            if (!LANG.equals(englishLang)) {
+                ENGLISH.clear();
+                englishLang = LANG;
+            }
+        }
         Map<String, Home.Card> wanted = new java.util.LinkedHashMap<>();
         for (Home.Card card : cards) {
             String k = card.type() + "/" + card.id();

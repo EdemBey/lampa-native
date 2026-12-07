@@ -446,4 +446,48 @@ final class TorBoxRows {
         return List.of();
     }
 
+
+    // ---- an OVA's torrents by Kitsu (the owner's call, 2026-12-07: torbox-lampa-plugin.js asks by IMDb id only, and an OVA
+    // has none; Torrentio knows anime by Kitsu's id, which Kitsu gives for the OVA's MAL id)
+
+    static String kitsuUrl(int mal) {
+        return "https://kitsu.app/api/edge/mappings?filter%5BexternalSite%5D=myanimelist/anime&filter%5BexternalId%5D=" + mal + "&include=item";
+    }
+
+    // the mapped anime's Kitsu id; 0: none
+    static int kitsuOf(JSONObject mappings) {
+        JSONArray inc = mappings == null ? null : mappings.optJSONArray("included");
+        for (int i = 0; inc != null && i < inc.length(); i++) {
+            JSONObject a = inc.optJSONObject(i);
+            if (a != null && "anime".equals(a.optString("type")) && a.optString("id").matches("\\d+")) return Integer.parseInt(a.optString("id"));
+        }
+        return 0;
+    }
+
+    // An anime's torrents are asked by IMDb and by Kitsu at once, merged by hash (the owner's call, 2026-12-07: Torrentio files
+    // many anime under Kitsu only, Mugyutto! Black Clover's 7 releases by Kitsu, 0 by IMDb). Kitsu has an entry per season: a
+    // TMDB season is YummyAnime's TV part of the same place and size (alt's y and ys), else none; "" none.
+    static String malFor(int[] parts, List<String> ids, Map<Integer, Integer> counts, int season) {
+        if (parts == null || ids == null || season < 1 || parts.length != counts.size() || ids.size() < parts.length) return "";
+        for (int i = 0; i < parts.length; i++) if (!Integer.valueOf(parts[i]).equals(counts.get(i + 1))) return "";
+        String id = ids.get(season - 1);
+        return id == null || !id.matches("\\d+") ? "" : id;
+    }
+
+    // the sources url with the Kitsu id that TorBoxDirect asks too (0: none)
+    static String withKitsu(String url, int kitsu) {
+        return kitsu > 0 ? url + "&kitsu=" + kitsu : url;
+    }
+
+    // What the OVA's sources list asks as its film's "IMDb id": Kitsu's first episode.
+    // shortcut: episode 1 only (most OVAs are one); an OVA of several episodes would need an episode list here
+    static String kitsuFilm(int kitsu) {
+        return "kitsu:" + kitsu + ":1";
+    }
+
+    // Torrentio's path for /streams' kind and id: a Kitsu episode asked as a film goes as a series, whose answer names the
+    // episode's file (fileIdx) inside a pack; its movie answer does not.
+    static String torrentioAt(String kind, String id) {
+        return kind.equals("movie") && id.matches("kitsu:\\d+:\\d+") ? "series/" + id : kind + "/" + id;
+    }
 }

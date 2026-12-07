@@ -28,12 +28,12 @@ final class Yani {
     record Section(String title, boolean feed, String q, int max, boolean random) {}
 
     static final List<Section> SECTIONS = List.of(
-        new Section("Аниме сезона", true, "", 0, false),
-        new Section("Онгоинги", false, "status=ongoing&sort=views&sort_forward=false", 0, false),
-        new Section("Популярное", false, "sort=rating_counters&sort_forward=false", 0, false),
-        new Section("Топ 100", false, "sort=top&sort_forward=true", 100, false),
-        new Section("Фильмы", false, "types=movie&sort=top&sort_forward=true", 0, false),
-        new Section("Случайное", false, "sort=random", 0, true));
+        new Section("Seasonal anime", true, "", 0, false),
+        new Section("Ongoing", false, "status=ongoing&sort=views&sort_forward=false", 0, false),
+        new Section("Popular", false, "sort=rating_counters&sort_forward=false", 0, false),
+        new Section("Top 100", false, "sort=top&sort_forward=true", 100, false),
+        new Section("Movies", false, "types=movie&sort=top&sort_forward=true", 0, false),
+        new Section("Random", false, "sort=random", 0, true));
 
     /** An anime of the lists (toCard, l.47): type is its type.alias ("" none), mal its MAL (else Shikimori) id, 0 none. */
     record Item(String url, List<String> titles, String type, int year, int mal, String title, int score) {

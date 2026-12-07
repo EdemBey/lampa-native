@@ -49,6 +49,12 @@ final class KodikRows {
         return imdb == null || imdb.isEmpty() ? "" : API + base(token, false) + "&imdb_id=" + enc(imdb);
     }
 
+    // The owner's call (2026-12-07), not in kodik_search_by_id: the card's own Shikimori id (its YummyAnime page) before the title
+    // search, when the Kinopoisk and IMDb ids name nothing; "" when there is none.
+    static String byShikimoriUrl(String token, String shikimori) {
+        return shikimori == null || !shikimori.matches("\\d+") ? "" : API + base(token, false) + "&shikimori_id=" + shikimori;
+    }
+
     static String byTitleUrl(String token, String title) {
         return API + base(token, false) + "&translation_type=voice&title=" + enc(title);
     }
@@ -221,6 +227,16 @@ final class KodikRows {
     // filtred(): a voice a row. A series: the voices that have the asked episode of the season (the season of the
     // card; for a film asked of a series the first one, and its first episode); a film: every row of the title.
     static List<Online.Row> rows(List<JSONObject> items, int season, int episode, String film) {
+        return rows(items, season, episode > 0 ? String.valueOf(episode) : "", film);
+    }
+
+    // The season's episode 0 (an OVA some titles keep there; the plugin's page lists it as any other): none, nothing.
+    static List<Online.Row> zero(List<JSONObject> items, int season, String film) {
+        return hasSeasons(items) ? rows(items, season, "0", film) : new ArrayList<>();
+    }
+
+    // ep "": the lowest episode any voice has
+    private static List<Online.Row> rows(List<JSONObject> items, int season, String ep, String film) {
         List<Online.Row> rows = new ArrayList<>();
         if (!hasSeasons(items)) {
             for (JSONObject c : items) {
@@ -246,7 +262,6 @@ final class KodikRows {
             if (t == null || s == null || s.optJSONObject(sid) == null) continue;
             first.putIfAbsent(t.optString("id"), c);
         }
-        String ep = episode > 0 ? String.valueOf(episode) : "";
         if (ep.isEmpty()) { // the lowest episode any voice has
             double low = Double.MAX_VALUE;
             for (JSONObject c : first.values()) {

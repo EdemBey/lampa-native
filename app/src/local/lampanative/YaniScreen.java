@@ -320,7 +320,7 @@ final class YaniScreen extends Main.Part {
     private View dice() {
         ImageView pic = new ImageView(m);
         pic.setImageDrawable(new Dice());
-        View card = m.cardView(new Home.Card(-1, "tv", "Случайное аниме", "", "", 0, ""), pic);
+        View card = m.cardView(new Home.Card(-1, "tv", Lang.t("Random anime"), "", "", 0, ""), pic);
         card.setOnClickListener(v -> random(3));
         return card;
     }
@@ -335,15 +335,15 @@ final class YaniScreen extends Main.Part {
             m.load(level, "yani random find", () -> new Yani.Hit[] {Yani.find(it, YaniScreen::read)}, h -> {
                 keep(it, h[0]);
                 open(it, h[0], tries);
-            }, () -> Toast.makeText(m, "YummyAnime: не удалось получить данные", Toast.LENGTH_SHORT).show());
-        }, () -> Toast.makeText(m, "YummyAnime: не удалось получить данные", Toast.LENGTH_SHORT).show());
+            }, () -> Toast.makeText(m, Lang.t("YummyAnime: failed to load data"), Toast.LENGTH_SHORT).show());
+        }, () -> Toast.makeText(m, Lang.t("YummyAnime: failed to load data"), Toast.LENGTH_SHORT).show());
     }
 
     private void open(Yani.Item it, Yani.Hit h, int tries) {
         Home.Card card = Yani.card(it, h);
         if (card != null) m.filmPage.openYani(card, it, h);
         else if (tries > 1) random(tries - 1);
-        else Toast.makeText(m, "YummyAnime: «" + it.title() + "» не найдено в TMDB", Toast.LENGTH_SHORT).show();
+        else Toast.makeText(m, "YummyAnime: «" + it.title() + "» " + Lang.t("not found on TMDB"), Toast.LENGTH_SHORT).show();
     }
 
     // The plugin's DICE (l.12-15): 200 x 300, a rounded square with three dots on a diagonal
@@ -373,21 +373,23 @@ final class YaniScreen extends Main.Part {
 
     // ---- the network ----
 
-    // A url's body: yani's with Lang: ru (the API answers in the browser's language without it, l.40) and kept 10 minutes
+    // A url's body: yani's with the interface language (Lang: en/ru; without it the API guesses, l.40) and kept 10 minutes
     // unless fresh; arm's and TMDB's as the app reads them. Logged, one line a request.
     static String read(String url, boolean fresh) throws IOException {
         boolean yani = url.startsWith(Yani.API);
+        String lang = Lang.code;
+        String key = lang + "\n" + url;
         long now = System.currentTimeMillis();
         if (yani && !fresh) {
             synchronized (SESSION) {
-                Cached c = SESSION.get(url);
+                Cached c = SESSION.get(key);
                 if (c != null && now - c.at() < TTL) return c.body();
             }
         }
         Log.i(Main.TAG, "yani GET " + url.replaceAll("api_key=[0-9a-f]+", "api_key=.."));
         if (!yani) return new String(Net.read(url), StandardCharsets.UTF_8);
         HttpURLConnection c = Net.open(url, 20000);
-        c.setRequestProperty("Lang", "ru");
+        c.setRequestProperty("Lang", lang);
         try {
             int code = c.getResponseCode();
             if (code >= 400) throw new Net.Status(code);
@@ -398,7 +400,7 @@ final class YaniScreen extends Main.Part {
             if (!fresh) {
                 synchronized (SESSION) {
                     if (SESSION.size() > 100) SESSION.clear(); // l.35
-                    SESSION.put(url, new Cached(now, body));
+                    SESSION.put(key, new Cached(now, body));
                 }
             }
             return body;

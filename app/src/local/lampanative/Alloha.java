@@ -209,22 +209,47 @@ final class Alloha implements Online.Provider {
     // iframe's token is the page's own, and the signed session (INFOS) is another cache with its own life.
     private static final TitleKept<List<String[]>> TRANSLATIONS = new TitleKept<>();
 
+    /**
+     * An OVA picked from Episodes' OVA list: Alloha searches by the OVA's own Kinopoisk id (from YummyAnime's remote_ids,
+     * else Kinopoisk lookup by the OVA's title and year), never falling back to the parent show's ids.
+     */
+    record Only(String card, int id, int kp, String title, String original, int year) {}
+
+    private static volatile Only only;
+
+    static void openOn(Only o) {
+        only = o;
+        if (o != null) {
+            String k = heldKey(o.card());
+            TRANSLATIONS.forget(k);
+            SEASONS.forget(k);
+        }
+    }
+
+    private static String heldKey(String card) {
+        Only o = only;
+        return o != null && o.card().equals(card) ? card + "#ova" + o.id() : card;
+    }
+
     @Override
     public void forget(Home.Card card) {
-        TRANSLATIONS.forget(TitleKept.key(card));
-        SEASONS.forget(TitleKept.key(card));
+        String key = heldKey(TitleKept.key(card));
+        TRANSLATIONS.forget(key);
+        SEASONS.forget(key);
     }
 
     // The balancer's own list for the film: one row per translation, its page the link is asked of. The Kinopoisk id
     // first, the IMDb id when the answer holds no Alloha player (the plugin's alloha search, online_mod.js ~16113).
     @Override
     public List<Online.Row> find(Film film, Home.Card card, int season, int episode) {
-        String title = film.name();
+        Only o = only;
+        boolean ova = o != null && o.card().equals(TitleKept.key(card));
+        String title = ova ? o.title() : film.name();
         List<Online.Row> rows = new ArrayList<>();
         try {
-            String key = TitleKept.key(card);
+            String key = heldKey(TitleKept.key(card));
             TitleKept.Held<List<String[]>> held = TRANSLATIONS.get(key);
-            List<String[]> found = held == null ? search(film, card) : held.data();
+            List<String[]> found = held == null ? search(film, card, ova ? o : null) : held.data();
             if (held == null && !found.isEmpty()) {
                 TRANSLATIONS.put(key, new TitleKept.Held<>(found, null, null, false, null), TitleKept.LIFE);
             }
@@ -239,14 +264,20 @@ final class Alloha implements Online.Provider {
                     boolean anime = show != null && show.anime();
                     // the card's other season lists (YummyAnime, TMDB's groups) as the plugin's hashOf has them (watch.alt, anime only)
                     WatchPlace.Alt alt = anime ? Kodik.alt(card, film) : null;
-                    int[] at = WatchPlaceRow.sourceOf(wc, name(), by, new WatchPlace.Place(season, episode), alt, anime);
+                    // episode 0 (an OVA kept there, the plugin's page lists it): Alloha's season is the one episode 1 is placed in
+                    boolean zero = episode == 0;
+                    int[] at = WatchPlaceRow.sourceOf(wc, name(), by, new WatchPlace.Place(season, zero ? 1 : episode), alt, anime);
+                    if (at != null && zero) at = new int[] {at[0], 0};
                     Log.i(Main.TAG, "alloha: S" + season + "E" + episode + " is " + (at == null ? "not listed" : "its S" + at[0] + "E" + at[1]));
                     if (at == null) return rows;
                     season = at[0];
                     episode = at[1];
                     // only the voices that have this episode (the plugin's filter: all[season][episode]); else Alloha's 404 page
                     java.util.Set<Integer> voices = list.getOrDefault(season, Map.of()).get(episode);
+                    if (voices == null && zero) return rows; // no episode 0 there
                     if (voices != null) found = AllohaApi.voicedIn(found, voices);
+                } else if (episode == 0) {
+                    return rows; // no list to tell an episode 0 by
                 }
             }
             for (String[] t : found) {
@@ -284,13 +315,21 @@ final class Alloha implements Online.Provider {
     // With the user's own token (Settings → Alloha token): Alloha's own API alone, by the Kinopoisk id, again by the IMDb
     // id; kinobox is not asked. Without it: the players list (kinobox: the browser's client, ChromeNet, with a Referer;
     // it answers browsers only), the same two ways.
-    private static List<String[]> search(Film film, Home.Card card) throws Exception {
-        String title = film.name();
-        int year = CdnVideoHubRows.year(card.year());
-        int kp = KpId.resolve(card.type(), card.id(), film.name(), film.original(), year, film.imdb());
-        String query = AllohaApi.query(kp, film.imdb());
+    private static List<String[]> search(Film film, Home.Card card, Only ova) throws Exception {
+        String title = ova != null ? ova.title() : film.name();
+        int kp;
+        String imdb;
+        if (ova != null) {
+            kp = ova.kp() > 0 ? ova.kp() : KpId.resolve("yani", ova.id(), ova.title(), ova.original(), ova.year(), "");
+            imdb = "";
+        } else {
+            int year = CdnVideoHubRows.year(card.year());
+            kp = KpId.resolve(card.type(), card.id(), film.name(), film.original(), year, film.imdb());
+            imdb = film.imdb();
+        }
+        String query = AllohaApi.query(kp, imdb);
         if (query.isEmpty()) return new ArrayList<>();
-        String again = AllohaApi.again(kp, film.imdb());
+        String again = AllohaApi.again(kp, imdb);
         SharedPreferences p = settings;
         String token = p == null ? "" : p.getString(TOKEN_KEY, "").trim();
         List<String[]> found;

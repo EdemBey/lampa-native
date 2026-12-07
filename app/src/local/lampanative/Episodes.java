@@ -38,11 +38,13 @@ final class Episodes extends Main.Part {
     TextView seasonName, seasonMeta, seasonPlot;
     View level;
     Film.Season shown;
+    List<YaniOrder.Line> shownOvas; // non-null when showing the OVA list instead of a TMDB season (shown == null)
     // a season TMDB numbers on from the earlier ones: how far (One Piece S2: 61), by season number
     private final java.util.Map<Integer, Integer> runsOn = new java.util.concurrent.ConcurrentHashMap<>();
     Film.SeasonDetail detail; // the shown season's rating, date, description and episodes (names, runtimes, stills), once in
     final List<ImageView> stills = new ArrayList<>(); // the poster and the rows' (the picture window's of this level)
     Supplier<View> next; // its episodes' rows not built yet
+    int zero; // 1: the shown season has an episode 0 row (an OVA Kodik or Alloha keep there), above episode 1
 
     Episodes(Main m, Film f, Home.Card c, int[] to) {
         super(m);
@@ -140,6 +142,13 @@ final class Episodes extends Main.Part {
         lp.setMargins(m.dp(4), m.dp(4), m.dp(4), m.dp(12));
         h.setLayoutParams(lp);
         h.setTag((Runnable) () -> { // now, and again by remark(): /season came, or the marks
+            if (shown == null) {
+                seasonName.setText("OVA");
+                seasonMeta.setText(shownOvas == null ? "" : Lang.t("Episodes: ") + shownOvas.size());
+                seasonPlot.setText("");
+                seasonPlot.setVisibility(View.GONE);
+                return;
+            }
             seasonName.setText(Lang.t("Season ") + shown.number());
             List<String> meta = new ArrayList<>();
             if (detail != null && detail.vote() > 0) meta.add(Lang.t("Rating: ") + Home.voteText(detail.vote()));
@@ -152,14 +161,29 @@ final class Episodes extends Main.Part {
             seasonPlot.setVisibility(seasonPlot.length() == 0 ? View.GONE : View.VISIBLE);
         });
         h.setOnClickListener(v -> seasonsSheet());
-        h.setOnKeyListener((v, key, e) -> { // Left and Right: the season before and after
+        h.setOnKeyListener((v, key, e) -> { // Left and Right: the season before and after (OVA sits after the last season)
             int step = key == KeyEvent.KEYCODE_DPAD_RIGHT ? 1 : key == KeyEvent.KEYCODE_DPAD_LEFT ? -1 : 0;
             if (step == 0) return false;
             if (e.getRepeatCount() > 0) return true; // a held key would ask for a season per repeat
+            if (e.getAction() != KeyEvent.ACTION_DOWN) return true;
+            if (shown == null) {
+                if (step == -1 && !f.episodes().isEmpty()) {
+                    episodesOf(f.episodes().get(f.episodes().size() - 1));
+                    header.requestFocus();
+                }
+                return true;
+            }
             int i = f.episodes().indexOf(shown) + step;
-            if (e.getAction() == KeyEvent.ACTION_DOWN && i >= 0 && i < f.episodes().size()) {
+            if (i >= 0 && i < f.episodes().size()) {
                 episodesOf(f.episodes().get(i));
                 header.requestFocus(); // the card was taken out and put back
+            } else if (i == f.episodes().size()) {
+                YaniOrder.Data y = m.filmPage.yanis.get(Timeline.card(c));
+                List<YaniOrder.Line> ovas = y == null ? List.of() : YaniOrder.ovas(y.order(), c.id());
+                if (!ovas.isEmpty()) {
+                    ovasOf(y, ovas);
+                    header.requestFocus();
+                }
             }
             return true;
         });
@@ -175,8 +199,14 @@ final class Episodes extends Main.Part {
         LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-1, -2);
         lp.setMargins(m.dp(4), 0, m.dp(4), m.dp(12));
         b.setLayoutParams(lp);
-        b.setOnClickListener(v -> m.sourcesScreen.showSources(f, c, shown.number(), EpisodePlan.allSourcesEpisode(shown.episodes(),
-            e -> Timeline.state(m.marks.get(Timeline.key(f, shown.number(), e)))), null, false));
+        b.setOnClickListener(v -> {
+            Kodik.openOn(null);
+            Alloha.openOn(null);
+            int e = EpisodePlan.allSourcesEpisode(shown.episodes(), x -> Timeline.state(m.marks.get(Timeline.key(f, shown.number(), x))));
+            // the last source picked, the torrents too (their list has a Balancer button back): the owner's call (2026-12-07);
+            // online_mod.js allSources (~23240) opens Online Mod alone
+            m.sourcesScreen.showSources(f, c, shown.number(), e, null, false);
+        });
         return b;
     }
 
@@ -190,6 +220,15 @@ final class Episodes extends Main.Part {
                 header.requestFocus();
             }));
         }
+        YaniOrder.Data y = m.filmPage.yanis.get(Timeline.card(c));
+        List<YaniOrder.Line> ovas = y == null ? List.of() : YaniOrder.ovas(y.order(), c.id());
+        if (!ovas.isEmpty()) {
+            list.addView(m.ux.sheetRow("OVA", String.valueOf(ovas.size()), Ui.check(shown == null), r -> {
+                m.closeOverlay();
+                ovasOf(y, ovas);
+                header.requestFocus();
+            }));
+        }
     }
 
     private String line(Film.Season s) {
@@ -200,12 +239,14 @@ final class Episodes extends Main.Part {
     void episodesOf(Film.Season s) {
         if (s == shown) return;
         shown = s;
+        shownOvas = null;
         m.pix.trim(stills.subList(1, stills.size()), true); // the poster stays
         while (stills.size() > 1) stills.remove(stills.size() - 1);
         detail = null;
         episodes.removeAllViews();
         episodes.addView(header);
         episodes.addView(all);
+        zero = 0;
         FilmPage.remarkView(header);
         right.scrollTo(0, 0);
         // names, runtimes, stills: "Episode 5" rows until then (or for good, offline). No worker: TMDB's own season.
@@ -229,9 +270,84 @@ final class Episodes extends Main.Part {
                 if (shown == s) FilmPage.remarkView(episodes);
             }, () -> { });
         }
+        if (show != null && show.anime() && !m.kids) zeroOf(s);
         PrimitiveIterator.OfInt e = IntStream.rangeClosed(1, s.episodes()).iterator();
         next = () -> e.hasNext() ? episodeRow(s, e.nextInt()) : null;
         m.ux.addRows(episodes, next, 10);
+    }
+
+    // The show's OVAs (from YummyAnime's viewing order) shown like a season: same card header, same episode-row list with each OVA's picture.
+    void ovasOf(YaniOrder.Data y, List<YaniOrder.Line> ovas) {
+        if (shown == null && shownOvas != null) return;
+        shown = null;
+        shownOvas = ovas;
+        m.pix.trim(stills.subList(1, stills.size()), true); // the poster stays
+        while (stills.size() > 1) stills.remove(stills.size() - 1);
+        detail = null;
+        zero = 0;
+        episodes.removeAllViews();
+        episodes.addView(header);
+        FilmPage.remarkView(header);
+        right.scrollTo(0, 0);
+        int[] at = {0};
+        next = () -> at[0] < ovas.size() ? ovaRow(y, ovas.get(at[0]), ++at[0]) : null;
+        m.ux.addRows(episodes, next, 10);
+        episodes.post(m.pix::updateWindow);
+    }
+
+    // One OVA row, shaped like episodeRow: its YummyAnime picture with its number, the title, bar, rating/year/type.
+    private LinearLayout ovaRow(YaniOrder.Data y, YaniOrder.Line line, int index) {
+        YaniOrder.Entry e = line.card();
+        LinearLayout r = new LinearLayout(m);
+        r.setFocusable(true);
+        r.setBackground(cardUi.ringed(14 * m.dp, 0, 0));
+        r.setPadding(m.dp(4), m.dp(4), m.dp(4), m.dp(4));
+        r.setGravity(Gravity.CENTER_VERTICAL);
+        LinearLayout.LayoutParams rl = new LinearLayout.LayoutParams(-1, -2);
+        rl.setMargins(m.dp(4), 0, m.dp(4), m.dp(6));
+        r.setLayoutParams(rl);
+        r.setOnClickListener(v -> m.filmPage.yani.ova(level, f, c, y, e));
+        FrameLayout frame = new FrameLayout(m);
+        String pic = !e.poster.isEmpty() ? e.poster
+            : e.tmdb != null && TmdbGuard.has(e.tmdb.poster()) ? Main.POSTER + e.tmdb.poster() : null;
+        Posters.Pic still = (Posters.Pic) m.pix.picture(pic, stills, 10 * m.dp);
+        still.shaded = true;
+        frame.addView(still, -1, -1);
+        TextView num = m.ux.text(String.format(java.util.Locale.ROOT, "%02d", index), 28, Color.WHITE);
+        num.setShadowLayer(m.dp(4), 0, m.dp(1), 0xcc000000);
+        frame.addView(num, new FrameLayout.LayoutParams(-2, -2, Gravity.CENTER));
+        r.addView(frame, m.dp(160), m.dp(90));
+        LinearLayout lines = new LinearLayout(m);
+        lines.setOrientation(LinearLayout.VERTICAL);
+        lines.setPadding(m.dp(16), 0, m.dp(12), 0);
+        TextView name = m.ux.text(YaniOrder.shortTitle(e.item.title(), f.name()), 20, Color.WHITE);
+        name.setSingleLine();
+        name.setEllipsize(TextUtils.TruncateAt.END);
+        lines.addView(name);
+        LinearLayout bar = new LinearLayout(m);
+        bar.setBackground(m.ux.shape(m.dp(2), 0x2effffff, 0));
+        LinearLayout.LayoutParams bp = new LinearLayout.LayoutParams(-1, m.dp(3));
+        bp.setMargins(0, m.dp(10), 0, m.dp(10));
+        lines.addView(bar, bp);
+        TextView meta = m.ux.text(YaniOrder.ovaMeta(e), 14, 0xe6ffffff);
+        meta.setSingleLine();
+        meta.setEllipsize(TextUtils.TruncateAt.END);
+        lines.addView(meta);
+        r.addView(lines, new LinearLayout.LayoutParams(0, -2, 1));
+        return r;
+    }
+
+    // An anime season's episode 0 (online_mod.js's Kodik and Alloha pages list it as the season's first episode, often an OVA):
+    // its row goes above episode 1 when either source has rows for it
+    private void zeroOf(Film.Season s) {
+        m.load(level, "zero " + c.id() + "/" + s.number(), () -> {
+            for (Online.Provider p : Online.of(s.number(), 0)) if (!p.find(f, c, s.number(), 0).isEmpty()) return Boolean.TRUE;
+            return Boolean.FALSE;
+        }, has -> {
+            if (!has || shown != s || zero == 1) return;
+            zero = 1;
+            episodes.addView(episodeRow(s, 0), 2); // after the season card and "All sources"
+        }, () -> { });
     }
 
     // TMDB's season n, as Lampa's Api gives it: for a series it split by air dates (Workerless.card) a part of season 1
@@ -277,6 +393,8 @@ final class Episodes extends Main.Part {
         rl.setMargins(m.dp(4), 0, m.dp(4), m.dp(6));
         r.setLayoutParams(rl);
         r.setOnClickListener(v -> {
+            Kodik.openOn(null);
+            Alloha.openOn(null);
             if (m.kids || Online.all().isEmpty()) {
                 m.sourcesScreen.showSources(f, c, s.number(), episode, null, false);
                 return;
@@ -347,7 +465,7 @@ final class Episodes extends Main.Part {
             played.setVisibility(in == 100 ? View.VISIBLE : View.GONE);
             String left = a == null ? "" : EpisodePlan.daysLeft(episode, a.airDate(), LocalDate.now());
             // TMDB's number under ours (One Piece S2: 02 / (63)): the name's end is cut on a long name
-            num.setText(left.isEmpty() ? String.format(java.util.Locale.ROOT, "%02d", episode) + (on == null ? "" : "\n(" + (episode + on) + ")") : left);
+            num.setText(left.isEmpty() ? String.format(java.util.Locale.ROOT, "%02d", episode) + (on == null || episode == 0 ? "" : "\n(" + (episode + on) + ")") : left);
             num.setGravity(Gravity.CENTER);
             num.setTextSize(left.isEmpty() ? 28 : 15);
             ((LinearLayout.LayoutParams) fill.getLayoutParams()).weight = in;
@@ -367,8 +485,8 @@ final class Episodes extends Main.Part {
             header.requestFocus();
             return;
         }
-        if (index + 2 < episodes.getChildCount()) { // the season card and "All sources" come first
-            episodes.getChildAt(index + 2).requestFocus();
+        if (index + 2 + zero < episodes.getChildCount()) { // the season card, "All sources" and episode 0's row come first
+            episodes.getChildAt(index + 2 + zero).requestFocus();
             return;
         }
         int had = episodes.getChildCount();

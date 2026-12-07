@@ -45,6 +45,7 @@ final class WhereScreen extends Main.Part {
     private Home.Card card;
     private int season, episode;
     private Film.Episode detail;
+    private Ova ova;
     private View root;
     private LinearLayout main, failedBox;
     private Head failedHead;
@@ -147,17 +148,30 @@ final class WhereScreen extends Main.Part {
         }
     }
 
+    /** An OVA picked from Episodes' OVA list: its YummyAnime id and display fields. */
+    record Ova(int id, String title, String poster, int year, int score, String overview, int kitsu) {} // kitsu 0: no Torrents
+
     // The episode, from its row on the season's page: detail is what that page knows of it (null: only the number; a film: null).
     void show(Film f, Home.Card c, int season, int episode, Film.Episode detail) {
+        show(f, c, season, episode, detail, null);
+    }
+
+    // An OVA picked from Episodes' OVA list: asks Alloha and Kodik on WhereScreen.
+    void show(Film f, Home.Card c, Ova ova) {
+        show(f, c, 0, 0, null, ova);
+    }
+
+    private void show(Film f, Home.Card c, int season, int episode, Film.Episode detail, Ova ova) {
         film = f;
         card = c;
         this.season = season;
         this.episode = episode;
         this.detail = detail;
+        this.ova = ova;
         int screenW = m.getResources().getDisplayMetrics().widthPixels;
         FrameLayout top = new FrameLayout(m);
         root = top;
-        top.setTag(new Level(c, season, episode)); // what FilmPage.where saves: the screen again after process death
+        if (ova == null) top.setTag(new Level(c, season, episode)); // what FilmPage.where saves: the screen again after process death
         top.setBackgroundColor(0xe0000000); // as OnlinePicker's: a plain scrim over the dimmed backdrop
         LinearLayout both = new LinearLayout(m);
         int left = m.dp(EM * 2.5f), right = m.dp(EM * 1.5f);
@@ -172,7 +186,7 @@ final class WhereScreen extends Main.Part {
         m.pushLevel(top, c.backdrop(), pics, true);
         m.hero.head(top, "Online Mod");
         List<String> names = new ArrayList<>();
-        for (Online.Provider p : Online.all()) {
+        for (Online.Provider p : Online.of(season, episode, ova != null)) {
             Src s = new Src(p);
             srcs.add(s);
             names.add(s.name);
@@ -221,9 +235,11 @@ final class WhereScreen extends Main.Part {
         col.setPadding(0, m.dp(EM), 0, 0);
         FrameLayout still = new FrameLayout(m);
         String img = detail != null && TmdbGuard.has(detail.still()) ? detail.still() : card.backdrop();
-        still.addView(m.pix.picture(TmdbGuard.has(img) ? Main.TILE + img : null, pics, EM * m.dp), -1, -1);
-        if (!movie()) still.addView(badgeText(Lang.t("S") + season + " · " + Lang.t("E") + episode + tmdbNumber()), corner(Gravity.TOP | Gravity.START));
-        int minutes = movie() ? film.runtime() : detail != null ? detail.runtime() : 0;
+        String pic = ova != null && !ova.poster().isEmpty() ? ova.poster() : TmdbGuard.has(img) ? Main.TILE + img : null;
+        still.addView(m.pix.picture(pic, pics, EM * m.dp), -1, -1);
+        if (ova != null) still.addView(badgeText("OVA"), corner(Gravity.TOP | Gravity.START));
+        else if (!movie()) still.addView(badgeText(Lang.t("S") + season + " · " + Lang.t("E") + episode + tmdbNumber()), corner(Gravity.TOP | Gravity.START));
+        int minutes = ova != null ? 0 : movie() ? film.runtime() : detail != null ? detail.runtime() : 0;
         if (minutes > 0) still.addView(badgeText(minutes + " " + Lang.t("min")), corner(Gravity.TOP | Gravity.END));
         stillBar = new LinearLayout(m);
         ((LinearLayout) stillBar).setBackgroundColor(0x33ffffff);
@@ -239,7 +255,7 @@ final class WhereScreen extends Main.Part {
         col.addView(stopped);
         progress();
         // a film shows its name once, in the title: the line above is its original title, else its year
-        String small = !movie() ? film.name() : !film.original().isEmpty() && !film.original().equals(film.name()) ? film.original() : card.year();
+        String small = ova != null || !movie() ? film.name() : !film.original().isEmpty() && !film.original().equals(film.name()) ? film.original() : card.year();
         TextView series = m.ux.text(small.toUpperCase(Locale.ROOT), 12, 0x99ffffff);
         series.setLetterSpacing(0.08f);
         series.setTypeface(m.medium);
@@ -247,20 +263,21 @@ final class WhereScreen extends Main.Part {
         series.setEllipsize(TextUtils.TruncateAt.END);
         series.setPadding(0, m.dp(EM * 1.2f), 0, 0);
         col.addView(series);
-        TextView title = m.ux.text(detail != null && !detail.name().isEmpty() ? detail.name() : film.heading(season, episode), 24, Color.WHITE);
+        TextView title = m.ux.text(ova != null ? ova.title() : detail != null && !detail.name().isEmpty() ? detail.name() : film.heading(season, episode), 24, Color.WHITE);
         title.setTypeface(Typeface.DEFAULT_BOLD);
         title.setMaxLines(2);
         title.setEllipsize(TextUtils.TruncateAt.END);
         title.setPadding(0, m.dp(EM * 0.3f), 0, m.dp(EM * 0.5f));
         col.addView(title);
         LinearLayout meta = new LinearLayout(m);
-        String date = movie() ? m.filmPage.extras.getOrDefault(Timeline.card(card), Film.Extra.EMPTY).released()
+        String date = ova != null ? (ova.year() > 0 ? String.valueOf(ova.year()) : "")
+            : movie() ? m.filmPage.extras.getOrDefault(Timeline.card(card), Film.Extra.EMPTY).released()
             : detail == null ? "" : Film.humanDate(detail.airDate());
-        int vote = movie() ? card.score() : detail == null ? 0 : detail.vote();
+        int vote = ova != null ? ova.score() : movie() ? card.score() : detail == null ? 0 : detail.vote();
         if (!date.isEmpty()) meta.addView(metaChip(date));
         if (vote > 0) meta.addView(metaChip("★ " + Home.voteText(vote)));
         col.addView(meta);
-        String about = movie() ? film.overview() : detail == null ? "" : detail.overview();
+        String about = ova != null ? ova.overview() : movie() ? film.overview() : detail == null ? "" : detail.overview();
         if (!about.isEmpty()) {
             TextView ov = new Overview(m);
             ov.setText(about);
@@ -346,6 +363,11 @@ final class WhereScreen extends Main.Part {
 
     // How far in the episode or film is (one point for all voices), 0: not started; the still's bar and "Stopped at".
     private void progress() {
+        if (ova != null) {
+            stillBar.setVisibility(View.GONE);
+            stopped.setVisibility(View.GONE);
+            return;
+        }
         Timeline.Point at = m.marks.get(Timeline.key(film, season, episode));
         int pct = Timeline.state(at) == Timeline.State.NONE ? 0 : percent(at);
         stillBar.setVisibility(pct > 0 ? View.VISIBLE : View.GONE);
@@ -374,7 +396,7 @@ final class WhereScreen extends Main.Part {
         TextView t = m.ux.text("Where to watch", 24, Color.WHITE);
         t.setTypeface(Typeface.DEFAULT_BOLD);
         where.addView(t);
-        where.addView(m.ux.text(Lang.t("Sources:") + " " + Online.all().size(), 13, 0x80ffffff));
+        where.addView(m.ux.text(Lang.t("Sources:") + " " + Online.of(season, episode, ova != null).size(), 13, 0x80ffffff));
         head.addView(where, new LinearLayout.LayoutParams(0, -2, 1));
         LinearLayout prog = new LinearLayout(m);
         prog.setOrientation(LinearLayout.VERTICAL);
@@ -430,11 +452,13 @@ final class WhereScreen extends Main.Part {
         failedWrap.addView(failedBox, fb);
         list.addView(failedWrap);
         LinearLayout utils = new LinearLayout(m);
-        if (!m.kids) { // no worker and no key too: magnets to DDD
+        if (!m.kids && (ova == null || ova.kitsu() > 0)) { // no worker and no key too: magnets to DDD
             TextView b = util(Lang.t("Torrents")); // the plugin's "TorBox": the owner's call (2026-12-05), Lampa's word
             b.setOnClickListener(v -> { // as the Balancer sheet's TorBox: its own page on top of this one
                 m.kept("online").edit().putString("balancer", OnlinePicker.TORBOX).apply();
-                m.sourcesScreen.showSources(film, card, season, episode, null, false);
+                // an OVA: a film of its own, asked by Kitsu's id (the owner's call, 2026-12-07)
+                if (ova != null) m.sourcesScreen.showSources(film.ova(ova.title(), TorBoxRows.kitsuFilm(ova.kitsu())), card, 0, 0, null, false);
+                else m.sourcesScreen.showSources(film, card, season, episode, null, false);
             });
             utils.addView(b, utilGap());
         }
@@ -683,7 +707,7 @@ final class WhereScreen extends Main.Part {
     }
 
     private String voice(OnlineList.Group g) {
-        return g.voice().isEmpty() ? film.heading(season, episode) : g.voice();
+        return g.voice().isEmpty() ? (ova != null ? ova.title() : film.heading(season, episode)) : g.voice();
     }
 
     // The row for the source's answer so far, and its voices as tiles, 3 to a line.
@@ -1105,7 +1129,7 @@ final class WhereScreen extends Main.Part {
     }
 
     private String cardKey() {
-        return card.type() + "_" + card.id();
+        return ova != null ? "yani_" + ova.id() : card.type() + "_" + card.id();
     }
 
     // variantsScreen.choose: the candidates, a line each (title, then "year · original"); the pick is kept (similarTitles.save)
@@ -1127,7 +1151,7 @@ final class WhereScreen extends Main.Part {
         Similar.forget(cardKey(), s.name);
         if (s.kp && Similar.has(cardKey(), Similar.KP)) {
             Similar.forget(cardKey(), Similar.KP);
-            KpId.forget(card.type(), card.id());
+            KpId.forget(ova != null ? "yani" : card.type(), ova != null ? ova.id() : card.id());
         }
         again(s);
     }

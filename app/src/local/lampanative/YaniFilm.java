@@ -1,6 +1,7 @@
 package local.lampanative;
 
 import android.util.Log;
+import android.view.View;
 import android.widget.LinearLayout;
 import android.widget.Toast;
 import java.io.IOException;
@@ -132,19 +133,29 @@ final class YaniFilm extends Main.Part {
 
     void order(Film f, Home.Card c, YaniOrder.Data y) {
         LinearLayout list = m.ux.sheet(YaniOrder.SELECT_TITLE, null, () -> { });
-        for (YaniOrder.Line line : y.order()) {
-            list.addView(m.ux.sheetRow(line.title(), line.subtitle(), Ui.check(line.selected()), r -> {
+        for (YaniOrder.OrderRow row : YaniOrder.viewOrder(y.order(), f.episodes(), c.id(), y.pageKey(), f.name())) {
+            list.addView(m.ux.sheetRow(row.title(), row.subtitle(), Ui.check(row.selected()), r -> {
                 m.closeOverlay();
-                pick(f, c, y, line);
+                pick(f, c, y, row);
             }));
         }
     }
 
-    // l.454: this page, another season of the show or a special inside it, or a part TMDB has no card for: Kodik on that part;
+    // l.454: a TV season block of this show opens Episodes on its first season; a special/OVA inside it or without a TMDB card opens
+    // Where to watch with Kodik and Alloha (ova); this page itself Kodik on its part;
     // else the part's own TMDB page
-    private void pick(Film f, Home.Card c, YaniOrder.Data y, YaniOrder.Line line) {
-        YaniOrder.Entry e = line.card();
-        if (line.selected() || e.searched && e.tmdb == null || YaniOrder.keyOf(e).equals(y.pageKey()) || YaniOrder.insideShow(e, y.pageKey())) {
+    private void pick(Film f, Home.Card c, YaniOrder.Data y, YaniOrder.OrderRow row) {
+        if (row.season() > 0 && !f.episodes().isEmpty()) {
+            new Episodes(m, f, c, new int[] {row.season(), 1}).show();
+            return;
+        }
+        YaniOrder.Entry e = row.card();
+        // an OVA or special inside this show, or one TMDB has no card for: Kodik and Alloha on Where to watch, as Episodes' OVA list
+        if (!row.selected() && !e.item.type().equals("tv") && (e.searched && e.tmdb == null || YaniOrder.insideShow(e, y.pageKey()))) {
+            ova(null, f, c, y, e);
+            return;
+        }
+        if (row.selected() || e.searched && e.tmdb == null || YaniOrder.keyOf(e).equals(y.pageKey()) || YaniOrder.insideShow(e, y.pageKey())) {
             kodik(f, c, y, e);
         } else {
             open(e);
@@ -152,7 +163,7 @@ final class YaniFilm extends Main.Part {
     }
 
     // l.469
-    private void kodik(Film f, Home.Card c, YaniOrder.Data y, YaniOrder.Entry e) {
+    void kodik(Film f, Home.Card c, YaniOrder.Data y, YaniOrder.Entry e) {
         record Part(long shikimori, String title) {}
         m.load(null, "yani part " + e.item.url(), () -> {
             JSONObject a = new JSONObject(YaniScreen.read(Yani.recordUrl(e.item.url()))).getJSONObject("response");
@@ -160,14 +171,52 @@ final class YaniFilm extends Main.Part {
             return new Part(ids == null ? 0 : ids.optLong("shikimori_id"), a.optString("title", e.item.title()));
         }, p -> {
             if (p.shikimori() == 0) {
-                Toast.makeText(m, "«" + p.title() + "» нет в Kodik", Toast.LENGTH_LONG).show();
+                Toast.makeText(m, "«" + p.title() + "» " + Lang.t("not found on Kodik"), Toast.LENGTH_LONG).show();
                 return;
             }
             Online.Provider kodik = Online.all().stream().filter(x -> x.name().equals(KodikRows.NAME)).findFirst().orElse(null);
             if (kodik == null) return;
+            Alloha.openOn(null);
             Kodik.openOn(new Kodik.Only(Timeline.card(c), p.shikimori(), y.urls().indexOf(e.item.url()), y.urls(), y.shikimori(), YaniScreen::read));
             new OnlinePicker(m).show(f, c, 0, 0, OnlinePicker.label(kodik), kodik);
-        }, () -> Toast.makeText(m, "YummyAnime: не удалось получить данные", Toast.LENGTH_LONG).show());
+        }, () -> Toast.makeText(m, Lang.t("YummyAnime: failed to load data"), Toast.LENGTH_LONG).show());
+    }
+
+    // An OVA picked from Episodes' OVA list: asks Alloha (by KP id, else Kinopoisk lookup) and Kodik (by Shikimori id) on WhereScreen.
+    void ova(View level, Film f, Home.Card c, YaniOrder.Data y, YaniOrder.Entry e) {
+        record Part(long shikimori, int kp, String title, String original, int year, String overview, int kitsu) {}
+        m.load(level, "yani ova " + e.item.url(), () -> {
+            JSONObject a = new JSONObject(YaniScreen.read(Yani.recordUrl(e.item.url()))).getJSONObject("response");
+            JSONObject ids = a.optJSONObject("remote_ids");
+            long shiki = ids == null ? 0 : ids.optLong("shikimori_id");
+            int kp = ids == null ? 0 : ids.optInt("kp_id");
+            if (kp == 0) kp = e.kp;
+            String title = a.isNull("title") ? e.item.title() : a.optString("title", e.item.title());
+            org.json.JSONArray other = a.optJSONArray("other_titles");
+            String orig = other != null && other.length() > 0 && !other.isNull(0) ? other.optString(0) : "";
+            int year = a.optInt("year", e.item.year());
+            String desc = a.isNull("description") ? "" : a.optString("description");
+            // its torrents are asked by Kitsu's id (TorBoxRows.kitsuOf), from its MAL id (Shikimori's is the same); 0: no Torrents
+            long mal = ids == null ? 0 : ids.optLong("myanimelist_id");
+            if (mal == 0) mal = shiki;
+            int kitsu = 0;
+            if (mal > 0) {
+                try {
+                    kitsu = TorBoxRows.kitsuOf(new JSONObject(new String(Net.read(TorBoxRows.kitsuUrl((int) mal)), java.nio.charset.StandardCharsets.UTF_8)));
+                } catch (IOException | JSONException ex) {
+                    Log.w(Main.TAG, "kitsu " + mal + ": " + ex);
+                }
+            }
+            return new Part(shiki, kp, title, orig, year, desc, kitsu);
+        }, p -> {
+            if (m.kids || Online.of(0, 0, true).isEmpty()) {
+                kodik(f, c, y, e);
+                return;
+            }
+            Kodik.openOn(new Kodik.Only(Timeline.card(c), p.shikimori(), y.urls().indexOf(e.item.url()), y.urls(), y.shikimori(), YaniScreen::read));
+            Alloha.openOn(new Alloha.Only(Timeline.card(c), e.id, p.kp(), p.title(), p.original(), p.year()));
+            new WhereScreen(m).show(f, c, new WhereScreen.Ova(e.id, p.title(), e.poster, p.year(), e.item.score(), p.overview(), p.kitsu()));
+        }, () -> Toast.makeText(m, Lang.t("YummyAnime: failed to load data"), Toast.LENGTH_LONG).show());
     }
 
     // l.456, 567-600: the part's own page; its TMDB title from the kept finds, else searched
@@ -191,11 +240,11 @@ final class YaniFilm extends Main.Part {
             Home.Card card = h == null ? null : new Home.Card(h.id(), h.method(), e.item.title(), e.item.year() == 0 ? "" : String.valueOf(e.item.year()),
                 h.poster(), e.item.score(), h.backdrop());
             if (card == null) {
-                Toast.makeText(m, "YummyAnime: «" + e.item.title() + "» не найдено в TMDB", Toast.LENGTH_LONG).show();
+                Toast.makeText(m, "YummyAnime: «" + e.item.title() + "» " + Lang.t("not found on TMDB"), Toast.LENGTH_LONG).show();
                 return;
             }
             m.filmPage.openYani(card, e.item, h);
-        }, () -> Toast.makeText(m, "YummyAnime: не удалось получить данные", Toast.LENGTH_LONG).show());
+        }, () -> Toast.makeText(m, Lang.t("YummyAnime: failed to load data"), Toast.LENGTH_LONG).show());
     }
 
     // ---- a special that lives inside its show (specialNote, l.239) ----

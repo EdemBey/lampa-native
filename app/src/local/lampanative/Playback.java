@@ -463,7 +463,8 @@ final class Playback extends Main.Part {
             KidsScreen.save(m, p, t);
             return ended;
         }
-        if (p.season() == 0 && t[2] >= 90 && !m.cub.grades().containsKey(p.card()) && m.account() != null) {
+        // a series' card with season 0 is one of its OVAs played as a film (WhereScreen's Torrents): the series isn't graded for it
+        if (p.season() == 0 && p.card().startsWith("movie") && t[2] >= 90 && !m.cub.grades().containsKey(p.card()) && m.account() != null) {
             m.filmPage.askGradeFor = p.card();
             m.filmPage.askGrade();
         }

@@ -26,6 +26,15 @@ class FilmTest {
     }
 
     // Where to watch: the worker's line; none from an older /card.
+    void testOvaFilm() {
+        Film show = new Film("Наруто", "NARUTO", "", "", List.of(), List.of(), "tt0409591", List.of(new Film.Season(1, 220)), "", List.of(),
+            "", List.of(), "", 0, List.of(), "", false, "");
+        Film o = show.ova("Наруто OVA", "kitsu:960:1");
+        // its own name for its key (never the show's episodes), its Kitsu id for the torrents, nothing of the show's
+        assert o.name().equals("Наруто OVA") && o.original().isEmpty() && o.imdb().equals("kitsu:960:1") && o.episodes().isEmpty();
+        assert Timeline.original(o).equals("Наруто OVA");
+    }
+
     void testWhere() throws Exception {
         String base = "{\"name\": \"F\", \"original\": \"\", \"line\": \"\", \"overview\": \"\", \"scores\": [], "
             + "\"seasons\": [], \"people\": \"\"";

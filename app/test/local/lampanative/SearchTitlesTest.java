@@ -40,4 +40,14 @@ class SearchTitlesTest {
         assert t.shown().equals("Name") && t.originals().equals(List.of("Orig"));
         assert SearchTitles.of("movie", 2, "Name", "").originals().isEmpty();
     }
+
+    void testNonTmdbTypeSkipsFetch() {
+        SearchTitles.fetch = u -> { throw new AssertionError("should not fetch " + u); };
+        try {
+            SearchTitles.Titles t = SearchTitles.of("yani", 42, "OVA", "Orig OVA");
+            assert t.shown().equals("OVA") && t.originals().equals(List.of("Orig OVA"));
+        } finally {
+            SearchTitles.fetch = null;
+        }
+    }
 }

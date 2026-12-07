@@ -21,32 +21,48 @@ import org.json.JSONObject;
 final class YaniOrder {
     private YaniOrder() {}
 
-    static final String AI_TITLE = "Рекомендации нейросети · YummyAnime"; // l.25
-    static final String USERS_TITLE = "Рекомендации зрителей · YummyAnime"; // l.26
-    static final String BUTTON = "Порядок просмотра"; // l.444
-    static final String SELECT_TITLE = "Порядок просмотра · YummyAnime"; // l.448
+    static final String AI_TITLE = "AI recommendations · YummyAnime"; // l.25
+    static final String USERS_TITLE = "Viewer recommendations · YummyAnime"; // l.26
+    static final String BUTTON = "Watch order"; // l.444
+    static final String SELECT_TITLE = "Watch order · YummyAnime"; // l.448
 
     /** A card of toCard (l.47): the list item with the ids toCard also keeps; tmdb is its find once known (searched: known, null: none, l.175). */
     static final class Entry {
         final Yani.Item item;
         final int id, kp;
-        final String kind, rel;
+        final String kind, rel, poster;
         volatile Yani.Hit tmdb; // written by the finds that outlast the page's wait
         volatile boolean searched;
 
         Entry(Yani.Item item, int id, int kp, String kind, String rel) {
+            this(item, id, kp, kind, rel, "");
+        }
+
+        Entry(Yani.Item item, int id, int kp, String kind, String rel, String poster) {
             this.item = item;
             this.id = id;
             this.kp = kp;
             this.kind = kind;
             this.rel = rel;
+            this.poster = poster;
         }
+    }
+
+    static String posterOf(JSONObject a) {
+        JSONObject p = a == null ? null : a.optJSONObject("poster");
+        if (p == null) return "";
+        for (String k : new String[] {"medium", "big", "small", "fullsize"}) {
+            String u = p.isNull(k) ? "" : p.optString(k).trim();
+            if (!u.isEmpty()) return u.startsWith("//") ? "https:" + u : u;
+        }
+        return "";
     }
 
     static Entry entry(JSONObject a) {
         JSONObject ids = a.optJSONObject("remote_ids"), type = a.optJSONObject("type"), data = a.optJSONObject("data");
         return new Entry(Yani.item(a), a.optInt("anime_id"), ids == null ? 0 : ids.optInt("kp_id"),
-            type == null || type.isNull("name") ? "" : type.optString("name"), data == null || data.isNull("text") ? "" : data.optString("text"));
+            type == null || type.isNull("name") ? "" : type.optString("name"), data == null || data.isNull("text") ? "" : data.optString("text"),
+            posterOf(a));
     }
 
     // l.197: seasons are separate yani pages but one Lampa card
@@ -85,19 +101,185 @@ final class YaniOrder {
         return score % 10 == 0 ? String.valueOf(score / 10) : score / 10 + "." + score % 10;
     }
 
+    // YummyAnime sends data.text (rel) in Russian even with Lang: en; translate common phrases when the UI is English and drop untranslated Cyrillic.
+    private static final java.util.regex.Pattern AFTER_EP = java.util.regex.Pattern.compile("после\\s+(\\d+)(?:-й)?\\s+серии", java.util.regex.Pattern.CASE_INSENSITIVE | java.util.regex.Pattern.UNICODE_CASE);
+    private static final java.util.regex.Pattern SEASON_N = java.util.regex.Pattern.compile("(\\d+)(?:-й)?\\s+сезон", java.util.regex.Pattern.CASE_INSENSITIVE | java.util.regex.Pattern.UNICODE_CASE);
+    private static final java.util.regex.Pattern CYRILLIC = java.util.regex.Pattern.compile("[А-Яа-яЁё]");
+
+    static String relText(String s) {
+        if (s == null || s.isEmpty() || Lang.ru()) return s == null ? "" : s;
+        String low = s.trim().toLowerCase(Locale.ROOT);
+        String hit = switch (low) {
+            case "адаптация манги" -> "manga adaptation";
+            case "адаптация ранобэ" -> "light novel adaptation";
+            case "адаптация игры" -> "game adaptation";
+            case "оригинал" -> "original";
+            case "дополнение" -> "extra";
+            case "продолжение", "сиквел" -> "sequel";
+            case "приквел", "предыстория" -> "prequel";
+            case "ответвление", "ответвление сюжета", "spinoff (ответвление сюжета)" -> "spin-off";
+            case "альтернативная история" -> "alternate story";
+            case "альтернативная версия" -> "alternate version";
+            case "компиляция", "компиляция сцен" -> "recap";
+            case "спешл", "спецвыпуск" -> "special";
+            default -> null;
+        };
+        if (hit != null) return hit;
+        java.util.regex.Matcher m = AFTER_EP.matcher(low);
+        if (m.matches()) return "after ep. " + m.group(1);
+        m = SEASON_N.matcher(low);
+        if (m.matches()) return "season " + m.group(1);
+        return CYRILLIC.matcher(s).find() ? "" : s;
+    }
+
     // l.217
     static List<Line> orderItems(List<Entry> order, int currentId, String pageKey) {
         List<Line> out = new ArrayList<>();
         for (int i = 0; i < order.size(); i++) {
             Entry c = order.get(i);
             List<String> parts = new ArrayList<>();
-            for (String s : new String[] {c.kind, c.rel, c.item.year() == 0 ? "" : String.valueOf(c.item.year())}) if (!s.isEmpty()) parts.add(s);
+            for (String s : new String[] {c.kind, relText(c.rel), c.item.year() == 0 ? "" : String.valueOf(c.item.year())}) if (!s.isEmpty()) parts.add(s);
             String info = String.join(", ", parts);
             if (c.item.score() > 0) info += " · ★ " + vote(c.item.score());
-            if (insideShow(c, pageKey)) info += " · в Lampa — внутри сериала";
+            if (insideShow(c, pageKey)) info += " · " + Lang.t("in Lampa — inside the series");
             out.add(new Line((i + 1) + ". " + c.item.title(), info, c.id == currentId, c));
         }
         return out;
+    }
+
+    // The owner's call (2026-12-06), not in yummyani.js: the "OVA" row of the seasons list is this order with only the parts TMDB
+    // keeps inside this show (its own tv id, or no separate TMDB card at all — e.g. Episode 0 specials), main seasons (tv) and movies left out.
+    static List<Line> ovas(List<Line> order, int tmdbId) {
+        List<Line> out = new ArrayList<>();
+        for (Line l : order) {
+            String t = l.card().item.type();
+            if (t.equals("tv") || t.equals("movie")) continue;
+            Yani.Hit h = l.card().tmdb;
+            if (h == null || h.method().equals("tv") && h.id() == tmdbId) out.add(l);
+        }
+        return out;
+    }
+
+    private static final java.util.regex.Pattern EXPLICIT_SEASON = java.util.regex.Pattern.compile(
+        "(?:season\\s+(\\d+)|(\\d+)(?:st|nd|rd|th)\\s+season|(\\d+)(?:-й)?\\s+сезон|сезон\\s+(\\d+))",
+        java.util.regex.Pattern.CASE_INSENSITIVE | java.util.regex.Pattern.UNICODE_CASE);
+    private static final java.util.regex.Pattern SAME_SEASON_PART = java.util.regex.Pattern.compile(
+        "(?:\\b(?:part|cour)\\s*\\d+|\\bчасть\\s*\\d+|\\d+\\s*часть)",
+        java.util.regex.Pattern.CASE_INSENSITIVE | java.util.regex.Pattern.UNICODE_CASE);
+
+    private static int explicitSeason(Entry e) {
+        for (String s : new String[] {e.item.title(), e.rel}) {
+            if (s == null || s.isEmpty()) continue;
+            java.util.regex.Matcher m = EXPLICIT_SEASON.matcher(s);
+            if (m.find()) {
+                for (int g = 1; g <= m.groupCount(); g++) if (m.group(g) != null) return Integer.parseInt(m.group(g));
+            }
+        }
+        return 0;
+    }
+
+    // Which TMDB season of this show a "tv" entry in the viewing order belongs to, so Watch order opens Episodes on that season.
+    static int seasonOf(List<Line> order, Entry target, List<Film.Season> seasons, int tmdbId) {
+        int cur = 0;
+        for (Line l : order) {
+            Entry e = l.card();
+            if (!e.item.type().equals("tv")) continue;
+            Yani.Hit h = e.tmdb;
+            if (h != null && (!h.method().equals("tv") || h.id() != tmdbId)) continue;
+            int n = explicitSeason(e);
+            if (n > 0) cur = n;
+            else if (cur == 0) cur = 1;
+            else if (!SAME_SEASON_PART.matcher(e.item.title()).find()) cur++;
+            if (e == target) break;
+        }
+        if (cur <= 0) cur = 1;
+        if (seasons == null || seasons.isEmpty()) return cur;
+        for (Film.Season s : seasons) if (s.number() == cur) return cur;
+        return cur > seasons.get(seasons.size() - 1).number() ? seasons.get(seasons.size() - 1).number() : seasons.get(0).number();
+    }
+
+    /** One row of the Watch order sheet: season > 0 is a (possibly merged) TV season block of this show; season == 0 is a single entry. */
+    record OrderRow(String title, String subtitle, boolean selected, int season, Entry card) {}
+
+    private static boolean sameShowTv(Line l, String pageKey) {
+        Entry e = l.card();
+        return e.item.type().equals("tv") && (l.selected() || keyOf(e).equals(pageKey));
+    }
+
+    // Strips the show's own title prefix from an OVA/special name ("Mushoku Tensei - Eris..." -> "Eris..."), keeping it if nothing meaningful remains.
+    static String shortTitle(String title, String showName) {
+        if (title == null || title.isEmpty() || showName == null || showName.isEmpty()) return title == null ? "" : title;
+        String base = showName.trim();
+        int colon = base.indexOf(':');
+        String[] prefixes = colon >= 4 ? new String[] {base, base.substring(0, colon).trim()} : new String[] {base};
+        String low = title.toLowerCase(Locale.ROOT);
+        for (String p : prefixes) {
+            if (p.length() < 3) continue;
+            String pl = p.toLowerCase(Locale.ROOT);
+            if (!low.startsWith(pl)) continue;
+            int at = p.length();
+            if (at < title.length() && Character.isLetterOrDigit(title.charAt(at))) continue;
+            while (at < title.length() && " \t:-–—/·.,".indexOf(title.charAt(at)) >= 0) at++;
+            String rest = title.substring(at).trim();
+            if (rest.length() >= 2) return rest;
+        }
+        return title;
+    }
+
+    // Consecutive TV seasons of this show with no OVA/movie/other title between them merge into one row ("Season 1", "Seasons 2–3").
+    static List<OrderRow> viewOrder(List<Line> order, List<Film.Season> seasons, int tmdbId, String pageKey, String showName) {
+        List<OrderRow> out = new ArrayList<>();
+        boolean canMerge = seasons != null && !seasons.isEmpty();
+        int i = 0, num = 1;
+        while (i < order.size()) {
+            Line l = order.get(i);
+            if (canMerge && sameShowTv(l, pageKey)) {
+                int from = seasonOf(order, l.card(), seasons, tmdbId);
+                int to = from;
+                boolean sel = l.selected();
+                int yMin = l.card().item.year(), yMax = yMin;
+                int score = l.card().item.score();
+                String kind = l.card().kind;
+                int j = i + 1;
+                while (j < order.size() && sameShowTv(order.get(j), pageKey)) {
+                    Line next = order.get(j);
+                    int sn = seasonOf(order, next.card(), seasons, tmdbId);
+                    if (sn < from) from = sn;
+                    if (sn > to) to = sn;
+                    if (next.selected()) sel = true;
+                    int yr = next.card().item.year();
+                    if (yr > 0) {
+                        if (yMin == 0 || yr < yMin) yMin = yr;
+                        if (yr > yMax) yMax = yr;
+                    }
+                    if (score == 0) score = next.card().item.score();
+                    j++;
+                }
+                String label = from == to ? Lang.t("Season ") + from : Lang.t("Seasons ") + from + "–" + to;
+                List<String> parts = new ArrayList<>();
+                if (!kind.isEmpty()) parts.add(kind);
+                if (yMin > 0) parts.add(yMin == yMax ? String.valueOf(yMin) : yMin + "–" + yMax);
+                String info = String.join(", ", parts);
+                if (score > 0) info += (info.isEmpty() ? "" : " · ") + "★ " + vote(score);
+                out.add(new OrderRow((num++) + ". " + label, info, sel, from, l.card()));
+                i = j;
+            } else {
+                out.add(new OrderRow((num++) + ". " + shortTitle(l.card().item.title(), showName), l.subtitle(), l.selected(), 0, l.card()));
+                i++;
+            }
+        }
+        return out;
+    }
+
+    // Meta line for an OVA row in Episodes: "★ 7.2 • 2003 • Special • extra".
+    static String ovaMeta(Entry c) {
+        List<String> parts = new ArrayList<>();
+        if (c.item.score() > 0) parts.add("★ " + vote(c.item.score()));
+        if (c.item.year() > 0) parts.add(String.valueOf(c.item.year()));
+        if (!c.kind.isEmpty()) parts.add(c.kind);
+        String rel = relText(c.rel);
+        if (!rel.isEmpty()) parts.add(rel);
+        return String.join(" • ", parts);
     }
 
     // ---- the note of a special (specialNote, l.239-259) ----
@@ -111,7 +293,8 @@ final class YaniOrder {
     }
 
     static String note(String name, int episode) {
-        return "«" + name + "» — в Lampa нет отдельной карточки. Ищи в сериале: «Спецвыпуски» (сезон 0)" + (episode > 0 ? ", серия " + episode : "");
+        if (Lang.ru()) return "«" + name + "» — в Lampa нет отдельной карточки. Ищи в сериале: «Спецвыпуски» (сезон 0)" + (episode > 0 ? ", серия " + episode : "");
+        return "\"" + name + "\" has no separate card. Look inside the series: Specials (season 0)" + (episode > 0 ? ", episode " + episode : "");
     }
 
     // l.246-255: the episode of season 0 named like the entry (names of 8 letters or more), else the only one aired in its year; 0 none

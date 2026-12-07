@@ -663,7 +663,21 @@ final class OnlinePicker extends Main.Part {
         });
     }
 
-    // Reset filter, Balancer, Season, Translation, Default video quality, as Online Mod's: Season for a series, Translation with several voices, quality with any.
+    // The shown season's episodes: the Filter's Episode switches this page to another one.
+    private void episodeSheet() {
+        int count = film.episodes().stream().filter(x -> x.number() == season).mapToInt(Film.Season::episodes).findFirst().orElse(0);
+        List<String[]> v = new ArrayList<>();
+        for (int e = 1; e <= count; e++) v.add(new String[] {Lang.t("Episode") + " " + e, null});
+        sheet("Episode", v, Math.max(0, episode - 1), i -> {
+            if (i + 1 == episode) return;
+            episode = i + 1;
+            voice = "";
+            heading.setText(film.heading(season, episode));
+            load();
+        });
+    }
+
+    // Reset filter, Balancer, Season, Episode, Translation, Default video quality, as Online Mod's: Season for a series, Translation with several voices, quality with any.
     private Runnable subBack; // set while a Filter row opens its list: that list's Back
 
     private void filterSheet() {
@@ -678,9 +692,13 @@ final class OnlinePicker extends Main.Part {
         });
         items.add(new String[] {"Balancer", label(provider)});
         acts.add(this::balancerSheet);
-        if (season > 0 && film.episodes().size() > 1) {
+        // a series: Season, then its Episode (online_mod.js filter: the season filter of any serial and its episodes' list;
+        // this page shows one episode, so the episode is a choice of the Filter)
+        if (season > 0 && !film.episodes().isEmpty()) {
             items.add(new String[] {"Season", String.valueOf(season)});
             acts.add(this::seasonSheet);
+            items.add(new String[] {"Episode", String.valueOf(episode)});
+            acts.add(this::episodeSheet);
         }
         if (groups.size() > 1) {
             items.add(new String[] {"Translation", voice.isEmpty() ? "All" : voice});
