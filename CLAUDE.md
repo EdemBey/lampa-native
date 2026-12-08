@@ -69,25 +69,23 @@ docs/                           design.md (budgets, rules), setup.md, measuremen
 **Screens.** `Main` is the single Activity: the head bar, Home's rows and the shared helpers (thread pool `async`,
 `Ui` widgets, `Theme`). Every other screen is a `Main.Part` in its own file and gets the activity as `m`:
 `FilmPage`, `Episodes` ("Choose player"), `WhereScreen` ("Where to watch"), `OnlinePicker` (a balancer's page, "Online
-Mod"), `SourcesScreen` (TorBox), `Settings`, `SearchScreen`, `Discover`, `Section`, `History`, `KidsScreen`,
-`RatingsScreen`, `YaniScreen`, `MenuScreens`, `VoiceSearch`, `SignIn`, `Year`. A file stays under 2000 lines; when one
+Mod"), `SourcesScreen` (TorBox), `Settings`, `SearchScreen`, `Discover`, `Section`, `History`,
+`YaniScreen`, `MenuScreens`, `SignIn`. A file stays under 2000 lines; when one
 grows, a screen moves out into its own Part.
 
 **Pure logic vs view glue.** Logic lives in classes that import nothing from `android.*` and are tested on the host
-JVM: `Home`, `Film`, `Sources`, `Timeline`, `Search`, `Kids`, `Where`, `EpisodePlan`, `Layout`… Balancers follow the
+JVM: `Home`, `Film`, `Sources`, `Timeline`, `Search`, `Where`, `EpisodePlan`, `Layout`… Balancers follow the
 same split: `Kodik` (network, Android) + `KodikRows` (pure: requests, parsing, the plugin's choices, tested). Same for
 `Collaps/CollapsRows`, `Filmix/FilmixRows`, `FanCdn/FanCdnRows`, `FanSerials/FanSerialsRows`, `CdnVideoHub/…Rows`,
 `AniLibria/…Rows`, `NarutoBased/…Rows`, `Turbo/TurboRows`, `Rezka/RezkaSite`, `Alloha/AllohaApi/AllohaSign`. New logic
 goes into the pure class, with its test first.
 
-**Data.** The TV asks one server per screen and draws the answer:
+**Data.** LampaX is for ordinary users: nothing may need a server of ours (the owner's call, 2026-12-08). The TV asks
+the services itself and draws one small JSON per screen:
 
-- With a worker (`Home.worker` set; its code is not in this repository): `Net` → the user's Cloudflare worker, which merges TMDB, MDBList, CUB, TorBox
-  and the streams addon into one small JSON per screen (`/home`, `/card`, `/streams`, `/timeline`, `/mine`…) and keeps
-  the API keys as secrets.
-- Without one: `Workerless` builds the same answers on the device from TMDB, `LocalMine`/`LocalStore` keep your data
-  in preferences, and `TorBoxDirect` answers the TorBox routes with the user's own key. `Net` routes between them, so
-  screens don't know which one answered.
+- `Workerless` builds `/home`, `/card` and `/search` on the device from TMDB, `LocalMine`/`LocalStore` keep your data
+  in preferences, and `TorBoxDirect` answers the TorBox routes (`/streams`, `/play`, `/torbox`) with the user's own
+  key. `Net` answers those relative paths itself, so screens don't know where an answer came from.
 - CUB (Lampa's account: history, bookmarks, marks) through `Cub`, signed in the way Lampa signs in a device
   (`SignIn`). Resume points are keyed and counted as Lampa does (`Timeline`), so Lampa and the app share them.
 
@@ -149,7 +147,7 @@ What the player gets, plugin → app:
 
 ```sh
 tools/install-hooks.sh   # once per clone: check.sh before each commit; build and lint before each push
-tools/check.sh           # shellcheck, javac -Xlint:all -Werror, host tests, worker tests (seconds)
+tools/check.sh           # shellcheck, javac -Xlint:all -Werror, host tests (seconds)
 app/build.sh             # app/build/lampa-native.apk
 tools/lint.sh            # Android Lint, warnings as errors
 tools/emulator.sh        # an Android TV emulator shaped like the stick, for looking at screens
@@ -164,13 +162,13 @@ ANDROID_SERIAL=<tv>:5555 tools/measure.sh local.lampax   # memory, CPU, frames o
 - **Comments say why**, in plain sentences, with the reference line where a port came from. Don't restate the code.
 - **Releases:** a `v*` tag on `lampax` builds the signed APK and publishes it (`.github/workflows/release.yml`);
   Settings → Update finds it.
-- The Cloudflare worker and the Mac home server are not in this repository (removed 2026-12-03; they stay in
-  fedossayenko/lampa-native). The app's `Home.worker` and `homeServer` branches still talk to them when set, but the
-  app is built and tested workerless.
+- The Cloudflare worker and the Mac home server are gone from the app (2026-12-08): no code path, setting or text
+  talks to them. A feature that only they answered (kids mode, voice search, Ask about this moment, film notes,
+  Learn, Your year, episode ratings, grades, follows) was removed with them.
 
 ## Never
 
-- Commit keys, tokens, cookies, passwords, personal paths or the play token. `app/local.env` is
+- Commit keys, tokens, cookies, passwords or personal paths. `app/local.env` is
   git-ignored for that reason.
 - Add a dependency, an animation, a background timer or a second service.
 - Call an API newer than 28 without a fallback (newer than 23 for Android's own APIs: the legacy APK).

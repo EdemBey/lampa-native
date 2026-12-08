@@ -6,11 +6,9 @@ import java.time.format.DateTimeFormatter;
 import java.time.format.DateTimeParseException;
 import java.time.format.TextStyle;
 import java.util.ArrayList;
-import java.util.HashMap;
 import java.util.HashSet;
 import java.util.Iterator;
 import java.util.List;
-import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 import org.json.JSONArray;
@@ -21,7 +19,7 @@ import org.json.JSONObject;
  * The CUB account Lampa uses (its bookmarks and history), signed in the way Lampa signs in a device
  * (src/core/account/device.js): device/code gives a code, the user confirms it at cub.red/activate on a phone, and
  * device/token then answers the account's token. The app keeps the token and the profile in its private files
- * (files/cub) and sends them to the worker, which reads CUB with them. No android.* here: tested on the Mac (CubTest).
+ * (files/cub) and reads CUB with them. No android.* here: tested on the Mac (CubTest).
  */
 final class Cub {
     private Cub() {}
@@ -108,11 +106,12 @@ final class Cub {
 
     // The same for a date read already (Film.airs reads it once); null: no date yet.
     static String[] day(LocalDate d, LocalDate today) {
-        if (d == null) return new String[] {"Later", "no date yet"};
+        if (d == null) return new String[] {Lang.t("Later"), Lang.t("no date yet")};
         String named = d.format(DateTimeFormatter.ofPattern("d MMM", Lang.locale()));
-        String weekday = d.getDayOfWeek().getDisplayName(TextStyle.FULL, Lang.locale());
-        if (!d.isAfter(today)) return new String[] {"Today", weekday.substring(0, 3) + " " + named};
-        if (d.equals(today.plusDays(1))) return new String[] {"Tomorrow", weekday.substring(0, 3) + " " + named};
+        String weekday = cap(d.getDayOfWeek().getDisplayName(TextStyle.FULL, Lang.locale()));
+        String shortDay = cap(d.getDayOfWeek().getDisplayName(TextStyle.SHORT, Lang.locale())); // Mon; Пн (lampa week_1)
+        if (!d.isAfter(today)) return new String[] {cap(Lang.t("Today")), shortDay + " " + named};
+        if (d.equals(today.plusDays(1))) return new String[] {Lang.t("Tomorrow"), shortDay + " " + named};
         return new String[] {weekday, named};
     }
 
@@ -163,10 +162,10 @@ final class Cub {
     static String[] played(LocalDateTime at, LocalDate today) {
         LocalDate d = at.toLocalDate();
         String time = at.format(DateTimeFormatter.ofPattern("HH:mm"));
-        if (!d.isBefore(today)) return new String[] {"Today", time};
-        if (d.equals(today.minusDays(1))) return new String[] {"Yesterday", time};
-        if (d.isAfter(today.minusDays(7))) return new String[] {"This week", d.getDayOfWeek().getDisplayName(TextStyle.FULL, Lang.locale())};
-        String month = d.getMonth().getDisplayName(TextStyle.FULL, Lang.locale());
+        if (!d.isBefore(today)) return new String[] {cap(Lang.t("Today")), time};
+        if (d.equals(today.minusDays(1))) return new String[] {cap(Lang.t("Yesterday")), time};
+        if (d.isAfter(today.minusDays(7))) return new String[] {Lang.t("This week"), cap(d.getDayOfWeek().getDisplayName(TextStyle.FULL, Lang.locale()))};
+        String month = cap(d.getMonth().getDisplayName(TextStyle.FULL, Lang.locale()));
         return new String[] {d.getYear() == today.getYear() ? month : month + " " + d.getYear(),
             d.format(DateTimeFormatter.ofPattern("d MMM", Lang.locale()))};
     }
@@ -179,8 +178,8 @@ final class Cub {
     static String ago(LocalDateTime at, LocalDate today) {
         LocalDate d = at.toLocalDate();
         if (!d.isBefore(today)) return at.format(DateTimeFormatter.ofPattern("HH:mm"));
-        if (d.equals(today.minusDays(1))) return "Yesterday";
-        if (d.isAfter(today.minusDays(7))) return d.getDayOfWeek().getDisplayName(TextStyle.FULL, Lang.locale());
+        if (d.equals(today.minusDays(1))) return cap(Lang.t("Yesterday"));
+        if (d.isAfter(today.minusDays(7))) return cap(d.getDayOfWeek().getDisplayName(TextStyle.FULL, Lang.locale()));
         return d.format(DateTimeFormatter.ofPattern("d MMM", Lang.locale()));
     }
 
@@ -194,16 +193,15 @@ final class Cub {
      * ("tv_93740" → "scheduled", Lampa's), the grades ("movie_603" → "2", a GRADES' first item), the series with a new
      * episode out in the app's audio languages ("tv_93740" → "S3 E5"), a started film's seconds left ("movie_603" →
      * "4000", its poster says it) or a series' "26 ep", how far in a started film is ("43", its Continue tile's bar),
-     * whether the learn extension is there (/mine sends "learned", even empty, and only that matters: only then the
-     * film page asks it, and the Learn button's band comes from its own estimate), a series' episode to go on with ("tv_1399" → "S3 E5
+     * a series' episode to go on with ("tv_1399" → "S3 E5
      * · up next"), Coming up by date, what My list holds (Lampa's Bookmarks and Later), the films in the history
      * played to 90 %, the people you follow (TMDB's person ids), What's new, newest first, and why For you shows a
      * card ("movie_10" → "loved Up"). A part that is missing or
-     * damaged is empty; the app changes a grade, a mark, My list or a follow itself once CUB took it (with...()).
+     * damaged is empty; the app changes a mark or My list itself once CUB took it (with...()).
      */
     record Mine(Map<String, String> marks, Map<String, String> grades, Map<String, String> fresh,
                 Map<String, String> next, Map<String, String> left, Map<String, String> percent,
-                boolean learnBound, List<Coming> coming, Set<String> list,
+                List<Coming> coming, Set<String> list,
                 Set<String> seen, Set<Integer> follows, List<News> news, Map<String, String> because) {
         static final Mine NONE = parse("");
 
@@ -215,24 +213,16 @@ final class Cub {
                 o = new JSONObject(); // not signed in, or no answer yet: nothing of yours
             }
             return new Mine(strings(o, "marks"), strings(o, "grades"), strings(o, "new"), strings(o, "next"),
-                strings(o, "left"), strings(o, "percent"), o.optJSONObject("learned") != null,
+                strings(o, "left"), strings(o, "percent"),
                 coming(o), keys(o, "mylist"), keys(o, "seen"), follows(o), news(o), strings(o, "because"));
         }
 
         Mine withMarks(Map<String, String> to) {
-            return new Mine(to, grades, fresh, next, left, percent, learnBound, coming, list, seen, follows, news, because);
-        }
-
-        Mine withGrades(Map<String, String> to) {
-            return new Mine(marks, to, fresh, next, left, percent, learnBound, coming, list, seen, follows, news, because);
+            return new Mine(to, grades, fresh, next, left, percent, coming, list, seen, follows, news, because);
         }
 
         Mine withList(Set<String> to) {
-            return new Mine(marks, grades, fresh, next, left, percent, learnBound, coming, to, seen, follows, news, because);
-        }
-
-        Mine withFollows(Set<Integer> to) {
-            return new Mine(marks, grades, fresh, next, left, percent, learnBound, coming, list, seen, to, news, because);
+            return new Mine(marks, grades, fresh, next, left, percent, coming, to, seen, follows, news, because);
         }
 
         // Coming up's "Out" count: episodes out with your audio.
@@ -331,31 +321,6 @@ final class Cub {
         return null;
     }
 
-    // POST /grades with one film's grade at time t, as Lampa's plugin keeps it: {g, t, card} with a card of Lampa's
-    // fields (its pages draw a graded film that isn't in the history from it); g null: removed (no card), so the
-    // removal reaches Lampa too. original: the film page's original name ("" when it is the name).
-    static String gradeBody(Home.Card c, String original, String g, long t) {
-        try {
-            JSONObject v = new JSONObject().put("t", t);
-            if (g == null) v.put("g", JSONObject.NULL);
-            else v.put("g", g.equals("skip") ? g : Integer.valueOf(g)).put("card", lampaCard(c, original));
-            return new JSONObject().put("grades", new JSONObject().put(c.type() + "_" + c.id(), v)).toString();
-        } catch (JSONException e) {
-            throw new AssertionError(e); // only strings and numbers
-        }
-    }
-
-    private static JSONObject lampaCard(Home.Card c, String original) throws JSONException {
-        boolean tv = c.type().equals("tv");
-        JSONObject o = new JSONObject().put("id", c.id()).put(tv ? "name" : "title", c.name())
-            .put(tv ? "original_name" : "original_title", original.isEmpty() ? c.name() : original).put("source", "tmdb");
-        if (!c.year().isEmpty()) o.put(tv ? "first_air_date" : "release_date", c.year());
-        if (!c.poster().isEmpty()) o.put("poster_path", c.poster());
-        if (!c.backdrop().isEmpty()) o.put("backdrop_path", c.backdrop());
-        if (c.score() > 0) o.put("vote_average", c.score() / 10.0);
-        return o;
-    }
-
     // A mark's name in the list the film page's ⋯ opens; null: none.
     static String markName(String mark) {
         for (String[] m : MARKS) if (m[0].equals(mark)) return m[1];
@@ -384,73 +349,7 @@ final class Cub {
         }
     }
 
-    /** Your <year>, the worker's /mine/year: counts, the longest run (days, its last day), the top genre and director
-     * ("" when none), the posters and their row's title, and since: the first stamped play (0: before the year). */
-    record Year(int year, int hours, int films, int started, int episodes, int series, int days, int run, long runTo,
-                String genre, int genreTitles, String director, int directorFilms, int loved, List<Home.Card> posters,
-                String posterTitle, long since) {}
-
-    static Year year(String json) throws JSONException {
-        JSONObject o = new JSONObject(json);
-        JSONArray run = o.getJSONArray("run"), genre = o.getJSONArray("genre"), director = o.getJSONArray("director");
-        JSONArray p = o.getJSONArray("posters");
-        List<Home.Card> posters = new ArrayList<>(p.length());
-        for (int i = 0; i < p.length(); i++) posters.add(Home.card(p.getJSONArray(i)));
-        return new Year(o.getInt("year"), o.optInt("hours"), o.optInt("films"), o.optInt("started"), o.optInt("episodes"),
-            o.optInt("series"), o.optInt("days"), run.optInt(0), run.optLong(1),
-            genre.length() == 2 ? genre.getString(0) : "", genre.optInt(1),
-            director.length() == 2 ? director.getString(0) : "", director.optInt(1),
-            o.optInt("loved"), posters, o.optString("posterTitle"), o.optLong("since"));
-    }
-
-    // The year Your <year> looks back on: the year itself from 25 November through December, the one before in
-    // January; 0 the rest of the year (no tile).
-    static int yearShown(LocalDate today) {
-        int m = today.getMonthValue();
-        if (m == 12 || m == 11 && today.getDayOfMonth() >= 25) return today.getYear();
-        return m == 1 ? today.getYear() - 1 : 0;
-    }
-
-    // Your <year>'s big line, "86 hours · 120 days"; null: nothing played that year (not a day with a minute watched).
-    static String yearHead(Year y) {
-        if (y.days() == 0) return null; // every point that adds hours adds a day
-        return count(y.hours(), "hour") + " · " + count(y.days(), "day");
-    }
-
-    // Your <year>'s lines under its big one ("86 hours · 120 days"): what there is to say, in order.
-    static List<String> yearLines(Year y) {
-        List<String> out = new ArrayList<>();
-        String more = y.started() > y.films() ? " · " + (y.started() - y.films()) + " more started" : "";
-        out.add(count(y.films(), "film") + " finished" + more);
-        if (y.episodes() > 0) out.add(count(y.episodes(), "episode") + " of " + count(y.series(), "series", "series"));
-        if (y.run() >= 2) {
-            out.add("Longest run: " + y.run() + " days in a row, to "
-                + dayOf(y.runTo()));
-        }
-        if (!y.genre().isEmpty()) out.add("Top genre: " + y.genre() + " · " + count(y.genreTitles(), "title"));
-        if (!y.director().isEmpty()) out.add("Director of the year: " + y.director() + " · " + count(y.directorFilms(), "film"));
-        if (y.loved() > 0) out.add("Loved: " + count(y.loved(), "title") + " you watched this year");
-        return out;
-    }
-
-    // Before the first stamped play the days are CUB's (a title's last play): said under the lines.
-    static String yearNote(Year y) {
-        String base = "Played here and in Lampa: the films and episodes you got past the first minute.";
-        if (y.since() <= 0) return base;
-        return base + " Before " + dayOf(y.since()) + " a title counts on the day it was last played.";
-    }
-
-
-    // The worker's local day (ms at its midnight, as UTC) as "4 October"
-    private static String dayOf(long ms) {
-        return LocalDate.ofEpochDay(Math.floorDiv(ms, 86_400_000L)).format(DateTimeFormatter.ofPattern("d MMMM", Lang.locale()));
-    }
-
-    private static String count(int n, String one) {
-        return count(n, one, one + "s");
-    }
-
-    private static String count(int n, String one, String many) {
-        return n + " " + (n == 1 ? one : many);
+    private static String cap(String s) {
+        return s.isEmpty() ? s : s.substring(0, 1).toUpperCase(Lang.locale()) + s.substring(1);
     }
 }

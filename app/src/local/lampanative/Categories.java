@@ -125,7 +125,7 @@ final class Categories {
         return rows(kind, LocalDate.now().getYear());
     }
 
-    // Home's rows that are one TMDB list (Workerless.HOME_ROWS) have a More; the worker's own (Netflix, For you...) have none.
+    // Home's rows that are one TMDB list (Workerless.HOME_ROWS) have a More; the others (Netflix, For you...) have none.
     static Cat home(String title) {
         return switch (title) {
             case "Today in trend" -> new Cat(title, "trending/all/day", "", false, true);

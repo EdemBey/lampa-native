@@ -60,16 +60,14 @@ final class WhereScreen extends Main.Part {
 
     // episodeVariants: the 6-hour answers (voices and qualities, never links) and, for this session only, a source's list to pick from.
     private static WhereCache cache;
-    private static boolean cacheKids;
     private static final Map<String, Chose> LISTS = new HashMap<>();
 
     private record Chose(Online.Similars list, boolean kp) {}
 
     private WhereCache cache() {
-        if (cache == null || cacheKids != m.kids) {
+        if (cache == null) {
             android.content.SharedPreferences p = m.kept("where");
             cache = new WhereCache(() -> p.getString("online_mod_variants_v2", "{}"), t -> p.edit().putString("online_mod_variants_v2", t).apply());
-            cacheKids = m.kids;
         }
         return cache;
     }
@@ -376,7 +374,7 @@ final class WhereScreen extends Main.Part {
         ((LinearLayout.LayoutParams) stillRest.getLayoutParams()).weight = 100 - Math.min(pct, 100);
         stillBar.requestLayout();
         boolean on = at != null && at.time() > 0 && at.duration() > 0;
-        stopped.setText(on ? Lang.f("Stopped at {t} of {d}", "t", Kids.clock(at.time()), "d", Kids.clock(at.duration())) : ""); // online_mod_variants_stopped
+        stopped.setText(on ? Lang.f("Stopped at {t} of {d}", "t", Timeline.clock(at.time()), "d", Timeline.clock(at.duration())) : ""); // online_mod_variants_stopped
         stopped.setVisibility(on ? View.VISIBLE : View.GONE);
     }
 
@@ -453,7 +451,7 @@ final class WhereScreen extends Main.Part {
         failedWrap.addView(failedBox, fb);
         list.addView(failedWrap);
         LinearLayout utils = new LinearLayout(m);
-        if (!m.kids && (ova == null || ova.kitsu() > 0)) { // no worker and no key too: magnets to DDD
+        if (ova == null || ova.kitsu() > 0) { // no key too: magnets to DDD
             TextView b = util(Lang.t("Torrents")); // the plugin's "TorBox": the owner's call (2026-12-05), Lampa's word
             b.setOnClickListener(v -> { // as the Balancer sheet's TorBox: its own page on top of this one
                 m.kept("online").edit().putString("balancer", OnlinePicker.TORBOX).apply();
@@ -463,7 +461,7 @@ final class WhereScreen extends Main.Part {
             });
             utils.addView(b, utilGap());
         }
-        if (!movie() && !m.kids) { // an episode's screen only (the plugin: when it came from an episode that can emit 'mark')
+        if (!movie()) { // an episode's screen only (the plugin: when it came from an episode that can emit 'mark')
             mark = util("");
             markTitle();
             mark.setOnClickListener(v -> toggleMark());
@@ -522,9 +520,9 @@ final class WhereScreen extends Main.Part {
         summary();
         m.filmPage.remark();
         m.load(null, "mark", () -> m.ask(path, body.getBytes(StandardCharsets.UTF_8)).code(), code -> {
-            if (code != 204) Toast.makeText(m, "Couldn't save the mark. Try again.", Toast.LENGTH_LONG).show();
+            if (code != 204) Toast.makeText(m, Lang.t("Couldn't save the mark. Try again."), Toast.LENGTH_LONG).show();
             m.loadMine();
-        }, () -> Toast.makeText(m, "Couldn't save the mark. Try again.", Toast.LENGTH_LONG).show());
+        }, () -> Toast.makeText(m, Lang.t("Couldn't save the mark. Try again."), Toast.LENGTH_LONG).show());
     }
 
     // The Timeline.Last of this card when it is an online source of the list, else null.
@@ -591,7 +589,7 @@ final class WhereScreen extends Main.Part {
         resume.setAlpha(g == null ? 0.7f : 1f);
         // «Continue from 12:34» when the episode's timeline has a time (the plugin's film has no timeline here), else the plain title
         Timeline.Point at = m.marks.get(Timeline.key(film, season, episode));
-        String from = g != null && !movie() && at != null && at.time() > 0 ? Lang.t("Continue") + " " + Lang.t("from") + " " + Kids.clock(at.time()) : "Watch in your voice";
+        String from = g != null && !movie() && at != null && at.time() > 0 ? Lang.t("Continue") + " " + Lang.t("from") + " " + Timeline.clock(at.time()) : "Watch in your voice";
         resumeTitle.setText(Lang.t(g != null ? from : s.st() == Where.State.LOADING ? "Looking for your voice…" : s.st() == Where.State.CHOOSE ? Where.PICK : "Your voice was not found"));
         List<String> line = new ArrayList<>();
         if (!l.name().isEmpty()) line.add(l.name());
@@ -729,7 +727,7 @@ final class WhereScreen extends Main.Part {
         s.tagged.clear();
         s.head.chev.setVisibility(st == Where.State.OK ? View.VISIBLE : View.GONE);
         switch (st) {
-            case LOADING -> s.head.sub.setText("Searching…");
+            case LOADING -> s.head.sub.setText(Lang.t("Searching…"));
             case ERROR -> {
                 s.head.sub.setText(Lang.t(s.message));
                 s.head.right.addView(chip("Error", "error"));
@@ -1054,7 +1052,7 @@ final class WhereScreen extends Main.Part {
             if (mine != s.gen) return;
             s.answered = true;
             s.failed = true;
-            s.message = "Can't reach " + s.name;
+            s.message = Lang.f("Can't reach {name}", "name", s.name);
             fill(s);
         });
     }
@@ -1087,10 +1085,10 @@ final class WhereScreen extends Main.Part {
             return;
         }
         if (m.asking) {
-            Toast.makeText(m, "Still getting the link…", Toast.LENGTH_SHORT).show();
+            Toast.makeText(m, Lang.t("Still getting the link…"), Toast.LENGTH_SHORT).show();
             return;
         }
-        Toast.makeText(m, "Looking for the voice…", Toast.LENGTH_SHORT).show();
+        Toast.makeText(m, Lang.t("Looking for the voice…"), Toast.LENGTH_SHORT).show();
         m.load(root, "where play " + s.name, () -> {
             synchronized (s.p) {
                 Answer a = find(s, false);
@@ -1100,10 +1098,10 @@ final class WhereScreen extends Main.Part {
         }, got -> {
             if (got != null) op.link(OnlineList.pick(got, quality, Build.VERSION.SDK_INT), got.rows(), s.p, film, card, season, episode, root);
             else { // the source no longer lists it: what was kept is old
-                Toast.makeText(m, "The voice is gone. Searching again…", Toast.LENGTH_LONG).show();
+                Toast.makeText(m, Lang.t("The voice is gone. Searching again…"), Toast.LENGTH_LONG).show();
                 again(s);
             }
-        }, () -> Toast.makeText(m, "Can't reach " + s.name, Toast.LENGTH_LONG).show());
+        }, () -> Toast.makeText(m, Lang.f("Can't reach {name}", "name", s.name), Toast.LENGTH_LONG).show());
     }
 
     // Hold OK: the source's own page, its place in the order, a new search.

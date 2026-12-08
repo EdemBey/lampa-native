@@ -70,7 +70,7 @@ final class OnlinePicker extends Main.Part {
     private int pillId = View.generateViewId(), filterId = View.generateViewId();
 
     static final String VIEWED = "online_view"; // the plugin's Storage 'online_view': a voice's hash → played (prefs file)
-    static final String TORBOX = "TorBox"; // the worker's list, a choice of the Balancer sheet beside the providers
+    static final String TORBOX = "TorBox"; // the torrents' list, a choice of the Balancer sheet beside the providers
 
     // The list straight from the sources button: the balancer chosen last (the plugin's online_mod_balanser, one for all
     // titles), else the first.
@@ -232,7 +232,7 @@ final class OnlinePicker extends Main.Part {
         Online.Provider p = provider;
         String name = label(p);
         rows.removeAllViews();
-        rows.addView(m.ux.text("Searching " + name + "…", 18, 0xff9a9a9a)); // no spinner: nothing runs per frame
+        rows.addView(m.ux.text(Lang.f("Searching {name}…", "name", name), 18, 0xff9a9a9a)); // no spinner: nothing runs per frame
         long t = System.currentTimeMillis();
         similars = null;
         Online.Candidate direct = chosen;
@@ -264,7 +264,7 @@ final class OnlinePicker extends Main.Part {
         }, () -> {
             if (mine != generation) return;
             groups = List.of();
-            empty("Can't reach " + name + ". Pick another Balancer, or press Back.");
+            empty(Lang.f("Can't reach {name}. Pick another Balancer, or press Back.", "name", name));
         });
     }
 
@@ -317,8 +317,8 @@ final class OnlinePicker extends Main.Part {
         }
         if (made.isEmpty()) {
             String why = provider.problem();
-            empty(why != null ? why : "On request (" + film.heading(season, episode) + ") nothing found on " + name + ".");
-            if (why != null) Toast.makeText(m, why, Toast.LENGTH_LONG).show();
+            empty(why != null ? why : Lang.f("On request ({query}) nothing found on {name}.", "query", film.heading(season, episode), "name", name));
+            if (why != null) Toast.makeText(m, Lang.t(why), Toast.LENGTH_LONG).show();
             offerCheck();
             return;
         }
@@ -371,7 +371,7 @@ final class OnlinePicker extends Main.Part {
             fill(false);
             if (next != null && similars.items().size() > held.items().size()) rows.getChildAt(held.items().size()).requestFocus();
             else if (rows.getChildCount() > 0) rows.getChildAt(0).requestFocus();
-        }, () -> Toast.makeText(m, "Can't reach " + label(provider), Toast.LENGTH_SHORT).show());
+        }, () -> Toast.makeText(m, Lang.f("Can't reach {name}", "name", label(provider)), Toast.LENGTH_SHORT).show());
     }
 
     // filter.onSearch: the typed title replaces the card's own for this screen (Activity.replace with clarification).
@@ -381,14 +381,14 @@ final class OnlinePicker extends Main.Part {
         LinearLayout box = new LinearLayout(m);
         box.setPadding(m.dp(24), m.dp(8), m.dp(24), 0);
         box.addView(input, new LinearLayout.LayoutParams(-1, -2));
-        new android.app.AlertDialog.Builder(m).setTitle("Specify title").setView(box).setPositiveButton("OK", (d, w) -> {
+        new android.app.AlertDialog.Builder(m).setTitle(Lang.t("Specify title")).setView(box).setPositiveButton(Lang.t("OK"), (d, w) -> {
             String value = input.getText().toString().trim();
             if (value.isEmpty() || !m.alive(root)) return;
             clarified = value;
             voice = "";
             queryChip.setText(value);
             load();
-        }).setNegativeButton("Cancel", null).show();
+        }).setNegativeButton(Lang.t("Cancel"), null).show();
     }
 
     // contextmenu's hover:long, in the plugin's order: mark, unmark, unmark all, reset the time, reset it for all, copy link.
@@ -407,15 +407,14 @@ final class OnlinePicker extends Main.Part {
             for (OnlineList.Group g : groups) e.remove(OnlineViewed.key(Timeline.original(film), season, episode, g.voice()));
             e.apply();
         });
-        if (!m.kids) { // Timeline.update(0): one point shared by every voice, taken back at the worker too (History's Mark unwatched)
-            items.add(new String[] {"Reset timecode", null});
-            String key = Timeline.key(film, season, episode);
-            Runnable reset = () -> m.historyScreen.historyChange("/mine/unwatch", ("{\"hashes\":" + new org.json.JSONArray(List.of(key)) + "}")
-                .getBytes(java.nio.charset.StandardCharsets.UTF_8), -1, List.of(key));
-            acts.add(reset);
-            items.add(new String[] {"Reset timecode for all", null}); // every voice here shares the one point
-            acts.add(reset);
-        }
+        // Timeline.update(0): one point shared by every voice, taken back too (History's Mark unwatched)
+        items.add(new String[] {"Reset timecode", null});
+        String key = Timeline.key(film, season, episode);
+        Runnable reset = () -> m.historyScreen.historyChange("/mine/unwatch", ("{\"hashes\":" + new org.json.JSONArray(List.of(key)) + "}")
+            .getBytes(java.nio.charset.StandardCharsets.UTF_8), -1, List.of(key));
+        acts.add(reset);
+        items.add(new String[] {"Reset timecode for all", null}); // every voice here shares the one point
+        acts.add(reset);
         items.add(new String[] {"Copy link", null});
         acts.add(() -> copyLink(row));
         sheet("Action", items, -1, i -> {
@@ -443,7 +442,7 @@ final class OnlinePicker extends Main.Part {
             m.ui.post(() -> {
                 if (got == null || got.isEmpty()) {
                     String why = p.problem();
-                    Toast.makeText(m, why != null ? why : "Can't get the link. Try another one.", Toast.LENGTH_LONG).show();
+                    Toast.makeText(m, Lang.t(why != null ? why : "Can't get the link. Try another one."), Toast.LENGTH_LONG).show();
                 } else if (q.isEmpty()) {
                     copy(got);
                 } else {
@@ -459,9 +458,9 @@ final class OnlinePicker extends Main.Part {
         try {
             ((android.content.ClipboardManager) m.getSystemService(Context.CLIPBOARD_SERVICE))
                 .setPrimaryClip(android.content.ClipData.newPlainText("", text));
-            Toast.makeText(m, "Link copied to clipboard", Toast.LENGTH_SHORT).show();
+            Toast.makeText(m, Lang.t("Link copied to clipboard"), Toast.LENGTH_SHORT).show();
         } catch (RuntimeException e) {
-            Toast.makeText(m, "Error copying link", Toast.LENGTH_SHORT).show();
+            Toast.makeText(m, Lang.t("Error copying link"), Toast.LENGTH_SHORT).show();
         }
     }
 
@@ -489,7 +488,7 @@ final class OnlinePicker extends Main.Part {
             return true;
         });
         TextView star = m.ux.text("★", 20, 0xffffffff); // .torrent-item__viewed: the voice was played
-        r.setTag((Runnable) () -> { // remark(): DDD's or the worker's point came while the list is open; a mark changed
+        r.setTag((Runnable) () -> { // remark(): DDD's point came while the list is open; a mark changed
             r.percent = percent.getAsInt();
             star.setVisibility(viewed.getAsBoolean() ? View.VISIBLE : View.GONE);
             r.invalidate();
@@ -624,9 +623,8 @@ final class OnlinePicker extends Main.Part {
             items.add(new String[] {label(all.get(i)), null});
             if (all.get(i) == provider || all.get(i).name().equals(provider.name())) now = i;
         }
-        boolean torbox = !m.kids; // what the sources button opened before: its own page (no key: magnets to DDD)
-        if (torbox) items.add(new String[] {TORBOX, !Home.worker.isEmpty() ? "Torrents through the worker"
-            : TorBoxDirect.hasKey() ? "Torrents through your TorBox key" : "Torrents: a magnet to the player"});
+        // what the sources button opened before: its own page (no key: magnets to DDD)
+        items.add(new String[] {TORBOX, TorBoxDirect.hasKey() ? "Torrents through your TorBox key" : "Torrents: a magnet to the player"});
         sheet("Balancer", items, now, i -> {
             if (i == all.size()) {
                 m.kept("online").edit().putString("balancer", TORBOX).apply();
@@ -651,7 +649,7 @@ final class OnlinePicker extends Main.Part {
         int now = 0;
         for (int i = 0; i < seasons.size(); i++) {
             if (seasons.get(i).number() == season) now = i;
-            v.add(new String[] {"Season " + seasons.get(i).number(), seasons.get(i).episodes() + " episodes"});
+            v.add(new String[] {Lang.t("Season ") + seasons.get(i).number(), Lang.f("{n} episodes", "n", String.valueOf(seasons.get(i).episodes()))});
         }
         sheet("Season", v, now, i -> {
             Film.Season s = seasons.get(i);
@@ -820,7 +818,7 @@ final class OnlinePicker extends Main.Part {
         Online.Provider p = Online.all().stream().filter(x -> x.name().equals(provider)).findFirst().orElse(null);
         if (p == null || m.asking) return;
         m.asking = true;
-        Toast.makeText(m, "Getting the link…", Toast.LENGTH_SHORT).show();
+        Toast.makeText(m, Lang.t("Getting the link…"), Toast.LENGTH_SHORT).show();
         m.async(() -> {
             List<OnlineList.Group> gs = List.of();
             try {
@@ -832,7 +830,7 @@ final class OnlinePicker extends Main.Part {
             m.ui.post(() -> {
                 m.asking = false;
                 if (found.isEmpty()) {
-                    Toast.makeText(m, "Nothing found on " + provider + ".", Toast.LENGTH_LONG).show();
+                    Toast.makeText(m, Lang.f("Nothing found on {name}.", "name", provider), Toast.LENGTH_LONG).show();
                     return;
                 }
                 OnlineList.Group g = found.stream().filter(x -> x.voice().equals(voice)).findFirst().orElse(found.get(0));
@@ -881,11 +879,11 @@ final class OnlinePicker extends Main.Part {
     // (resolveLazyPlaylist: 120 at most, 15 s each, one that fails is dropped), the voice's row of every episode.
     void link(Online.Row r, List<Online.Row> voiceRows, Online.Provider p, Film f, Home.Card c, int season, int episode, View level) {
         if (m.asking) {
-            Toast.makeText(m, "Still getting the link…", Toast.LENGTH_SHORT).show();
+            Toast.makeText(m, Lang.t("Still getting the link…"), Toast.LENGTH_SHORT).show();
             return;
         }
         m.asking = true;
-        Toast.makeText(m, "Getting the link…", Toast.LENGTH_SHORT).show();
+        Toast.makeText(m, Lang.t("Getting the link…"), Toast.LENGTH_SHORT).show();
         // The press writes history and the resume record, before the link is asked (Lampa.Favorite.add('history') in hover:enter)
         m.addHistory(c);
         // Continue plays it again (Playback.play routes the "online:" hash to replay)
@@ -893,8 +891,8 @@ final class OnlinePicker extends Main.Part {
             Playback.ONLINE + p.name(), -1, r.voice() == null ? "" : r.voice()).save()).apply();
         String quality = m.kept("online").getString("quality", "");
         String voice = r.voice() == null ? "" : r.voice();
-        int count = 0; // the season's episodes: a film and Kids mode play one item
-        if (season > 0 && !m.kids) for (Film.Season s : f.episodes()) if (s.number() == season) count = s.episodes();
+        int count = 0; // the season's episodes: a film plays one item
+        if (season > 0) for (Film.Season s : f.episodes()) if (s.number() == season) count = s.episodes();
         int total = count;
         TextView[] say = new TextView[1]; // the loading layer's text (resolveLazyPlaylist.update)
         View[] layer = new View[1];
@@ -919,7 +917,7 @@ final class OnlinePicker extends Main.Part {
             if (plan.size() > 1) m.ui.post(() -> { // Lampa.Loading.start: a layer with the count; Back is its cancel
                 FrameLayout shade = new FrameLayout(m);
                 shade.setBackgroundColor(0x8c000000);
-                TextView t = say[0] = m.ux.text("Preparing playlist: 0 / " + (plan.size() - 1), 20, 0xffffffff);
+                TextView t = say[0] = m.ux.text(Lang.t("Preparing playlist: ") + "0 / " + (plan.size() - 1), 20, 0xffffffff);
                 shade.addView(t, new FrameLayout.LayoutParams(-2, -2, Gravity.CENTER));
                 m.showOverlay(shade, new FrameLayout.LayoutParams(-1, -1), () -> cancelled.set(true));
                 layer[0] = shade;
@@ -975,7 +973,7 @@ final class OnlinePicker extends Main.Part {
                 m.asking = false; // Back or Home meanwhile: cleared anyway, the app isn't stuck on it
                 if (layer[0] != null && m.overlay == layer[0]) m.closeOverlay();
                 if (head == null) {
-                    Toast.makeText(m, why != null ? why : "Can't get the link. Try another one.", Toast.LENGTH_LONG).show();
+                    Toast.makeText(m, Lang.t(why != null ? why : "Can't get the link. Try another one."), Toast.LENGTH_LONG).show();
                     if (p == provider && p.check() != null && m.alive(level)) load(); // the list again says so, with the check's button
                     return;
                 }
@@ -1009,7 +1007,7 @@ final class OnlinePicker extends Main.Part {
                 java.util.Arrays.fill(blank, "");
                 m.playback.startPlayer(head.url(), title, Sources.audio(m.langs()),
                     new Timeline.Playing(key, Timeline.card(c), season, episode, items.get(at).positionMs(), playlist),
-                    titles, blank, blank, Map.of(), null, headers, head.subs(),
+                    titles, blank, blank, Map.of(), headers, head.subs(),
                     c.backdrop().isEmpty() ? "" : Main.TILE + c.backdrop(), subs);
             });
         });

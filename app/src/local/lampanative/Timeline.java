@@ -6,6 +6,7 @@ import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.Iterator;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.StringJoiner;
 import java.util.function.BiFunction;
@@ -100,7 +101,7 @@ final class Timeline {
     // A started film's poster: "1h 7m left", "25m left" (the worker's "left", seconds; rounded, never 0); a series':
     // "26 ep left" (the worker's "26 ep": aired after your furthest watched episode); null: none.
     static String posterLeft(String seconds) {
-        if (seconds != null && seconds.matches("\\d+ ep")) return seconds + " left";
+        if (seconds != null && seconds.matches("\\d+ ep")) return Lang.f("{n} ep left", "n", seconds.substring(0, seconds.indexOf(' ')));
         int s;
         try {
             s = Integer.parseInt(seconds);
@@ -109,16 +110,34 @@ final class Timeline {
         }
         if (s <= 0) return null;
         int m = Math.max(1, (s + 30) / 60);
-        return (m < 60 ? m + "m" : m / 60 + "h" + (m % 60 > 0 ? " " + m % 60 + "m" : "")) + " left";
+        String t = m < 60 ? m + "m" : m / 60 + "h" + (m % 60 > 0 ? " " + m % 60 + "m" : "");
+        return Lang.f("{t} left", "t", shownDuration(t));
+    }
+
+    // "1h 7m" as Lampa writes a duration in Russian (time_h, time_m); English as is.
+    private static String shownDuration(String t) {
+        return Lang.ru() ? t.replace("h", " ч.").replace("m", " м.") : t;
+    }
+
+    // A series' Home line from LocalMine or the worker ("S3 E5 · up next", "S3 E5 · 12m left") in the interface language;
+    // the English one is what Cub.episode reads, so it is only changed where it is drawn.
+    static String nextShown(String next) {
+        if (!Lang.ru() || next == null) return next;
+        java.util.regex.Matcher x = java.util.regex.Pattern.compile("S(\\d+) E(\\d+)(?: · (.*))?").matcher(next);
+        if (!x.matches()) return next;
+        String head = Lang.t("S") + x.group(1) + " " + Lang.t("E") + x.group(2), rest = x.group(3);
+        if (rest == null) return head;
+        if (rest.endsWith(" left")) return head + " · " + Lang.f("{t} left", "t", shownDuration(rest.substring(0, rest.length() - 5)));
+        return head + " · " + Lang.t(rest);
     }
 
     // An episode's mark: "Watched", or the minutes left while being watched; null point: never played.
     static String episodeMark(Point p) {
         return switch (state(p)) {
             case NONE -> "";
-            case WATCHED -> "Watched";
+            case WATCHED -> Lang.t("Watched");
             case WATCHING -> p.duration() > p.time()
-                ? "Watching · " + Math.max(1, (p.duration() - p.time() + 30) / 60) + " min left" : "Watching";
+                ? Lang.f("Watching · {n} min left", "n", String.valueOf(Math.max(1, (p.duration() - p.time() + 30) / 60))) : Lang.t("Watching");
         };
     }
 
@@ -130,8 +149,10 @@ final class Timeline {
             if (st == State.WATCHED) watched++;
             else if (st == State.WATCHING) watching = e;
         }
-        String done = watched == 0 ? "" : watched == episodes ? " · all watched" : " · " + watched + " watched";
-        return episodes + " episodes" + done + (watching > 0 ? " · watching E" + watching : "");
+        String done = watched == 0 ? "" : watched == episodes ? " · " + Lang.t("all watched")
+            : " · " + Lang.f("{n} watched", "n", String.valueOf(watched));
+        return Lang.f("{n} episodes", "n", String.valueOf(episodes)) + done
+            + (watching > 0 ? " · " + Lang.f("watching E{n}", "n", String.valueOf(watching)) : "");
     }
 
     // The episode Continue goes on with, {season, episode}: the plugin's watchResume.resumeOf + resumeTarget (1475-1496,
@@ -297,48 +318,21 @@ final class Timeline {
         }
     }
 
-    // The worker's /segments path (our DDD fork's skip times): a film's, or an episode's and the 5 after it (DDD's
-    // playlist rarely gets further in one sitting; Continue asks again), with the release played (torrent, file, name,
-    // the series' original name): the home server finds that release's intros by sound. null without an IMDb id.
-    // ponytail: the 5 after it count on in the same season; a torrent going on into the next gets none there
-    static String segmentsPath(Home.Card c, String imdb, int season, int episode, String hash, int fileIdx, String name,
-                               String original) {
-        if (imdb.isEmpty()) return null;
-        StringBuilder p = new StringBuilder("/segments/").append(c.type()).append('/').append(c.id()).append('/').append(imdb);
-        if (season == 0) return p.toString();
-        for (int i = 0; i < 6; i++) p.append(i == 0 ? "?e=" : ",").append(season).append(':').append(episode + i);
-        try {
-            return p.append("&h=").append(hash).append("&f=").append(fileIdx).append("&n=")
-                .append(URLEncoder.encode(name, "UTF-8")).append("&o=").append(URLEncoder.encode(original, "UTF-8")).toString();
-        } catch (UnsupportedEncodingException e) {
-            throw new AssertionError(e); // UTF-8 is always there
-        }
+    // Where a film stopped: "48:10", "1:02:03"
+    static String clock(long seconds) {
+        long h = seconds / 3600;
+        String m = String.format(Locale.ROOT, h > 0 ? "%02d:%02d" : "%d:%02d", seconds / 60 % 60, seconds % 60);
+        return h > 0 ? h + ":" + m : m;
     }
 
-    // Its answer {"1:9": "intro:0-58867;credits:3395489-"} ("0:0": a film's): the same map, empty on anything else.
-    static Map<String, String> segments(int code, String body) {
-        Map<String, String> m = new HashMap<>();
-        try {
-            JSONObject o = new JSONObject(body);
-            for (Iterator<String> k = o.keys(); code == 200 && k.hasNext(); ) {
-                String key = k.next();
-                m.put(key, o.getString(key));
-            }
-        } catch (JSONException e) { // Cloudflare's HTML page: no skip button, the film plays all the same
-            m.clear();
-        }
-        return m;
-    }
-
-    /** The worker's /play answer: TorBox's link and where to start (ms), or what to tell the user. */
-    // stream: a film's "<TorBox torrent>/<file>" (Ask about this moment; "" none); an episode's are in its url.
-    record Link(String url, long startMs, String message, List<Episode> playlist, String stream) {
+    /** The /play answer: TorBox's link and where to start (ms), or what to tell the user. */
+    record Link(String url, long startMs, String message, List<Episode> playlist) {
         Link(String url, long startMs, String message) {
-            this(url, startMs, message, List.of(), "");
+            this(url, startMs, message, List.of());
         }
     }
 
-    /** An episode of DDD's playlist: the worker's /stream address of its file in the torrent played. */
+    /** An episode of DDD's playlist: the address of its file in the torrent played. */
     record Episode(int season, int episode, String key, String name, String url) {}
 
     static Link link(int code, String body) {
@@ -351,18 +345,17 @@ final class Timeline {
                     JSONArray e = a.getJSONArray(i);
                     list.add(new Episode(e.getInt(0), e.getInt(1), e.getString(2), e.getString(3), e.getString(4)));
                 }
-                return new Link(o.getString("url"), startMs(o.getLong("time"), o.getInt("percent")), null, list,
-                    o.optString("stream"));
+                return new Link(o.getString("url"), startMs(o.getLong("time"), o.getInt("percent")), null, list);
             }
             if (code == 202) {
-                return new Link(null, 0, "TorBox is downloading it: " + o.getInt("progress") + " %. Try again later.");
+                return new Link(null, 0, Lang.f("TorBox is downloading it: {n} %. Try again later.", "n", String.valueOf(o.getInt("progress"))));
             }
-            return new Link(null, 0, "Can't get the link: " + o.optString("error", "HTTP " + code));
-        } catch (JSONException e) { // the worker's errors are a line of text ("TorBox unavailable."); not Cloudflare's page
+            return new Link(null, 0, Lang.f("Can't get the link: {why}", "why", Lang.t(o.optString("error", "HTTP " + code))));
+        } catch (JSONException e) { // the errors are a line of text ("TorBox unavailable."); not an HTML page
             String line = body == null ? "" : body.strip();
             boolean text = code >= 400 && !line.isEmpty() && line.length() <= 120 && line.indexOf('<') < 0
                 && line.indexOf('\n') < 0 && line.charAt(0) != '{' && line.charAt(0) != '[';
-            return new Link(null, 0, "Can't get the link: " + (text ? line : "HTTP " + code));
+            return new Link(null, 0, Lang.f("Can't get the link: {why}", "why", Lang.t(text ? line : "HTTP " + code)));
         }
     }
 

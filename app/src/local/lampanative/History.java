@@ -24,7 +24,7 @@ import org.json.JSONArray;
 
 /**
  * History: the tile that ends Continue browsing, the page of what you played here and in Lampa (newest first), and the sheet
- * on a row that marks it unwatched or removes it, with the worker call behind each.
+ * on a row that marks it unwatched or removes it, with the request behind each.
  */
 final class History extends Main.Part {
     History(Main m) {
@@ -76,20 +76,17 @@ final class History extends Main.Part {
         list.removeViews(2, list.getChildCount() - 2); // the title and its line stay
         historyPics.clear();
         Cub.Account a = m.account();
-        boolean local = a == null && Home.worker.isEmpty() && !m.kids; // no worker: the device's own history
-        TextView note = m.ux.text(a == null && !local ? "Sign in to CUB in Settings: History comes from your CUB account." : "Loading…",
-            18, 0xffdddddd);
+        TextView note = m.ux.text("Loading…", 18, 0xffdddddd); // no CUB account: the device's own history
         note.setPadding(0, m.dp(16), 0, 0);
         list.addView(note);
-        if (a == null && !local) return;
         View level = Ui.levelOf(list);
         int tz = TimeZone.getDefault().getOffset(System.currentTimeMillis()) / 60000;
         m.load(level, "history", () -> {
-            HttpURLConnection c = open(Home.worker + "/mine/history?tz=" + tz, 20000);
-            Answer r = send(a == null ? c : withCub(c, a), null, null);
+            HttpURLConnection c = open("/mine/history?tz=" + tz, 20000);
+            Answer r = send(c, null, null);
             if (r.code() != 200) throw new Status(r.code());
             return Cub.history(r.body());
-        }, items -> showHistory(list, note, items, focus), () -> note.setText("Can't load History. Back, then open it again."));
+        }, items -> showHistory(list, note, items, focus), () -> note.setText(Lang.t("Can't load History. Back, then open it again.")));
     }
 
     void showHistory(LinearLayout list, TextView note, List<Cub.Played> items, int focus) {
@@ -149,12 +146,12 @@ final class History extends Main.Part {
     // A History row's gray line: "S1 E6 and E7 · Watched · ★ Good · in Lampa", "Film · 1h 5m left".
     CharSequence historyLine(Cub.Played p) {
         SpannableStringBuilder s = new SpannableStringBuilder(!p.what().isEmpty() ? p.what()
-            : p.card().type().equals("tv") ? "Series" : "Film");
+            : Lang.t(p.card().type().equals("tv") ? "Series" : "Film"));
         String left = Timeline.posterLeft(String.valueOf(p.left()));
         if (p.left() == 0) {
             s.append(" · ");
             int from = s.length();
-            s.append("Watched");
+            s.append(Lang.t("Watched"));
             s.setSpan(new Ui.Tint(Home.GREEN, 0xff0a7d3e), from, s.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
         } else if (left != null) {
             s.append(" · ").append(left);
@@ -163,15 +160,15 @@ final class History extends Main.Part {
         if (g != null) {
             s.append(" · ");
             int from = s.length();
-            s.append("★ ").append(g[1]);
+            s.append("★ ").append(Lang.t(g[1]));
             s.setSpan(new Ui.Tint(Color.parseColor(g[2]), 0xff111111), from, s.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
         }
-        if (p.lampa()) s.append(" · in Lampa");
+        if (p.lampa()) s.append(" · ").append(Lang.t("in Lampa"));
         return s;
     }
 
     // ≡ on a History row: its page, Mark unwatched (its points back to the start; Lampa takes them too), Remove (out
-    // of CUB's history, so Lampa's too). Both are CUB's: the worker writes them.
+    // of CUB's history, so Lampa's too). Both are CUB's.
     void historySheet(Cub.Played p) {
         boolean series = p.card().type().equals("tv");
         LinearLayout list = m.ux.sheet(p.card().name(), historyLine(p).toString(), null);
@@ -183,8 +180,8 @@ final class History extends Main.Part {
         int at = historyShown.indexOf(p);
         if (!p.hashes().isEmpty()) {
             String body = new JSONArray(p.hashes()).toString();
-            list.addView(m.ux.sheetRow("Mark unwatched", (p.what().isEmpty() ? "Back to the start" : p.what() + " back to the "
-                + "start") + ", here and in Lampa", null, v -> historyChange("/mine/unwatch",
+            list.addView(m.ux.sheetRow("Mark unwatched", (p.what().isEmpty() ? Lang.t("Back to the start, here and in Lampa")
+                : Lang.f("{what} back to the start, here and in Lampa", "what", p.what())), null, v -> historyChange("/mine/unwatch",
                 ("{\"hashes\":" + body + "}").getBytes(StandardCharsets.UTF_8), at, p.hashes())));
         }
         list.addView(m.ux.sheetRow("Remove from history", "Lampa's history loses it too", null,
@@ -193,16 +190,16 @@ final class History extends Main.Part {
 
     // A History change sent (204: CUB or the timeline took it), then the page and Home's rows again.
     // unwatched: the keys of the points taken back to the start: the marks kept here (and DDD's answers of this
-    // session, which the worker's answers never overwrite) forget them, or the episodes would show Watched until the
+    // session, which CUB's answers never overwrite) forget them, or the episodes would show Watched until the
     // app is closed.
     void historyChange(String path, byte[] body, int at, List<String> unwatched) {
         Cub.Account a = m.account();
         LinearLayout list = historyList;
-        Toast.makeText(m, "Saving…", Toast.LENGTH_SHORT).show();
-        m.load(null, "history change", () -> a == null && Home.worker.isEmpty() ? Workerless.post(path, body)
+        Toast.makeText(m, Lang.t("Saving…"), Toast.LENGTH_SHORT).show();
+        m.load(null, "history change", () -> a == null ? Workerless.post(path, body)
             : post(path, a, body, "application/json"), done -> {
             if (done != 204) {
-                Toast.makeText(m, "CUB didn't take it. Try again.", Toast.LENGTH_LONG).show();
+                Toast.makeText(m, Lang.t("CUB didn't take it. Try again."), Toast.LENGTH_LONG).show();
                 return;
             }
             m.closeOverlay();

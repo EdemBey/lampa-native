@@ -33,17 +33,11 @@ class CubTest {
         assert Cub.Account.of(null) == null && Cub.Account.of("") == null && Cub.Account.of("{\"token\":\"\"}") == null;
     }
 
-    void testLearnBound() {
-        assert Cub.Mine.parse("{\"learned\":{}}").learnBound() && Cub.Mine.parse("{\"learned\":{\"movie_1\":\"Good\"}}").learnBound();
-        assert !Cub.Mine.parse("{\"rows\":[]}").learnBound() && !Cub.Mine.parse("").learnBound();
-    }
-
-    // For you's why, kept through a grade or a mark changed here (with...: the row's title still says it).
+    // For you's why, kept through a mark changed here (with...: the row's title still says it).
     void testBecause() {
         Cub.Mine m = Cub.Mine.parse("{\"rows\":[],\"because\":{\"movie_10\":\"loved Up\"}}");
         assert m.because().equals(java.util.Map.of("movie_10", "loved Up"));
-        assert m.withGrades(java.util.Map.of()).withMarks(java.util.Map.of()).withList(java.util.Set.of())
-            .withFollows(java.util.Set.of()).because().equals(m.because());
+        assert m.withMarks(java.util.Map.of()).withList(java.util.Set.of()).because().equals(m.because());
         assert Cub.Mine.parse("").because().isEmpty();
     }
 
@@ -77,23 +71,6 @@ class CubTest {
         for (String k : new String[] {"movie_1", "movie_2", "movie_3", "movie_5"}) assert watched.watched(k) : k;
         assert !watched.watched("movie_4") && !watched.watched("movie_6"); // Finish later: not yet
         assert Cub.grade("2")[1].equals("Loved") && Cub.grade("skip")[1].startsWith("Didn't watch") && Cub.grade(null) == null;
-        // what Lampa's grades plugin keeps (grades-patch.js setGrade): a film's and a series' card by Lampa's fields
-        org.json.JSONObject film = new org.json.JSONObject(Cub.gradeBody(
-            new Home.Card(603, "movie", "The Matrix", "1999", "/m.jpg", 82, "/b.jpg"), "", "2", 5L))
-            .getJSONObject("grades").getJSONObject("movie_603");
-        assert film.getInt("g") == 2 && film.getLong("t") == 5L : film;
-        assert film.getJSONObject("card").similar(new org.json.JSONObject("{\"id\":603,\"title\":\"The Matrix\","
-            + "\"original_title\":\"The Matrix\",\"release_date\":\"1999\",\"poster_path\":\"/m.jpg\","
-            + "\"backdrop_path\":\"/b.jpg\",\"vote_average\":8.2,\"source\":\"tmdb\"}")) : film;
-        org.json.JSONObject tv = new org.json.JSONObject(Cub.gradeBody(
-            new Home.Card(93740, "tv", "Foundation", "2021", "/f.jpg", 0, ""), "Фонд", "skip", 6L))
-            .getJSONObject("grades").getJSONObject("tv_93740");
-        assert tv.getString("g").equals("skip") && tv.getJSONObject("card").similar(new org.json.JSONObject(
-            "{\"id\":93740,\"name\":\"Foundation\",\"original_name\":\"Фонд\",\"first_air_date\":\"2021\","
-            + "\"poster_path\":\"/f.jpg\",\"source\":\"tmdb\"}")) : tv;
-        org.json.JSONObject none = new org.json.JSONObject(Cub.gradeBody(
-            new Home.Card(1, "movie", "X", "", "", 0, ""), "", null, 7L)).getJSONObject("grades").getJSONObject("movie_1");
-        assert none.isNull("g") && none.getLong("t") == 7L && !none.has("card") : "removed: kept as g null";
     }
 
     // Continue browsing's series lines and Coming up, from /mine.
@@ -194,46 +171,16 @@ class CubTest {
             + "\"follows\":[7],\"learned\":{},\"coming\":[[\"2026-11-02\",[1,\"tv\",\"F\",\"2021\",\"\",0,\"\"],\"x\",\"out\",[3,5]],"
             + "[\"\",\"broken\"]],\"news\":[[1,[1,\"tv\",\"F\",\"2021\",\"\",0,\"\"],\"h\",\"l\"]]}");
         assert all.marks().equals(java.util.Map.of("tv_1", "viewed")) && all.grades().get("movie_1").equals("2");
-        assert all.list().contains("movie_1") && all.follows().contains(7) && all.learnBound();
+        assert all.list().contains("movie_1") && all.follows().contains(7);
         assert all.coming().size() == 1 && all.comingOut() == 1 : "a damaged row ends Coming up, what came before stays";
         assert all.news().size() == 1 && all.seen().isEmpty() && all.fresh().isEmpty();
         for (String none : new String[] {"", "not json", "[]", "{\"rows\":[]}"}) {
             Cub.Mine m = Cub.Mine.parse(none);
             assert m.equals(Cub.Mine.NONE) : none;
-            assert m.marks().isEmpty() && m.coming().isEmpty() && !m.learnBound() && m.comingOut() == 0;
+            assert m.marks().isEmpty() && m.coming().isEmpty() && m.comingOut() == 0;
         }
-        Cub.Mine graded = all.withGrades(java.util.Map.of("movie_2", "0")).withList(java.util.Set.of()).withFollows(java.util.Set.of(8))
-            .withMarks(java.util.Map.of());
-        assert graded.grades().equals(java.util.Map.of("movie_2", "0")) && graded.list().isEmpty() && graded.follows().equals(java.util.Set.of(8));
-        assert graded.marks().isEmpty() && graded.coming().equals(all.coming()) && graded.learnBound() : "the rest is carried over";
-    }
-
-    // The worker's /mine/year (worker test 'year: …') and the lines it reads as.
-    void testYear() throws Exception {
-        Cub.Year y = Cub.year("{\"year\":2026,\"hours\":10,\"films\":2,\"started\":3,\"episodes\":2,\"series\":1,\"days\":5,"
-            + "\"run\":[4,1791072000000],\"genre\":[\"Science Fiction\",2],\"director\":[\"Denis Villeneuve\",2],\"loved\":1,"
-            + "\"posters\":[[2,\"movie\",\"Dune: Part Two\",\"2024\",\"/2.jpg\",0,\"\"]],\"posterTitle\":\"Loved in 2026\","
-            + "\"since\":1790881200000}");
-        assert y.posters().size() == 1 && y.posters().get(0).name().equals("Dune: Part Two") : y;
-        assert Cub.yearLines(y).equals(List.of("2 films finished · 1 more started", "2 episodes of 1 series",
-            "Longest run: 4 days in a row, to 4 October", "Top genre: Science Fiction · 2 titles",
-            "Director of the year: Denis Villeneuve · 2 films", "Loved: 1 title you watched this year")) : Cub.yearLines(y);
-        assert Cub.yearHead(y).equals("10 hours · 5 days") : Cub.yearHead(y);
-        assert Cub.yearNote(y).endsWith("Before 1 October a title counts on the day it was last played.") : Cub.yearNote(y);
-        Cub.Year none = Cub.year("{\"year\":2026,\"run\":[0,0],\"genre\":[],\"director\":[],\"posters\":[],\"since\":0}");
-        assert Cub.yearLines(none).equals(List.of("0 films finished")) : Cub.yearLines(none);
-        assert !Cub.yearNote(none).contains("Before");
-        assert Cub.yearHead(none) == null : "nothing played";
-        // episodes started, none finished: still a year played
-        Cub.Year started = Cub.year("{\"year\":2026,\"hours\":1,\"days\":1,\"run\":[1,0],\"genre\":[],\"director\":[],\"posters\":[]}");
-        assert Cub.yearHead(started).equals("1 hour · 1 day") : Cub.yearHead(started);
-    }
-
-    void testYearShown() {
-        assert Cub.yearShown(java.time.LocalDate.of(2026, 11, 24)) == 0;
-        assert Cub.yearShown(java.time.LocalDate.of(2026, 11, 25)) == 2026;
-        assert Cub.yearShown(java.time.LocalDate.of(2026, 12, 31)) == 2026;
-        assert Cub.yearShown(java.time.LocalDate.of(2027, 1, 31)) == 2026;
-        assert Cub.yearShown(java.time.LocalDate.of(2027, 2, 1)) == 0;
+        Cub.Mine changed = all.withList(java.util.Set.of()).withMarks(java.util.Map.of());
+        assert changed.list().isEmpty() && changed.grades().equals(all.grades()) && changed.follows().equals(all.follows());
+        assert changed.marks().isEmpty() && changed.coming().equals(all.coming()) : "the rest is carried over";
     }
 }

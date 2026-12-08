@@ -7,7 +7,7 @@
 - [DDD Player Plus](https://github.com/EdemBey/dddplayer/releases) 1.11.0 or later on the TV: required, it plays
   everything. Torrents without a TorBox key stream in its built-in torrent engine.
 - Optional: a [TorBox](https://torbox.app) account (paid) for cached torrents, and a [CUB](https://cub.red) account (Lampa's
-  sync: history, My list, marks, grades shared with Lampa).
+  sync: history, My list, marks shared with Lampa).
 
 ## Setup
 
@@ -38,9 +38,7 @@ The app hands the film to DDD Player Plus (`io.github.edembey.dddplayer`, 1.12.1
 with the resume point and gets the position back when you leave the
 player. A [fork](https://github.com/fedossayenko/dddplayer/tree/feat/audio-lang-extra) adds what the app sends
 on top: the audio language and tracks you picked last time, skip intro/recap/credits, a next-episode card, the
-position every 30 seconds (so a power cut loses nothing), Ask about this moment on the paused screen, and Kids mode's time left (`stop_after_ms`: it closes by itself
-when that has played). Stock DDD ignores those and plays all the same: Kids mode then counts when the player closes (with
-pauses, when it can't tell them apart), and the limit shows only there.
+position every 30 seconds (so a power cut loses nothing). Stock DDD ignores those and plays all the same.
 With other video players installed (Vimu, VLC…), Play asks which one plays (Choose player, with the apps' icons);
 Set as default (the switch at its top) keeps the pick, and Settings → Player → Reset default player forgets it. Another player gets the
 link alone (no resume, qualities, skips or position back); picking it says so and, when DDD Player Plus isn't installed,

@@ -214,10 +214,8 @@ class LocalMineTest {
         assert LocalMine.episodes(new JSONArray("[[1,1],[1,5],[2,1]]")).equals("S1 E1, E5 and S2 E1");
     }
 
-    // The request trail: Net.open on a relative path, no worker, reaches the store; a POST's body gets there.
+    // The request trail: Net.open on a relative path reaches the store; a POST's body gets there.
     void testThroughNet() throws Exception {
-        String was = Home.worker;
-        Home.worker = "";
         LocalMine m = new LocalMine();
         Workerless.attach(m, () -> { });
         try {
@@ -228,7 +226,6 @@ class LocalMineTest {
             assert Workerless.addHistory(IRON) == 204 && Workerless.post("/mine/unhistory/movie/1726", new byte[0]) == 204;
             assert Net.send(Net.open("/timeline", 1000), b("{}"), "application/json").code() == 400;
         } finally {
-            Home.worker = was;
             Workerless.attach(new LocalMine(), () -> { });
         }
     }

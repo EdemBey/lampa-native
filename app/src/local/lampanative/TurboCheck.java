@@ -76,6 +76,7 @@ public class TurboCheck extends Activity {
     @Override
     protected void onCreate(Bundle saved) {
         super.onCreate(saved);
+        Lang.code = getSharedPreferences("settings", MODE_PRIVATE).getString("language", Lang.code); // after process death Main hasn't run
         Intent i = getIntent();
         test = i.getBooleanExtra("test", false) && (getApplicationInfo().flags & ApplicationInfo.FLAG_DEBUGGABLE) != 0;
         url = i.getStringExtra("url");
@@ -145,7 +146,7 @@ public class TurboCheck extends Activity {
         root.addView(cursor, -1, -1);
         TextView hint = new TextView(this);
         hint.setText(test ? "Test page: move the cursor onto the button and press OK"
-            : "Move the cursor with the remote and press OK on the checkbox. Back closes.");
+            : Lang.t("Move the cursor with the remote and press OK on the checkbox. Back closes."));
         hint.setTextColor(Color.WHITE);
         hint.setTextSize(16);
         hint.setBackgroundColor(0xcc000000);
@@ -215,7 +216,7 @@ public class TurboCheck extends Activity {
         Turbo.approve(a);
         CookieManager.getInstance().flush();
         Log.i(Main.TAG, "turbo check: passed");
-        Toast.makeText(this, "Turbo: done", Toast.LENGTH_SHORT).show();
+        Toast.makeText(this, Lang.t("Turbo: done"), Toast.LENGTH_SHORT).show();
         Runnable then = done;
         done = null;
         finish();

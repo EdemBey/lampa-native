@@ -28,27 +28,12 @@ class SourcesTest {
         assert Sources.focus(list, "x") == 0 && Sources.focus(list, null) == 0;
     }
 
-    // Torrentio refused the worker (its 502) lately: the stick asks it for 10 minutes, every page.
-    void testFallsBack() {
-        assert Sources.fallsBack(502) : "Torrentio refused the worker";
-        assert !Sources.fallsBack(500) && !Sources.fallsBack(404) && !Sources.fallsBack(400);
-    }
-
-    void testRefusedLately() {
-        assert !Sources.refusedLately(0, 5_000_000);
-        assert Sources.refusedLately(1_000_000, 1_000_000 + 599_000);
-        assert !Sources.refusedLately(1_000_000, 1_000_000 + 600_000);
-    }
-
     void testUrls() {
-        assert Sources.url("tt15239678", 0, 0, "RU,UA", 0).equals(Home.worker + "/streams/movie/tt15239678?lang=RU,UA");
+        assert Sources.url("tt15239678", 0, 0, "RU,UA", 0).equals("/streams/movie/tt15239678?lang=RU,UA");
         assert Sources.url("tt10919420", 1, 2, "RU,UA", 8)
-            .equals(Home.worker + "/streams/series/tt10919420/1/2?lang=RU,UA&from=8");
+            .equals("/streams/series/tt10919420/1/2?lang=RU,UA&from=8");
         assert Sources.url("tt1", 0, 0, "", 0).endsWith("/streams/movie/tt1?lang=") : "empty = every language";
         assert Sources.path("tt1", 1, 2, "RU", 0).equals("/streams/series/tt1/1/2?lang=RU") : "for ask(): POST";
-        // the stick asks the streams addon itself when the worker can't (429)
-        assert Sources.addon("https://a.example/", "tt1", 0, 0).equals("https://a.example/stream/movie/tt1.json");
-        assert Sources.addon("https://a.example/c=x", "tt2", 1, 2).equals("https://a.example/c=x/stream/series/tt2:1:2.json");
     }
 
     // The second line of a row: size, tracker, audio languages; seeders only when TorBox doesn't have it cached
@@ -176,7 +161,6 @@ class SourcesTest {
         assert Sources.details(s, false).equals("38 GB · Rutracker") : Sources.details(s, false);
         assert Sources.audioChips(List.of(), "RU,UA").isEmpty() : "read, not MKV/MP4: as if not read";
         assert Sources.badgeColor("RU DD+ 7.1") == Sources.AUDIO && Sources.badgeColor("HEVC") == Sources.PLAIN;
-        assert Sources.audioPath(s).equals("/audio/h?file=0&name=Dune.mkv");
         assert Sources.readsAudio(s, false, null, 1) && !Sources.readsAudio(s, false, null, 0) : "while reads last";
         assert !Sources.readsAudio(s, true, "h", 1) && Sources.readsAudio(s, true, "x", 1) : "autoplay's: Play reads it";
         assert !Sources.readsAudio(s.withAudio(List.of()), false, null, 1) : "read before";
@@ -185,14 +169,5 @@ class SourcesTest {
         assert !Sources.readsAudio(disc, false, null, 1) : "a disc has no MKV or MP4 to read";
         assert !Sources.readsAudio(new Sources.Source("h", 0, "", List.of(), "", 0, "", List.of(), 0, null, null), false,
             null, 1) : "cached only";
-        Sources.Source spaced = new Sources.Source("h", 2, "Дюна 2 [4K].mkv", List.of(), "", 0, "", List.of(), 1, null, null);
-        assert Sources.audioPath(spaced).equals("/audio/h?file=2&name=%D0%94%D1%8E%D0%BD%D0%B0+2+%5B4K%5D.mkv")
-            : Sources.audioPath(spaced);
-    }
-
-    // Story so far goes in the first audio language picked; English or any language: English.
-    void testStoryLang() {
-        assert Sources.storyLang("RU,UA").equals("RU") && Sources.storyLang("UA").equals("UA");
-        assert Sources.storyLang("") == null && Sources.storyLang("RU,EN") == null;
     }
 }

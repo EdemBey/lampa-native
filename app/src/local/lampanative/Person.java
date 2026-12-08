@@ -8,15 +8,10 @@ import org.json.JSONException;
 import org.json.JSONObject;
 
 /**
- * The worker's /person answer: an actor's page (OK on a cast photo); the name and photo come from the cast entry.
+ * TMDB's person answer: an actor's page (OK on a cast photo); the name and photo come from the cast entry.
  * Tested on the Mac (PersonTest).
  */
 record Person(String line, String about, List<Home.Row> rows) {
-
-    // v: the answer's version, as Film.url's (the disk cache keeps it a day).
-    static String url(int id) {
-        return Home.worker + "/person/" + id + "?v=2";
-    }
 
     static String tmdbUrl(int id) {
         return Workerless.API + "person/" + id + "?language=" + Workerless.LANG
@@ -24,7 +19,7 @@ record Person(String line, String about, List<Home.Row> rows) {
     }
 
     /** A genre with filters: films or series, a decade ("older": before 1980), a country
-     * (ISO code), a least score (60, 70, 80) and the order; "" = any. The worker's /discover, 20 a page. */
+     * (ISO code), a least score (60, 70, 80) and the order; "" = any. TMDB's discover, 20 a page. */
     record Filters(boolean series, String years, String country, String score, String sort) {
         static final Filters START = new Filters(false, "", "", "", "best");
         // the choices each filter's sheet offers: [value, label]
@@ -34,13 +29,7 @@ record Person(String line, String about, List<Home.Row> rows) {
         static final String[][] SCORES = {{"", "Any"}, {"60", "60+"}, {"70", "70+"}, {"80", "80+"}};
         static final String[][] SORTS = {{"best", "Best rated"}, {"popular", "Popular"}, {"new", "Newest"}};
 
-        String url(String genre, int page) {
-            return Home.worker + "/discover/" + genre.toLowerCase(Locale.ROOT).replace(' ', '-') + "?type="
-                + (series ? "tv" : "movie") + "&years=" + years + "&country=" + country + "&score=" + score + "&sort="
-                + sort + "&page=" + page;
-        }
-
-        // Direct TMDB discover query when no worker is configured: supports all genres and empty ("") catalog mode.
+        // TMDB's discover query: supports all genres and empty ("") catalog mode.
         String tmdbUrl(String genre, int page) {
             StringBuilder q = new StringBuilder(Workerless.API).append(series ? "discover/tv" : "discover/movie")
                 .append("?language=").append(Workerless.LANG).append("&include_adult=false&vote_count.gte=50");
@@ -98,39 +87,32 @@ record Person(String line, String about, List<Home.Row> rows) {
 
         // What the page shows, in words: "Films from the 2010s scored 70 and up, best first, without what you watched".
         String line(boolean hideWatched) {
-            String when = years.isEmpty() ? "" : years.equals("older") ? " before 1980" : " from the " + years + "s";
-            String order = switch (sort) {
+            String sp = Lang.ru() ? ", " : " "; // Russian has no sentence to string the parts on: a list
+            String when = years.isEmpty() ? "" : sp + (years.equals("older") ? Lang.t("before 1980") : Lang.f("from the {years}s", "years", years));
+            String order = Lang.t(switch (sort) {
                 case "popular" -> "most popular first";
                 case "new" -> "newest first";
                 default -> "best first";
-            };
-            return (series ? "Series" : "Films") + (country.isEmpty() ? "" : " made in " + country(country)) + when
-                + (score.isEmpty() ? "" : " scored " + score + " and up") + ", " + order
-                + (hideWatched ? ", without what you watched" : "");
+            });
+            return Lang.t(series ? "Series" : "Films") + (country.isEmpty() ? "" : sp + Lang.f("made in {country}", "country", country(country))) + when
+                + (score.isEmpty() ? "" : sp + Lang.f("scored {score} and up", "score", score)) + ", " + order
+                + (hideWatched ? ", " + Lang.t("without what you watched") : "");
         }
 
         static String label(String[][] choices, String value) {
-            for (String[] c : choices) if (c[0].equals(value)) return c[1];
+            for (String[] c : choices) if (c[0].equals(value)) return Lang.t(c[1]);
             return value;
         }
 
         // "GB" → "United Kingdom", "" → "Any"
         static String country(String code) {
-            return code.isEmpty() ? "Any" : new Locale.Builder().setRegion(code).build().getDisplayCountry(Locale.ENGLISH);
+            return Lang.t(code.isEmpty() ? "Any" : new Locale.Builder().setRegion(code).build().getDisplayCountry(Locale.ENGLISH));
         }
     }
 
-    /** One /discover page: its cards and how many pages there are. */
+    /** One TMDB /discover page: its cards and how many pages there are. */
     record Found(List<Home.Card> cards, int pages) {
-        static Found parse(String json) throws JSONException {
-            JSONObject o = new JSONObject(json);
-            JSONArray a = o.getJSONArray("cards");
-            List<Home.Card> cards = new ArrayList<>(a.length());
-            for (int i = 0; i < a.length(); i++) cards.add(Home.card(a.getJSONArray(i)));
-            return new Found(cards, o.getInt("pages"));
-        }
-
-        // Parses TMDB's raw /discover/{movie|tv} response into Home cards (used when Home.worker is "").
+        // Parses TMDB's raw /discover/{movie|tv} response into Home cards.
         static Found parseTmdb(String json, boolean series) throws JSONException {
             JSONObject o = new JSONObject(json);
             JSONArray a = o.optJSONArray("results");
@@ -153,7 +135,7 @@ record Person(String line, String about, List<Home.Row> rows) {
         if (o.has("rows")) return new Person(o.getString("line"), o.getString("about"), Home.rows(o));
         String born = o.optString("birthday"), place = o.optString("place_of_birth");
         List<String> info = new ArrayList<>(2);
-        if (born.length() >= 4) info.add("Born " + born.substring(0, 4));
+        if (born.length() >= 4) info.add(Lang.f("Born {year}", "year", born.substring(0, 4)));
         if (!place.isEmpty()) info.add(place);
         JSONObject cc = o.optJSONObject("combined_credits");
         JSONArray cast = cc == null ? null : cc.optJSONArray("cast");

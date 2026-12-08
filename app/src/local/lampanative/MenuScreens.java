@@ -16,7 +16,7 @@ import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Set;
 
-// The left menu's Favorites, Persons and Filter (Lampa's), over what the app already has: the device's or the worker's
+// The left menu's Favorites, Persons and Filter (Lampa's), over what the app already has: the device's
 // /mine, TMDB's person/popular, and Discover's grid. Their logic is MenuLists'.
 final class MenuScreens extends Main.Part {
     private static final int PER_MARK = 20; // a mark's row, as a poster row of Home's size

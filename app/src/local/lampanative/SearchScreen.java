@@ -3,7 +3,6 @@ package local.lampanative;
 import static local.lampanative.Net.*;
 
 import android.content.Context;
-import android.content.res.ColorStateList;
 import android.graphics.Color;
 import android.text.Editable;
 import android.text.InputFilter;
@@ -16,20 +15,13 @@ import android.view.View;
 import android.view.inputmethod.EditorInfo;
 import android.view.inputmethod.InputMethodManager;
 import android.widget.EditText;
-import android.widget.FrameLayout;
 import android.widget.ImageView;
 import android.widget.LinearLayout;
-import android.widget.ProgressBar;
 import android.widget.ScrollView;
 import android.widget.TextView;
 import java.nio.charset.StandardCharsets;
-import java.time.LocalDate;
 import java.util.ArrayList;
-import java.util.HashMap;
-import java.util.LinkedHashSet;
 import java.util.List;
-import java.util.Map;
-import java.util.Set;
 
 final class SearchScreen extends Main.Part {
     SearchScreen(Main m) {
@@ -48,8 +40,6 @@ final class SearchScreen extends Main.Part {
     }, keys = new LinearLayout(m), results = new LinearLayout(m);
     final TextView query = m.ux.text("", 26, Color.WHITE);
     final List<ImageView> pics = new ArrayList<>();
-    final Map<String, String> sure = new HashMap<>(); // voice results: how sure each is ("97%"), by Timeline.card
-    int asks; // voice presses here: only the latest one's answers are shown
     final Runnable soon = this::find; // 0.3 s after the last key
     String q = "", shownFor; // the query typed; the one the results are for (null: none yet)
     String inFlight; // the query asked and not answered yet: "dark" → "dark " meanwhile asks nothing more
@@ -59,8 +49,6 @@ final class SearchScreen extends Main.Part {
     final EditText input = new EditText(m);
     LinearLayout actions;
     TextView switchKey;
-    Search.Theme theme; // the theme whose picks are shown (null: a search's or voice's), and every pick it showed
-    final Set<String> picked = new LinkedHashSet<>(); // once each: a repeat takes no slot
 
     void show() {
         screen.setOrientation(LinearLayout.VERTICAL);
@@ -81,7 +69,7 @@ final class SearchScreen extends Main.Part {
         input.setTextSize(22);
         input.setTextColor(Color.WHITE);
         input.setHintTextColor(0xff9a9a9a);
-        input.setHint("Enter text…");
+        input.setHint(Lang.t("Enter text…"));
         input.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS);
         input.setImeOptions(EditorInfo.IME_ACTION_SEARCH | EditorInfo.IME_FLAG_NO_EXTRACT_UI);
         input.setFilters(new InputFilter[] {new InputFilter.LengthFilter(Search.MAX)});
@@ -106,9 +94,6 @@ final class SearchScreen extends Main.Part {
         });
         input.setOnClickListener(v -> showIme()); // OK on the field brings the keyboard back
         left.addView(input, m.dp(336), m.dp(56));
-        TextView hint = m.ux.text(m.kids ? "" : "Hold the voice button and say a title", 15, 0xff9a9a9a);
-        hint.setPadding(m.dp(22), m.dp(8), 0, m.dp(12));
-        left.addView(hint);
         keys.setOrientation(LinearLayout.VERTICAL);
         left.addView(keys);
         layout();
@@ -136,7 +121,6 @@ final class SearchScreen extends Main.Part {
         results.setPadding(m.gap, 0, m.dp(40), m.dp(36)); // 3 cards (with their gaps): 498 of 508 dp
         sv.addView(results);
         body.addView(sv, new LinearLayout.LayoutParams(0, -1, 1));
-        screen.setTag(this); // the voice button finds the open search by it
         m.pushLevel(screen, "", pics, false);
         set("");
         mode(false);
@@ -150,7 +134,7 @@ final class SearchScreen extends Main.Part {
         keys.setVisibility(keysShown);
         actions.setVisibility(keysShown);
         input.setVisibility(ime ? View.VISIBLE : View.GONE);
-        switchKey.setText(ime ? "On-screen keyboard" : "Device keyboard");
+        switchKey.setText(Lang.t(ime ? "On-screen keyboard" : "Device keyboard"));
         if (ime) input.setText(q);
         else hideIme();
         Runnable focus = () -> {
@@ -198,12 +182,9 @@ final class SearchScreen extends Main.Part {
     // The query changed: shown at once, searched 0.3 s after the last key (at once when cleared).
     void set(String typed) {
         q = typed;
-        theme = null; // typing: a search's results now
-        asks++; // and a voice or theme answer still coming is dropped
-        sure.clear();
         query.setText(q.isEmpty() ? Lang.t("Enter text…") : q + "▏");
         query.setTextColor(q.isEmpty() ? 0xff9a9a9a : Color.WHITE);
-        input.setHint("Enter text…");
+        input.setHint(Lang.t("Enter text…"));
         m.ui.removeCallbacks(soon);
         m.ui.postDelayed(soon, q.isEmpty() ? 0 : 300);
     }
@@ -215,7 +196,7 @@ final class SearchScreen extends Main.Part {
         // ponytail: ≡ in the 0.3 s pause leaves the older results until the next key; ask again on Back if seen
         if (m.pageTop != screen || !Search.asks(asked, shownFor, inFlight)) return;
         if (asked.isEmpty()) {
-            show(asked, null, true);
+            show(asked, null);
             return;
         }
         inFlight = asked;
@@ -223,7 +204,7 @@ final class SearchScreen extends Main.Part {
             List<Home.Card> found;
             try {
                 String url = Search.url(asked);
-                found = Search.parse(new String(read(m.kids ? Kids.search(url, m.kidsScreen.langs()) : url), StandardCharsets.UTF_8));
+                found = Search.parse(new String(read(url), StandardCharsets.UTF_8));
             } catch (Exception e) {
                 Log.w(Main.TAG, "search", e);
                 found = null;
@@ -233,7 +214,7 @@ final class SearchScreen extends Main.Part {
                 if (asked.equals(inFlight)) inFlight = null;
                 if (m.pageTop != screen || !asked.equals(q.trim())) return; // not on top, or typed on meanwhile
                 if (f != null) {
-                    show(asked, f, true);
+                    show(asked, f);
                 } else {
                     clear();
                     results.addView(m.ux.text("Can't search now. Try again.", 18, 0xff9a9a9a));
@@ -253,24 +234,15 @@ final class SearchScreen extends Main.Part {
 
     // The results for `asked` (rows of cards, addRow); null: nothing typed, the last searches. Focus that was on the old
     // ones goes to the first new one (or the keyboard).
-    void show(String asked, List<Home.Card> found, boolean split) {
+    void show(String asked, List<Home.Card> found) {
         boolean focused = results.findFocus() != null;
         clear();
         shownFor = asked;
-        if (found == null && !m.kids) { // Kids mode: no themes, genres or the household's searches
-            theme = null;
-            results.addView(m.ux.heading("Tonight", 0));
-            Search.Theme holiday = Search.holiday(LocalDate.now());
-            if (holiday != null) results.addView(themeKey(holiday, 9)); // a row of its own, as wide as three
-            LinearLayout pills = null;
-            for (int i = 0; i < Search.THEMES.size(); i++) { // 3 a row, as the genres
-                if (i % 3 == 0) results.addView(pills = new LinearLayout(m));
-                pills.addView(themeKey(Search.THEMES.get(i), 3));
-            }
+        if (found == null) {
             List<String> recent = Search.recent(m.settings().getString("searches", ""));
-            if (!recent.isEmpty()) results.addView(m.ux.heading("Recent searches", m.dp(24)));
+            if (!recent.isEmpty()) results.addView(m.ux.heading("Recent searches", 0));
             for (String r : recent) results.addView(m.ux.row(r, null, v -> set(r)));
-            results.addView(m.ux.heading("Genres", m.dp(24)));
+            results.addView(m.ux.heading("Genres", recent.isEmpty() ? 0 : m.dp(24)));
             LinearLayout line = null;
             for (int i = 0; i < Search.GENRES.size(); i++) { // 3 a row: 3 keys 3 wide fill the 508 dp
                 if (i % 3 == 0) results.addView(line = new LinearLayout(m));
@@ -280,13 +252,10 @@ final class SearchScreen extends Main.Part {
         } else if (found != null && found.isEmpty()) {
             results.addView(m.ux.text("Nothing found", 18, 0xff9a9a9a));
         }
-        // The reference's rows: "Movies", then "Series", each a strip of Home's cards. A voice or theme answer is one
-        // ranked list (its order is the point): one "Top results" row.
-        if (found != null && split) {
+        // The reference's rows: "Movies", then "Series", each a strip of Home's cards.
+        if (found != null) {
             addRow("Movies", found, "movie", asked);
             addRow("Series", found, "tv", asked);
-        } else if (found != null && !found.isEmpty()) {
-            addRow("Top results", found, null, asked);
         }
         if (focused && !results.requestFocus()) keys.requestFocus(); // the first card; none: the first key
     }
@@ -299,115 +268,15 @@ final class SearchScreen extends Main.Part {
             if (line == null) line = m.ux.strip(results, m.ux.text(title, 22, Theme.text()), m.cardW + m.gap);
             ImageView poster = m.pix.picture(Main.POSTER + c.poster(), pics, 10 * m.dp);
             if (!TmdbGuard.has(c.poster())) poster.setTag(null); // no path: no request for ".../w300null"
-            View card = m.cardView(c, poster, sure.get(Timeline.card(c)));
+            View card = m.cardView(c, poster, null);
             card.setOnFocusChangeListener((v, on) -> m.prefetch(c, on)); // OK shows it all at once
             card.setOnClickListener(v -> {
                 m.ui.removeCallbacks(soon); // a search still pending would rebuild these under the film
-                if (theme == null && !m.kids) m.settings().edit().putString("searches",
+                m.settings().edit().putString("searches",
                     Search.remember(m.settings().getString("searches", ""), asked)).apply(); // what was found
                 m.filmPage.showFilm(c, null);
             });
             line.addView(card);
         }
-    }
-
-    View themeKey(Search.Theme t, int wide) {
-        View key = m.ux.key(t.label(), wide, v -> {
-            picked.clear();
-            m.voiceSearch.ask(this, t, t.ask());
-        });
-        key.setOnFocusChangeListener((v, on) -> {
-            if (on) m.voiceSearch.taste(); // asked ahead (kept a while): the first theme doesn't wait for it
-        });
-        return key;
-    }
-
-    // Voice: what is going on, gray in the query's place (a key typed then starts from nothing).
-    void say(String what) {
-        m.ui.removeCallbacks(soon);
-        q = "";
-        query.setText(what);
-        query.setTextColor(0xff9a9a9a);
-        if (ime) { // the device keyboard's field: emptied, the status as its hint
-            input.setText("");
-            input.setHint(what);
-        }
-    }
-
-    // A press: its number (answers to an older one are dropped), the meter at 0 until speech comes.
-    int listening() {
-        say(Voice.meter(0));
-        clear();
-        results.addView(m.ux.text("Speak while you hold the button: a title, what happens in it, or what you would"
-            + " like to watch. English, Russian or Ukrainian.", 18, 0xff9a9a9a));
-        return ++asks;
-    }
-
-    // The microphone's level while the button is held: it hears you.
-    void level(int ask, int level) {
-        if (ask != asks || !m.recording) return;
-        query.setText(Voice.meter(level));
-        if (ime) input.setHint(Voice.meter(level));
-    }
-
-    // Waiting for the worker or Claude Code: the system's small spinner and what is going on.
-    void thinking(String what) {
-        clear();
-        LinearLayout row = new LinearLayout(m);
-        row.setGravity(Gravity.CENTER_VERTICAL);
-        ProgressBar spin = new ProgressBar(m); // indeterminate: turns while shown, gone with the row
-        spin.setIndeterminateTintList(ColorStateList.valueOf(0xff21d07a));
-        row.addView(spin, m.dp(36), m.dp(36));
-        TextView t = m.ux.text(what, 20, 0xff9a9a9a);
-        t.setPadding(m.dp(14), 0, 0, 0);
-        row.addView(t);
-        results.addView(row);
-    }
-
-    // The request as heard: the query (typing goes on from it), then finding.
-    void heard(int ask, String text) {
-        if (m.pageTop != screen || ask != asks) return;
-        q = text;
-        query.setText(text);
-        query.setTextColor(Color.WHITE);
-        if (ime) input.setText(text); // q is it already: no second search
-        thinking("Finding…");
-    }
-
-    // The films found, each with how sure it is the one; a recommendation leaves out what was graded or marked
-    // watched. text null: not heard (no network, the worker down); "" nothing said; a null: not searched.
-    // t: the theme asked (null: voice), asked: what was sent for it (Try again sends it again).
-    void found(int ask, String text, Voice.Answer a, Search.Theme t, String asked) {
-        if (m.pageTop != screen || ask != asks) return;
-        if (text == null || text.isEmpty()) {
-            say(text == null ? "Can't hear now. Try again." : "Didn't catch that. Hold the button and speak.");
-            clear();
-            return;
-        }
-        if (a == null) {
-            clear();
-            results.addView(m.ux.text("Can't search now. Try again.", 18, 0xff9a9a9a));
-            if (t != null) results.addView(m.ux.key("Try again", 3, v -> m.voiceSearch.ask(this, t, asked)));
-            if (!results.requestFocus()) keys.requestFocus();
-            return;
-        }
-        Log.i(Main.TAG, "voice: " + a.intent() + " by " + a.by() + ", " + a.results().size() + " found");
-        sure.clear();
-        List<Home.Card> cards = new ArrayList<>();
-        // a pick: where it is on, those first (a fit's "80%" says nothing to a viewer); a search: how sure it is the one
-        for (Search.Pick p : Search.picks(m.homeRows, Voice.shown(a, m.cub.grades(), m.cub.seen(), m.cub.marks()),
-            a.intent().equals("recommend"))) {
-            if (p.badge() != null) sure.put(Timeline.card(p.card()), p.badge());
-            cards.add(p.card());
-        }
-        show(text, cards, false);
-        theme = t;
-        if (t != null) { // a theme: Something different asks it again without these
-            for (Voice.Found f : a.results()) picked.add(f.card().name()); // the left out too: else asked the same again
-            results.addView(m.ux.key("Something different", 6, // two cards wide: one line at the keys' size
-                v -> m.voiceSearch.ask(this, t, Search.different(t.ask(), List.copyOf(picked)))));
-        }
-        results.requestFocus(); // the first film (none: stays where it was)
-        if (a.open() && !cards.isEmpty()) m.filmPage.showFilm(cards.get(0), null);
     }
 }

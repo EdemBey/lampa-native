@@ -15,15 +15,11 @@
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
     <!-- PlayService: keeps the process out of the cached-app freezer while DDD plays through PlayProxy. -->
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
-    <!-- Voice search: the remote's microphone while its voice button is held (adb shell pm grant local.lampax
-         android.permission.RECORD_AUDIO grants it ahead, else Android asks at the first press). -->
-    <uses-permission android:name="android.permission.RECORD_AUDIO" />
     <!-- Settings → Update hands the downloaded APK to the installer; Android asks once to allow it for this app. -->
     <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
     <!-- A TV app driven by the remote: no touchscreen; leanback optional because Fire OS doesn't declare it. -->
     <uses-feature android:name="android.hardware.touchscreen" android:required="false" />
     <uses-feature android:name="android.software.leanback" android:required="false" />
-    <uses-feature android:name="android.hardware.microphone" android:required="false" /> <!-- voice: the remote's -->
 
     <!-- The players Playback offers (Android 11 hides other apps from targetSdk 30 without this): every app that opens a
          video or a magnet, and DDD Player Plus and DDD by name. -->
@@ -60,16 +56,6 @@
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LEANBACK_LAUNCHER" />
             </intent-filter>
-            <!-- Fire OS gives the remote's voice button to this screen instead of Alexa (FireTVKeyPolicyManager's
-                 isFgAppAllowedToAcceptVoice: only the key's presence is read). -->
-            <meta-data android:name="can_accept_voice_input" android:value="true" />
-        </activity>
-        <!-- Ask about this moment, over DDD's paused player. Not exported: only our own PendingIntent (DDD's ask_intent)
-             starts it. Translucent: an opaque one would stop DDD, which lets go of the film and the soundbar. -->
-        <activity android:name="local.lampanative.AskActivity" android:exported="false" android:hardwareAccelerated="false"
-            android:launchMode="singleTop" android:theme="@android:style/Theme.Translucent.NoTitleBar.Fullscreen"
-            android:configChanges="keyboard|keyboardHidden|navigation|uiMode|locale|layoutDirection">
-            <meta-data android:name="can_accept_voice_input" android:value="true" />
         </activity>
         <!-- Obrut's human check (Turbo), the only WebView of the app: opened from the sources page, closed by Back. -->
         <activity android:name="local.lampanative.TurboCheck" android:exported="false"
@@ -77,8 +63,8 @@
         <!-- Our DDD fork's position while it plays (Main.Progress); it reaches us even with the app killed. Its
              data is the address playing (TorBox's https): a filter without schemes would match no such intent.
              Exported with no permission: DDD is another app, it can't hold one we define without a fork-wide change,
-             and Android 11 can't tell the receiver the sender. So it acts only on the address playing, which the
-             worker signs: another app can't know it. -->
+             and Android 11 can't tell the receiver the sender. So it acts only on the address playing, which
+             is TorBox's own signed link: another app can't know it. -->
         <receiver android:name="local.lampanative.Main$Progress" android:exported="true" tools:ignore="ExportedReceiver">
             <intent-filter>
                 <action android:name="top.rootu.dddplayer.intent.action.PROGRESS" />

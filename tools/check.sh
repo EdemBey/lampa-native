@@ -6,7 +6,7 @@ cd "$(dirname "$0")/.."
 SDK="${ANDROID_HOME:-$HOME/Library/Android/sdk}"
 JAR="$SDK/platforms/android-36/android.jar"
 # org.json for the tests on the Mac; on the stick Android has its own. Pinned by checksum. The two differ on bad
-# values (Android turns JSON null into the text "null", this one throws), so the worker never sends null.
+# values (Android turns JSON null into the text "null", this one throws).
 JSON=tools/lib/json-20260814.jar
 JSON_SHA256=7dd2de1533e766e2b6c07d8194da85145ad313a167a4760050f5c9b6839604fe
 

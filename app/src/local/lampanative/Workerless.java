@@ -26,10 +26,10 @@ import org.json.JSONException;
 import org.json.JSONObject;
 
 /**
- * The worker's answers built in the app from TMDB, for a stick with no worker set (Home.worker ""): /home's rows,
- * /card's film page and /search, in the JSON worker/cloudflare-worker.js sends, as far as the pages read it, and
+ * The answers of /home, /card and /search built in the app from TMDB, in the JSON the reference worker sent, as far
+ * as the pages read it, and
  * your own data (/timeline, /mine, /mine/history, /mine/unwatch, /mine/<list>/...) from LocalMine, kept on the device.
- * TorBox's (/streams, /play, /torbox) come from TorBoxDirect when a TorBox key is set. The rest of its routes (/season, /person, /kids) still need it.
+ * TorBox's (/streams, /play, /torbox) come from TorBoxDirect.
  */
 final class Workerless {
     private Workerless() {}
@@ -68,8 +68,7 @@ final class Workerless {
         torboxAnswer = answer;
     }
 
-    // The app answers these paths itself when Home.worker is "": a request to the worker's address would be relative
-    // ("/home?country=US"), and these are the ones it builds.
+    // The app answers these paths itself: they are relative ("/home?country=US"), and these are the ones it builds.
     static boolean serves(String url) {
         int q = url.indexOf('?');
         String path = q < 0 ? url : url.substring(0, q);
@@ -77,7 +76,7 @@ final class Workerless {
             || torbox.test(path);
     }
 
-    // Your data (Home.worker ""): LocalStore.attach puts the saved one here and says how to save it.
+    // Your data: LocalStore.attach puts the saved one here and says how to save it.
     private static volatile LocalMine mine = new LocalMine();
     private static volatile Runnable save = () -> { };
 
@@ -185,7 +184,7 @@ final class Workerless {
         for (List<LocalMine.Entry> l : List.of(c.history(), c.book(), c.scheduled())) {
             for (LocalMine.Entry e : l) cards.add(e.card());
         }
-        english(cards);
+        english(cards, ENGLISH_MAX);
         return c.map(x -> ENGLISH.getOrDefault(x.type() + "/" + x.id(), x));
     }
 
@@ -205,7 +204,9 @@ final class Workerless {
                     cards.add(Home.card(row.getJSONArray(j)));
                 }
             }
-            english(cards);
+            // every card Home's rows show (~80) at once: 15 a time was the worker's subrequest limit, which left the
+            // rest in their saved language until later visits; the device has no such limit
+            english(cards, cards.size());
             for (JSONArray a : all) {
                 Home.Card n = ENGLISH.get(a.optString(1) + "/" + a.optInt(0));
                 if (n == null) continue;
@@ -218,7 +219,7 @@ final class Workerless {
         }
     }
 
-    private static void english(List<Home.Card> cards) {
+    private static void english(List<Home.Card> cards, int max) {
         synchronized (ENGLISH) { // the interface language changed: the names kept are in the old one
             if (!LANG.equals(englishLang)) {
                 ENGLISH.clear();
@@ -232,7 +233,7 @@ final class Workerless {
         }
         List<Callable<Void>> asks = new ArrayList<>();
         for (Map.Entry<String, Home.Card> w : wanted.entrySet()) {
-            if (asks.size() >= ENGLISH_MAX) break;
+            if (asks.size() >= max) break;
             asks.add(() -> {
                 try {
                     JSONObject m = tmdb(w.getKey(), "");
@@ -348,7 +349,7 @@ final class Workerless {
 
         List<String> line = new ArrayList<>();
         if (!year.isEmpty()) line.add(year);
-        if (minutes > 0) line.add(Film.length(minutes));
+        if (minutes > 0) line.add(Film.lengthEn(minutes)); // read by its shape (Film.pipeGenres); drawn through Film.lineShown
         if (seasonCount > 0) line.add(seasonCount + " season" + (seasonCount > 1 ? "s" : ""));
         String genre = names(genres, 0);
         if (!genre.isEmpty()) line.add(genre);

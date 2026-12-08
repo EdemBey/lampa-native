@@ -176,13 +176,13 @@ final class MenuLists {
     }
 
     static String label(String[][] table, String value) {
-        for (String[] r : table) if (r[0].equals(value)) return r[1];
+        for (String[] r : table) if (r[0].equals(value)) return Lang.t(r[1]); // shown: sheet rows and the result line
         return value;
     }
 
     static String names(String[][] table, Set<String> values) {
         List<String> out = new ArrayList<>();
-        for (String[] r : table) if (values.contains(r[0])) out.add(r[1]);
+        for (String[] r : table) if (values.contains(r[0])) out.add(Lang.t(r[1]));
         return String.join(", ", out);
     }
 }

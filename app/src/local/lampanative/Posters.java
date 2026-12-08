@@ -247,6 +247,7 @@ final class Posters extends Main.Part {
                     }
                 }
             } catch (IOException e) {
+                TmdbProxy.broken(TmdbProxy.url(url)); // card img.onerror → TMDB.broken: a mirror that fails is left
                 if (e instanceof Status st && (st.code == 404 || st.code == 410)) { // gone: gray, never asked again
                     Log.w(Main.TAG, "picture " + url + " is gone");
                     m.ui.post(() -> {

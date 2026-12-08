@@ -15,13 +15,11 @@ import android.graphics.PixelFormat;
 import android.graphics.Rect;
 import android.graphics.Shader;
 import android.graphics.Typeface;
-import android.graphics.drawable.BitmapDrawable;
 import android.graphics.drawable.Drawable;
 import android.graphics.drawable.GradientDrawable;
 import android.graphics.drawable.ShapeDrawable;
 import android.graphics.drawable.shapes.RectShape;
 import android.os.Build;
-import android.text.PrecomputedText;
 import android.text.SpannableStringBuilder;
 import android.text.Spanned;
 import android.text.TextUtils;
@@ -35,13 +33,10 @@ import android.view.View;
 import android.view.ViewGroup;
 import android.widget.FrameLayout;
 import android.widget.HorizontalScrollView;
-import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
 import android.widget.TextClock;
 import android.widget.TextView;
-import java.nio.charset.StandardCharsets;
-import java.util.List;
 
 /**
  * Home's full-preset chrome (theme.js): full-bleed backdrop + vignette, fixed billboard (MOVIES/SERIES chip, title,
@@ -115,7 +110,7 @@ final class Hero extends Main.Part {
         rowsLp.topMargin = rowsTop;
         home.addView(m.scroll, rowsLp);
         if (!withBoard) {
-            home.addView(buildHead(m.kids ? "Kids" : "Home - TMDB", true), new FrameLayout.LayoutParams(-1, headH));
+            home.addView(buildHead("Home - TMDB", true), new FrameLayout.LayoutParams(-1, headH));
             home.addOnAttachStateChangeListener(new View.OnAttachStateChangeListener() {
                 @Override
                 public void onViewAttachedToWindow(View v) {
@@ -133,7 +128,7 @@ final class Hero extends Main.Part {
 
         board.addBox(home, w, rowsTop);
 
-        home.addView(buildHead(m.kids ? "Kids" : "Home - TMDB", true), new FrameLayout.LayoutParams(-1, headH));
+        home.addView(buildHead("Home - TMDB", true), new FrameLayout.LayoutParams(-1, headH));
 
         // Drop the full-screen backdrop while a film page covers Home; reload from disk cache when Home reattaches.
         home.addOnAttachStateChangeListener(new View.OnAttachStateChangeListener() {
@@ -346,43 +341,32 @@ final class Hero extends Main.Part {
         }
         headActions.addView(searchBtn);
 
-        if (m.kids) {
-            LinearLayout.LayoutParams klp = Ui.wrap();
-            klp.setMarginStart(m.dp(8));
-            View pill = m.kidsScreen.pill(onHome ? "Home" : "page");
-            if (onHome) m.settingsButton = pill;
-            headActions.addView(pill, klp);
-        } else {
-            TextView bellBtn = headIcon(ICON_BELL, v -> {
-                if (m.cub.news().isEmpty()) {
-                    LinearLayout none = m.ux.sheet("Notifications", "No new episodes or announcements since you last looked.", null);
-                    LinearLayout close = m.ux.sheetRow("Close", null, null, x -> m.closeOverlay());
-                    none.addView(close); // something to hold the focus, so Back and OK work
-                    none.post(close::requestFocus);
-                } else {
-                    m.bellSheet(null);
-                    v.invalidate();
-                }
-            });
-            LinearLayout.LayoutParams blp = Ui.wrap();
-            blp.setMarginStart(m.dp(6));
-            headActions.addView(bellBtn, blp);
-
-            TextView calBtn = headIcon(ICON_CALENDAR, v -> tab("Coming up", v));
-            if (onHome) m.homeTabs.put("Coming up", calBtn);
-            LinearLayout.LayoutParams clp = Ui.wrap();
-            clp.setMarginStart(m.dp(6));
-            headActions.addView(calBtn, clp);
-
-            TextView gearBtn = headIcon(ICON_GEAR, v -> m.settingsScreen.showSettings());
-            if (onHome) {
-                m.homeTabs.put("Settings", gearBtn);
-                m.settingsButton = gearBtn;
+        TextView bellBtn = headIcon(ICON_BELL, v -> {
+            if (m.cub.news().isEmpty()) {
+                LinearLayout none = m.ux.sheet("Notifications", "No new episodes or announcements since you last looked.", null);
+                LinearLayout close = m.ux.sheetRow("Close", null, null, x -> m.closeOverlay());
+                none.addView(close); // something to hold the focus, so Back and OK work
+                none.post(close::requestFocus);
+            } else {
+                m.bellSheet(null);
+                v.invalidate();
             }
-            LinearLayout.LayoutParams glp = Ui.wrap();
-            glp.setMarginStart(m.dp(6));
-            headActions.addView(gearBtn, glp);
-        }
+        });
+        LinearLayout.LayoutParams blp = Ui.wrap();
+        blp.setMarginStart(m.dp(6));
+        headActions.addView(bellBtn, blp);
+
+        TextView calBtn = headIcon(ICON_CALENDAR, v -> tab("Coming up", v));
+        if (onHome) m.homeTabs.put("Coming up", calBtn);
+        LinearLayout.LayoutParams clp = Ui.wrap();
+        clp.setMarginStart(m.dp(6));
+        headActions.addView(calBtn, clp);
+
+        TextView gearBtn = headIcon(ICON_GEAR, v -> m.settingsScreen.showSettings());
+        if (onHome) m.homeTabs.put("Settings", gearBtn);
+        LinearLayout.LayoutParams glp = Ui.wrap();
+        glp.setMarginStart(m.dp(6));
+        headActions.addView(gearBtn, glp);
 
         headActions.addView(clockPill());
         head.addView(headActions);
@@ -504,36 +488,30 @@ final class Hero extends Main.Part {
             fresh();
             if (back != null) back.requestFocus();
         });
-        if (!m.kids) { // Kids: Home's rows only; these open unfiltered TMDB lists
-            addMenuItem(list, ICON_FILM, "Movies", () -> openIn(from, () -> new Section(m, "movie").show()));
-            addMenuItem(list, ICON_CARTOON, "Cartoons", () -> openIn(from, () -> new Section(m, "cartoons").show()));
-            addMenuItem(list, ICON_TV, "Series", () -> openIn(from, () -> new Section(m, "tv").show()));
-        }
-        if (!m.kids) addMenuItem(list, ICON_PERSONS, "Persons", () -> openIn(from, m.menus::persons)); // Kids: no open TMDB lists
-        if (!m.kids) {
-            addMenuItem(list, ICON_CATALOG, "Catalog", () -> openCatalog("Catalog", "", Person.Filters.START, from));
-            addMenuItem(list, ICON_FILTER, "Filter", () -> m.menus.filter(from != null ? from : headFocus));
-            addMenuItem(list, ICON_STAR, "Favorites", () -> openIn(from, m.menus::favorites));
-            addMenuItem(list, ICON_HISTORY, "History", () -> {
-                m.closeOverlay();
-                fresh();
-                m.historyScreen.openHistory(from != null ? from : headFocus);
-            });
-            addMenuItem(list, ICON_CALENDAR, "Schedule", () -> {
-                m.closeOverlay();
-                fresh();
-                m.openComing(from != null ? from : headFocus);
-            });
-        }
-        if (!m.kids) addMenuItem(list, ICON_CARTOON, "Anime", () -> openIn(from, () -> new Section(m, "anime").show()));
-        if (!m.kids) addMenuItem(list, ICON_YANI, "YummyAnime", () -> openIn(from, () -> new YaniScreen(m).show()));
-        if (!m.kids) addMenuItem(list, ICON_RELEASES, "Releases", () -> openIn(from, () -> Discover.releases(m).show()));
-        if (!m.kids) {
-            list.addView(m.ux.divider());
-            addMenuItem(list, ICON_GEAR, "Settings", () -> m.settingsScreen.showSettings());
-            addMenuItem(list, ICON_INFO, "Information", () -> m.settingsScreen.showSettings("About")); // Settings' About row
-            addMenuItem(list, ICON_EXIT, "Exit", this::exitSheet);
-        }
+        addMenuItem(list, ICON_FILM, "Movies", () -> openIn(from, () -> new Section(m, "movie").show()));
+        addMenuItem(list, ICON_CARTOON, "Cartoons", () -> openIn(from, () -> new Section(m, "cartoons").show()));
+        addMenuItem(list, ICON_TV, "Series", () -> openIn(from, () -> new Section(m, "tv").show()));
+        addMenuItem(list, ICON_PERSONS, "Persons", () -> openIn(from, m.menus::persons));
+        addMenuItem(list, ICON_CATALOG, "Catalog", () -> openCatalog("Catalog", "", Person.Filters.START, from));
+        addMenuItem(list, ICON_FILTER, "Filter", () -> m.menus.filter(from != null ? from : headFocus));
+        addMenuItem(list, ICON_STAR, "Favorites", () -> openIn(from, m.menus::favorites));
+        addMenuItem(list, ICON_HISTORY, "History", () -> {
+            m.closeOverlay();
+            fresh();
+            m.historyScreen.openHistory(from != null ? from : headFocus);
+        });
+        addMenuItem(list, ICON_CALENDAR, "Schedule", () -> {
+            m.closeOverlay();
+            fresh();
+            m.openComing(from != null ? from : headFocus);
+        });
+        addMenuItem(list, ICON_CARTOON, "Anime", () -> openIn(from, () -> new Section(m, "anime").show()));
+        addMenuItem(list, ICON_YANI, "YummyAnime", () -> openIn(from, () -> new YaniScreen(m).show()));
+        addMenuItem(list, ICON_RELEASES, "Releases", () -> openIn(from, () -> Discover.releases(m).show()));
+        list.addView(m.ux.divider());
+        addMenuItem(list, ICON_GEAR, "Settings", () -> m.settingsScreen.showSettings());
+        addMenuItem(list, ICON_INFO, "Information", () -> m.settingsScreen.showSettings("About")); // Settings' About row
+        addMenuItem(list, ICON_EXIT, "Exit", this::exitSheet);
 
         sv.addView(list);
         shell.addView(sv, -1, -1);
@@ -586,7 +564,7 @@ final class Hero extends Main.Part {
 
     // Back at Home (or Exit in the side menu): Lampa's Exit confirmation side-sheet.
     void exitSheet() {
-        LinearLayout list = m.ux.sheet("Exit", "Do you really want to exit the application?", null);
+        LinearLayout list = m.ux.sheet("Exit", "Do you really want to exit the application?", null); // Lang.t in sheet()
         list.addView(m.ux.sheetRow("Yes, get out", null, null, v -> m.finish()));
         LinearLayout cancel = m.ux.sheetRow("Cancel", null, null, v -> m.closeOverlay());
         list.addView(cancel);

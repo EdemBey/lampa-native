@@ -38,7 +38,7 @@ final class MeterView extends View {
     private final long hz = Os.sysconf(OsConstants._SC_CLK_TCK);
     private final float dp;
     private final ActivityManager am;
-    private String memory = "Measuring…", work = "";
+    private String memory = Lang.t("Measuring…"), work = "";
     // UI thread: frames since the last sample, and when that was; which sample this is
     private int frames, samples;
     private long slowestNs, framesAt;
@@ -142,8 +142,8 @@ final class MeterView extends View {
         c.drawText(work, pad, y + 18 * dp, text);
         y += 36 * dp;
         float half = (getWidth() - 3 * pad) / 2, h = getHeight() - y - pad;
-        graph(c, pss, "PSS, 15 min, max " + Meter.max(pss) + " MB", 0xff4fc3f7, pad, y, half, h);
-        graph(c, cpu, "CPU, 1 min, max " + Meter.max(cpu) + " %", 0xffffb74d, 2 * pad + half, y, half, h);
+        graph(c, pss, Lang.f("PSS, 15 min, max {n} MB", "n", String.valueOf(Meter.max(pss))), 0xff4fc3f7, pad, y, half, h);
+        graph(c, cpu, Lang.f("CPU, 1 min, max {n} %", "n", String.valueOf(Meter.max(cpu))), 0xffffb74d, 2 * pad + half, y, half, h);
     }
 
     // A series in a box, scaled to its biggest sample.

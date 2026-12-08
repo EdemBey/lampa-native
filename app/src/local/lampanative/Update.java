@@ -26,13 +26,12 @@ final class Update {
     private static final Pattern VERSION = Pattern.compile("v?(\\d+(?:\\.\\d+)+)(?:-\\d+-g[0-9a-f]+)?");
     private static final Pattern LINK = Pattern.compile("\\[([^\\]]*)]\\([^)]*\\)");
 
-    // A release: its notes as the row shows them (cut once, when read: that is all Settings keeps of them), whether
-    // they ask for setup.sh, and its APK's bytes, address and SHA-256 (hex).
-    record Release(String tag, String notes, boolean setup, long size, String url, String sha256) {
+    // A release: its notes as the row shows them (cut once, when read: that is all Settings keeps of them), and its APK's bytes, address and SHA-256 (hex).
+    record Release(String tag, String notes, long size, String url, String sha256) {
         // Kept between two openings of Settings.
         String json() {
             try {
-                return new JSONObject().put("tag", tag).put("notes", notes).put("setup", setup).put("size", size)
+                return new JSONObject().put("tag", tag).put("notes", notes).put("size", size)
                     .put("url", url).put("sha256", sha256).toString();
             } catch (JSONException e) {
                 throw new IllegalStateException(e); // only a NaN number or a null key throws
@@ -42,7 +41,7 @@ final class Update {
         static Release of(String json) {
             try {
                 JSONObject o = new JSONObject(json);
-                return new Release(o.getString("tag"), o.getString("notes"), o.getBoolean("setup"), o.getLong("size"),
+                return new Release(o.getString("tag"), o.getString("notes"), o.getLong("size"),
                     o.getString("url"), o.getString("sha256"));
             } catch (JSONException e) {
                 return null; // none kept
@@ -101,7 +100,7 @@ final class Update {
                 long size = a.getLong("size");
                 String name = a.getString("name");
                 if (named.test(name) && digest.matches("sha256:[0-9a-f]{64}") && size > 0 && size <= max && github(url)) {
-                    return new Release(tag, notes(body), body.contains("setup.sh"), size, url, digest.substring(7));
+                    return new Release(tag, notes(body), size, url, digest.substring(7));
                 }
             }
         } catch (JSONException e) {
@@ -166,7 +165,7 @@ final class Update {
             if (!in || !(line.startsWith("- ") || line.startsWith("* "))) continue; // a bullet under a bullet isn't one
             String head = head(line.substring(2));
             if (head.isEmpty()) continue;
-            if (out.length() > 0 && out.length() + 2 + head.length() > NOTES_CHARS) return out.append(" and more").toString();
+            if (out.length() > 0 && out.length() + 2 + head.length() > NOTES_CHARS) return out.append(Lang.t(" and more")).toString();
             out.append(out.length() > 0 ? ", " : "").append(head);
         }
         return out.toString();
@@ -190,46 +189,45 @@ final class Update {
 
     // The row's value, and the paragraphs at the right of Settings (headline, detail, then warn in orange).
     static String out(Release r) {
-        return shown(r.tag()) + " is out";
+        return Lang.f("{v} is out", "v", shown(r.tag()));
     }
 
     static String headline(Release r, String have) {
-        return out(r) + ". You have " + shown(have) + ".";
+        return out(r) + ". " + Lang.f("You have {v}.", "v", shown(have));
     }
 
     static String[] detail(Release r) {
-        String load = size(r.size()) + " from GitHub. OK downloads it and Fire TV asks to install. Your settings and history "
-            + "stay.";
+        String load = Lang.f("{size} from GitHub. OK downloads it and Fire TV asks to install. Your settings and history stay.",
+            "size", size(r.size()));
         if (r.notes().isEmpty()) return new String[] {load};
-        return new String[] {"New: " + r.notes() + (r.notes().endsWith("…") ? "" : "."), load};
+        return new String[] {Lang.f("New: {notes}", "notes", r.notes()) + (r.notes().endsWith("…") ? "" : "."), load};
     }
 
     static String warn(Release r, boolean askInstall) {
-        String setup = r.setup() ? "Your worker first: this release needs ./setup.sh run again (README, Updating)." : "";
-        String ask = askInstall ? "The first time, Fire TV asks to let LampaX install apps." : "";
-        return setup.isEmpty() || ask.isEmpty() ? setup + ask : setup + "\n" + ask;
+        return askInstall ? Lang.t("The first time, Fire TV asks to let LampaX install apps.") : "";
     }
 
     static String size(long bytes) {
-        return bytes < 1 << 20 ? Math.round(bytes / 1024.0) + " KB" : String.format(Locale.ROOT, "%.1f MB", bytes / 1048576.0);
+        return bytes < 1 << 20 ? Lang.f("{n} KB", "n", String.valueOf(Math.round(bytes / 1024.0)))
+            : Lang.f("{n} MB", "n", String.format(Locale.ROOT, "%.1f", bytes / 1048576.0));
     }
 
     // Why the downloaded APK must not be installed, null when it may: it is ours, signed by whoever signed this build
     // (else Android refuses the update in place), and newer.
     static String refusal(String pkg, long code, Set<?> certs, String ownPkg, long ownCode, Set<?> ownCerts) {
-        if (!pkg.equals(ownPkg)) return "That isn't LampaX, so it wasn't installed.";
-        if (certs.isEmpty()) return "Couldn't tell who signed the download, so it wasn't installed.";
-        if (!certs.equals(ownCerts)) return HAND;
-        return code > ownCode ? null : "That isn't newer than what you have.";
+        if (!pkg.equals(ownPkg)) return Lang.t("That isn't LampaX, so it wasn't installed.");
+        if (certs.isEmpty()) return Lang.t("Couldn't tell who signed the download, so it wasn't installed.");
+        if (!certs.equals(ownCerts)) return Lang.t(HAND);
+        return code > ownCode ? null : Lang.t("That isn't newer than what you have.");
     }
 
     // What to say when Android ends an install with a PackageInstaller.STATUS_FAILURE…; null: nothing, the user refused.
     static String failed(int status, String message) {
         return switch (status) {
-            case 3 -> message != null && message.contains("VERIFICATION") ? "Fire TV blocked the update: " + message : null; // ABORTED
-            case 5 -> HAND; // CONFLICT: the APK installed has another signature
-            case 6 -> "Not enough free space for the update."; // STORAGE
-            default -> "Couldn't install the update" + (message == null ? "." : ": " + message);
+            case 3 -> message != null && message.contains("VERIFICATION") ? Lang.t("Fire TV blocked the update: ") + message : null; // ABORTED
+            case 5 -> Lang.t(HAND); // CONFLICT: the APK installed has another signature
+            case 6 -> Lang.t("Not enough free space for the update."); // STORAGE
+            default -> message == null ? Lang.t("Couldn't install the update.") : Lang.f("Couldn't install the update: {m}", "m", message);
         };
     }
 

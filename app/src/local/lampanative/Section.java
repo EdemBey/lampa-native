@@ -132,7 +132,7 @@ final class Section extends Main.Part {
     }
 
     private void empty() {
-        TextView none = m.ux.text("TMDB didn't answer. Back, and open " + Categories.title(kind) + " again.", 18, Theme.muted());
+        TextView none = m.ux.text(Lang.f("TMDB didn't answer. Back, and open {section} again.", "section", Lang.t(Categories.title(kind))), 18, Theme.muted());
         none.setPadding(m.halo, m.dp(28), 0, 0);
         column.addView(none);
     }

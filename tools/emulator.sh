@@ -2,7 +2,7 @@
 # Runs the app on the Android TV emulator "firetv", made like the stick: 1920x1080 at density 320, 1792 MB RAM,
 # 4 cores, a 192 MB heap (Android 12: no arm64 Android 11 TV image exists, and Fire OS 8.1 is Android 11). For
 # looking at screens only; performance is measured on the TV (measure.sh). With STICK=<rooted tv ip>:5555 it is set
-# up as that TV's app: its worker, play token and CUB sign-in piped across, never written to disk here. The emulator's
+# up as that TV's app: its CUB sign-in piped across, never written to disk here. The emulator's
 # user build has no root, so the app is built DEBUGGABLE for run-as, then built again as the TV's.
 set -euo pipefail
 cd "$(dirname "$0")/.."
@@ -39,9 +39,7 @@ adb -s "$E" install -r app/build/lampa-native.apk
 app/build.sh # the stick's build back
 adb -s "$E" shell "run-as local.lampax sh -c 'mkdir -p files'"
 if [ -n "$STICK" ]; then
-    for f in server play_token cub; do
-        adb -s "$STICK" exec-out su -c "cat /data/data/local.lampax/files/$f" |
-            adb -s "$E" exec-in "run-as local.lampax sh -c 'cat > files/$f'"
-    done
+    adb -s "$STICK" exec-out su -c "cat /data/data/local.lampax/files/cub" |
+        adb -s "$E" exec-in "run-as local.lampax sh -c 'cat > files/cub'"
 fi
 adb -s "$E" shell am start -n local.lampax/local.lampanative.Main

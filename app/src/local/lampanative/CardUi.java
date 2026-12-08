@@ -35,7 +35,7 @@ final class CardUi {
         this.m = m;
     }
 
-    enum Icon { TRAILER, BOOK, REACT, CUBE, WIKI, DOTS, EPISODES, EDIT, ORDER, STORY }
+    enum Icon { TRAILER, BOOK, REACT, CUBE, WIKI, DOTS, EPISODES, EDIT, ORDER }
 
     // An icon drawn in a 24-unit square, stroked 2 units: white at rest, dark on the white focused circle.
     private static final class Glyph extends Drawable {
@@ -158,15 +158,6 @@ final class CardUi {
                         c.drawLine(9f, y, 20f, y, p);
                     }
                 }
-                case STORY -> { // « : what came before
-                    path.moveTo(11f, 6f);
-                    path.lineTo(5f, 12f);
-                    path.lineTo(11f, 18f);
-                    path.moveTo(19f, 6f);
-                    path.lineTo(13f, 12f);
-                    path.lineTo(19f, 18f);
-                    c.drawPath(path, p);
-                }
                 case DOTS -> {
                     p.setStyle(Paint.Style.FILL);
                     for (float x : new float[] {5f, 12f, 19f}) c.drawCircle(x, 12f, 2.2f, p);
@@ -231,11 +222,12 @@ final class CardUi {
         lp.setMarginStart(m.dp(10));
         b.addView(name, lp);
         b.setPadding(m.dp(9), 0, m.dp(9), 0);
+        b.setContentDescription(label); // the button's key in the editor's saved lists: English, whatever the interface language
         b.setOnClickListener(action);
         return b;
     }
 
-    // The card's text buttons (Watch, Continue, Story so far) at the round buttons' height and size.
+    // The card's text buttons (Watch, Continue) at the round buttons' height and size.
     TextView compact(TextView b) {
         b.setTextSize(14);
         b.setMinHeight(m.dp(36));

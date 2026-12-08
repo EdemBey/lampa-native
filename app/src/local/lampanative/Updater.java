@@ -158,7 +158,7 @@ final class Updater extends Main.Part {
     }
 
     private CharSequence value(Update.Release r) {
-        if (loading) return "Downloading…";
+        if (loading) return Lang.t("Downloading…");
         SpannableStringBuilder s = new SpannableStringBuilder(Update.out(r));
         s.setSpan(new Ui.Tint(Home.GREEN, 0xff0a7d3e), 0, s.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
         return s;
@@ -176,7 +176,7 @@ final class Updater extends Main.Part {
         value.setText(value(r));
         Own o = own();
         m.load(null, "update", () -> fetch(r, o), problem -> done(r, value, problem),
-            () -> done(r, value, "Couldn't install the update. Try again later."));
+            () -> done(r, value, Lang.t("Couldn't install the update. Try again later.")));
     }
 
     private void done(Update.Release r, TextView value, String problem) {
@@ -198,16 +198,16 @@ final class Updater extends Main.Part {
             Net.Answer a = Net.send(Net.open(Update.api(Update.PLAYER_REPO), 15000), null, null);
             if (a.code() != 200) throw new Net.Status(a.code());
             Update.Release r = Update.player(a.body());
-            return r == null ? "No DDD Player Plus release to download." : fetch(r, null);
+            return r == null ? Lang.t("No DDD Player Plus release to download.") : fetch(r, null);
         }, problem -> {
             if (problem != null && !m.stopped) Toast.makeText(m, problem, Toast.LENGTH_LONG).show();
-        }, () -> Toast.makeText(m, "Couldn't download DDD Player Plus. Try again later.", Toast.LENGTH_LONG).show());
+        }, () -> Toast.makeText(m, Lang.t("Couldn't download DDD Player Plus. Try again later."), Toast.LENGTH_LONG).show());
     }
 
     // Android's screen for letting this app install apps. Fire OS may have none, or leave this app off its list: the
     // Toast says where the switch is either way.
     private void allow() {
-        Toast.makeText(m, Update.ALLOW, Toast.LENGTH_LONG).show();
+        Toast.makeText(m, Lang.t(Update.ALLOW), Toast.LENGTH_LONG).show();
         if (Build.VERSION.SDK_INT < 26) return; // no per-app screen there
         try {
             m.startActivity(new Intent(android.provider.Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,
@@ -220,16 +220,16 @@ final class Updater extends Main.Part {
     // On the pool: download, check, then the installer's session; null when Android has the APK (it asks the user next)
     // or nobody is looking any more, else why not, in plain words. The file is in cacheDir only for that long.
     private String fetch(Update.Release r, Own o) {
-        if (!FETCHING.compareAndSet(false, true)) return "Already downloading.";
+        if (!FETCHING.compareAndSet(false, true)) return Lang.t("Already downloading.");
         File apk = apk();
         try {
             if (!Net.download(r.url(), apk, r.size(), Update::github).equals(r.sha256())) {
-                return "The download doesn't match GitHub's checksum, so it wasn't installed.";
+                return Lang.t("The download doesn't match GitHub's checksum, so it wasn't installed.");
             }
             PackageInfo p = m.getPackageManager().getPackageArchiveInfo(apk.getPath(), signFlag());
-            if (p == null) return "Couldn't read the download, so it wasn't installed.";
+            if (p == null) return Lang.t("Couldn't read the download, so it wasn't installed.");
             // o null: DDD Player Plus (installPlayer); Android checks its signature against one installed itself
-            String why = o == null ? (DddExtras.PLUS.equals(p.packageName) ? null : "That isn't DDD Player Plus, so it wasn't installed.")
+            String why = o == null ? (DddExtras.PLUS.equals(p.packageName) ? null : Lang.t("That isn't DDD Player Plus, so it wasn't installed."))
                 : Update.refusal(p.packageName, code(p), certs(p), m.getPackageName(), o.code(), o.certs());
             if (why != null) return why;
             if (m.stopped || m.isDestroyed()) return null; // a film plays, or Home: Android lets no one ask from there
@@ -237,7 +237,7 @@ final class Updater extends Main.Part {
             return null;
         } catch (IOException e) {
             Log.w(TAG, "update", e);
-            return "Couldn't download the update. Try again later.";
+            return Lang.t("Couldn't download the update. Try again later.");
         } finally {
             //noinspection ResultOfMethodCallIgnored: gone or never there
             apk.delete();
@@ -274,6 +274,7 @@ final class Updater extends Main.Part {
         @Override
         @SuppressWarnings("deprecation") // getParcelableExtra(name): the typed one is Android 13
         public void onReceive(Context c, Intent i) {
+            Lang.code = c.getSharedPreferences("settings", Context.MODE_PRIVATE).getString("language", Lang.code); // a process Main hasn't started
             int status = i.getIntExtra(PackageInstaller.EXTRA_STATUS, PackageInstaller.STATUS_FAILURE);
             String say;
             if (status == PackageInstaller.STATUS_PENDING_USER_ACTION) { // Fire TV's "Do you want to install this update?"
@@ -284,10 +285,10 @@ final class Updater extends Main.Part {
                     return;
                 } catch (ActivityNotFoundException | SecurityException e) {
                     Log.w(TAG, "no screen to confirm", e);
-                    say = "This TV can't ask to install the update. Use adb (README, Updating).";
+                    say = Lang.t("This TV can't ask to install the update. Use adb (README, Updating).");
                 }
             } else if (status == PackageInstaller.STATUS_SUCCESS) { // in the updated app: Android closed this one
-                say = i.getBooleanExtra("player", false) ? "DDD Player Plus is installed." : "LampaX is updated. Open it again.";
+                say = Lang.t(i.getBooleanExtra("player", false) ? "DDD Player Plus is installed." : "LampaX is updated. Open it again.");
             } else {
                 say = Update.failed(status, i.getStringExtra(PackageInstaller.EXTRA_STATUS_MESSAGE));
             }

@@ -35,13 +35,12 @@ final class LocalStore {
                 mine.shorten(Integer.parseInt(new String(java.nio.file.Files.readAllBytes(
                     new java.io.File(c.getFilesDir(), "started_s").toPath())).trim()));
             } catch (java.io.IOException | NumberFormatException e) {
-                // none: the worker's rules
+                // none: the rules without it
             }
         }
-        // The CUB account (files/cub, as Main keeps it), read each time: signing in or out changes it; none in Kids mode
+        // The CUB account (files/cub, as Main keeps it), read each time: signing in or out changes it
         Context app = c.getApplicationContext();
-        Workerless.attachAccount(() -> app.getSharedPreferences("settings", Context.MODE_PRIVATE).getBoolean("kids", false) ? null
-            : Cub.Account.of(Net.readFile(new java.io.File(app.getFilesDir(), "cub"))));
+        Workerless.attachAccount(() -> Cub.Account.of(Net.readFile(new java.io.File(app.getFilesDir(), "cub"))));
         Handler ui = new Handler(Looper.getMainLooper());
         Runnable write = () -> prefs.edit().putString("json", mine.json()).apply();
         store = mine;

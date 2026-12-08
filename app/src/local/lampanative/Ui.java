@@ -510,7 +510,7 @@ final class Ui {
         return sheetRow(m, m.dp, title, detail, end, action);
     }
 
-    // c, dp: without Main (AskActivity, over the player)
+    // c, dp: without Main
     static LinearLayout sheetRow(Context c, float dp, CharSequence title, CharSequence detail, CharSequence end,
                                  View.OnClickListener action) {
         LinearLayout r = row(c, dp, title, detail, end, action);

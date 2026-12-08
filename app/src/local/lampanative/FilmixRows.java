@@ -336,8 +336,8 @@ final class FilmixRows {
     // The status line of the settings page (showStatus): "login - PRO to - date".
     static String status(JSONObject u) {
         if (u == null || str(u, "login").isEmpty()) return NO_DEVICE;
-        if (u.optBoolean("is_pro")) return str(u, "login") + " - PRO to - " + str(u, "pro_date");
-        if (u.optBoolean("is_pro_plus")) return str(u, "login") + " - PRO_PLUS to - " + str(u, "pro_date");
+        if (u.optBoolean("is_pro")) return str(u, "login") + " - PRO " + Lang.t("to") + " - " + str(u, "pro_date");
+        if (u.optBoolean("is_pro_plus")) return str(u, "login") + " - PRO_PLUS " + Lang.t("to") + " - " + str(u, "pro_date");
         return str(u, "login") + " - NO PRO";
     }
 }

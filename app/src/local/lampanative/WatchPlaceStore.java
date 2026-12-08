@@ -46,7 +46,7 @@ final class WatchPlaceStore {
     }
 
     // The film page's series as the watch reads it: TMDB's own seasons, its only season's split as Lampa shows it (the film's
-    // seasons are then the split's parts); null until Workerless.card opened it in this run (or with a worker).
+    // seasons are then the split's parts); null until Workerless.card opened it in this run.
     static WatchCard cardOf(Home.Card c, Film f) {
         Workerless.Show s = c == null || !"tv".equals(c.type()) ? null : Workerless.SHOWS.get(c.id());
         if (s == null) return null;

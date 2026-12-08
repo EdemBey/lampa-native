@@ -16,11 +16,9 @@ import java.util.Locale;
 import java.util.concurrent.atomic.AtomicLong;
 import java.util.function.Predicate;
 
-/** The app's HTTP: reads through the platform's disk cache, requests never cached, the worker's signed-in POSTs. */
+/** The app's HTTP: reads through the platform's disk cache, requests never cached, your data's signed-in POSTs. */
 final class Net {
     private Net() {}
-
-    static volatile String token; // the play token (Main.server): goes with every request to the worker
 
     // A request's status and the body of its answer, an error's too.
     record Answer(int code, String body) {}
@@ -33,20 +31,11 @@ final class Net {
             return "";
         }
     }
-    // The worker's routes that read CUB take the app's sign-in (it checks it with CUB and keeps nothing).
-    // A redirect would send the headers on to wherever it points (the platform keeps a request's headers when it
-    // follows one): no route of ours redirects, so the calls that carry a token never follow one.
-    static HttpURLConnection withCub(HttpURLConnection c, Cub.Account a) {
-        c.setInstanceFollowRedirects(false);
-        c.setRequestProperty("X-Cub-Token", a.token());
-        c.setRequestProperty("X-Cub-Profile", String.valueOf(a.profile()));
-        return c;
-    }
     // CUB's API: the sign-in's form posts (as Lampa sends them), or a read with the account's token.
     static Answer cub(String path, String form, String token) throws IOException {
         return cub(path, form, token, null);
     }
-    // The same for a signed-in account's bookmarks: the token and the profile, as Lampa and the worker send them.
+    // The same for a signed-in account's bookmarks: the token and the profile, as Lampa sends them.
     static Answer cubOf(String path, String form, Cub.Account a) throws IOException {
         return cub(path, form, a.token(), String.valueOf(a.profile()));
     }
@@ -55,17 +44,17 @@ final class Net {
         if (token != null) {
             c.setRequestProperty("token", token);
             if (profile != null) c.setRequestProperty("profile", profile);
-            c.setInstanceFollowRedirects(false); // see withCub
+            c.setInstanceFollowRedirects(false); // a redirect would send the token on to wherever it points
         }
         return send(c, form == null ? null : form.getBytes(StandardCharsets.UTF_8), "application/x-www-form-urlencoded");
     }
-    // A signed-in POST to the worker: its status, 0 when it didn't answer, or when nobody is signed in (a button drawn
+    // A POST of your data: its status, 0 when it didn't answer, or when nobody is signed in (a button drawn
     // while signed in can be pressed after signing out from the Settings sheet; a null account would end the pool
     // thread's task with a NullPointerException, which ends the app).
     static int post(String path, Cub.Account a, byte[] body, String type) {
-        if (a == null) return Home.worker.isEmpty() && Workerless.serves(path) ? Workerless.post(path, body) : 0; // no worker: the device's own
+        if (a == null) return Workerless.serves(path) ? Workerless.post(path, body) : 0; // the device's own
         try {
-            return send(withCub(open(Home.worker + path, 20000), a), body, type).code();
+            return send(open(path, 20000), body, type).code();
         } catch (IOException e) {
             return 0;
         }
@@ -120,7 +109,7 @@ final class Net {
     }
     // A preload: the body only goes into the disk cache, through one 16 KB buffer instead of piling up in the heap.
     static void cache(String url) throws IOException {
-        if (Home.worker.isEmpty() && Workerless.serves(url)) return; // built in the app: nothing to keep on the stick
+        if (Workerless.serves(url)) return; // built in the app: nothing to keep on the stick
         HttpURLConnection c = open(url, 20000);
         try (InputStream in = c.getInputStream()) {
             byte[] buf = new byte[16384];
@@ -133,7 +122,7 @@ final class Net {
     }
 
     // An update's APK into the file, exactly size bytes: its SHA-256 (hex). GitHub redirects to its asset host, so each
-    // address, the first too, must pass allowed; no token goes (open() adds one for the worker's addresses only).
+    // address, the first too, must pass allowed; no token goes.
     static String download(String url, File to, long size, Predicate<String> allowed) throws IOException {
         for (int hops = 0; ; hops++) {
             if (hops > 5 || !allowed.test(url)) throw new IOException("Not an address to download from: " + url);
@@ -245,16 +234,15 @@ final class Net {
     }
 
     static String speedLine(double mbps) {
-        return mbps <= 0 ? "Not reachable" : mbps < 10 ? String.format(Locale.ROOT, "%.1f Mbps", mbps)
-            : Math.round(mbps) + " Mbps";
+        return mbps <= 0 ? Lang.t("Not reachable") : Lang.f("{n} Mbps", "n",
+            mbps < 10 ? String.format(Locale.ROOT, "%.1f", mbps) : String.valueOf(Math.round(mbps)));
     }
 
     static HttpURLConnection open(String url, int readTimeout) throws IOException {
-        // No worker set: Home.worker "" leaves these paths relative, and the app builds them from TMDB itself
-        if (Home.worker.isEmpty() && Workerless.serves(url)) return Workerless.connection(url);
-        if (!url.startsWith("https://") && !url.startsWith("http://")) {
-            throw new FileNotFoundException(Home.worker.isEmpty() ? "No worker set" : "Not an http(s) address: " + url);
-        }
+        // These paths are relative, and the app builds their answers itself (Workerless)
+        if (Workerless.serves(url)) return Workerless.connection(url);
+        if (!url.startsWith("https://") && !url.startsWith("http://")) throw new FileNotFoundException("Not an http(s) address: " + url);
+        url = TmdbProxy.url(url); // TMDB through Lampa's proxy where it is blocked
         HttpURLConnection c;
         try {
             c = (HttpURLConnection) URI.create(url).toURL().openConnection();
@@ -263,11 +251,6 @@ final class Net {
         }
         c.setConnectTimeout(10000);
         c.setReadTimeout(readTimeout);
-        String t = token;
-        if (t != null && !Home.worker.isEmpty() && url.startsWith(Home.worker + "/")) {
-            c.setRequestProperty("X-Play-Token", t);
-            c.setInstanceFollowRedirects(false); // see withCub
-        }
         return c;
     }
 }

@@ -45,7 +45,6 @@ import android.widget.ScrollView;
 import android.widget.TextView;
 import android.widget.Toast;
 import java.io.File;
-import java.io.FileNotFoundException;
 import java.io.IOException;
 import java.net.HttpURLConnection;
 import java.nio.charset.StandardCharsets;
@@ -67,16 +66,12 @@ import java.util.concurrent.Callable;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
-import java.util.concurrent.LinkedBlockingQueue;
-import java.util.concurrent.ThreadPoolExecutor;
-import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.function.Consumer;
 import org.json.JSONException;
-import org.json.JSONObject;
 
 /**
- * Home screen: Lampa's TMDB rows from the worker's /home, drawn with plain views. Memory rules from docs/design.md:
+ * Home screen: Lampa's TMDB rows from /home, drawn with plain views. Memory rules from docs/design.md:
  * only pictures near the viewport of the level shown hold a bitmap, and none do while the app is in the background.
  */
 @SuppressWarnings("this-escape") // the screens' parts (ux, filmPage, ...) are made with the activity and only keep it
@@ -105,23 +100,12 @@ public class Main extends Activity {
         th.setPriority(Thread.MIN_PRIORITY);
         return th;
     });
-    // Source rows' audio reads (~1-3 s each, up to the worker's 30 s): their own low-priority thread, one at a time,
-    // so neither the pool's pages nor background's preloads wait behind them. The thread goes 5 s after the last.
-    final ExecutorService audioReads = new ThreadPoolExecutor(0, 1, 5, TimeUnit.SECONDS, new LinkedBlockingQueue<>(), r -> {
-        Thread th = new Thread(r, "audio");
-        th.setPriority(Thread.MIN_PRIORITY);
-        return th;
-    });
     final Handler ui = new Handler(Looper.getMainLooper());
-    final VoiceSearch voiceSearch = new VoiceSearch(this); // the voice button: record, hear, understand
     final History historyScreen = new History(this); // Continue browsing's History tile and the History page
-    final Year yearScreen = new Year(this); // and Your <year>'s, late November to January
     final Settings settingsScreen = new Settings(this); // the Settings tab, its sheets and the stats meter
     final Updater updater = new Updater(this); // Settings' Update row: GitHub's latest release, downloaded and installed
-    final KidsScreen kidsScreen = new KidsScreen(this); // Kids mode
     final SourcesScreen sourcesScreen = new SourcesScreen(this); // a film's or episode's source list
     final FilmPage filmPage = new FilmPage(this); // the film page, an actor's, marks and grades
-    final FilmNotes filmNotes = new FilmNotes(this); // Did you know, the ending explained, the parents' note
     final Playback playback = new Playback(this); // OK on a source: the link, DDD, its answer
     final Posters pix = new Posters(this); // pictures: window, load, drop, Pic
     final SeasonBadges seasons = new SeasonBadges(this); // a series poster's "S2 5/10"
@@ -168,11 +152,11 @@ public class Main extends Activity {
     Runnable prefetch;
     // The process ends behind DDD (onStop): the state is saved, the "playing" file is on disk
     // (Progress's report of a pause or onStop still being sent, or a broadcast for it maybe queued behind this on the
-    // main thread: 1 s later, so the position isn't lost with the process; AskActivity over the player too)
+    // main thread: 1 s later, so the position isn't lost with the process)
     final Runnable endBehindPlayer = () -> {
         if (!this.stopped || this.playing == null) return;
         if (PlayService.on) return; // the player reads through PlayProxy (Alloha, Turbo): the stream dies with the process
-        if (AskActivity.open > 0 || Timeline.waitsForReport(Progress.SENDING.get(), this.ui.getLooper().getQueue().isIdle())) {
+        if (Timeline.waitsForReport(Progress.SENDING.get(), this.ui.getLooper().getQueue().isIdle())) {
             this.ui.postDelayed(this.endBehindPlayer, 1000);
         }
         else Process.killProcess(Process.myPid());
@@ -180,24 +164,18 @@ public class Main extends Activity {
     Runnable prefetchBackdrop; // 1.5 s of rest on the same card
     boolean backdropPending; // prefetchBackdrop posted, not run yet: Handler.hasCallbacks is API 29, Android 9 boxes are 28
     String prefetched; // the film (its /card URL) whose page was last preloaded or opened
-    volatile boolean stopped; // audioReads' thread reads it too
+    volatile boolean stopped;
     Timeline.Playing playing; // the playback DDD will answer about
-    boolean kids; // Kids mode (KidsScreen), as it was at the start: entering and leaving restart the app
     boolean soft; // Settings → Drawing: Software (pictures made their shown size: fit)
     TextView comingTab; // "Coming up 2": episodes out with your audio (told in the app, no Telegram)
     final Map<String, TextView> homeTabs = new HashMap<>(); // Home's own: Back from a tab lands on its one
-    View settingsButton; // Back from Search opened by the voice button lands here when nothing on Home had focus
     boolean asking; // a /play under way (UI thread)
-    volatile boolean recording; // the voice button held: what is said goes to the recorder thread (listen())
     boolean restoring; // a restored film page waits for its /card to open its source list again (≡ waits too)
     // Episodes' resume points (Timeline.marks: hash → {time, duration, percent}) for the seasons' and episodes'
-    // marks: from the worker when a series' seasons open, and from DDD's answers (UI thread)
+    // marks: from /timeline when a series' seasons open, and from DDD's answers (UI thread)
     final Map<String, Timeline.Point> marks = new HashMap<>();
-    final Set<String> played = new HashSet<>(); // keys DDD answered about this session: newer than the worker's
-    volatile long refusedAt; // when the streams addon last refused the worker (Sources.refusedLately); 0: never
-    static int alive; // Mains in this process (UI thread): AskActivity ends one that has none
+    final Set<String> played = new HashSet<>(); // keys DDD answered about this session: newer than /timeline's
     String updateRepo; // the build's UPDATE_REPO, "owner/name" ("" made by hand): whose releases Settings → Update offers
-    String homeServer; // the build's HOME_SERVER, "host:port" ("" none): Claude for voice search, Story so far and a film's notes
     Optional<Cub.Account> cubAccount; // account(): null until files/cub is read
     long startedAt;
     float dp;
@@ -296,7 +274,6 @@ public class Main extends Activity {
         // software takes ~90% of a core on the UI thread, a frame every ~300 ms; GPU ~10% and 33 ms. Software keeps
         // about a third of the memory (PSS 74 MB GPU).
         soft = software();
-        kids = settings().getBoolean("kids", false);
         if (!soft) {
             getWindow().setFlags(WindowManager.LayoutParams.FLAG_HARDWARE_ACCELERATED,
                 WindowManager.LayoutParams.FLAG_HARDWARE_ACCELERATED);
@@ -312,17 +289,12 @@ public class Main extends Activity {
         Workerless.LANG = Lang.ru() ? "ru" : "en-US";
         // The ground is the window's, once: Home's own was a second full-screen fill under the backdrop (GPU drawing).
         if (!soft) getWindow().setBackgroundDrawable(new ColorDrawable(Theme.bg()));
-        alive++;
-        configure(getIntent());
         TurboCheck.debug(this, getIntent()); // debuggable builds only: the Turbo check screen on a page of our own
         server(this);
         Film.country = country();
-        homeServer = homeServer(this);
         updateRepo = meta(this, "update_repo");
         // killed while DDD played: its answer comes to this restored one (the file is the one Progress reads; it is
         // cleared when the answer is in, so a fresh start never finds a playback that ended some other way)
-        // (what is restored is this mode's: never a film of the other one)
-        if (saved != null && saved.getBoolean("kids") != kids) saved = null;
         playing = saved == null ? null
             : Timeline.Playing.fromJson(getSharedPreferences("playing", MODE_PRIVATE).getString("now", ""));
         startedAt = System.currentTimeMillis();
@@ -358,9 +330,8 @@ public class Main extends Activity {
             View bar = tabBar("Home");
             bar.setPadding(0, 0, dp(40) - halo, 0); // the rows' left padding: centered on the screen
             rows.addView(bar);
-            if (!kids) bellTab = (TextView) ((ViewGroup) bar).getChildAt(1);
+            bellTab = (TextView) ((ViewGroup) bar).getChildAt(1);
             comingTab = homeTabs.get("Coming up");
-            settingsButton = homeTabs.get("Settings");
         }
         mine = new LinearLayout(this);
         mine.setOrientation(LinearLayout.VERTICAL);
@@ -398,15 +369,24 @@ public class Main extends Activity {
                 return true;
             }
         });
-        // the user's own TorBox key, for no worker: before a restore below opens its source list (after the first draw,
+        // the user's own TorBox key: before a restore below opens its source list (after the first draw,
         // a restored TorBox list found no key and opened the online picker, Kodik, in its place)
         TorBoxDirect.install(FilmixPrefs.of(settings()));
+        TmdbProxy.install(() -> { // vpn task$4: geo.<CUB>, 8 s
+            HttpURLConnection c = Net.open(TmdbProxy.GEO, 8000);
+            c.setConnectTimeout(8000);
+            try (java.io.InputStream in = c.getInputStream()) {
+                return new String(Body.read(in, c.getContentLength()), StandardCharsets.UTF_8);
+            } finally {
+                c.disconnect();
+            }
+        }, settings().getString("tmdb_img_mirror", ""), v -> settings().edit().putString("tmdb_img_mirror", v).apply());
         Workerless.attachTorBox(TorBoxDirect::serves, TorBoxDirect::answer);
         snow.start();
         // Killed while DDD played (or in the background): the film again, and its source list if it was open. Home
         // waits for the Back that closes the page: nothing built under it while DDD hands back.
         Home.Card film = saved == null ? null : Home.Card.of(saved.getStringArray("film"));
-        if (film != null) filmPage.openFilm(film, null, kids ? null : saved.getIntArray("sources"));
+        if (film != null) filmPage.openFilm(film, null, saved.getIntArray("sources"));
         else loadHome();
     }
 
@@ -425,7 +405,6 @@ public class Main extends Activity {
         stopped = false;
         ui.removeCallbacks(endBehindPlayer); // back before it (DDD closed, or Home key): stay
         if (settings().getBoolean("stats", false)) settingsScreen.showMeter(true);
-        if (back && kids && playing == null) kidsScreen.refresh(); // a new day; DDD's: its answer
         if (back && playing == null) loadMine(); // Lampa may have played something meanwhile; DDD's: its answer
         pix.updateWindow();
         if (back && page != null) filmPage.showBackdrop(System.currentTimeMillis());
@@ -437,8 +416,6 @@ public class Main extends Activity {
     @Override
     protected void onStop() {
         stopped = true;
-        recording = false;
-        if (kids) closeOverlay(); // a Grown-up sheet left open with its PIN in
         settingsScreen.showMeter(false); // back at onStart: no sampling behind DDD
         Net.stopSpeed(); // nor a speed test's downloads (it shows no result)
         for (ImageView p : posters) pix.drop(p, !(p instanceof Billboard.Back));
@@ -468,11 +445,9 @@ public class Main extends Activity {
         // call the shut pool. Pending posts go too.
         closePage();
         ui.removeCallbacksAndMessages(null);
-        alive--;
         pool.shutdownNow();
         lookups.shutdownNow();
         background.shutdownNow();
-        audioReads.shutdownNow();
         super.onDestroy();
     }
 
@@ -483,7 +458,7 @@ public class Main extends Activity {
                 // From the disk even past its hour (≤ a day; measured: first poster 370-410 ms after start instead
                 // of 580-700), then a fresh one into the disk for the next start. Your rows as last seen, with it.
                 List<Home.Row> data = Home.parse(new String(read(homeUrl(), true), StandardCharsets.UTF_8));
-                String saved = kids ? kidsScreen.mine() : signedIn ? readFile(mineFile()) : "";
+                String saved = signedIn ? readFile(mineFile()) : "";
                 ui.post(() -> {
                     if (mineShown.isEmpty()) showMine(saved); // not over a fresh one that came first
                     showRows(data);
@@ -503,14 +478,13 @@ public class Main extends Activity {
         loadMine();
     }
 
-    // A fresh /mine (the worker reads CUB: ~0.5-1 s), drawn when it differs and kept on the stick for the next start.
+    // A fresh /mine (CUB's, or the device's own rows when none is signed in), drawn when it differs and kept on the stick for the next start.
     void loadMine() {
         Cub.Account a = account();
-        if (a == null && (kids || !Home.worker.isEmpty())) return; // no worker: your rows are the device's own
         load(null, "mine", () -> {
             // lang: Coming up's "out" is out in these audio languages (the app English, the audio Russian)
-            HttpURLConnection c = open(Home.worker + "/mine?lang=" + langs(), 20000);
-            Answer r = send(a == null ? c : withCub(c, a), null, null);
+            HttpURLConnection c = open("/mine?lang=" + langs(), 20000);
+            Answer r = send(c, null, null);
             if (r.code() != 200) throw new Status(r.code());
             return r;
         }, r -> {
@@ -542,7 +516,7 @@ public class Main extends Activity {
         }
         mineShown = body;
         cub = Cub.Mine.parse(body);
-        if (comingTab != null) comingTab.setText(comingLabel(cub.comingOut())); // none in Kids mode
+        if (comingTab != null) comingTab.setText(comingLabel(cub.comingOut()));
         bell(bellTab);
         View old = page != null ? from : overlay != null ? overlayFrom : homeView().findFocus();
         Object was = old != null && Ui.inside(old, mine) ? old.getTag() : null;
@@ -556,13 +530,11 @@ public class Main extends Activity {
         }
         mine.removeAllViews();
         int before = posters.size();
-        int year = Year.shown(); // Your <year>'s tile after History's (0: not this month)
         for (Home.Row row : data) {
             TextView title = ux.text(row.title(), 22, Theme.text());
-            // Light preset and Kids mode draw Continue browsing as landscape tiles; full theme keeps portrait posters.
+            // Light preset draws Continue browsing as landscape tiles; full theme keeps portrait posters.
             boolean cont = row.title().equals("Continue browsing");
-            boolean tiles = (!Theme.hero() && cont) || kids;
-            boolean rate = row.title().equals("Rate what you watched"); // OK grades it here (rateBar)
+            boolean tiles = !Theme.hero() && cont;
             LinearLayout line = ux.strip(mine, title, (tiles ? dp(195) : cardW) + gap);
             boolean forYou = row.title().equals("For you");
             if (forYou) { // its why changes with focus: one line, so the rows below never move
@@ -572,14 +544,12 @@ public class Main extends Activity {
             nextUnder = cont; // only this row is drawn again with /mine: the TMDB rows' cards are made once
             for (Home.Card c : row.cards()) {
                 View card = tiles ? continueTile(c, title) : card(c, title);
-                if (rate) card.setOnClickListener(v -> filmPage.rateBar(c, v, true));
                 String why = forYou ? cub.because().get(Timeline.card(c)) : null;
                 if (why != null) because(card, title, why); // one without: the card before it set the title back
                 line.addView(card);
             }
             nextUnder = false;
-            if (cont && !kids) line.addView(historyScreen.historyTile(title));
-            if (cont && !kids && year > 0) line.addView(yearScreen.tile(title, year));
+            if (cont) line.addView(historyScreen.historyTile(title));
         }
         minePosters.addAll(posters.subList(before, posters.size()));
         List<Home.Card> tags = new ArrayList<>();
@@ -587,7 +557,6 @@ public class Main extends Activity {
         int at = Home.focusIndex(tags, was, old == null || old == firstCard);
         View target = at < 0 ? null : Ui.cardOf(minePosters.get(at));
         if (History.HISTORY.equals(was)) target = historyScreen.historyTile;
-        if (Year.YEAR.equals(was) && year > 0) target = yearScreen.tile;
         if (target == null && was != null) target = firstPosterCard();
         if (page != null) {
             if (was != null) from = target; // Back lands there
@@ -615,14 +584,13 @@ public class Main extends Activity {
         return new File(getFilesDir(), "mine.json");
     }
 
-    // A film played here goes to the front of Lampa's history (the worker writes it to CUB), as Lampa puts one
+    // A film played here goes to the front of Lampa's history (CUB's, or the device's own), as Lampa puts one
     // there when it plays one: Lampa's Continue browsing and recommendations come from it.
     void addHistory(Home.Card c) {
         Cub.Account a = account();
-        if (a == null && (kids || !Home.worker.isEmpty())) return;
         async(() -> {
             if (a == null) {
-                Workerless.addHistory(c); // no worker: kept on the device
+                Workerless.addHistory(c); // kept on the device
                 return;
             }
             int code = post("/mine/history/" + c.type() + "/" + c.id(), a, new byte[0], "text/plain");
@@ -630,46 +598,9 @@ public class Main extends Activity {
         });
     }
 
-    // First setup from a computer (tools/connect.sh): adb shell am start -S -n local.lampanative/.Main --es server
-    // https://<worker> --es token <token>. Taken together and only while neither is set, so another app on the TV can't
-    // point a set-up app elsewhere, nor slip its own worker in first unnoticed: connect.sh reads the "setup:" line.
-    // To set them again: adb shell pm clear local.lampanative.
-    void configure(Intent intent) {
-        String server = intent.getStringExtra("server"), token = intent.getStringExtra("token");
-        if (server == null && token == null) return;
-        File s = new File(getFilesDir(), "server"), t = new File(getFilesDir(), "play_token");
-        if (s.exists() != t.exists()) {
-            Log.i(TAG, "setup: half set before, adb shell pm clear local.lampanative first");
-        } else if (s.exists()) {
-            Log.i(TAG, "setup: kept " + readFile(s).trim() + ", set before (adb shell pm clear local.lampanative first)");
-        } else if (server == null || token == null || !Home.valid("server", server) || !Home.valid("token", token)) {
-            Log.i(TAG, "setup: refused, it takes an https server and a token");
-        } else {
-            try {
-                Files.write(t.toPath(), token.getBytes(StandardCharsets.UTF_8));
-                Files.write(s.toPath(), server.getBytes(StandardCharsets.UTF_8));
-                Log.i(TAG, "setup: connected to " + server);
-            } catch (IOException e) {
-                Log.w(TAG, "setup", e);
-                t.delete(); // nothing half set
-                s.delete();
-            }
-        }
-    }
-
-    // The worker's address and the play token (files/server, files/play_token): by the screen, or by Progress with the
-    // app closed. Net sends the token with every request to the worker.
+    // Your data, kept on the device (LocalStore); read once per process, by the screen or by Progress with the app closed.
     static void server(Context c) {
-        LocalStore.attach(c); // your data, when there is no worker
-        if (Home.worker.isEmpty()) Home.worker = readFile(new File(c.getFilesDir(), "server")).trim();
-        if (Net.token == null) {
-            String t = readFile(new File(c.getFilesDir(), "play_token")).trim();
-            Net.token = t.isEmpty() ? null : t;
-        }
-    }
-
-    static String homeServer(Context c) {
-        return meta(c, "home_server");
+        LocalStore.attach(c);
     }
 
     // The build's manifest meta-data ("" none).
@@ -683,8 +614,7 @@ public class Main extends Activity {
     }
 
     void showError() {
-        TextView retry = ux.text(Home.worker.isEmpty() ? "No worker set: on a computer, run tools/connect.sh (README, Setup)."
-            : "Can't load the home screen. Press OK to try again.", 22, Color.WHITE);
+        TextView retry = ux.text("Can't load the home screen. Press OK to try again.", 22, Color.WHITE); // Lang.t in text()
         retry.setPadding(halo, 0, 0, 0);
         retry.setFocusable(true);
         retry.setOnClickListener(v -> {
@@ -695,15 +625,10 @@ public class Main extends Activity {
         retry.requestFocus();
     }
 
-    List<Home.Row> homeRows = List.of(); // the rows Home shows (Search's picks say which service each is on)
+    List<Home.Row> homeRows = List.of(); // the rows Home shows 
 
     void showRows(List<Home.Row> data) {
         homeRows = data;
-        if (kids && data.isEmpty()) {
-            TextView none = ux.text("The worker is still looking for titles with a dub: the first ones a few hours after it is set up, all in about a day. Try again later.", 18, Theme.muted());
-            none.setPadding(halo, dp(28), 0, 0);
-            rows.addView(none);
-        }
         int stride = cardW + gap;
         for (Home.Row row : data) {
             TextView title = ux.text(row.title(), 22, Theme.text());
@@ -760,7 +685,7 @@ public class Main extends Activity {
         String fresh = cub.fresh().get(key);
         if (fresh != null) frame.addView(ux.chip(ux.text(Lang.t("New · ") + fresh, 15, 0xff111111), 0xff21d07a), ux.badge(Gravity.TOP | Gravity.START));
         String left = Timeline.posterLeft(cub.left().get(key)), next = cub.next().get(key); // a series: "S3 E5 · up next"
-        return homeCard(c, ux.tile(frame, w, h, Theme.CARD * dp, c.name(), next != null ? next : left != null ? left : c.year()),
+        return homeCard(c, ux.tile(frame, w, h, Theme.CARD * dp, c.name(), next != null ? Timeline.nextShown(next) : left != null ? left : c.year()),
             rowTitle);
     }
 
@@ -785,7 +710,7 @@ public class Main extends Activity {
         return card;
     }
 
-    // A film page's Trailer: the worker's YouTube video in SmartTube when installed, else whatever opens YouTube links.
+    // A film page's Trailer: the YouTube video in SmartTube when installed, else whatever opens YouTube links.
     void playTrailer(String video) {
         String address = Film.trailerUrl(video);
         if (address == null) return;
@@ -796,7 +721,7 @@ public class Main extends Activity {
             try {
                 startActivity(i);
             } catch (ActivityNotFoundException none) {
-                Toast.makeText(this, "No app here plays YouTube videos (SmartTube does).", Toast.LENGTH_LONG).show();
+                Toast.makeText(this, Lang.t("No app here plays YouTube videos (SmartTube does)."), Toast.LENGTH_LONG).show();
             }
         }
     }
@@ -808,13 +733,13 @@ public class Main extends Activity {
     // The poster with the score badge, the name and year under it. Top left, the first there is: "New · S3 E5" when a
     // new episode is out, a voice result's "97%" (how sure it is the one), your grade (Lampa's tag: you watched it).
     // Top right: a started film's time left, a started series' episodes left. One badge a corner (a 150 dp poster: more hides the picture); a graded
-    // film has no time left (the worker), so the two top ones rarely meet.
+    // film has no time left (TMDB's card), so the two top ones rarely meet.
     View cardView(Home.Card c, ImageView poster, String sure) {
         FrameLayout frame = new FrameLayout(this);
         frame.addView(poster, cardW, cardH);
         badges(frame, c, sure);
         String next = nextUnder ? cub.next().get(Timeline.card(c)) : null; // Continue's series: "S1 E4 · 12m left"
-        View tile = ux.tile(frame, cardW, cardH, Theme.CARD * dp, c.name(), next != null ? next : c.year());
+        View tile = ux.tile(frame, cardW, cardH, Theme.CARD * dp, c.name(), next != null ? Timeline.nextShown(next) : c.year());
         if (next == null) {
             ((ViewGroup) tile).getChildAt(2).setTag(YEAR_LINE);
             if (Theme.hero()) seasonChip(frame, c);
@@ -905,7 +830,7 @@ public class Main extends Activity {
     // Focus resting on a card (Home's, Search's) for 0.5 s: its /card (~1.5 KB; cold 0.2-0.9 s, from the disk
     // 24-32 ms) goes to the disk cache (bytes only, no decode, no RAM), and after 1 s more of rest its backdrop
     // (~300 KB: TLS, then the cache's write; the preload thread's 2.3 s of 13 s CPU in the log, and most of those films
-    // are never opened), so OK shows the whole page at once. The worker keeps /card at the edge a day: a film costs
+    // are never opened), so OK shows the whole page at once. A film's /card is in the disk cache a day: a film costs
     // one MDBList lookup a day (1,000 allowed).
     // ponytail: OK pressed mid-download fetches it twice; share the download if that shows up
     void prefetch(Home.Card c, boolean focused) {
@@ -962,7 +887,7 @@ public class Main extends Activity {
     // Our DDD fork's report while it plays (return_progress: every 30 s, on pause, when it leaves the screen), saved
     // like its answer above. The answer comes only when DDD closes: the projector powers the stick by USB, and
     // switching it off mid-film lost the whole evening's position. Now 30 s at most.
-    // Only the worker's point: Home's rows and marks catch up from /mine when the app is back.
+    // Only the device's own point: Home's rows and marks catch up from /mine when the app is back.
     public static class Progress extends BroadcastReceiver {
         // Reports still being sent (endBehindPlayer waits for them; a receiver of this process, so static)
         static final AtomicInteger SENDING = new AtomicInteger();
@@ -971,26 +896,21 @@ public class Main extends Activity {
         public void onReceive(Context context, Intent data) {
             Timeline.Playing started = Timeline.Playing.fromJson(
                 context.getSharedPreferences("playing", MODE_PRIVATE).getString("now", ""));
-            // Only about the address playing: the worker signs it, so another app can't know it
+            // Only about the address playing: TorBox's own link is signed, so another app can't know it
             String at = data.getDataString();
             SharedPreferences now = context.getSharedPreferences("playing", MODE_PRIVATE);
             if (started == null || !started.reports(at, now.getString("url", ""))) return;
             Timeline.Playing p = started.at(at);
-            KidsScreen.count(context, at, data.getLongExtra("position", 0)); // a Kids playback's time
             long[] t = p.saved(data.getLongExtra("position", 0), data.getLongExtra("duration", 0), false);
             if (t == null) return;
-            if (now.getBoolean("kids", false)) { // its point stays on the TV
-                KidsScreen.save(context, p, t);
-                return;
-            }
             server(context);
             byte[] json = p.body(t, null).getBytes(StandardCharsets.UTF_8);
             PendingResult done = goAsync(); // ~10 s for the request before Android counts it hung
             SENDING.incrementAndGet(); // endBehindPlayer waits for it
             new Thread(() -> {
                 try {
-                    HttpURLConnection c = open(Home.worker + "/timeline", 8000); // set: it answered the link; the
-                    c.setConnectTimeout(5000);                                    // token: Net.open, read by server()
+                    HttpURLConnection c = open("/timeline", 8000);
+                    c.setConnectTimeout(5000);
                     int code = send(c, json, "application/json").code();
                     if (code != 204) Log.w(TAG, "progress: HTTP " + code);
                 } catch (IOException e) {
@@ -1011,37 +931,18 @@ public class Main extends Activity {
     @Override
     protected void onSaveInstanceState(Bundle out) {
         super.onSaveInstanceState(out);
-        out.putBoolean("kids", kids);
         // Where the page is: the top film, and its source list when that is above it (levels: top first)
         if (pageTop != null && FilmPage.where(pageTop, out)) return;
         for (Level l : levels) if (FilmPage.where(l.view(), out)) return;
     }
 
-    // A worker route only this device may call (X-Play-Token: tools/connect.sh put it in files/play_token): the
-    // answer's status and body. Never cached.
-
+    // A route the app answers itself (Workerless, TorBoxDirect): its status and body. Never cached.
     Answer ask(String path, byte[] json) throws IOException {
         return ask(path, json, "application/json");
     }
 
     Answer ask(String path, byte[] body, String type) throws IOException {
-        if (!(Home.worker.isEmpty() && Workerless.serves(path))) token(); // read again after a refusal, or a missing one is told here (open() sends it)
-        HttpURLConnection c = open(Home.worker + path, 30000); // TorBox can take a while
-        Answer a = send(c, body, type);
-        if (a.code() == 401 || a.code() == 403) Net.token = null; // set up again: read the file next time
-        return a;
-    }
-
-    // A signed POST to the home server (voice-claude.py). On the home network: no answer in 5 s = not there (a computer
-    // just woken or busy took over 1.5 s).
-    Answer askHome(String path, String json, int timeout) throws IOException {
-        HttpURLConnection c = open("http://" + homeServer + path, timeout);
-        c.setConnectTimeout(5000);
-        byte[] body = json.getBytes(StandardCharsets.UTF_8);
-        String[] auth = Voice.homeAuth(token(), body, System.currentTimeMillis());
-        c.setRequestProperty("X-Home-Time", auth[0]);
-        c.setRequestProperty("X-Home-Sig", auth[1]);
-        return send(c, body, "application/json");
+        return send(open(path, 30000), body, type); // TorBox can take a while
     }
 
     // Coming up: the next episodes of the series you follow, and My list's films not out
@@ -1051,10 +952,12 @@ public class Main extends Activity {
         LinearLayout list = tabPage("Coming up");
         String audio = audioNames();
         list.addView(ux.text(cub.coming().isEmpty() ? account() == null ? "Sign in to CUB in Settings: what's coming comes "
-            + "from your history." : "Nothing new for the series you watch in the next four weeks." : "Next episodes of "
-            + "the series you watch, and films from My list, for the next four weeks. The days are when an episode airs"
-            + (audio == null ? "; Out once a release of it is." : " in English; " + audio + " audio usually follows a few "
-            + "days later, and Out means a release with it is there."), 16, 0xff9a9a9a));
+            + "from your history." : "Nothing new for the series you watch in the next four weeks." : audio == null
+            ? "Next episodes of the series you watch, and films from My list, for the next four weeks. The days are when an "
+            + "episode airs; Out once a release of it is."
+            : Lang.f("Next episodes of the series you watch, and films from My list, for the next four weeks. The days are "
+            + "when an episode airs in English; {audio} audio usually follows a few days later, and Out means a release "
+            + "with it is there.", "audio", audio), 16, 0xff9a9a9a));
         LocalDate today = LocalDate.now();
         LinearLayout day = null;
         String at = null;
@@ -1082,10 +985,10 @@ public class Main extends Activity {
                 list.addView(group, lp);
             }
             SpannableStringBuilder end = new SpannableStringBuilder(switch (x.state()) {
-                case "out" -> "Out";
-                case "waiting" -> audio == null ? "Waiting for a release" : "Waiting for " + audio;
-                case "airs" -> "Airs";
-                default -> "Film";
+                case "out" -> Lang.t("Out");
+                case "waiting" -> audio == null ? Lang.t("Waiting for a release") : Lang.f("Waiting for {audio}", "audio", audio);
+                case "airs" -> Lang.t("Airs");
+                default -> Lang.t("Film");
             });
             end.setSpan(x.state().equals("out") ? new Ui.Tint(Home.GREEN, 0xff0a7d3e) : new Ui.Tint(0xff9a9a9a, 0xff4a4a4a), 0,
                 end.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
@@ -1109,7 +1012,7 @@ public class Main extends Activity {
             Sources.Page p = Sources.parse(new String(read(Sources.url(film.imdb(), x.season(), x.episode(), langs,
                 0)), StandardCharsets.UTF_8));
             if (Sources.best(p.streams()) == null) return null;
-            SpannableStringBuilder cached = new SpannableStringBuilder(Sources.BOLT + " Cached");
+            SpannableStringBuilder cached = new SpannableStringBuilder(Sources.BOLT + " " + Lang.t("Cached"));
             cached.setSpan(new Ui.Tint(Home.GREEN, 0xff0a7d3e), 0, cached.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
             return cached;
         }, cached -> {
@@ -1117,21 +1020,12 @@ public class Main extends Activity {
         }, () -> { }); // stays "Out"
     }
 
-    // Search: an alphabetical keyboard (EN or RU) on the left, the results on the right while typing; the worker
-    // is asked 0.3 s after the last key, and one letter already finds well-known titles. Before typing, the last
+    // Search: a keyboard (EN or RU) on the left, the results on the right while typing;
+    // /search is asked 0.3 s after the last key, and one letter already finds well-known titles. Before typing, the last
     // searches. OK on a result opens it on top (that search is remembered); Back returns here.
     void openSearch(View from) {
         openPage(from);
         new SearchScreen(this).show();
-    }
-
-    // Claude Code on the home server: what the request means, as it answered; null when it didn't (off, too slow,
-    // the plan's limit): the worker then reads the text itself.
-    String token() throws IOException {
-        server(this); // read again after a refusal
-        String t = Net.token;
-        if (t == null) throw new FileNotFoundException("No play token: run tools/connect.sh (README, Setup).");
-        return t;
     }
 
     // ≡ on a Home poster (fewer presses to play, for no memory): the film's sheet, no page
@@ -1149,10 +1043,10 @@ public class Main extends Activity {
         TextView playLine = null, sourcesLine = null;
         if (series) {
             String next = cub.next().get(key);
-            list.addView(ux.sheetRow("▶  Episodes", next, null, v -> {
+            list.addView(ux.sheetRow("▶  Episodes", Timeline.nextShown(next), null, v -> {
                 if (film[0] == null) return;
                 if (!film[0].watchable(true)) { // no season to open: Episodes shows the first
-                    Toast.makeText(this, "No episodes out yet.", Toast.LENGTH_SHORT).show();
+                    Toast.makeText(this, Lang.t("No episodes out yet."), Toast.LENGTH_SHORT).show();
                     return;
                 }
                 closeOverlay();
@@ -1190,13 +1084,6 @@ public class Main extends Activity {
             list.addView(ux.divider());
             list.addView(ux.sheetRow(cub.list().contains(key) ? "Remove from My list" : "Add to My list", null, null,
                 v -> filmPage.toggleList(c)));
-            String[] g = Cub.grade(cub.grades().get(key));
-            SpannableStringBuilder star = new SpannableStringBuilder("★  Your grade");
-            if (g != null) star.setSpan(new Ui.Tint(Color.parseColor(g[2]), 0xff111111), 0, 1, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
-            list.addView(ux.sheetRow(star, null, g == null ? "None" : g[1], v -> {
-                filmPage.rateBar(c, card, false);
-                overlayBack = () -> quick(c, card);
-            }));
             String marked = Cub.markName(cub.marks().get(key));
             list.addView(ux.sheetRow("Mark", null, marked == null ? "None" : marked, v -> {
                 filmPage.marksSheet(c, null);
@@ -1229,23 +1116,21 @@ public class Main extends Activity {
                     if (overlay != panel) return;
                     if (picks) {
                         best[0] = s;
-                        playing.setText(s != null ? Sources.playsText(s, langs()) : "Nothing cached: OK lists the sources");
+                        playing.setText(s != null ? Sources.playsText(s, langs()) : Lang.t("Nothing cached: OK lists the sources"));
                     }
-                    listing.setText(p.total() + " found · " + shownLangs());
+                    listing.setText(Lang.f("{n} found", "n", String.valueOf(p.total())) + " · " + Lang.t(shownLangs()));
                 });
             } catch (Exception e) {
                 Log.w(TAG, "quick " + c.id(), e);
                 ui.post(() -> {
-                    if (overlay == panel && playing != null && best[0] == null) playing.setText("The sources list");
+                    if (overlay == panel && playing != null && best[0] == null) playing.setText(Lang.t("The sources list"));
                 });
             }
         });
     }
 
-    // The CUB account signed in (files/cub), or null. Read once; signing in or out sets it. Kids mode has none: no rows,
-    // marks, grades or history of the household's, read or written.
+    // The CUB account signed in (files/cub), or null. Read once; signing in or out sets it.
     Cub.Account account() {
-        if (kids) return null;
         if (cubAccount == null) {
             try {
                 cubAccount = Optional.ofNullable(Cub.Account.of(new String(Files.readAllBytes(cubFile().toPath()),
@@ -1271,9 +1156,9 @@ public class Main extends Activity {
         return settings().getBoolean("software", false); // GPU unless the user chose software
     }
 
-    // What is kept of the titles played ("last", "tracks"): Kids mode's apart.
+    // What is kept of the titles played ("last", "tracks").
     SharedPreferences kept(String file) {
-        return getSharedPreferences(kids ? "kids_" + file : file, MODE_PRIVATE);
+        return getSharedPreferences(file, MODE_PRIVATE);
     }
 
     SharedPreferences settings() {
@@ -1286,11 +1171,10 @@ public class Main extends Activity {
     }
 
     String homeUrl() {
-        return kids ? Kids.home(Home.worker, kidsScreen.langs()) : Home.url(Home.worker, country());
+        return Home.url(country());
     }
 
     String langs() {
-        if (kids) return Sources.codes(kidsScreen.langs()).get(0); // what a film's page reads ahead: Play's first ask
         return settings().getString("langs", ""); // "": all languages
     }
 
@@ -1298,7 +1182,7 @@ public class Main extends Activity {
     String audioNames() {
         List<String> codes = Sources.codes(langs());
         if (codes.isEmpty() || codes.contains("EN")) return null;
-        return codes.stream().map(Settings::language).distinct().collect(java.util.stream.Collectors.joining(" or "));
+        return codes.stream().map(c -> Lang.t(Settings.language(c))).distinct().collect(java.util.stream.Collectors.joining(Lang.t(" or ")));
     }
 
     // "RU, UA", "all languages"
@@ -1422,70 +1306,6 @@ public class Main extends Activity {
         return true;
     }
 
-    // Story so far: the last three episodes watched with TMDB's overviews, and over them
-    // Claude's summary of the series up to the last one: written once per episode on the home server
-    // (voice-claude.py's /recap, Opus, nothing after it) and kept there. Away from home: the overviews only.
-    void storySoFar(Home.Card c, List<int[]> last) {
-        int[] upto = last.get(last.size() - 1);
-        LinearLayout list = ux.sheet("Story so far", "Up to S" + upto[0] + " E" + upto[1], null);
-        LinearLayout claude = ux.sheetRow("Previously", "Claude is writing it…", null, v -> {});
-        TextView summary = (TextView) claude.getChildAt(1);
-        summary.setMaxLines(60);
-        if (!homeServer.isEmpty()) list.addView(claude); // Claude's recap: only with a home server
-        list.addView(ux.section("Last time"));
-        String lang = Sources.storyLang(langs());
-        // its own thread, as play()'s: the recap may wait 150 s on the home server, and one of the pool's three would
-        // sit there while posters and pages queue behind it
-        thread("story", () -> {
-            // the seasons of the last three, and the one before the last's (Claude's overviews)
-            Set<Integer> numbers = new java.util.TreeSet<>();
-            for (int[] e : last) numbers.add(e[0]);
-            if (upto[0] > 1) numbers.add(upto[0] - 1);
-            Map<Integer, List<Film.Episode>> seasons = new HashMap<>();
-            for (int n : numbers) {
-                try {
-                    seasons.put(n, Film.season(new String(read(Film.seasonUrl(c, n, lang)), StandardCharsets.UTF_8)));
-                } catch (IOException | JSONException e) {
-                    Log.w(TAG, "story so far: season " + n, e);
-                }
-            }
-            List<String[]> told = new ArrayList<>(); // [label, name, overview] up to the last one watched
-            for (int n : numbers) {
-                for (Film.Episode e : seasons.getOrDefault(n, List.of())) {
-                    if (n < upto[0] || e.number() <= upto[1]) told.add(new String[] {"S" + n + " E" + e.number(),
-                        e.name(), e.overview()});
-                }
-            }
-            ui.post(() -> {
-                if (!list.isAttachedToWindow()) return;
-                for (int[] at : last) {
-                    String label = "S" + at[0] + " E" + at[1];
-                    String[] e = told.stream().filter(x -> x[0].equals(label)).findFirst().orElse(null);
-                    LinearLayout r = ux.sheetRow(e == null || e[1].isEmpty() ? label : label + " · " + e[1],
-                        e == null || e[2].isEmpty() ? "No summary on TMDB" : e[2], null, v -> {});
-                    ((TextView) r.getChildAt(1)).setMaxLines(20);
-                    list.addView(r);
-                }
-            });
-            String text = null;
-            if (homeServer.isEmpty()) return;
-            if (told.isEmpty()) {
-                ui.post(() -> summary.setText("TMDB isn't answering: try again in a minute."));
-                return;
-            }
-            try {
-                Answer a = askHome("/recap", Film.recapBody(c, upto[0], upto[1], told, Settings.language(lang)),
-                    150000); // Opus: ~20-40 s the first time
-                if (a.code() == 200) text = new JSONObject(a.body()).getString("text");
-                else Log.w(TAG, "story so far: Claude answered " + a.code());
-            } catch (IOException | JSONException e) {
-                Log.w(TAG, "story so far: no Claude", e);
-            }
-            String shown = text != null ? text : "Claude isn't answering (the home server): the episodes below.";
-            ui.post(() -> summary.setText(shown));
-        });
-    }
-
     // The level shown; its pictures load as the layout pass after this calls updateWindow.
     void show(View top, String backdrop, List<ImageView> pics) {
         page.addView(top, -1, -1);
@@ -1506,7 +1326,7 @@ public class Main extends Activity {
         tabs.setPadding(p4, p4, p4, p4);
         tabs.setBackground(Theme.hero() ? ux.shape(Theme.PANEL * dp, 0xa00a0c12, Theme.edge())
             : ux.shape(pill, 0x14ffffff, Theme.edge()));
-        for (String name : kids ? List.of("Home", "Search") : List.of("Home", "Search", "Settings")) { // no Coming up (the owner's call, 2026-12-08)
+        for (String name : List.of("Home", "Search", "Settings")) { // no Coming up (the owner's call, 2026-12-08)
             TextView t = ux.tab(name, name.equals(here), v -> goTab(name, v));
             if (name.equals("Coming up")) t.setText(comingLabel(cub.comingOut()));
             LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-2, -2);
@@ -1525,10 +1345,6 @@ public class Main extends Activity {
             }
         };
         bar.addView(tabs, new FrameLayout.LayoutParams(-2, -2, Gravity.CENTER_HORIZONTAL));
-        if (kids) {
-            bar.addView(kidsScreen.pill(here), new FrameLayout.LayoutParams(-2, -2, Gravity.END | Gravity.CENTER_VERTICAL));
-            return bar;
-        }
         TextView bell = ux.tab("", false, null);
         bell.setOnClickListener(v -> bellSheet(bell));
         bell.setBackground(ux.glass(pill, 0x14ffffff, 0x26ffffff));
@@ -1543,10 +1359,12 @@ public class Main extends Activity {
         if (b == null) return;
         long seen = settings().getLong("bell_seen", 0);
         long fresh = cub.news().stream().filter(n -> n.t() > seen).count();
-        SpannableStringBuilder s = new SpannableStringBuilder("New");
+        SpannableStringBuilder s = new SpannableStringBuilder(Lang.t("New"));
         if (fresh > 0) {
-            s.append("  ").append(String.valueOf(fresh));
-            s.setSpan(new Ui.Tint(Home.GREEN, 0xff0a7d3e), 5, s.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+            s.append("  ");
+            int from = s.length();
+            s.append(String.valueOf(fresh));
+            s.setSpan(new Ui.Tint(Home.GREEN, 0xff0a7d3e), from, s.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
         }
         b.setText(s);
         b.setVisibility(cub.news().isEmpty() ? View.GONE : View.VISIBLE);
@@ -1558,8 +1376,8 @@ public class Main extends Activity {
     void bellSheet(TextView from) {
         long seen = settings().getLong("bell_seen", 0);
         long fresh = cub.news().stream().filter(n -> n.t() > seen).count();
-        LinearLayout list = ux.sheet("What's new", fresh == 0 ? "Nothing since you last looked" : fresh + " since you last "
-            + "looked", null);
+        LinearLayout list = ux.sheet("What's new", fresh == 0 ? "Nothing since you last looked"
+            : Lang.f("{n} since you last looked", "n", String.valueOf(fresh)), null);
         LocalDate today = LocalDate.now();
         ZoneId zone = ZoneId.systemDefault();
         boolean ruled = false;
@@ -1586,10 +1404,12 @@ public class Main extends Activity {
     }
 
     static CharSequence comingLabel(long out) {
-        SpannableStringBuilder coming = new SpannableStringBuilder("Coming up");
+        SpannableStringBuilder coming = new SpannableStringBuilder(Lang.t("Coming up"));
         if (out > 0) {
-            coming.append("  ").append(String.valueOf(out));
-            coming.setSpan(new Ui.Tint(Home.GREEN, 0xff0a7d3e), 11, coming.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+            coming.append("  ");
+            int from = coming.length();
+            coming.append(String.valueOf(out));
+            coming.setSpan(new Ui.Tint(Home.GREEN, 0xff0a7d3e), from, coming.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
         }
         return coming;
     }
@@ -1654,17 +1474,10 @@ public class Main extends Activity {
                 if ((up == null || up == f) && bar.requestFocus()) return true;
             }
         }
-        if (Voice.isKey(keyCode)) { // held: Search listens until it is let go (onKeyUp)
-            if (event.getRepeatCount() == 0 && kids) Toast.makeText(this, "No voice search in Kids mode", Toast.LENGTH_SHORT).show();
-            else if (event.getRepeatCount() == 0) voiceSearch.listen();
-            return true;
-        }
         if (keyCode == KeyEvent.KEYCODE_MENU) { // ≡ on the remote: the settings sheet, over whatever is shown
             // not held down, not over a sheet or the grade bar (Settings itself; the language picker's close
             // reloads the sources), not while a link comes (DDD would start over Settings and come back to it)
-            if (kids) {
-                if (event.getRepeatCount() == 0 && overlay == null && !asking) kidsScreen.grownUp(); // never Settings or a sheet
-            } else if (event.getRepeatCount() == 0 && overlay == null && !asking) {
+            if (event.getRepeatCount() == 0 && overlay == null && !asking) {
                 View on = page == null ? homeView().findFocus() : page.findFocus(); // ≡ on a Home poster: its own sheet
                 if (page == null && on != null && on.getTag() instanceof Home.Card c) quick(c, on);
                 else if (on != null && on.getTag() instanceof Cub.Played p) historyScreen.historySheet(p); // on a History row
@@ -1678,23 +1491,16 @@ public class Main extends Activity {
             return true;
         }
         if (keyCode == KeyEvent.KEYCODE_DPAD_LEFT && event.getRepeatCount() == 0 && page != null && overlay == null
-            && !kids && hero.leftEdge(page.findFocus())) { // Left at a page's left edge: the side menu (every preset)
+            && hero.leftEdge(page.findFocus())) { // Left at a page's left edge: the side menu (every preset)
             hero.openMenu();
             return true;
         }
-        if (keyCode == KeyEvent.KEYCODE_BACK && page == null && Theme.hero() && !kids) {
+        if (keyCode == KeyEvent.KEYCODE_BACK && page == null && Theme.hero()) {
             hero.exitSheet();
             return true;
         }
         if (keyCode != KeyEvent.KEYCODE_BACK || page == null) return super.onKeyDown(keyCode, event);
         back();
-        return true;
-    }
-
-    @Override
-    public boolean onKeyUp(int keyCode, KeyEvent event) {
-        if (!Voice.isKey(keyCode)) return super.onKeyUp(keyCode, event);
-        recording = false; // the recorder thread stops and hands over what was said
         return true;
     }
 

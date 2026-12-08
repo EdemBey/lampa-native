@@ -132,7 +132,7 @@ final class Rezka implements Online.Provider {
             RezkaSite.Login r = RezkaSite.login(a.body());
             if (a.code() >= 300 || !r.ok()) {
                 Log.w(Main.TAG, "rezka: sign-in refused: " + (r.message().isEmpty() ? "HTTP " + a.code() : r.message()));
-                return r.message().isEmpty() ? "HDrezka didn't accept it" : r.message();
+                return r.message().isEmpty() ? Lang.t("HDrezka didn't accept it") : r.message();
             }
             jar = RezkaSite.mergeCookies(jar, a.cookies());
             try {
@@ -142,14 +142,14 @@ final class Rezka implements Online.Provider {
             }
             if (jar.isEmpty()) {
                 jar = null;
-                return "HDrezka sent no session";
+                return Lang.t("HDrezka sent no session");
             }
             prefs.edit().putString("rezka_cookies", jar).apply();
             Log.i(Main.TAG, "rezka: signed in");
             return null;
         } catch (IOException e) {
             Log.w(Main.TAG, "rezka: sign-in failed: " + e.getClass().getSimpleName());
-            return "HDrezka doesn't answer";
+            return Lang.t("HDrezka doesn't answer");
         }
     }
 
@@ -169,7 +169,7 @@ final class Rezka implements Online.Provider {
     // Why the last find() or link() came back empty (the site's own words or ours), null when it isn't known.
     @Override
     public String problem() {
-        return problem;
+        return problem == null ? null : Lang.t(problem); // set in English, shown in the interface language
     }
 
     @Override

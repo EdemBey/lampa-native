@@ -42,14 +42,15 @@ final class Meter {
 
     // The overlay's first line, in MB.
     static String memory(int pssKb, int javaKb, int nativeKb, int graphicsKb) {
-        return "PSS " + total(pssKb, graphicsKb) + " MB · Java " + javaKb / 1024 + " · Native " + nativeKb / 1024
-            + " · GPU " + graphicsKb / 1024 + " (5 min)";
+        return Lang.f("PSS {total} MB · Java {java} · Native {native} · GPU {gpu} (5 min)", "total", String.valueOf(total(pssKb, graphicsKb)),
+            "java", String.valueOf(javaKb / 1024), "native", String.valueOf(nativeKb / 1024), "gpu", String.valueOf(graphicsKb / 1024));
     }
 
     // The second line: CPU, then frames per second over the time that passed and the slowest one (GPU only).
     static String work(int cpu, int frames, long slowestNs, long ms, boolean gpu) {
-        return "CPU " + cpu + " % · " + (gpu ? String.format(Locale.ROOT, "%.1f", frames * 1000.0 / Math.max(ms, 1))
-            + " frames/s, slowest " + slowestNs / 1_000_000 + " ms" : "software drawing: no frame times");
+        return "CPU " + cpu + " % · " + (gpu ? Lang.f("{fps} frames/s, slowest {ms} ms", "fps",
+            String.format(Locale.ROOT, "%.1f", frames * 1000.0 / Math.max(ms, 1)), "ms", String.valueOf(slowestNs / 1_000_000))
+            : Lang.t("software drawing: no frame times"));
     }
 
     // A graph's samples: the newest at the end, keep at most.

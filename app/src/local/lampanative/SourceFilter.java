@@ -113,12 +113,12 @@ final class SourceFilter {
 
     // The plugin's Utils.formatAge: "5m ago", "3d ago"; "n/a" with no date.
     static String age(long date, long now) {
-        if (date <= 0) return "n/a";
+        if (date <= 0) return Lang.t("n/a");
         long diff = (now - date) / 1000, m = diff / 60, h = m / 60;
-        if (diff < 60) return diff + "s ago";
-        if (m < 60) return m + "m ago";
-        if (h < 24) return h + "h ago";
-        return h / 24 + "d ago";
+        if (diff < 60) return Lang.f("{value}s ago", "value", String.valueOf(diff));
+        if (m < 60) return Lang.f("{value}m ago", "value", String.valueOf(m));
+        if (h < 24) return Lang.f("{value}h ago", "value", String.valueOf(h));
+        return Lang.f("{value}d ago", "value", String.valueOf(h / 24));
     }
 
     static Map<String, String> defaults() {

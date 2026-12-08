@@ -31,8 +31,7 @@ class LangTest {
         assert in("ru", () -> Lang.t("Rating: ")).equals("Рейтинг: ");
     }
 
-    void testWhatTheReferenceDoesNotHaveStaysEnglish() {
-        assert in("ru", () -> Lang.t("Claude is writing it…")).equals("Claude is writing it…");
+    void testNamesStayAsTheyAre() {
         assert in("ru", () -> Lang.t("Blade Runner 2049")).equals("Blade Runner 2049");
         assert in("ru", () -> Lang.t("")).isEmpty() && in("ru", () -> Lang.t(null)) == null;
         assert in("ru", () -> Lang.t("▶  ")).equals("▶  ");

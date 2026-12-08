@@ -14,32 +14,17 @@ class PersonTest {
             : p;
     }
 
-    void testUrl() {
-        assert Person.url(517).equals(Home.worker + "/person/517?v=2") : Person.url(517);
-    }
-
-    // Every genre on Search makes a slug the worker has (GENRE_PAGES')
-    void testGenreSlugs() {
-        for (String g : Search.GENRES) {
-            assert Person.Filters.START.url(g, 1).matches(".*/discover/[a-z]+(-[a-z]+)?\\?type=.*") : g;
-        }
-    }
-
-    // A genre with filters: the worker's URL and the line saying what the page shows.
+    // A genre with filters: the line saying what the page shows.
     void testFilters() throws Exception {
         Person.Filters f = new Person.Filters(false, "2010", "", "70", "best");
-        assert f.url("Science fiction", 2).endsWith("/discover/science-fiction?type=movie&years=2010&country=&score=70"
-            + "&sort=best&page=2") : f.url("Science fiction", 2);
         assert f.line(true).equals("Films from the 2010s scored 70 and up, best first, without what you watched") : f.line(true);
         assert new Person.Filters(true, "older", "GB", "", "new").line(false)
             .equals("Series made in United Kingdom before 1980, newest first");
         assert Person.Filters.START.line(false).equals("Films, best first");
         assert Person.Filters.label(Person.Filters.YEARS, "1990").equals("1990s");
-        Person.Found found = Person.Found.parse("{\"cards\":[[1,\"movie\",\"Prisoners\",\"2013\",\"/p.jpg\",81,\"\"]],\"pages\":9}");
-        assert found.pages() == 9 && found.cards().get(0).name().equals("Prisoners") : found;
     }
 
-    // Workerless Discover (Side menu Movies/Series/Cartoons/Catalog): direct TMDB discover URL and response parsing.
+    // Discover (Side menu Movies/Series/Cartoons/Catalog): direct TMDB discover URL and response parsing.
     void testWorkerlessDiscover() throws Exception {
         String u = new Person.Filters(false, "2020", "US", "70", "popular").tmdbUrl("Science fiction", 2);
         assert u.startsWith(Workerless.API + "discover/movie?") && u.contains("with_genres=878")

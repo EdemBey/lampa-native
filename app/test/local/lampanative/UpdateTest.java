@@ -5,7 +5,7 @@ import java.util.Set;
 class UpdateTest {
     static final String SHA = "e7fc4de3376763de8e9063822001b93d4e608792a38da7af2d7e3b832fa319de";
     static final String URL = "https://github.com/fedossayenko/lampa-native/releases/download/v0.2.1/lampa-native-v0.2.1.apk";
-    static final String BODY = "The first.\n\n## Upgrading\n- **Worker first:** run `./setup.sh` again.\n\n## New\n"
+    static final String BODY = "The first.\n\n## New\n"
         + "- **Home:** Netflix's own Top 10.\n- **For you explains its picks:** focus a card.\n"
         + "- **Search themes** (\"Tonight\") with grades.\n- **Where to watch** on the film page. More text.\n"
         + "- **Play log and \"Your 2026\"**: what you played.\n\n## Fixed\n- A crash.\n";
@@ -54,13 +54,11 @@ class UpdateTest {
     void testParse() {
         Update.Release r = Update.parse(api("v0.2.1", BODY, "lampa-native-v0.2.1.apk", "sha256:" + SHA, URL));
         assert r != null && r.tag().equals("v0.2.1") && r.size() == 168475 && r.url().equals(URL) && r.sha256().equals(SHA) : r;
-        assert r.setup() && r.notes().startsWith("Home, For you") : r;
+        assert r.notes().startsWith("Home, For you") : r;
         Update.Release back = Update.Release.of(r.json());
         assert r.equals(back) : "kept as read: " + back;
         assert r.json().length() < 500 : "kept small: the settings file stays in memory";
         assert Update.Release.of("") == null && Update.Release.of("{}") == null;
-        String late = Update.notes(BODY) + "\n" + "x".repeat(20000) + "\nrun ./setup.sh";
-        assert Update.parse(api("v0.2.1", late, "lampa-native-v0.2.1.apk", "sha256:" + SHA, URL)).setup() : "however far down";
     }
 
     // DDD Player Plus's release (v1.12.1: app-release.apk, 50 MB, over our own APK's limit); no digest: none
@@ -142,9 +140,8 @@ class UpdateTest {
         Update.Release bare = Update.parse(api("v0.2.1", null, "lampa-native-v0.2.1.apk", "sha256:" + SHA, URL));
         assert Update.detail(bare).length == 1 && Update.detail(bare)[0].equals(d[1]);
         assert Update.size(5_700_000).equals("5.4 MB") : Update.size(5_700_000);
-        assert Update.warn(r, false).startsWith("Your worker first") && Update.warn(r, false).contains("./setup.sh");
         assert Update.warn(bare, true).equals("The first time, Fire TV asks to let LampaX install apps.");
-        assert Update.warn(r, true).split("\n").length == 2 && Update.warn(bare, false).isEmpty();
+        assert Update.warn(r, true).equals(Update.warn(bare, true)) && Update.warn(bare, false).isEmpty();
     }
 
     // PackageInstaller's STATUS_FAILURE (1), BLOCKED 2, ABORTED 3, INVALID 4, CONFLICT 5, STORAGE 6, INCOMPATIBLE 7.

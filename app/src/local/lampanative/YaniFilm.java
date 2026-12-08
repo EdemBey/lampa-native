@@ -208,7 +208,7 @@ final class YaniFilm extends Main.Part {
             }
             return new Part(shiki, kp, title, orig, year, desc, kitsu);
         }, p -> {
-            if (m.kids || Online.of(0, 0, true).isEmpty()) {
+            if (Online.of(0, 0, true).isEmpty()) {
                 kodik(f, c, y, e);
                 return;
             }

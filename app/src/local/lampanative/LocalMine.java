@@ -18,9 +18,9 @@ import org.json.JSONException;
 import org.json.JSONObject;
 
 /**
- * Your own data kept on the device, for a stick with no worker: the worker's /timeline, /mine, /mine/history,
- * /mine/unwatch and /mine/<list>/<movie|tv>/<id> answered with the same requests and JSON (cloudflare-worker.js:
- * timeline, mine, historyPage, unwatch, bookmark), as far as the pages read it. What the worker takes from CUB
+ * Your own data kept on the device: /timeline, /mine, /mine/history, /mine/unwatch and
+ * /mine/<list>/<movie|tv>/<id> answered as Lampa's CUB-backed history and lists (the reference worker's
+ * timeline, mine, historyPage, unwatch, bookmark), as far as the pages read it. What CUB alone holds
  * (grades, follows, Coming up, For you, What's new) stays empty in its shape. No android.* here: tested on the Mac
  * (LocalMineTest); LocalStore keeps it in the app's private storage.
  */
@@ -539,7 +539,7 @@ final class LocalMine {
     }
 
 
-    // ---- Signed in to CUB with no worker: the worker's reads and writes of CUB (cloudflare-worker.js: mine, historyPage,
+    // ---- Signed in to CUB: the reads and writes of CUB (the reference worker's mine, historyPage,
     // bookmark), done from the device. CUB's dump {bookmarks: [{id, type, card_id, card_type: movie|tv, time (ms), data:
     // Lampa's card as JSON text, ...}]} gives the history, My list and Finish later; the points stay the device's own.
 

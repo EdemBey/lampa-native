@@ -123,7 +123,7 @@ final class OnlineList {
         List<String> parts = new ArrayList<>();
         if (voice != null && !voice.isEmpty()) parts.add(voice);
         if (quality != null && !quality.isEmpty()) parts.add(quality);
-        return parts.isEmpty() ? "All" : String.join(", ", parts);
+        return parts.isEmpty() ? Lang.t("All") : String.join(", ", parts);
     }
 
     // The balancer a page opens with: the last one chosen (the plugin keeps one for all titles, online_mod_balanser, and

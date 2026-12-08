@@ -150,7 +150,7 @@ final class NarutoBased implements Online.Provider {
 
     @Override
     public String problem() {
-        return problem;
+        return problem == null ? null : Lang.t(problem); // set in English, shown in the interface language
     }
 
     @Override

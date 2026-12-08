@@ -35,15 +35,13 @@ Measured on the stick (the same 39 remote presses; details in [docs/measurements
 - **Home** like Lampa's: Continue browsing, My list, For you, New in 4K, Netflix's Top 10 for your country, what's
   popular on the streaming services, TMDB's rows; Search, Coming up and Settings at the top.
 - **Film and series pages**: TMDB, IMDb, Kinopoisk, Rotten Tomatoes, Metacritic and Letterboxd scores, cast,
-  trailer, seasons and episodes with watch marks, every episode's IMDb rating on one grid, More like this.
+  trailer, seasons and episodes with watch marks, More like this.
 - **Sources**: releases from Torrentio, filtered by audio language: through TorBox with your key, or with no key as
   a torrent DDD streams itself; and online sources
   (Alloha, Kodik, HDrezka, Collaps, Filmix, FanCDN, FanSerials and more, picked per title like Lampa's balancers). ▶ Play picks the biggest
   cached release in your languages.
 - **Plays in DDD player** with the resume point, kept in sync with Lampa through a CUB account (history, My list,
-  marks, grades).
-- **Voice search** with the remote's mic button, and themed picks from your grades and history.
-- **Kids mode**: a simple Home of family titles with a daily time limit, left only with a PIN.
+  marks).
 - **Settings**: GPU or software drawing, a memory and CPU overlay, a speed test, audio languages, and an Update row
   when GitHub has a newer release.
 
@@ -54,8 +52,7 @@ TV: LampaX ──https──▶ TMDB, CUB, TorBox, Torrentio, the online sources
         └── intent ──▶ DDD player ──▶ the stream
 ```
 
-The app asks every service itself; nothing has to be deployed. It can still talk to a Cloudflare worker if one is
-set, but the worker's code is not in this repository: it lives in the original project, [fedossayenko/lampa-native](https://github.com/fedossayenko/lampa-native).
+The app asks every service itself; nothing has to be deployed.
 
 ## Getting started
 
@@ -75,9 +72,6 @@ login does.
 
 <img src="docs/tmdb.svg" height="14" alt="TMDB"> This application uses TMDB and the TMDB APIs but is not
 endorsed, certified, or otherwise approved by TMDB.
-
-Episode ratings: Information courtesy of IMDb (https://www.imdb.com). Used with permission. IMDb's datasets are for
-personal, non-commercial use.
 
 ## License
 

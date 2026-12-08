@@ -56,10 +56,10 @@ final class SignIn extends Main.Part {
             until = System.currentTimeMillis() + got.expires() * 1000L;
             site.setText(got.site());
             code.setText(got.user());
-            status.setText("and enter this code. Waiting for it…");
+            status.setText(Lang.t("and enter this code. Waiting for it…"));
             later(got.interval());
         }, () -> {
-            status.setText("CUB doesn't answer. Trying again…");
+            status.setText(Lang.t("CUB doesn't answer. Trying again…"));
             m.ui.postDelayed(this::newCode, 10000);
         });
     }
@@ -129,7 +129,7 @@ final class SignIn extends Main.Part {
         } catch (IOException e) {
             Log.w(Main.TAG, "CUB account not saved", e);
             // a toast: with profiles to pick from the status line is gone from the list (pick() cleared it)
-            Toast.makeText(m, "Couldn't save the sign-in: " + e.getMessage(), Toast.LENGTH_LONG).show();
+            Toast.makeText(m, Lang.t("Couldn't save the sign-in: ") + e.getMessage(), Toast.LENGTH_LONG).show();
             return;
         }
         if (m.pageTop == level) m.back(); // the level below, or Home when it was opened over Home

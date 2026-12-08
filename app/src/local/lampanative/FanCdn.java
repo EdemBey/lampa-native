@@ -171,7 +171,7 @@ final class FanCdn implements Online.Provider {
             FanCdnRows.keepCookies(values, a.cookies());
             sid = values.get("PHPSESSID");
             String cookie = FanCdnRows.cookieText(values, false);
-            if (cookie.isEmpty()) return "The site gave no cookie";
+            if (cookie.isEmpty()) return Lang.t("The site gave no cookie");
             if (p != null) p.put("fancdn_cookie", cookie);
             values.remove("PHPSESSID");
             Page b = page(null, "PHPSESSID=" + (sid == null || sid.isEmpty() ? hex() : sid) + "; " + cookie);
@@ -181,7 +181,7 @@ final class FanCdn implements Online.Provider {
             String plain = FanCdnRows.cookieText(values, true);
             if (!plain.isEmpty() && p != null) p.put("fancdn_cookie", plain);
         } catch (IOException e) { // the second request failing is still a success, as in the plugin
-            return values.isEmpty() ? "FanCDN doesn't answer" : null;
+            return values.isEmpty() ? Lang.t("FanCDN doesn't answer") : null;
         }
         return null;
     }
@@ -203,7 +203,7 @@ final class FanCdn implements Online.Provider {
 
     @Override
     public String problem() {
-        return problem;
+        return problem == null ? null : Lang.t(problem); // set in English, shown in the interface language
     }
 
     @Override

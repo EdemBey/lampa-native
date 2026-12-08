@@ -249,12 +249,8 @@ final class Episodes extends Main.Part {
         zero = 0;
         FilmPage.remarkView(header);
         right.scrollTo(0, 0);
-        // names, runtimes, stills: "Episode 5" rows until then (or for good, offline). No worker: TMDB's own season.
-        m.load(level, "season " + c.id() + "/" + s.number(), () -> {
-            if (Home.worker.isEmpty()) return tmdbSeason(s.number());
-            return new Film.SeasonDetail("", "", 0,
-                Film.season(new String(read(Film.seasonUrl(c, s.number())), StandardCharsets.UTF_8)));
-        }, got -> {
+        // names, runtimes, stills: "Episode 5" rows until then (or for good, offline). TMDB's own season.
+        m.load(level, "season " + c.id() + "/" + s.number(), () -> tmdbSeason(s.number()), got -> {
             if (shown != s) return;
             // a season TMDB numbers on (One Piece S2 = 62..): counted from 1, TMDB's number kept to show beside it
             Film.SeasonDetail one = Film.fromOne(got);
@@ -270,7 +266,7 @@ final class Episodes extends Main.Part {
                 if (shown == s) FilmPage.remarkView(episodes);
             }, () -> { });
         }
-        if (show != null && show.anime() && !m.kids) zeroOf(s);
+        if (show != null && show.anime()) zeroOf(s);
         PrimitiveIterator.OfInt e = IntStream.rangeClosed(1, s.episodes()).iterator();
         next = () -> e.hasNext() ? episodeRow(s, e.nextInt()) : null;
         m.ux.addRows(episodes, next, 10);
@@ -359,7 +355,7 @@ final class Episodes extends Main.Part {
         } catch (Status e) {
             if (e.code != 404 || n == 1) throw e;
         }
-        if (got != null && n != 1) return got; // counted from 1 where it lands (show), the worker's season too
+        if (got != null && n != 1) return got; // counted from 1 where it lands (show)
         Film.SeasonDetail one = got != null ? got
             : Film.parseTmdbSeason(new String(read(Film.tmdbSeasonUrl(c, 1, null)), StandardCharsets.UTF_8));
         Film.SeasonDetail part = one.episodes().size() > f.episodes().get(0).episodes() ? Film.lampaPart(one, n) : null;
@@ -368,7 +364,7 @@ final class Episodes extends Main.Part {
         return got;
     }
 
-    // The season's TMDB numbering from the card's Absolute runs, once loaded (the worker's season comes counted from 1); null: none.
+    // The season's TMDB numbering from the card's Absolute runs, once loaded ; null: none.
     private Integer runOn(int season) {
         return runOn(c, f, season);
     }
@@ -395,7 +391,7 @@ final class Episodes extends Main.Part {
         r.setOnClickListener(v -> {
             Kodik.openOn(null);
             Alloha.openOn(null);
-            if (m.kids || Online.all().isEmpty()) {
+            if (Online.all().isEmpty()) {
                 m.sourcesScreen.showSources(f, c, s.number(), episode, null, false);
                 return;
             }

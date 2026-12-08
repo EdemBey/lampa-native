@@ -44,7 +44,8 @@ final class KpKeyLoader extends Main.Part implements Kodik.Keys {
         Kodik.install(new KpKeyLoader(m, KODIK));
         KpRetry.parts = new KpKeyLoader(m, KP_RETRY)::await;
         Workerless.install(new KpKeyLoader(m, TMDB));
-        m.async(Workerless::key); // warm: a URL built on the UI thread (a person's page) reads the key from the preferences
+        // Posted: this runs in Main's constructor, before its context is attached (settings() threw on a slow box)
+        new android.os.Handler(Looper.getMainLooper()).post(() -> m.async(Workerless::key)); // warm: a URL built on the UI thread (a person's page) reads the key from the preferences
     }
 
     KpKeyLoader(Main m, Spec spec) {

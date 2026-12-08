@@ -83,8 +83,8 @@ final class Similar {
     static String info(String title, String original, int seasons, int episodes) {
         List<String> parts = new ArrayList<>();
         if (!original.isEmpty() && !original.equals(title)) parts.add(original);
-        if (seasons > 0) parts.add("Seasons: " + seasons);
-        if (episodes > 0) parts.add("Episodes: " + episodes);
+        if (seasons > 0) parts.add(Lang.t("Seasons: ") + seasons);
+        if (episodes > 0) parts.add(Lang.t("Episodes: ") + episodes);
         return parts.isEmpty() ? "" : String.join(" / ", parts);
     }
 

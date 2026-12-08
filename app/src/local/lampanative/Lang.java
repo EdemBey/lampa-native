@@ -9,7 +9,8 @@ import java.util.Map;
  * Interface language (services/settings.js, interaction/lang.js) and applied by starting the app again. The app's texts
  * are written in English; in Russian each is shown as the reference's own ru string for it: Lampa's src/lang/ru.js and
  * the plugins' Lang.add / {ru, en} strings (online_mod.js ~21171, torbox-lampa-plugin.js ~4396, snow.js, garland.js).
- * Each row below names the key it comes from. A text the reference has no string for stays English.
+ * Each row below names the key it comes from. A text the reference has no string for gets the app's own Russian,
+ * marked // app (the owner, 2026-12-08: every button and description in Russian).
  */
 final class Lang {
     // meta.js languages, in its order; only the two whose strings the app carries (the plugins' rows are ru and en)
@@ -459,6 +460,453 @@ final class Lang {
         "YummyAnime: failed to load data", "YummyAnime: не удалось получить данные", // yummyani
         "not found on Kodik", "нет в Kodik", // yummyani
         "not found on TMDB", "не найдено в TMDB", // yummyani
+        // Every other on-screen text (the owner, 2026-12-08): the reference's string where it has one, else the app's own Russian (// app)
+        "Drawing", "Отрисовка", // app
+        "Appearance", "Внешний вид", // app
+        "Stats overlay", "Статистика на экране", // app
+        "Play picks", "Что запускать", // app
+        "Audio languages", "Языки аудио", // app
+        "Sources", "Источники", // app
+        "Alloha token", "Токен Alloha", // app
+        "Turbo domain", "Домен Turbo", // app
+        "Turbo id", "ID Turbo", // app
+        "TorBox key", "Ключ TorBox", // app
+        "Torrent parsers", "Торрент-парсеры", // app
+        "CUB account", "Аккаунт CUB", // app
+        "Speed test", "Тест скорости", // app
+        "About", "О приложении", // lampa title_about
+        "Kids mode", "Детский режим", // app
+        "Signed in", "Вход выполнен", // app
+        "Not signed in", "Вход не выполнен", // app
+        "Set", "Задан", // app
+        "Not set", "Не задан", // app
+        "Main", "Основной", // app
+        "Main profile", "Основной профиль", // app
+        "Software", "Программная", // app
+        "Not run yet", "Ещё не запускался", // app
+        "Not reachable", "Недоступно", // app
+        "Best cached", "Лучший кешированный", // app
+        "Ask each time", "Спрашивать каждый раз", // app
+        "{plan} · {n} torrents", "{plan} · торрентов: {n}", // app
+        "{code} · {n} releases", "{code} · раздач: {n}", // app
+        "{n} Mbps", "{n} Мбит/с", // lampa torrent_item_mb
+        "Signing in…", "Входим…", // app
+        "Signed in to HDrezka", "Вход в HDrezka выполнен", // app
+        "Cookie for FanSerials filled", "Куки для FanSerials заполнены", // app
+        "TorBox key forgotten", "Ключ TorBox удалён", // app
+        "TorBox key saved", "Ключ TorBox сохранён", // app
+        "Signed in to Filmix", "Вход в Filmix выполнен", // app
+        "Asking CUB…", "Спрашиваем CUB…", // app
+        "Couldn't save it: ", "Не удалось сохранить: ", // app
+        "CUB doesn't answer. Try again later.", "CUB не отвечает. Попробуйте позже.", // app
+        "OK adds or removes one.", "OK добавляет или убирает язык.", // app
+        "Lampa uses the main one unless switched there", "Lampa использует основной, пока его не сменят там", // app
+        "History leaves Home; CUB keeps it, and Lampa stays signed in", "История уходит с главной; CUB хранит её, а Lampa остаётся в аккаунте", // app
+        "GPU (default): smoothest scrolling, ~10% of a core on the UI thread. Software: about a third of the memory, but ~90% of a core while scrolling. OK switches and restarts the app.", "GPU (по умолчанию): самая плавная прокрутка, ~10% ядра в потоке интерфейса. Программная: примерно треть памяти, но ~90% ядра при прокрутке. OK переключает и перезапускает приложение.", // app
+        "Full: shadows, every 1 dp edge, and the billboard over Home's rows. Medium: the same without the billboard and its backdrop: the rows start under the head bar. Light: flat cards, no edges, no gradients or shadows: the lighter one to scroll. OK picks, and the app starts again with it (as Drawing does).", "Полное: тени, все границы в 1 dp и билборд над рядами главной. Среднее: то же без билборда и его фона: ряды начинаются под верхней панелью. Лёгкое: плоские карточки, без границ, градиентов и теней: прокручивается легче всего. OK выбирает, и приложение запускается заново (как при смене отрисовки).", // app
+        "The HDrezka account its sources play with: the site asks for one. OK signs out.", "Аккаунт HDrezka, с которым играют его источники: сайт требует вход. OK выходит из аккаунта.", // app
+        "The HDrezka account its sources play with: the site asks for one. OK asks for the login and password.", "Аккаунт HDrezka, с которым играют его источники: сайт требует вход. OK спрашивает логин и пароль.", // app
+        "The site's login and password are asked and sent once, not stored.", "Логин и пароль сайта спрашиваются и отправляются один раз, не сохраняются.", // app
+        "The Filmix account its sources play with; without one they play at 480p. The token is sent without encryption: the service only speaks plain http. OK adds a device by a code, or a token, or signs out.", "Аккаунт Filmix, с которым играют его источники; без него они играют в 480p. Токен отправляется без шифрования: сервис работает только по http. OK добавляет устройство по коду или токену, либо выходит из аккаунта.", // app
+        "Your own Alloha API token: Alloha is searched with it in Alloha's own API instead of the players list. It shows in the player's links. OK enters it; empty forgets it.", "Ваш собственный API-токен Alloha: Alloha ищется с ним в собственном API Alloha, а не в списке плееров. Он виден в ссылках плеера. OK вводит его; пустой — забыть.", // app
+        "Your own obrut subdomain, for example 148624aa. With Turbo id set, Turbo opens titles on your own link by their Kinopoisk or IMDb id. OK enters it; empty forgets it.", "Ваш собственный поддомен obrut, например 148624aa. Если задан ID Turbo, Turbo открывает названия по вашей ссылке, по их id Кинопоиска или IMDb. OK вводит его; пустой — забыть.", // app
+        "Your own obrut id as it stands in your link (.../embed/<id>/content/...). OK enters it; empty forgets it.", "Ваш собственный id obrut, как он стоит в вашей ссылке (.../embed/<id>/content/...). OK вводит его; пустой — забыть.", // app
+        "Memory, CPU and frames in the top right corner.", "Память, процессор и кадры в правом верхнем углу.", // app
+        "OK downloads from Cloudflare for 8 seconds over 4 connections: the speed this TV gets from the internet, the line and the Wi-Fi together.", "OK качает с Cloudflare 8 секунд в 4 соединения: скорость, которую этот телевизор получает из интернета, линия и Wi-Fi вместе.", // app
+        "Lampa's account: your history on Home and in Lampa, My list, marks and grades. OK signs in with a code.", "Аккаунт Lampa: ваша история на главной и в Lampa, Мой список, отметки и оценки. OK выполняет вход по коду.", // app
+        "Lampa's account: your history on Home and in Lampa, My list, marks and grades. OK signs out.", "Аккаунт Lampa: ваша история на главной и в Lampa, Мой список, отметки и оценки. OK выходит из аккаунта.", // app
+        "Whose history, marks and grades: CUB keeps them per profile, as Lampa. OK picks another.", "Чья история, отметки и оценки: CUB хранит их по профилям, как и Lampa. OK выбирает другой.", // app
+        "The TorBox account: its plan and the torrents in it.", "Аккаунт TorBox: его тариф и торренты в нём.", // app
+        "Your own TorBox API key: torrents play straight from Torrentio and TorBox. Without it DDD gets the torrent's magnet. OK enters it; empty forgets it.", "Ваш собственный API-ключ TorBox: торренты играют напрямую из Torrentio и TorBox. Без ключа DDD получает magnet торрента. OK вводит ключ; пустой — забыть.", // app
+        "With your TorBox key: also search the public Jackett parsers MaxVol and Jacred, as the TorBox plugin does (more releases, with dates and voices, but also other titles of the same Russian name). Off: Torrentio only.", "С вашим ключом TorBox: искать ещё и в публичных парсерах Jackett MaxVol и Jacred, как делает плагин TorBox (больше раздач, с датами и озвучками, но и другие фильмы с тем же русским названием). Выкл.: только Torrentio.", // app
+        "LampaX is unofficial: not made by or affiliated with Lampa or CUB. This application uses TMDB and the TMDB APIs but is not endorsed, certified, or otherwise approved by TMDB. Where to watch: JustWatch.", "LampaX — неофициальное приложение: оно не создано Lampa или CUB и не связано с ними. Это приложение использует TMDB и API TMDB, но не одобрено, не сертифицировано и не поддерживается TMDB. Где смотреть: JustWatch.", // app
+        "Made by hand: it isn't updated from here (README, Updating)", "Сборка сделана вручную: отсюда она не обновляется (README, Updating)", // app
+        "Best cached: a film's ▶ Play starts the biggest release TorBox has cached in your audio languages. Ask each time: the sources list.", "Лучший кешированный: ▶ Смотреть у фильма запускает самую большую раздачу, которую TorBox держит в кеше, на ваших языках аудио. Спрашивать каждый раз: список источников.", // app
+        "The player set as default in Choose player. OK forgets it: Choose player asks each time again.", "Плеер, заданный по умолчанию в «Выборе плеера». OK забывает его: «Выбор плеера» снова спрашивает каждый раз.", // app
+        "Sources in these languages first. OK picks them.", "Сначала источники на этих языках. OK выбирает их.", // app
+        "Home's rows of what this country watches this week: Netflix's Top 10 series and films, and what is popular on Disney+, HBO Max, Prime Video, Apple TV and SkyShowtime there; a film page's where to watch it there. OK picks.", "Ряды главной о том, что смотрят в этой стране на этой неделе: Топ-10 сериалов и фильмов Netflix и популярное на Disney+, HBO Max, Prime Video, Apple TV и SkyShowtime; на странице фильма — где смотреть его там. OK выбирает.", // app
+        "Home shows what it watches this week, a film page where to watch it. OK picks.", "Главная показывает, что там смотрят на этой неделе, страница фильма — где это смотреть. OK выбирает.", // app
+        "Falling snow, snow settling on the posters and shaken off by the focus. OK opens its settings.", "Падающий снег, оседающий на постерах и стряхиваемый фокусом. OK открывает его настройки.", // app
+        "A garland along the top of the screen. OK opens its settings.", "Гирлянда вдоль верха экрана. OK открывает её настройки.", // app
+        "How many flakes fall", "Сколько снежинок падает", // app
+        "Choose the flake style.", "Выбор вида снежинок.", // snow flake_desc
+        "Applies to all styles.", "Применяется ко всем видам.", // snow size_desc
+        "Speed of falling flakes.", "Скорость движения падающих снежинок.", // snow fall_speed_desc
+        "Settling resets while scrolling.", "При прокрутке оседание сбрасывается.", // snow settle_desc
+        "How fast settled \"snow dots\" accumulate (works only when settling is enabled).", "Скорость накопления \"снежных точек\" (работает только если оседание включено).", // snow settle_speed_desc
+        "Your build was made by hand (another signature), so it can't be updated from here. See README, Updating.", "Ваша сборка сделана вручную (другая подпись), поэтому отсюда её обновить нельзя. См. README, Updating.", // app
+        "Let LampaX install apps (Fire TV: Settings > My Fire TV > Developer options > Install unknown apps), then press OK on Update again.", "Разрешите LampaX устанавливать приложения (Fire TV: Настройки > Мой Fire TV > Параметры разработчика > Установка неизвестных приложений), затем снова нажмите OK на «Обновить».", // app
+        "and more", "и ещё", // app
+        "{v} is out", "Вышла версия {v}", // app
+        "You have {v}.", "У вас {v}.", // app
+        "{size} from GitHub. OK downloads it and Fire TV asks to install. Your settings and history stay.", "{size} с GitHub. OK скачивает, и Fire TV предложит установить. Настройки и история сохранятся.", // app
+        "New: {notes}", "Новое: {notes}", // app
+        "The first time, Fire TV asks to let LampaX install apps.", "В первый раз Fire TV спросит, разрешить ли LampaX устанавливать приложения.", // app
+        "{n} KB", "{n} КБ", // lampa size_kb
+        "{n} MB", "{n} МБ", // lampa size_mb
+        "MB", "МБ", // lampa size_mb
+        "GB", "ГБ", // lampa size_gb
+        "That isn't LampaX, so it wasn't installed.", "Это не LampaX, поэтому не установлено.", // app
+        "Couldn't tell who signed the download, so it wasn't installed.", "Не удалось определить, кто подписал загрузку, поэтому не установлено.", // app
+        "That isn't newer than what you have.", "Это не новее установленной версии.", // app
+        "Fire TV blocked the update", "Fire TV заблокировал обновление", // app
+        "Not enough free space for the update.", "Недостаточно места для обновления.", // app
+        "Couldn't install the update.", "Не удалось установить обновление.", // app
+        "Couldn't install the update: {m}", "Не удалось установить обновление: {m}", // app
+        "Downloading…", "Загрузка…", // lampa loading
+        "Couldn't install the update. Try again later.", "Не удалось установить обновление. Попробуйте позже.", // app
+        "No DDD Player Plus release to download.", "Нет релиза DDD Player Plus для загрузки.", // app
+        "Couldn't download DDD Player Plus. Try again later.", "Не удалось скачать DDD Player Plus. Попробуйте позже.", // app
+        "Already downloading.", "Уже загружается.", // app
+        "The download doesn't match GitHub's checksum, so it wasn't installed.", "Загрузка не совпадает с контрольной суммой GitHub, поэтому не установлена.", // app
+        "Couldn't read the download, so it wasn't installed.", "Не удалось прочитать загрузку, поэтому не установлено.", // app
+        "That isn't DDD Player Plus, so it wasn't installed.", "Это не DDD Player Plus, поэтому не установлено.", // app
+        "Couldn't download the update. Try again later.", "Не удалось скачать обновление. Попробуйте позже.", // app
+        "This TV can't ask to install the update. Use adb (README, Updating).", "Этот телевизор не может предложить установить обновление. Используйте adb (README, Updating).", // app
+        "DDD Player Plus is installed.", "DDD Player Plus установлен.", // app
+        "LampaX is updated. Open it again.", "LampaX обновлён. Откройте его снова.", // app
+        "Sign in to CUB", "Вход в CUB", // app
+        "On your phone, open", "На телефоне откройте", // app
+        "Getting a code…", "Получаем код…", // app
+        "and enter this code. Waiting for it…", "и введите этот код. Ждём подтверждения…", // app
+        "CUB doesn't answer. Trying again…", "CUB не отвечает. Повторяем…", // app
+        "Signed in. Which profile does Lampa use?", "Вход выполнен. Какой профиль использует Lampa?", // app
+        "Couldn't save the sign-in: ", "Не удалось сохранить вход: ", // app
+        "Not ready yet.", "Ещё не готово.", // app
+        "TorBox refused the key.", "TorBox не принял ключ.", // app
+        "TorBox didn't answer.", "TorBox не отвечает.", // app
+        "Torrentio unavailable.", "Torrentio недоступен.", // app
+        "TorBox unavailable.", "TorBox недоступен.", // app
+        "TorBox refused it.", "TorBox отказал.", // app
+        "TorBox lost it.", "TorBox потерял торрент.", // app
+        "No S{s}E{e} in this release.", "В этой раздаче нет S{s}E{e}.", // app
+        "No video in it.", "Видеофайлы не найдены", // torbox-lampa-plugin torbox_error_no_video_files
+        "No link.", "Не удалось получить ссылку на файл", // torbox-lampa-plugin torbox_error_file_link
+        "Loading sources…", "Загружаем источники…", // app
+        "The rest of the sources didn't load. Press Back and try again.", "Остальные источники не загрузились. Нажмите «Назад» и повторите.", // app
+        "Can't load the sources. Press Back and try again.", "Не удалось загрузить источники. Нажмите «Назад» и повторите.", // app
+        "{n} found", "найдено: {n}", // app
+        "{n} of {total}", "{n} из {total}", // app
+        "{n} seeders", "сидов: {n}", // app
+        "Cached", "В кеше", // torbox-lampa-plugin torbox_cached_toggle_cached
+        "Not cached", "Не в кеше", // app
+        "cached", "в кеше", // app
+        "n/a", "н/д", // torbox-lampa-plugin torbox_not_available
+        "season pack", "сезон/сериал", // torbox-lampa-plugin torbox_pack
+        "{value}s ago", "{value}с назад", // torbox-lampa-plugin torbox_age_seconds
+        "{value}m ago", "{value}м назад", // torbox-lampa-plugin torbox_age_minutes
+        "{value}h ago", "{value}ч назад", // torbox-lampa-plugin torbox_age_hours
+        "{value}d ago", "{value}д назад", // torbox-lampa-plugin torbox_age_days
+        "Kodik doesn't answer", "Kodik не отвечает", // app
+        "Kodik: its token could not be read from the plugin", "Kodik: не удалось прочитать токен из плагина", // app
+        "Kodik: several titles fit this one and none is the sure one", "Kodik: подходит несколько названий, точного совпадения нет", // app
+        "Kodik: no link for this one", "Kodik: не удалось извлечь ссылку", // online_mod online_mod_nolink
+        "Kodik refused its token (HTTP {code})", "Kodik отклонил токен (HTTP {code})", // app
+        "Collaps doesn't answer", "Collaps не отвечает", // app
+        "Collaps: no link for this one", "Collaps: не удалось извлечь ссылку", // online_mod online_mod_nolink
+        "Filmix doesn't answer", "Filmix не отвечает", // app
+        "Filmix: no title there is the same as this one", "Filmix: нет подходящего названия", // app
+        "FanCDN doesn't answer", "FanCDN не отвечает", // app
+        "FanSerials doesn't answer", "FanSerials не отвечает", // app
+        "FanSerials: no link for this one", "FanSerials: не удалось извлечь ссылку", // online_mod online_mod_nolink
+        "CDNVideoHub doesn't answer", "CDNVideoHub не отвечает", // app
+        "CDNVideoHub: no link for this one", "CDNVideoHub: не удалось извлечь ссылку", // online_mod online_mod_nolink
+        "AniLibria: not available at the copyright holders' request", "AniLibria: недоступно по запросу правообладателей", // online_mod online_mod_blockedlink_copyright
+        "AniLibria doesn't answer", "AniLibria не отвечает", // app
+        "AniLibria: not available in your region", "AniLibria: недоступно в вашем регионе", // online_mod online_mod_blockedlink
+        "Naruto Based doesn't answer", "Naruto Based не отвечает", // app
+        "The site gave no cookie", "Сайт не прислал куки", // app
+        "Authorization required FanSerials", "Требуется авторизация FanSerials", // online_mod online_mod_authorization_required
+        "No connection: ", "Нет соединения: ", // app
+        "Enter it at https://filmix.gg/consoles in your authorized account!", "Введите его на странице https://filmix.gg/consoles в вашем авторизованном аккаунте!", // online_mod online_mod_filmix_modal_text
+        "HDrezka didn't accept it", "HDrezka не принял данные", // app
+        "HDrezka sent no session", "HDrezka не прислал сессию", // app
+        "HDrezka doesn't answer", "HDrezka не отвечает", // app
+        "HDrezka needs sign-in: Settings → HDrezka", "Нужен вход в HDrezka: Настройки → HDrezka", // app
+        "HDrezka: this voice needs Premium", "HDrezka: этот перевод доступен только с Premium", // online_mod online_mod_rezka_premium_only
+        "HDrezka's bot check (Anubis) can't be passed by the app", "Проверку HDrezka на бота (Anubis) приложение пройти не может", // app
+        "HDrezka blocked this title for your region", "HDrezka закрыл это название в вашем регионе", // app
+        "Turbo asks to confirm you are human. Choose Pass the check.", "Turbo просит подтвердить, что вы человек. Выберите «Пройти проверку».", // app
+        "Move the cursor with the remote and press OK on the checkbox. Back closes.", "Наведите курсор пультом и нажмите OK на флажке. «Назад» закрывает.", // app
+        "Turbo: done", "Turbo: готово", // app
+        "to", "до", // lampa filter_rating_to
+        "Coming up", "Скоро", // app
+        "Searching", "Идет поиск", // lampa search_searching
+        "Rate what you watched", "Оцените просмотренное", // app
+        "For you", "Для вас", // app
+        "Can't load the home screen. Press OK to try again.", "Не удалось загрузить главную. Нажмите OK, чтобы повторить.", // app
+        "New · ", "Новая серия · ", // lampa card_new_episode
+        "No app here plays YouTube videos (SmartTube does).", "Нет приложения для воспроизведения YouTube (подойдёт SmartTube).", // app
+        "Sign in to CUB in Settings: what's coming comes from your history.", "Войдите в CUB в Настройках: расписание берётся из вашей истории.", // app
+        "Nothing new for the series you watch in the next four weeks.", "Ничего нового по сериалам, которые вы смотрите, в ближайшие четыре недели.", // app
+        "Next episodes of the series you watch, and films from My list, for the next four weeks. The days are when an episode airs; Out once a release of it is.", "Ближайшие серии сериалов, которые вы смотрите, и фильмы из «Моего списка» на следующие четыре недели. Дни — когда выходит серия; «Вышло», когда есть её релиз.", // app
+        "Next episodes of the series you watch, and films from My list, for the next four weeks. The days are when an episode airs in English; {audio} audio usually follows a few days later, and Out means a release with it is there.", "Ближайшие серии сериалов, которые вы смотрите, и фильмы из «Моего списка» на следующие четыре недели. Дни — когда серия выходит на английском; озвучка ({audio}) обычно появляется через несколько дней, а «Вышло» значит, что релиз с ней есть.", // app
+        "Waiting for a release", "Ждём релиз", // app
+        "Waiting for {audio}", "Ждём озвучку: {audio}", // app
+        "Out", "Вышло", // app
+        "Airs", "Выходит", // app
+        "Film", "Фильм", // app
+        "Tomorrow", "Завтра", // app
+        "no date yet", "даты пока нет", // app
+        "or", "или", // app
+        "No episodes out yet.", "Серии ещё не вышли.", // app
+        "Finding a source…", "Ищу источник…", // app
+        "The sources list", "Список источников", // app
+        "Film page", "Страница фильма", // app
+        "Remove from My list", "Убрать из моего списка", // app
+        "Add to My list", "Добавить в мой список", // app
+        "My list", "Мой список", // app
+        "None", "Нет", // app
+        "Mark", "Метка", // app
+        "Nothing cached: OK lists the sources", "Нет в кеше: OK откроет список источников", // app
+        "all languages", "все языки", // app
+        "What's new", "Что нового", // app
+        "Nothing since you last looked", "С прошлого раза ничего нового", // app
+        "{n} since you last looked", "Новых с прошлого раза: {n}", // app
+        "Nothing to watch: TMDB gives this one no IMDb id, so no sources.", "Нечего смотреть: у TMDB нет IMDb id для этого, значит, нет источников.", // app
+        "Look for it as a series too.", "Поищите его и как сериал.", // app
+        "Trailer", "Трейлер", // lampa full_trailers
+        "Wiki", "Вики", // app
+        "A: the name always · aA: under the focus · a: never", "A: название всегда · aA: под фокусом · a: никогда", // app
+        "Director", "Режиссер", // lampa title_producer
+        "OK on the photo", "нажмите OK на фото", // app
+        "TMDB didn't answer. Back, and {again} again.", "TMDB не ответил. Вернитесь назад и снова {again}.", // app
+        "Follow", "Подписаться", // lampa title_subscribe
+        "Nothing cached in {langs}: ▶ Play lists the sources", "Нет в кеше для {langs}: ▶ «Играть» откроет список источников", // app
+        "Plays", "Запустит", // app
+        "Marked: {name}", "Метка: {name}", // app
+        "TMDB's, under the cast", "От TMDB, под актёрами", // app
+        "Lampa's Bookmarks, its Later too", "Закладки Lampa, в том числе «Позже»", // app
+        "No mark", "Без метки", // app
+        "Back in Continue browsing while it's being watched", "Вернётся в «Продолжить просмотр», пока его смотрят", // app
+        "Finish later", "Досмотреть позже", // app
+        "Out of Continue browsing, into its own row", "Уйдёт из «Продолжить просмотр» в свой ряд", // app
+        "Not interested", "Не интересно", // app
+        "Out of Continue browsing", "Уйдёт из «Продолжить просмотр»", // app
+        "Watched it", "Уже смотрел", // app
+        "Loved", "Супер", // lampa reactions_fire
+        "Good", "Неплохо", // lampa reactions_nice
+        "OK", "Смотрибельно", // lampa reactions_think
+        "Didn't watch / not mine", "Не смотрел / не моё", // app
+        "Films like it first in For you", "Похожие фильмы первыми в «Для вас»", // app
+        "Films like it in For you", "Похожие фильмы в «Для вас»", // app
+        "Watched, no effect on suggestions", "Просмотрено, на подборку не влияет", // app
+        "Fewer films like it", "Меньше таких фильмов", // app
+        "Off Rate what you watched, no effect on suggestions", "Уходит из «Оцените просмотренное», на подборку не влияет", // app
+        "Wikipedia: {name}", "Википедия: {name}", // app
+        "Nothing found", "По вашему запросу ничего не найдено", // lampa search_nofound
+        "Wikipedia didn't answer. Back, and try again.", "Википедия не ответила. Вернитесь назад и попробуйте снова.", // app
+        "No text in this article.", "В этой статье нет текста.", // app
+        "Saving…", "Сохраняю…", // app
+        "CUB didn't take it. Try again.", "CUB не принял. Попробуйте ещё раз.", // app
+        "Searching {name}…", "Идет поиск в {name}…", // lampa search_searching
+        "Can't reach {name}. Pick another Balancer, or press Back.", "{name} не отвечает. Выберите другой Балансер или нажмите «Назад».", // app
+        "Can't reach {name}", "{name} не отвечает", // app
+        "On request ({query}) nothing found on {name}.", "По запросу ({query}) нет результатов на {name}.", // online_mod online_mod_query_start, online_mod_query_end
+        "Pass the check", "Пройти проверку", // app
+        "Torrents through your TorBox key", "Торренты через ваш ключ TorBox", // app
+        "Torrents: a magnet to the player", "Торренты: magnet в плеер", // app
+        "Can't get the link. Try another one.", "Не удалось извлечь ссылку. Попробуйте другую.", // online_mod online_mod_nolink
+        "Can't get the link. Try again.", "Не удалось извлечь ссылку. Попробуйте ещё раз.", // online_mod online_mod_nolink
+        "Nothing found on {name}.", "На {name} ничего не найдено.", // app
+        "Getting the link…", "Получаю ссылку…", // app
+        "Still getting the link…", "Работаем над извлечением ссылки, подождите…", // online_mod online_mod_waitlink
+        "{n} episodes", "серий: {n}", // lampa friends_feed_episodes
+        "Couldn't save the mark. Try again.", "Не удалось сохранить отметку. Попробуйте ещё раз.", // app
+        "Looking for the voice…", "Ищу озвучку…", // online_mod online_mod_variants_finding
+        "The voice is gone. Searching again…", "Озвучка пропала. Ищу снова…", // app
+        "Sub", "Субтитры", // lampa settings_player_subs
+        "The player isn't installed.", "Плеер не найден", // lampa player_not_found
+        "Playing", "Воспроизведение", // app
+        "{n} ep left", "осталось {n} сер.", // app
+        "{t} left", "осталось {t}", // lampa title_left
+        "Watching · {n} min left", "Смотрю · осталось {n} мин", // lampa title_look
+        "Watching", "Смотрю", // lampa title_look
+        "all watched", "все серии просмотрены", // lampa watch_history_finished
+        "{n} watched", "просмотрено: {n}", // app
+        "watching E{n}", "смотрю Е{n}", // app
+        "TorBox is downloading it: {n} %. Try again later.", "TorBox скачивает: {n} %. Попробуйте позже.", // app
+        "Can't get the link: {why}", "Не удалось извлечь ссылку: {why}", // online_mod online_mod_nolink
+        "Airs tomorrow", "Выходит завтра", // app
+        "Airs {day}, {date}", "Выходит {day}, {date}", // app
+        "No new episodes or announcements since you last looked.", "С прошлого раза нет новых серий и анонсов.", // app
+        "Do you really want to exit the application?", "Вы действительно хотите выйти из приложения?", // app
+        "Kids", "Детский", // lampa account_profile_child
+        "then", "потом", // app
+        "up next", "дальше", // app
+        "Name", "Имя", // app
+        "Change", "Изменить", // app
+        "Space", "Пробел", // app
+        "On-screen keyboard", "Экранная клавиатура", // app
+        "Device keyboard", "Клавиатура устройства", // app
+        "Can't search now. Try again.", "Сейчас не получается искать. Повторите.", // app
+        "Recent searches", "Недавние запросы", // app
+        "Genres", "Жанры", // app
+        "Try again", "Повторить", // app
+        "Adventure", "Приключения", // lampa filter_genre_ad
+        "Animation", "Мультфильм", // lampa filter_genre_mv
+        "Mystery", "Детектив", // lampa filter_genre_de
+        "Science fiction", "Фантастика", // lampa filter_genre_fa
+        "War", "Военный", // lampa filter_genre_mi
+        "Weak", "Слабо", // app
+        "Start search", "Начать поиск", // lampa search_start
+        "Type", "Тип", // lampa title_type
+        "Rating from 8", "Рейтинг от 8", // app
+        "Rating from 6", "Рейтинг от 6", // app
+        "Rating from 4", "Рейтинг от 4", // app
+        "Rating from 2", "Рейтинг от 2", // app
+        "Rating from 1 to 3", "Рейтинг от 1 до 3", // lampa filter_rating_to
+        "Rating from 3 to 6", "Рейтинг от 3 до 6", // lampa filter_rating_to
+        "Rating from 6 to 8", "Рейтинг от 6 до 8", // lampa filter_rating_to
+        "Rating from 8 to 9", "Рейтинг от 8 до 9", // lampa filter_rating_to
+        "Nothing chosen", "Ничего не выбрано", // app
+        "Children", "Детский", // lampa filter_genre_ch
+        "Story", "История", // lampa filter_genre_hi
+        "TMDB didn't answer. Back, and open Persons again.", "TMDB не ответил. Назад, и откройте «Персоны» снова.", // app
+        "Played here and in Lampa", "Смотрели здесь и в Lampa", // app
+        "Played here and in Lampa, newest first · ≡ marks one unwatched or removes it", "Смотрели здесь и в Lampa, сначала новые · ≡ отмечает непросмотренным или удаляет", // app
+        "Can't load History. Back, then open it again.", "Не удалось загрузить историю. Назад, затем откройте её снова.", // app
+        "in Lampa", "в Lampa", // app
+        "Series page", "Страница сериала", // app
+        "Mark unwatched", "Отметить как непросмотренную", // lampa episode_mark_unwatched
+        "Back to the start, here and in Lampa", "Снова с начала, здесь и в Lampa", // app
+        "{what} back to the start, here and in Lampa", "{what}: снова с начала, здесь и в Lampa", // app
+        "Lampa's history loses it too", "Из истории Lampa тоже пропадёт", // app
+        "The list is currently empty.", "На данный момент список пустой", // lampa empty_text_two
+        "Argentina", "Аргентина", // lampa country_ar
+        "Australia", "Австралия", // lampa country_au
+        "Austria", "Австрия", // lampa country_at
+        "Bahamas", "Багамские о-ва", // lampa country_bs
+        "Bahrain", "Бахрейн", // lampa country_bh
+        "Bangladesh", "Бангладеш", // lampa country_bd
+        "Belgium", "Бельгия", // lampa country_be
+        "Bolivia", "Боливия", // lampa country_bo
+        "Brazil", "Бразилия", // lampa country_br
+        "Bulgaria", "Болгария", // lampa country_bg
+        "Canada", "Канада", // lampa country_ca
+        "Chile", "Чили", // lampa country_cl
+        "Colombia", "Колумбия", // lampa country_co
+        "Costa Rica", "Коста-Рика", // lampa country_cr
+        "Croatia", "Хорватия", // lampa country_hr
+        "Cyprus", "Кипр", // lampa country_cy
+        "Czech Republic", "Чехия", // lampa country_cz
+        "Denmark", "Дания", // lampa country_dk
+        "Dominican Republic", "Доминикана", // lampa country_do
+        "Ecuador", "Эквадор", // lampa country_ec
+        "Egypt", "Египет", // lampa country_eg
+        "El Salvador", "Сальвадор", // lampa country_sv
+        "Estonia", "Эстония", // lampa country_ee
+        "Finland", "Финляндия", // lampa country_fi
+        "France", "Франция", // lampa country_fr
+        "Germany", "Германия", // lampa country_de
+        "Greece", "Греция", // lampa country_gr
+        "Guadeloupe", "Гваделупа", // lampa country_gp
+        "Guatemala", "Гватемала", // lampa country_gt
+        "Honduras", "Гондурас", // app
+        "Hong Kong", "Гонконг", // lampa country_hk
+        "Hungary", "Венгрия", // lampa country_hu
+        "Iceland", "Исландия", // lampa country_is
+        "India", "Индия", // lampa country_in
+        "Indonesia", "Индонезия", // lampa country_id
+        "Ireland", "Ирландия", // lampa country_ie
+        "Israel", "Израиль", // lampa country_il
+        "Italy", "Италия", // lampa country_it
+        "Jamaica", "Ямайка", // lampa country_jm
+        "Jordan", "Иордания", // lampa country_jo
+        "Kenya", "Кения", // lampa country_ke
+        "Kuwait", "Кувейт", // lampa country_kw
+        "Latvia", "Латвия", // lampa country_lv
+        "Lebanon", "Ливан", // lampa country_lb
+        "Lithuania", "Литва", // lampa country_lt
+        "Luxembourg", "Люксембург", // lampa country_lu
+        "Malaysia", "Малайзия", // lampa country_my
+        "Maldives", "Мальдивы", // lampa country_mv
+        "Malta", "Мальта", // lampa country_mt
+        "Martinique", "Мартиника", // app
+        "Mauritius", "Маврикий", // lampa country_mu
+        "Mexico", "Мексика", // lampa country_mx
+        "Morocco", "Марокко", // lampa country_ma
+        "Netherlands", "Нидерланды", // lampa country_nl
+        "New Caledonia", "Новая Каледония", // app
+        "New Zealand", "Новая Зеландия", // lampa country_nz
+        "Nicaragua", "Никарагуа", // lampa country_ni
+        "Nigeria", "Нигерия", // lampa country_ng
+        "Norway", "Норвегия", // lampa country_no
+        "Oman", "Оман", // lampa country_om
+        "Pakistan", "Пакистан", // lampa country_pk
+        "Panama", "Панама", // lampa country_pa
+        "Paraguay", "Парагвай", // lampa country_py
+        "Peru", "Перу", // lampa country_pe
+        "Philippines", "Филиппины", // lampa country_ph
+        "Poland", "Польша", // lampa country_pl
+        "Portugal", "Португалия", // lampa country_pt
+        "Qatar", "Катар", // lampa country_qa
+        "Réunion", "Реюньон", // app
+        "Romania", "Румыния", // lampa country_ro
+        "Russia", "Россия", // lampa country_ru
+        "Saudi Arabia", "Саудовская Аравия", // lampa country_sa
+        "Serbia", "Сербия", // lampa country_rs
+        "Singapore", "Сингапур", // lampa country_sg
+        "Slovakia", "Словакия", // lampa country_sk
+        "Slovenia", "Словения", // lampa country_si
+        "South Africa", "ЮАР", // lampa country_za
+        "South Korea", "Южная Корея", // lampa country_kr
+        "Spain", "Испания", // lampa country_es
+        "Sri Lanka", "Шри-Ланка", // lampa country_lk
+        "Sweden", "Швеция", // lampa country_se
+        "Switzerland", "Швейцария", // lampa country_ch
+        "Taiwan", "Тайвань", // lampa country_tw
+        "Thailand", "Таиланд", // lampa country_th
+        "Trinidad and Tobago", "Тринидад и Тобаго", // app
+        "Turkey", "Турция", // lampa country_tr
+        "Ukraine", "Украина", // lampa country_ua
+        "United Arab Emirates", "ОАЭ", // lampa country_ae
+        "United Kingdom", "Великобритания", // lampa country_gb
+        "United States", "США", // lampa country_us
+        "Uruguay", "Уругвай", // lampa country_uy
+        "Venezuela", "Венесуэла", // lampa country_ve
+        "Vietnam", "Вьетнам", // lampa country_vn
+        "For you · because you {why}", "Для вас · потому что вы {why}", // app
+        "Years: {value}", "Годы: {value}", // app
+        "Score: {value}", "Оценка: {value}", // app
+        "Watched: {state}", "Просмотренные: {state}", // app
+        "Hidden", "скрыты", // app
+        "Shown", "показаны", // app
+        "TMDB has no series in {genre}.", "В TMDB нет сериалов в жанре «{genre}».", // app
+        "TMDB has no films in {genre}.", "В TMDB нет фильмов в жанре «{genre}».", // app
+        "TMDB didn't answer. Change a filter to try again.", "TMDB не ответил. Измените фильтр и повторите.", // app
+        "TMDB didn't answer. Back, and open {section} again.", "TMDB не ответил. Назад, и откройте «{section}» снова.", // app
+        "before 1980", "до 1980", // app
+        "from the {years}s", "в {years}-х", // app
+        "most popular first", "сначала популярные", // app
+        "newest first", "сначала новые", // app
+        "best first", "сначала лучшие", // app
+        "made in {country}", "страна: {country}", // app
+        "scored {score} and up", "оценка от {score}", // app
+        "without what you watched", "без просмотренных", // app
+        "Films", "Фильмы", // lampa menu_movies
+        "Born {year}", "Родился {year}", // app
+        "2020s", "2020-е", // app
+        "2010s", "2010-е", // app
+        "2000s", "2000-е", // app
+        "1990s", "1990-е", // app
+        "1980s", "1980-е", // app
+        "Older", "Старше", // app
+        "Best rated", "Лучшие по рейтингу", // app
+        "Newest", "Самые новые", // app
+        "Surprise me", "Удиви меня", // app
+        "Years", "Годы", // app
+        "Score", "Оценка", // app
+        "New digital releases", "Новые цифровые релизы", // app
+        "PSS {total} MB · Java {java} · Native {native} · GPU {gpu} (5 min)", "PSS {total} МБ · Java {java} · Native {native} · GPU {gpu} (5 мин)", // app
+        "{fps} frames/s, slowest {ms} ms", "{fps} кадров/с, самый долгий {ms} мс", // app
+        "software drawing: no frame times", "программная отрисовка: времени кадров нет", // app
+        "Measuring…", "Измеряем…", // app
+        "PSS, 15 min, max {n} MB", "PSS, 15 мин, макс. {n} МБ", // app
+        "CPU, 1 min, max {n} %", "CPU, 1 мин, макс. {n} %", // app
+        "YummyAnime didn't answer. Back, and open it again.", "YummyAnime не ответил. Назад, и откройте снова.", // app
+        "Full", "Полное", // app: ThemePreset.label, as "Medium" (garland quality_medium) reads
+        "Light", "Лёгкое", // app: ThemePreset.label
         };
         for (int i = 0; i < rows.length; i += 2) RU.put(rows[i], rows[i + 1]);
     }

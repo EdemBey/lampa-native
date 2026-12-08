@@ -44,8 +44,8 @@ class HomeTest {
         for (int i = 2; i < all.size(); i++) assert byName.compare(all.get(i - 1)[1], all.get(i)[1]) < 0 : all.get(i)[1];
         assert Home.countryName("BG").equals("Bulgaria") && Home.countryName("").equals("Off")
             && Home.countryName("XX").equals("Off");
-        assert Home.url("https://w", "").equals("https://w/home");
-        assert Home.url("https://w", "BG").equals("https://w/home?country=BG");
+        assert Home.url("").equals("/home");
+        assert Home.url("BG").equals("/home?country=BG");
     }
 
     void testBrokenJsonThrows() {
@@ -104,15 +104,6 @@ class HomeTest {
         Home.Card c = new Home.Card(155, "movie", "The Dark Knight", "2008", "/p.jpg", 85, "");
         assert Home.Card.of(c.save()).equals(c);
         assert Home.Card.of(null) == null;
-    }
-
-    // First setup (Main.configure): an https host with no path, a long enough token, nothing else.
-    void testValidSetup() {
-        assert Home.valid("server", "https://w.me.workers.dev") && Home.valid("server", "https://10.0.0.2:8443");
-        assert !Home.valid("server", "http://w.me.workers.dev") && !Home.valid("server", "https://w.dev/x")
-            && !Home.valid("server", "https://w.dev/");
-        assert Home.valid("token", "0123456789abcdef0123") && !Home.valid("token", "short")
-            && !Home.valid("token", "has space 0123456789");
     }
 
     // Where focus goes when your rows are drawn again: the film that had it, wherever it moved, else the first.

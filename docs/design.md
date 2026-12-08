@@ -52,17 +52,16 @@ keeps only the posters on the screen (to measure). Background (DDD playing) matt
    Measured on the film page too: a 200 ms backdrop fade doubles GPU time per frame and only gets ~5 frames.
 4. **Nothing left in RAM while DDD plays.** `onStop` drops every poster bitmap, the film page's pictures and
    its backdrop; `onStart` reloads them from the disk cache. That is how the background budget is met.
-5. **The stick does as little as possible; the worker does the rest.** A Cloudflare worker
-   (not in this repository: fedossayenko/lampa-native) holds the TMDB key and returns one small JSON per screen
-   with only the fields we draw: home rows merged into one response, the film page into one ~1 KB answer;
-   Torrentio search + TorBox cached check merged into one `/streams` response. Check the Workers CPU limit
-   (free plan: 10 ms per request; trimming JSON is far below that).
+5. **The stick asks the services itself, and keeps only what it draws.** `Workerless` turns TMDB's answers into one
+   small JSON per screen with only the fields we draw: home rows merged into one response, the film page into one
+   ~1 KB answer; `TorBoxDirect` merges the Torrentio search and the TorBox cached check into one `/streams`
+   response. No server of ours is needed.
 6. **AOT-compile after install** (`cmd package compile -m speed -f <pkg>`) so there is no JIT warm-up CPU.
    Measure against the default.
 7. **One process, one foreground service, no timers.** PlayService only runs while DDD plays through PlayProxy (a cached process is frozen otherwise). Sync with CUB only on events (leaving the player, bookmarking).
 8. **A poster carries at most one badge a corner** (2026-11-01). A card is 150 dp, about a tenth of the
    screen's width; 15 sp is the smallest text read from the sofa, so a fourth badge would cover the picture. Top left:
-   New · S3 E5, else a voice match's %, else your grade (Lampa's tag); top right: a started film's time left; bottom
+   New · S3 E5, else your grade (Lampa's tag); top right: a started film's time left; bottom
    right: the score. A badge only says what changes the choice of what to watch; what is the same for a whole row
    ("4K" in New in 4K) or already under the poster (year) stays off it, and series get no time left (which episode?).
 9. **Left and Right stay in their row** (2026-11-01: at a row's end focus "went on" in the next row). Android

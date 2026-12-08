@@ -105,17 +105,6 @@ class FilmTest {
         }
     }
 
-    void testSeason() throws Exception {
-        List<Film.Episode> s = Film.season("{\"episodes\":[[8,\"Better Call Saul\",47,\"Badger is arrested.\",\"/s8.jpg\","
-            + "\"2009-04-26\",86],[9,\"Episode 9\",0,\"\",\"\",\"2026-11-10\"],[10,\"Episode 10\",0,\"\",\"\"]]}");
-        assert s.equals(List.of(new Film.Episode(8, "Better Call Saul", 47, "Badger is arrested.", "/s8.jpg", "2009-04-26", 86),
-            new Film.Episode(9, "Episode 9", 0, "", "", "2026-11-10", 0),
-            new Film.Episode(10, "Episode 10", 0, "", "", "", 0))) : "an older answer has no date or score: " + s;
-        assert Film.seasonUrl(new Home.Card(1396, "tv", "n", "2008", "/p", 90, ""), 2).endsWith("/season/1396/2?v=3");
-        assert Film.seasonUrl(new Home.Card(1396, "tv", "n", "2008", "/p", 90, ""), 2, "RU").endsWith("?v=3&lang=RU");
-        assert Film.seasonUrl(new Home.Card(1396, "tv", "n", "2008", "/p", 90, ""), 2, null).endsWith("?v=3");
-    }
-
     // Its row: TMDB's stand-in name once; the day it airs while not out.
     void testEpisodeTitleAndAirs() {
         assert Film.title(8, new Film.Episode(8, "Better Call Saul", 47, "", "", "", 0)).equals("8 · Better Call Saul");
@@ -139,25 +128,6 @@ class FilmTest {
         } finally {
             Film.country = "";
         }
-    }
-
-    // Story so far: the three episodes before where Continue goes on, back into the season before.
-    void testBefore() {
-        List<Film.Season> seasons = List.of(new Film.Season(1, 7), new Film.Season(2, 13));
-        assert Film.before(seasons, new int[] {2, 2}, 3).stream().map(java.util.Arrays::toString).toList()
-            .equals(List.of("[1, 6]", "[1, 7]", "[2, 1]"));
-        assert Film.before(seasons, new int[] {1, 2}, 3).size() == 1; // only S1 E1 before it
-        assert Film.before(seasons, new int[] {1, 1}, 3).isEmpty() && Film.before(seasons, null, 3).isEmpty();
-    }
-
-    void testRecapBody() throws Exception {
-        String b = Film.recapBody(new Home.Card(1396, "tv", "Breaking Bad", "2008", "/p", 89, ""), 2, 8,
-            List.<String[]>of(new String[] {"S2 E8", "Better Call Saul", "Badger is arrested."}), "Russian");
-        org.json.JSONObject o = new org.json.JSONObject(b);
-        assert o.getString("key").equals("tv_1396 S2E8") && o.getString("upto").equals("season 2, episode 8") : b;
-        assert o.getString("series").equals("Breaking Bad") && o.getString("year").equals("2008") : b;
-        assert o.getJSONArray("episodes").getJSONArray(0).getString(2).equals("Badger is arrested.") : b;
-        assert o.getString("language").equals("Russian") : b;
     }
 
     // A date in a shape we can't read says nothing, as none does.

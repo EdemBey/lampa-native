@@ -17,7 +17,7 @@ record Film(String name, String original, String line, String overview, List<Sco
             String where, boolean family, String cert) {
 
     // Settings → Country ("" none): /card's where to watch ("On Netflix · Disney+", "" none). Set at start;
-    // a new country restarts the app. ponytail: a static as Home.worker is; a parameter if it ever changes in-process
+    // a new country restarts the app. ponytail: a static; a parameter if it ever changes in-process
     static String country = "";
 
     // trailer: its YouTube video ("" none); runtime: a film's minutes (0 unknown, a series); similar: More like this
@@ -43,7 +43,28 @@ record Film(String name, String original, String line, String overview, List<Sco
 
     // A runtime as the page's line says it: "2h 46m", "58m".
     static String length(int minutes) {
+        boolean ru = Lang.ru(); // Lampa's "2 ч. 6 м." (Utils.secondsToTimeHuman: time_h, time_m)
+        return (minutes >= 60 ? minutes / 60 + (ru ? " ч. " : "h ") : "") + minutes % 60 + (ru ? " м." : "m");
+    }
+
+    // The same in the form the worker's card line carries ("2h 6m"): pipeGenres and Home.heroMeta read it by its shape.
+    static String lengthEn(int minutes) {
         return (minutes >= 60 ? minutes / 60 + "h " : "") + minutes % 60 + "m";
+    }
+
+    // A card line ("2008 · 2h 6m · 3 seasons · Drama") as drawn: its runtime and season count in the interface language.
+    static String lineShown(String line) {
+        if (!Lang.ru() || line == null || line.isEmpty()) return line;
+        StringBuilder out = new StringBuilder();
+        for (String seg : line.split(" · ", -1)) {
+            String t = seg.trim();
+            java.util.regex.Matcher h = java.util.regex.Pattern.compile("(?:(\\d+)h )?(\\d+)m").matcher(t);
+            java.util.regex.Matcher s = java.util.regex.Pattern.compile("(\\d+) seasons?").matcher(t);
+            String shown = h.matches() ? length(Integer.parseInt(h.group(1) == null ? "0" : h.group(1)) * 60 + Integer.parseInt(h.group(2)))
+                : s.matches() ? Lang.t("Seasons: ") + s.group(1) : seg;
+            out.append(out.length() > 0 ? " · " : "").append(shown);
+        }
+        return out.toString();
     }
 
     // When a film started now ends ("ends at 23:41"); "" without a runtime.
@@ -64,21 +85,10 @@ record Film(String name, String original, String line, String overview, List<Sco
     record Season(int number, int episodes) {}
 
     /**
-     * An episode's row (the worker's /season): its name, runtime in minutes (0: unknown), overview, still path, and
+     * An episode's row (TMDB's season): its name, runtime in minutes (0: unknown), overview, still path, and
      * the day it airs ("2026-11-10", "" when TMDB has none), TMDB's score x 10 (0: no votes).
      */
     record Episode(int number, String name, int runtime, String overview, String still, String airDate, int vote) {}
-
-    // v: the answer's version (2: air dates; 3: TMDB's score x 10, the ratings page's fallback), so a day-old cached
-    // answer of an older one is never read.
-    static String seasonUrl(Home.Card c, int season) {
-        return Home.worker + "/season/" + c.id() + "/" + season + "?v=3";
-    }
-
-    // lang: an audio language ("RU"), its names and overviews where TMDB has them (Story so far); null: English
-    static String seasonUrl(Home.Card c, int season, String lang) {
-        return seasonUrl(c, season) + (lang == null ? "" : "&lang=" + lang);
-    }
 
     // What a source list or DDD calls what is played: "Foundation · S3 E5", a film's name alone (season 0).
     String heading(int season, int episode) {
@@ -108,40 +118,7 @@ record Film(String name, String original, String line, String overview, List<Sco
         LocalDate at = Cub.date(date);
         if (at == null || !at.isAfter(today)) return ""; // none, out already, or a date in a shape we can't read
         String[] d = Cub.day(at, today);
-        return d[0].equals("Tomorrow") ? "Airs tomorrow" : "Airs " + d[0] + ", " + d[1];
-    }
-
-    // Story so far: up to n episodes before at (Timeline.resume's [season, episode], where Continue goes on),
-    // oldest first, back into the seasons before. Empty: nothing watched before it (or at null: watched to the end).
-    static List<int[]> before(List<Season> seasons, int[] at, int n) {
-        List<int[]> all = new ArrayList<>();
-        for (Season s : seasons) for (int e = 1; e <= s.episodes(); e++) all.add(new int[] {s.number(), e});
-        for (int i = 0; at != null && i < all.size(); i++) {
-            if (all.get(i)[0] == at[0] && all.get(i)[1] == at[1]) return all.subList(Math.max(0, i - n), i);
-        }
-        return List.of();
-    }
-
-    // POST /recap to the home server (voice-claude.py): the series, the last episode watched and the overviews up to
-    // it, [label, name, overview] oldest first. key: what it keeps the summary under, written once per episode.
-    static String recapBody(Home.Card c, int season, int episode, List<String[]> episodes, String language)
-        throws JSONException {
-        JSONArray a = new JSONArray();
-        for (String[] e : episodes) a.put(new JSONArray().put(e[0]).put(e[1]).put(e[2]));
-        return new JSONObject().put("key", c.type() + "_" + c.id() + " S" + season + "E" + episode)
-            .put("series", c.name()).put("year", c.year()).put("upto", "season " + season + ", episode " + episode)
-            .put("episodes", a).put("language", language).toString();
-    }
-
-    static List<Episode> season(String json) throws JSONException {
-        JSONArray a = new JSONObject(json).getJSONArray("episodes");
-        List<Episode> out = new ArrayList<>();
-        for (int i = 0; i < a.length(); i++) {
-            JSONArray e = a.getJSONArray(i);
-            out.add(new Episode(e.getInt(0), e.getString(1), e.getInt(2), e.getString(3), e.getString(4),
-                e.optString(5, ""), e.optInt(6)));
-        }
-        return out;
+        return d[0].equals("Tomorrow") ? Lang.t("Airs tomorrow") : Lang.f("Airs {day}, {date}", "day", Lang.t(d[0]), "date", d[1]);
     }
 
     /** Someone in the cast, with a photo (TMDB profile path), and TMDB's person id for their page (0: none). */
@@ -152,12 +129,12 @@ record Film(String name, String original, String line, String overview, List<Sco
         return new Film(c.name(), "", c.year(), "", List.of(), List.of(), "", List.of(), "", List.of(), "", List.of());
     }
 
-    // v: the answer's version. The disk cache keeps an answer a day (the worker's max-age): bump it when the answer
+    // v: the answer's version. The disk cache keeps an answer a day (max-age): bump it when the answer
     // changes, or films opened in the last day show the old one (2: cast and collection; 3: no cast names over
     // the cast's photos; 4: the cast's person ids; 5: the trailer; 6: the runtime; 7: More like this; a country's where to watch is its own address;
     // 9: family and its rating).
     static String url(Home.Card c) {
-        return Home.worker + "/card/" + c.type() + "/" + c.id() + "?v=9" + (country.isEmpty() ? "" : "&country=" + country);
+        return "/card/" + c.type() + "/" + c.id() + "?v=9" + (country.isEmpty() ? "" : "&country=" + country);
     }
 
     // imdb, episodes, cast, the collection and the trailer are opt*: a /card cached on the stick from before they existed still
@@ -404,7 +381,7 @@ record Film(String name, String original, String line, String overview, List<Sco
         return out.toString();
     }
 
-    /** Season header + episodes parsed directly from TMDB /tv/{id}/season/{n} when Home.worker is "". */
+    /** Season header + episodes parsed directly from TMDB /tv/{id}/season/{n} */
     record SeasonDetail(String overview, String airDate, int vote, List<Episode> episodes) {}
 
     static String tmdbSeasonUrl(Home.Card c, int season, String lang) {

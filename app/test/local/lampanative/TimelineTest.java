@@ -309,23 +309,6 @@ class TimelineTest {
         assert t.getInt("season") == 1 && t.getInt("episode") == 5 && !t.has("updated") : body;
     }
 
-    // The worker's skip times: an episode and the 5 after it, a film alone, none without an IMDb id.
-    void testSegments() {
-        Home.Card show = new Home.Card(93740, "tv", "Foundation", "2021", "", 0, "");
-        String h = "ab".repeat(20);
-        String path = Timeline.segmentsPath(show, "tt0804484", 1, 9, h, 8, "Foundation.S01E09 x.mkv", "Foundation");
-        assert path.equals("/segments/tv/93740/tt0804484?e=1:9,1:10,1:11,1:12,1:13,1:14&h=" + h
-            + "&f=8&n=Foundation.S01E09+x.mkv&o=Foundation") : path;
-        Home.Card film = new Home.Card(872585, "movie", "Oppenheimer", "2023", "", 0, "");
-        assert Timeline.segmentsPath(film, "tt15398776", 0, 0, h, 0, "f.mkv", "Oppenheimer")
-            .equals("/segments/movie/872585/tt15398776") : "a film: no release, no intro to find";
-        assert Timeline.segmentsPath(film, "", 0, 0, h, 0, "f.mkv", "Oppenheimer") == null;
-        assert Timeline.segments(200, "{\"1:9\":\"intro:0-58867;credits:3395489-\"}")
-            .equals(java.util.Map.of("1:9", "intro:0-58867;credits:3395489-"));
-        assert Timeline.segments(403, "{\"error\":\"Forbidden.\"}").isEmpty();
-        assert Timeline.segments(502, "<html>").isEmpty();
-    }
-
     // The receiver's decision: only the address playing, or one of its playlist, is a report about it.
     void testReports() {
         Timeline.Playing p = new Timeline.Playing("k1", "tv_1", 1, 1, 0, List.of(new Timeline.Episode(1, 1, "k1", "a", "https://w/s/1"),
@@ -378,12 +361,6 @@ class TimelineTest {
         assert Timeline.waitsForReport(1, true) : "a report still being sent";
         assert Timeline.waitsForReport(0, false) : "a broadcast may wait on the main thread";
         assert !Timeline.waitsForReport(0, true);
-    }
-
-    // Ask about this moment: a film's torrent and file; none from an older worker or for a series.
-    void testLinkStream() {
-        assert Timeline.link(200, "{\"url\":\"https://x\",\"time\":0,\"percent\":0,\"stream\":\"11/5\"}").stream().equals("11/5");
-        assert Timeline.link(200, "{\"url\":\"https://x\",\"time\":0,\"percent\":0}").stream().isEmpty();
     }
 
     void testResumeMsIsThePluginsRule() {

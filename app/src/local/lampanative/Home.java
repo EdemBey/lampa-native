@@ -6,24 +6,22 @@ import org.json.JSONArray;
 import org.json.JSONException;
 import org.json.JSONObject;
 
-/** The worker's /home response as rows of cards. No android.* here, so it is tested on the Mac (HomeTest). */
+/** The /home response as rows of cards. No android.* here, so it is tested on the Mac (HomeTest). */
 final class Home {
-    // The worker's address, "https://name.account.workers.dev": files/server, set once from a computer (Main.server)
-    static volatile String worker = "";
     static final int GREEN = 0xff2ecc71, ORANGE = 0xfff39c12, RED = 0xffe74c3c;
     // Poster rating pill colors (vote_colour.js + theme.js): green >=8.0, blue 6.0-7.9, orange 4.0-5.9, red <4.0.
     static final int VOTE_GREEN = 0xff3ddc84, VOTE_BLUE = 0xff4da6ff, VOTE_ORANGE = 0xffff9a3c, VOTE_RED = 0xffff5d63;
 
     record Rate(String label, int color, String value) {}
 
-    // anime: Shikimori.isAnime of the TMDB list item the card came from; null = unknown (the worker's cards, old data),
+    // anime: Shikimori.isAnime of the TMDB list item the card came from; null = unknown (old data),
     // only then ExtraScores asks TMDB per poster.
     record Card(int id, String type, String name, String year, String poster, int score, String backdrop, Boolean anime) {
         Card(int id, String type, String name, String year, String poster, int score, String backdrop) {
             this(id, type, name, year, poster, score, backdrop, null);
         }
 
-        // The open film kept across process death (onSaveInstanceState) and Kids' list: 7 fields, the flag is not kept.
+        // The open film kept across process death (onSaveInstanceState): 7 fields, the flag is not kept.
         String[] save() {
             return new String[] {String.valueOf(id), type, name, year, poster, String.valueOf(score), backdrop};
         }
@@ -58,8 +56,7 @@ final class Home {
 
     private Home() {}
 
-    // Settings → Country: the countries Netflix has a Top 10 for, "ISO Name" by name (the worker's NETFLIX_COUNTRIES,
-    // native.test.js checks they are the same)
+    // Settings → Country: the countries Netflix has a Top 10 for, "ISO Name" by name
     static final String COUNTRIES = "AR Argentina|AU Australia|AT Austria|BS Bahamas|BH Bahrain|BD Bangladesh|BE Belgium|BO Bolivia|"
         + "BR Brazil|BG Bulgaria|CA Canada|CL Chile|CO Colombia|CR Costa Rica|HR Croatia|CY Cyprus|"
         + "CZ Czech Republic|DK Denmark|DO Dominican Republic|EC Ecuador|EG Egypt|SV El Salvador|EE Estonia|"
@@ -85,24 +82,18 @@ final class Home {
     }
 
     static String countryName(String code) {
-        for (String[] c : COUNTRY_LIST) if (c[0].equals(code)) return c[1];
-        return "Off"; // a code no longer listed: the worker sends no rows for it either
+        for (String[] c : COUNTRY_LIST) if (c[0].equals(code)) return Lang.t(c[1]); // the list is built before the language is known
+        return Lang.t("Off"); // a code no longer listed
     }
 
     // For you's row title while a card is focused: why it is there (/mine's "because": "loved Up"); null: the title alone.
     static String forYouTitle(String why) {
-        return why == null || why.isEmpty() ? "For you" : "For you · because you " + why;
+        return why == null || why.isEmpty() ? Lang.t("For you") : Lang.f("For you · because you {why}", "why", why);
     }
 
     // Home's address: the Netflix rows of the country, when one is set
-    static String url(String worker, String country) {
-        return worker + "/home" + (country.isEmpty() ? "" : "?country=" + country);
-    }
-
-    // The first setup's values (Main.configure): the worker's https address with no path, and a play token.
-    static boolean valid(String name, String value) {
-        return name.equals("server") ? value.matches("https://[A-Za-z0-9.-]+(:[0-9]{1,5})?")
-            : value.matches("[A-Za-z0-9_-]{16,128}");
+    static String url(String country) {
+        return "/home" + (country.isEmpty() ? "" : "?country=" + country);
     }
 
     // {"rows": [[title, [[id, type, name, year, poster_path, score, backdrop_path], ...]], ...]}; 0 and "" = none
@@ -129,7 +120,7 @@ final class Home {
             m.optString(6), flag(m.opt(7)));
     }
 
-    // The card array's trailing "anime"/"other" (a string: Voice's answers put a number in that place); else unknown.
+    // The card array's trailing "anime"/"other" (a string); else unknown.
     private static Boolean flag(Object o) {
         return "anime".equals(o) ? Boolean.TRUE : "other".equals(o) ? Boolean.FALSE : null;
     }

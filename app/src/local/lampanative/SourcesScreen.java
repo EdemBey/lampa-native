@@ -22,10 +22,9 @@ import java.util.List;
 import java.util.concurrent.Future;
 import java.util.function.Supplier;
 import org.json.JSONException;
-import org.json.JSONObject;
 
 /**
- * The source list of a film or an episode: the rows from the worker's /sources with their audio chips, TorBox's cached marks
+ * The source list of a film or an episode: the rows from /streams with their audio chips, TorBox's cached marks
  * and the language filter, and OK on a row (Playback takes it from there). SourceList is the level's tag that
  * the film page saves and restores.
  */
@@ -34,26 +33,17 @@ final class SourcesScreen extends Main.Part {
         super(m);
     }
 
-    volatile String addon; // its address (the worker's /addon), asked the first time it refuses
-
     // TorBox sources, biggest first, in the chosen audio languages: the first 6 (5 rows fit on the screen), then the
     // rest is asked for at once and built as focus nears it (addRows).
     // prefer: the release to focus (Continue: the one last played), null: the first. autoplay (Continue): when that
     // release has this episode too (a season's torrent), it plays at once, no OK.
     void showSources(Film f, Home.Card c, int season, int episode, String prefer, boolean autoplay) {
-        if (m.kids) { // no list to choose from
-            m.kidsScreen.play(f, c, season, episode);
-            return;
-        }
-        // No chooser: the online list opens at once (Online Mod's page). The worker's TorBox list stays when a release is
-        // to be found again (Continue), when the user last chose TorBox in the Balancer sheet, and as the default of a
-        // worker that has never been asked.
+        // No chooser: the online list opens at once (Online Mod's page). The TorBox list stays when a release is
+        // to be found again (Continue), and when the user last chose TorBox in the Balancer sheet.
         if (!Online.all().isEmpty() && prefer == null && !autoplay) {
             String last = m.kept("online").getString("balancer", "");
-            // no worker: the balancers, unless TorBox (the user's own key, or magnets without one) was chosen
-            boolean online = Home.worker.isEmpty() ? !last.equals(OnlinePicker.TORBOX)
-                : !last.isEmpty() && !last.equals(OnlinePicker.TORBOX);
-            if (online) {
+            // the balancers, unless TorBox (the user's own key, or magnets without one) was chosen
+            if (!last.equals(OnlinePicker.TORBOX)) {
                 new OnlinePicker(m).open(f, c, season, episode);
                 return;
             }
@@ -107,8 +97,8 @@ final class SourcesScreen extends Main.Part {
         // if that shows up
         Future<?> before = m.preload;
         m.preload = null;
-        // no worker: all the languages, the Audio language filter picks among them; the worker still filters by Settings
-        SourceList req = new SourceList(f, c, season, episode, title, Home.worker.isEmpty() ? "" : m.langs(), list, status, sub,
+        // all the languages, the Audio language filter picks among them
+        SourceList req = new SourceList(f, c, season, episode, title, "", list, status, sub,
             filter, new ArrayDeque<>(), t, prefer, autoplay, new ArrayList<>(), new IdentityHashMap<>(), new String[1]);
         filter.setOnClickListener(v -> filterSheet(req));
         sort.setOnClickListener(v -> sortSheet(req));
@@ -141,35 +131,14 @@ final class SourcesScreen extends Main.Part {
         }
     }
 
-    // One page of the sources, off the UI thread. Torrentio refusing the worker (its 502: 429 from Cloudflare's shared IPs)
-    // sends this and the next 10 minutes' pages through the stick.
+    // One page of the sources, off the UI thread.
     Sources.Page page(String imdb, int season, int episode, String langs, int from) throws IOException, JSONException {
         return page(imdb, season, episode, langs, from, 0);
     }
 
     // kitsu: the anime's Kitsu id, asked beside the IMDb id (0: none; kitsuOf)
     Sources.Page page(String imdb, int season, int episode, String langs, int from, int kitsu) throws IOException, JSONException {
-        if (!Sources.refusedLately(m.refusedAt, System.currentTimeMillis())) {
-            try {
-                return Sources.parse(new String(read(TorBoxRows.withKitsu(Sources.url(imdb, season, episode, langs, from), kitsu)), StandardCharsets.UTF_8));
-            } catch (Status e) {
-                if (!Sources.fallsBack(e.code)) throw e;
-                Log.w(Main.TAG, "sources: the addon refused the worker (429), asked from here for 10 minutes");
-                m.refusedAt = System.currentTimeMillis();
-            }
-        }
-        // the addon answers the stick's own IP: its list (~40-300 KB; its max-age keeps it on the disk for the next page)
-        // to the worker to filter and check with TorBox
-        if (addon == null) {
-            Answer at = m.ask("/addon", null);
-            if (at.code() != 200) throw new IOException("addon: HTTP " + at.code());
-            addon = at.body().trim();
-        }
-        // ponytail: each page posts the whole list again (and the preload's 502 isn't counted); have
-        // the worker keep a posted list ~10 min if refusals last
-        Answer a = m.ask(Sources.path(imdb, season, episode, langs, from), read(Sources.addon(addon, imdb, season, episode)));
-        if (a.code() != 200) throw new IOException("sources: HTTP " + a.code());
-        return Sources.parse(a.body());
+        return Sources.parse(new String(read(TorBoxRows.withKitsu(Sources.url(imdb, season, episode, langs, from), kitsu)), StandardCharsets.UTF_8));
     }
 
     void loadSources(SourceList req, int from, Future<?> before) {
@@ -194,8 +163,8 @@ final class SourcesScreen extends Main.Part {
             if (p.next() > 0) loadSources(req, p.next(), null);
         }, () -> {
             if (req.status().getParent() == null) req.list().addView(req.status()); // under the first 6
-            req.status().setText(from > 0 ? "The rest of the sources didn't load. Press Back and try again."
-                : "Can't load the sources. Press Back and try again.");
+            req.status().setText(Lang.t(from > 0 ? "The rest of the sources didn't load. Press Back and try again."
+                : "Can't load the sources. Press Back and try again."));
         });
     }
 
@@ -247,8 +216,8 @@ final class SourcesScreen extends Main.Part {
         List<Sources.Source> shown = new ArrayList<>();
         for (SourceFilter.Row r : rows) shown.add(r.s());
         String sort = SourceFilter.SORTS.stream().filter(x -> x.key().equals(sorting())).findFirst().orElse(SourceFilter.SORTS.get(0)).title();
-        req.sub().setText(req.title() + " · " + (shown.size() == req.all().size() ? shown.size() + " found"
-            : shown.size() + " of " + req.all().size()) + " · " + sort);
+        req.sub().setText(req.title() + " · " + (shown.size() == req.all().size() ? Lang.f("{n} found", "n", String.valueOf(shown.size()))
+            : Lang.f("{n} of {total}", "n", String.valueOf(shown.size()), "total", String.valueOf(req.all().size()))) + " · " + Lang.t(sort));
         req.pending().clear();
         req.pending().addAll(rows);
         Supplier<View> next = () -> req.pending().isEmpty() ? null : sourceRow(req.pending().poll(), req);
@@ -334,7 +303,7 @@ final class SourcesScreen extends Main.Part {
         icon.setSpan(s.cached() == 1 ? new Ui.Tint(Home.GREEN, 0xff0a7d3e) : new Ui.Tint(0xff8a8a8a, 0xff4a4a4a), 0,
             icon.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
         icon.append(' ').append(s.title());
-        SpannableStringBuilder info = new SpannableStringBuilder("[" + f.quality() + "] " + s.size() + " | ");
+        SpannableStringBuilder info = new SpannableStringBuilder("[" + f.quality() + "] " + Sources.size(s.size()) + " | ");
         int at = info.length();
         info.append("\u25CF ").append(String.valueOf(s.seeders())); // 🟢 (the plugin's), as a plain dot: no emoji font on the stick
         info.setSpan(new Ui.Tint(Home.GREEN, 0xff0a7d3e), at, info.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
@@ -345,8 +314,8 @@ final class SourcesScreen extends Main.Part {
         LinearLayout r = m.ux.row(icon, info, null, v -> m.playback.play(req.f(), req.c(), req.season(), req.episode(),
             s.hash(), s.fileIdx(), s.title(), req.level()));
         req.built().put(r, s);
-        TextView meta = m.ux.text((ReleaseTags.isPack(s.tagged()) ? "\uD83D\uDCE6 season pack | " : "") + "Trackers: "
-            + (f.trackers().isEmpty() ? "n/a" : f.trackers().get(0)) + " | Added: " + SourceFilter.age(f.age(), System.currentTimeMillis()),
+        TextView meta = m.ux.text((ReleaseTags.isPack(s.tagged()) ? "\uD83D\uDCE6 " + Lang.t("season pack") + " | " : "") + Lang.t("Trackers") + ": "
+            + (f.trackers().isEmpty() ? Lang.t("n/a") : f.trackers().get(0)) + " | " + Lang.t("Added") + ": " + SourceFilter.age(f.age(), System.currentTimeMillis()),
             14, 0xff8a8a8a);
         meta.setSingleLine();
         meta.setEllipsize(TextUtils.TruncateAt.END);
@@ -382,7 +351,7 @@ final class SourcesScreen extends Main.Part {
         }
         SpannableStringBuilder audio = new SpannableStringBuilder(), subs = new SpannableStringBuilder();
         for (String l : t.audio()) u.chip(audio, langLabel(l), 0xfff8fafc, DARK, 0);
-        for (String v : t.voice()) u.chip(audio, v, 0xffdb2777, WHITE, 0);
+        for (String v : t.voice()) u.chip(audio, Lang.t(v), 0xffdb2777, WHITE, 0);
         for (String x : t.sound()) u.chip(audio, x, 0xffea580c, WHITE, 0);
         for (String l : t.subs()) u.chip(subs, langLabel(l), 0xff0d9488, WHITE, 0);
         if (audio.length() > 0) b.append("\uD83D\uDD0A\uFE0E ").append(audio).append(" ");

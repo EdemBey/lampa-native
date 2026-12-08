@@ -103,7 +103,7 @@ final class NarutoBasedRows {
 
     static String episodeTitle(JSONObject e, String select) { // episodeDisplayTitle
         String number = e.isNull("episodeNumber") ? null : e.optString("episodeNumber");
-        return showName(e, select) + (number != null ? " · " + EPISODE + " " + number : "") + (str(e, "title").isEmpty() ? "" : " — " + str(e, "title"));
+        return showName(e, select) + (number != null ? " · " + Lang.t(EPISODE) + " " + number : "") + (str(e, "title").isEmpty() ? "" : " — " + str(e, "title"));
     }
 
     // playableMirror(): a token that is not all stars, from one of the playable sources.

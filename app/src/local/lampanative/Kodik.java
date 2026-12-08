@@ -416,7 +416,7 @@ final class Kodik implements Online.Provider {
         Net.Answer a = ask(url, null, null, null);
         if (a.code() == 401 || a.code() == 403) {
             if (keys != null) keys.invalidate();
-            problem = "Kodik refused its token (HTTP " + a.code() + ")";
+            problem = Lang.f("Kodik refused its token (HTTP {code})", "code", String.valueOf(a.code()));
             throw new IOException("HTTP " + a.code());
         }
         if (a.code() >= 400) throw new IOException("HTTP " + a.code());
@@ -436,7 +436,7 @@ final class Kodik implements Online.Provider {
 
     @Override
     public String problem() {
-        return problem;
+        return problem == null ? null : Lang.t(problem); // set in English, shown in the interface language
     }
 
     @Override

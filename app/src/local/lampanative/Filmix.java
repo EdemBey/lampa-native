@@ -211,7 +211,7 @@ final class Filmix implements Online.Provider {
 
     @Override
     public String problem() {
-        return problem;
+        return problem == null ? null : Lang.t(problem); // set in English, shown in the interface language
     }
 
     @Override
@@ -255,7 +255,7 @@ final class Filmix implements Online.Provider {
             pending = d.token();
             return d.userCode();
         } catch (IOException e) {
-            lastError = "No connection: " + e.getClass().getSimpleName();
+            lastError = Lang.t("No connection: ") + e.getClass().getSimpleName();
             return null;
         }
     }
@@ -263,7 +263,7 @@ final class Filmix implements Online.Provider {
     private static volatile String lastError = "";
 
     static String lastError() {
-        return lastError;
+        return Lang.t(lastError);
     }
 
     // One poll: true once the site accepted the device (the token and the status are kept; the dialog closes).
@@ -283,7 +283,7 @@ final class Filmix implements Online.Provider {
             signOut();
             return null;
         }
-        return accept(token) ? null : lastError;
+        return accept(token) ? null : lastError();
     }
 
     static void signOut() {
@@ -313,7 +313,7 @@ final class Filmix implements Online.Provider {
             capToken = "";
             return true;
         } catch (IOException e) {
-            lastError = "No connection: " + e.getClass().getSimpleName();
+            lastError = Lang.t("No connection: ") + e.getClass().getSimpleName();
             return false;
         }
     }

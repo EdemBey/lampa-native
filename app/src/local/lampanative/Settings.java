@@ -9,7 +9,6 @@ import android.content.SharedPreferences;
 import android.content.res.ColorStateList;
 import android.graphics.drawable.Drawable;
 import android.icu.util.ULocale;
-import android.net.Uri;
 import android.os.Build;
 import android.os.Process;
 import android.os.SystemClock;
@@ -71,9 +70,9 @@ final class Settings extends Main.Part {
         {"Player", "Default video quality", "Play picks", "Playlist size", "Reset default player", "Audio languages"},
         {"Sources", "HDrezka", "Mirror for HDrezka", "Cookie for HDrezka", "Show Premium voices", "Fix video stream for HDrezka",
             "Proxy video stream (Ukr)", "Proxy server for HDrezka (Ukr)", "Prefer stream over HTTP", "Prefer MP4 stream",
-            "Cookie for FanSerials", "Fill cookie for FanSerials", "Filmix", "Alloha token", "Turbo domain", "Turbo id", "TorBox", "TorBox key", "Torrent parsers", "Worker"},
+            "Cookie for FanSerials", "Fill cookie for FanSerials", "Filmix", "Alloha token", "Turbo domain", "Turbo id", "TorBox", "TorBox key", "Torrent parsers"},
         {"Account", "CUB account", "Profile"},
-        {"Other", "Speed test", "About", "Kids mode", "Country", "Update"}}; // Update: the sheet shows only its folder's rows
+        {"Other", "Speed test", "About", "Country", "Update"}}; // Update: the sheet shows only its folder's rows
     String sheetPage; // the folder the sheet shows, null: the tab's rows (all of them)
 
     // Rows scrolled up under the title fade out instead of being cut at its baseline.
@@ -176,8 +175,8 @@ final class Settings extends Main.Part {
             setting(list, help, d.title, d.state(m.settings()), d.about, v -> decorSheet(d, sheet ? () -> showSettings(d.title) : null));
         }
         setting(list, help, "HDrezka", Rezka.signedIn() ? "Signed in" : "Not signed in",
-            "The HDrezka account its sources play with: the site asks for one. OK " + (Rezka.signedIn()
-                ? "signs out." : "asks for the login and password."), v -> {
+            Rezka.signedIn() ? "The HDrezka account its sources play with: the site asks for one. OK signs out."
+                : "The HDrezka account its sources play with: the site asks for one. OK asks for the login and password.", v -> {
                 if (Rezka.signedIn()) {
                     m.async(() -> { // the site's /logout/ is a request
                         Rezka.signOut();
@@ -201,7 +200,7 @@ final class Settings extends Main.Part {
         setting(list, help, "Proxy server for HDrezka (Ukr)", m.settings().getString("rezka_prx_ukr", "prx.ukrtelcdn.net"), "", v -> {
             String[] hosts = {"prx.ukrtelcdn.net", "prx-cogent.ukrtelcdn.net", "prx2-cogent.ukrtelcdn.net", "prx3-cogent.ukrtelcdn.net",
                 "prx4-cogent.ukrtelcdn.net", "prx-ams.ukrtelcdn.net", "prx2-ams.ukrtelcdn.net"};
-            new AlertDialog.Builder(m).setTitle("Proxy server for HDrezka (Ukr)").setItems(hosts, (d, i) -> {
+            new AlertDialog.Builder(m).setTitle(Lang.t("Proxy server for HDrezka (Ukr)")).setItems(hosts, (d, i) -> {
                 m.settings().edit().putString("rezka_prx_ukr", hosts[i]).apply();
                 settingsAgain();
             }).show();
@@ -244,7 +243,7 @@ final class Settings extends Main.Part {
         setting(list, help, "Stats overlay", stats(), "Memory, CPU and frames in the top right corner.", v -> {
             boolean on = !m.settings().getBoolean("stats", false);
             m.settings().edit().putBoolean("stats", on).apply();
-            ((TextView) ((LinearLayout) v).getChildAt(1)).setText(stats()); // the value, right
+            ((TextView) ((LinearLayout) v).getChildAt(1)).setText(Lang.t(stats())); // the value, right
             showMeter(on);
         });
         setting(list, help, "Speed test", speedLine.isEmpty() && sheetPage != null ? "Not run yet" : speedLine, "OK downloads from Cloudflare for 8 seconds over 4 connections: "
@@ -252,7 +251,7 @@ final class Settings extends Main.Part {
                 if (speedLine.equals("Testing…")) return;
                 TextView value = (TextView) ((LinearLayout) v).getChildAt(1);
                 speedLine = "Testing…";
-                value.setText(speedLine);
+                value.setText(Lang.t(speedLine));
                 long end = Net.armSpeed(8000); // here: an onStop before the thread runs still stops it
                 Main.thread("speed test", () -> { // its own: pool's 3 stay for posters meanwhile
                     double mbps = -1; // a throw leaves no result, and the line still resets below
@@ -262,7 +261,7 @@ final class Settings extends Main.Part {
                         String shown = mbps < 0 ? "" : Net.speedLine(mbps); // stopped (onStop): no result
                         m.ui.post(() -> {
                             speedLine = shown;
-                            if (value.isAttachedToWindow()) value.setText(shown);
+                            if (value.isAttachedToWindow()) value.setText(Lang.t(shown));
                             else if (m.overlay == null) settingsAgain(); // the tab's rows drawn again meanwhile; a sheet
                             // open over them keeps its focus (they show the result when it closes)
                         });
@@ -271,8 +270,8 @@ final class Settings extends Main.Part {
             });
         if (sheetPage == null) list.addView(m.ux.divider());
         Cub.Account a = m.account();
-        setting(list, help, "CUB account", a == null ? "Sign in" : "Signed in", "Lampa's account: your history on Home "
-            + "and in Lampa, My list, marks and grades. OK " + (a == null ? "signs in with a code." : "signs out."), v -> {
+        setting(list, help, "CUB account", a == null ? "Sign in" : "Signed in", a == null ? "Lampa's account: your history on Home and in Lampa, My list, marks and grades. OK signs in with a code."
+            : "Lampa's account: your history on Home and in Lampa, My list, marks and grades. OK signs out.", v -> {
                 Runnable done = m::loadMine; // signed in: your rows; signed out: nothing (signOut's showMine)
                 if (m.account() != null) {
                     signOut(done);
@@ -290,27 +289,22 @@ final class Settings extends Main.Part {
                     if (sheet) m.overlayBack = () -> showSettings("Profile");
                 });
         }
-        LinearLayout torbox = setting(list, help, "TorBox", torboxLine, "The TorBox account the worker plays from: its plan "
+        LinearLayout torbox = setting(list, help, "TorBox", torboxLine, "The TorBox account: its plan "
             + "and the torrents in it.", v -> { });
-        setting(list, help, "TorBox key", TorBoxDirect.hasKey() ? "Set" : "Not specified", "Your own TorBox API key: with no "
-            + "worker, torrents play straight from Torrentio and TorBox. Without it DDD gets the torrent's magnet. A worker, "
-            + "when set, is used instead. OK enters it; "
+        setting(list, help, "TorBox key", TorBoxDirect.hasKey() ? "Set" : "Not specified", "Your own TorBox API key: torrents "
+            + "play straight from Torrentio and TorBox. Without it DDD gets the torrent's magnet. OK enters it; "
             + "empty forgets it.", v -> askTorBoxKey());
-        setting(list, help, "Torrent parsers", Prefs.flag(TorBoxDirect.PARSERS_KEY, false) ? "On" : "Off", "With your TorBox key "
-            + "and no worker: also search the public Jackett parsers MaxVol and Jacred, as the TorBox plugin does (more "
+        setting(list, help, "Torrent parsers", Prefs.flag(TorBoxDirect.PARSERS_KEY, false) ? "On" : "Off", "With your TorBox key: "
+            + "also search the public Jackett parsers MaxVol and Jacred, as the TorBox plugin does (more "
             + "releases, with dates and voices, but also other titles of the same Russian name). Off: Torrentio only.", v -> {
             m.settings().edit().putBoolean(TorBoxDirect.PARSERS_KEY, !Prefs.flag(TorBoxDirect.PARSERS_KEY, false)).apply();
             TorBoxDirect.forget();
             settingsAgain();
         });
-        setting(list, help, "Worker", Home.worker.isEmpty() ? "Not set" : Uri.parse(Home.worker).getHost(), "The worker "
-            + "this app talks to, set once from a computer (README, Setup). To change it: adb shell pm clear "
-            + "local.lampanative, then set it up again.", v -> { });
-        LinearLayout about = setting(list, help, "About", m.updater.version(), "LampaX is unofficial: not made by or affiliated with "
+        LinearLayout about = setting(list, help, "About", m.updater.version(), Lang.t("LampaX is unofficial: not made by or affiliated with "
             + "Lampa or CUB. This application uses TMDB and the TMDB APIs but is not endorsed, certified, or otherwise "
-            + "approved by TMDB. Where to watch: JustWatch. Episode ratings: Information courtesy of IMDb (https://www.imdb.com). "
-            + "Used with permission. Claude's notes on a film: Wikipedia (CC BY-SA)."
-            + (m.updater.byHand() ? " Made by hand: it isn't updated from here (README, Updating)." : ""), v -> { });
+            + "approved by TMDB. Where to watch: JustWatch.")
+            + (m.updater.byHand() ? Lang.t(" Made by hand: it isn't updated from here (README, Updating).") : ""), v -> { });
 
         if (sheetPage != null) { // its own line between the version and the notice: beside the text it read as a bar
             View logo = new View(m);
@@ -325,7 +319,7 @@ final class Settings extends Main.Part {
         setting(list, help, "Play picks", m.picks() ? "Best cached" : "Ask each time", "Best cached: a film's ▶ Play "
             + "starts the biggest release TorBox has cached in your audio languages. Ask each time: the sources list.", v -> {
                 m.settings().edit().putBoolean("picks", !m.picks()).apply();
-                ((TextView) ((LinearLayout) v).getChildAt(1)).setText(m.picks() ? "Best cached" : "Ask each time");
+                ((TextView) ((LinearLayout) v).getChildAt(1)).setText(Lang.t(m.picks() ? "Best cached" : "Ask each time"));
             });
         String q = m.kept("online").getString("quality", ""); // the Filter's too (OnlinePicker)
         setting(list, help, "Default video quality", q.isEmpty() ? OnlineList.unset("", Build.VERSION.SDK_INT) + "p" : q,
@@ -356,9 +350,6 @@ final class Settings extends Main.Part {
                 showCountries();
                 if (sheet) m.overlayBack = () -> showSettings("Country");
             });
-        setting(list, help, "Kids mode", KidsScreen.prefs(m).contains("pin") ? "Off" : "Not set up", "A simpler Home with films and "
-            + "series rated for kids, in the audio you pick, for some time a day. Only a PIN leaves it. OK sets it up and starts it.",
-            v -> m.kidsScreen.setup(sheet ? () -> showSettings("Kids mode") : null));
         if (sheetPage != null && !sheetPage.equals("Sources")) return; // its row isn't shown
         long now = SystemClock.elapsedRealtime();
         if (now - torboxAt < 60_000) return; // the tab's rows drawn again after a sub-sheet: no new request, no "…"
@@ -366,13 +357,13 @@ final class Settings extends Main.Part {
         // TorBox's plan and torrents (~0.5 s)
         Consumer<String> show = line -> {
             torboxLine = line;
-            if (torbox.isAttachedToWindow()) ((TextView) torbox.getChildAt(1)).setText(line);
+            if (torbox.isAttachedToWindow()) ((TextView) torbox.getChildAt(1)).setText(Lang.t(line));
             else settingsAgain(); // the tab's rows drawn again meanwhile
         };
         m.load(null, "torbox", () -> {
             Answer t = m.ask("/torbox", null);
             JSONObject o = new JSONObject(t.body());
-            return t.code() == 200 ? o.getString("plan") + " · " + o.getInt("torrents") + " torrents" : "Not reachable";
+            return t.code() == 200 ? Lang.f("{plan} · {n} torrents", "plan", o.getString("plan"), "n", String.valueOf(o.getInt("torrents"))) : "Not reachable";
         }, show, () -> show.accept("Not reachable"));
     }
 
@@ -384,7 +375,7 @@ final class Settings extends Main.Part {
     }
 
         // Settings → Country: Off or one of Netflix's countries, by name; OK picks and the app starts again with Home's
-    // rows of that country (Netflix's Top 10, the services' popular titles: the worker's /home?country=).
+    // rows of that country (Netflix's Top 10, the services' popular titles: /home?country=).
     void showCountries() {
         LinearLayout list = m.ux.sheet("Country", "Home shows what it watches this week, a film page where to watch it. OK picks.", null);
         String now = m.country();
@@ -397,7 +388,7 @@ final class Settings extends Main.Part {
                 }
                 //noinspection ApplySharedPref: on disk now, this process ends below
                 m.settings().edit().putString("country", code).commit();
-                restart(); // the new Home asks the worker for the country's rows (top10Rows)
+                restart(); // the new Home asks for the country's rows (top10Rows)
             });
             list.addView(row);
             if (code.equals(now)) row.requestFocus(); // the checked one: Ukraine is ~90 presses from Off
@@ -505,7 +496,7 @@ final class Settings extends Main.Part {
         }
         r.setOnFocusChangeListener((v, focused) -> {
             if (!focused) return;
-            if (help != null) help.setText(sheet && title.equals("About") ? "" : does);
+            if (help != null) help.setText(sheet && title.equals("About") ? "" : does instanceof String w ? Lang.t(w) : does);
             settingsAt = title; // the tab's rows drawn again keep it
         });
         if (!sheet || sheetPage.equals(folderOf(title))) list.addView(r);
@@ -521,27 +512,27 @@ final class Settings extends Main.Part {
         box.setPadding(m.dp(24), m.dp(8), m.dp(24), 0);
         EditText login = new EditText(m);
         login.setSingleLine();
-        login.setHint("Login");
+        login.setHint(Lang.t("Login"));
         login.setInputType(InputType.TYPE_CLASS_TEXT);
         EditText pass = new EditText(m);
         pass.setSingleLine();
-        pass.setHint("Password");
+        pass.setHint(Lang.t("Password"));
         pass.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_PASSWORD);
         box.addView(login, new LinearLayout.LayoutParams(-1, -2));
         box.addView(pass, new LinearLayout.LayoutParams(-1, -2));
-        new AlertDialog.Builder(m).setTitle("HDrezka").setView(box).setPositiveButton("Sign in", (d, w) -> {
+        new AlertDialog.Builder(m).setTitle("HDrezka").setView(box).setPositiveButton(Lang.t("Sign in"), (d, w) -> {
             String l = login.getText().toString().trim();
             String p = pass.getText().toString();
             if (l.isEmpty() || p.isEmpty()) return;
-            Toast.makeText(m, "Signing in…", Toast.LENGTH_SHORT).show();
+            Toast.makeText(m, Lang.t("Signing in…"), Toast.LENGTH_SHORT).show();
             m.async(() -> {
                 String error = Rezka.signIn(l, p);
                 m.ui.post(() -> {
-                    Toast.makeText(m, error == null ? "Signed in to HDrezka" : error, Toast.LENGTH_LONG).show();
+                    Toast.makeText(m, error == null ? Lang.t("Signed in to HDrezka") : error, Toast.LENGTH_LONG).show();
                     settingsAgain();
                 });
             });
-        }).setNegativeButton("Cancel", null).show();
+        }).setNegativeButton(Lang.t("Cancel"), null).show();
     }
 
     // Fill cookie for FanSerials: login and password in a dialog, as askRezka; only the cookie the site gives is kept.
@@ -551,26 +542,26 @@ final class Settings extends Main.Part {
         box.setPadding(m.dp(24), m.dp(8), m.dp(24), 0);
         EditText login = new EditText(m);
         login.setSingleLine();
-        login.setHint("Login");
+        login.setHint(Lang.t("Login"));
         login.setInputType(InputType.TYPE_CLASS_TEXT);
         EditText pass = new EditText(m);
         pass.setSingleLine();
-        pass.setHint("Password");
+        pass.setHint(Lang.t("Password"));
         pass.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_PASSWORD);
         box.addView(login, new LinearLayout.LayoutParams(-1, -2));
         box.addView(pass, new LinearLayout.LayoutParams(-1, -2));
-        new AlertDialog.Builder(m).setTitle("Fill cookie for FanSerials").setView(box).setPositiveButton("Sign in", (d, w) -> {
+        new AlertDialog.Builder(m).setTitle(Lang.t("Fill cookie for FanSerials")).setView(box).setPositiveButton(Lang.t("Sign in"), (d, w) -> {
             String l = login.getText().toString().trim();
             String p = pass.getText().toString();
             if (l.isEmpty() || p.isEmpty()) return;
             m.async(() -> {
                 String error = FanCdn.fillCookie(l, p);
                 m.ui.post(() -> {
-                    Toast.makeText(m, error == null ? "Cookie for FanSerials filled" : error, Toast.LENGTH_LONG).show();
+                    Toast.makeText(m, error == null ? Lang.t("Cookie for FanSerials filled") : error, Toast.LENGTH_LONG).show();
                     settingsAgain();
                 });
             });
-        }).setNegativeButton("Cancel", null).show();
+        }).setNegativeButton(Lang.t("Cancel"), null).show();
     }
 
     // The key typed (hidden on screen), checked once with TorBox, kept in the private settings; never logged. Empty forgets it.
@@ -581,17 +572,17 @@ final class Settings extends Main.Part {
         LinearLayout box = new LinearLayout(m);
         box.setPadding(m.dp(24), m.dp(8), m.dp(24), 0);
         box.addView(key, new LinearLayout.LayoutParams(-1, -2));
-        new AlertDialog.Builder(m).setTitle("TorBox key").setView(box).setPositiveButton("OK", (d, w) -> {
+        new AlertDialog.Builder(m).setTitle(Lang.t("TorBox key")).setView(box).setPositiveButton("OK", (d, w) -> {
             String k = key.getText().toString().trim();
             m.async(() -> {
                 String error = TorBoxDirect.setKey(k);
                 m.ui.post(() -> {
-                    Toast.makeText(m, error == null ? k.isEmpty() ? "TorBox key forgotten" : "TorBox key saved" : error, Toast.LENGTH_LONG).show();
+                    Toast.makeText(m, error == null ? Lang.t(k.isEmpty() ? "TorBox key forgotten" : "TorBox key saved") : error, Toast.LENGTH_LONG).show();
                     torboxAt = 0; // the TorBox line asks again
                     settingsAgain();
                 });
             });
-        }).setNegativeButton("Cancel", null).show();
+        }).setNegativeButton(Lang.t("Cancel"), null).show();
     }
 
     // One text of HDrezka's settings in a dialog (the system keyboard); OK keeps it, empty clears it.
@@ -599,10 +590,10 @@ final class Settings extends Main.Part {
         EditText input = new EditText(m);
         input.setSingleLine();
         input.setText(current);
-        new AlertDialog.Builder(m).setTitle(title).setView(input).setPositiveButton("OK", (d, w) -> {
+        new AlertDialog.Builder(m).setTitle(Lang.t(title)).setView(input).setPositiveButton("OK", (d, w) -> {
             keep.accept(input.getText().toString());
             settingsAgain();
-        }).setNegativeButton("Cancel", null).show();
+        }).setNegativeButton(Lang.t("Cancel"), null).show();
     }
 
     // Settings → Filmix (the plugin's "Add Device to Filmix" / "Add TOKEN from Filmix"): the status, then the three ways.
@@ -651,7 +642,7 @@ final class Settings extends Main.Part {
                     return;
                 }
                 m.closeOverlay();
-                Toast.makeText(m, "Signed in to Filmix", Toast.LENGTH_LONG).show();
+                Toast.makeText(m, Lang.t("Signed in to Filmix"), Toast.LENGTH_LONG).show();
                 filmixSheet(back);
             });
         });
@@ -661,7 +652,7 @@ final class Settings extends Main.Part {
                 if (!open[0]) return;
                 if (user == null) {
                     code.setTextSize(18);
-                    code.setText(Filmix.lastError());
+                    code.setText(Lang.t(Filmix.lastError()));
                     return;
                 }
                 code.setTextSize(44);
@@ -675,22 +666,22 @@ final class Settings extends Main.Part {
     private void askFilmix(Runnable back) {
         EditText token = new EditText(m);
         token.setSingleLine();
-        token.setHint("For example: nxjekeb57385b..");
+        token.setHint(Lang.t("For example: nxjekeb57385b.."));
         token.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_PASSWORD);
         LinearLayout box = new LinearLayout(m);
         box.setPadding(m.dp(24), m.dp(8), m.dp(24), 0);
         box.addView(token, new LinearLayout.LayoutParams(-1, -2));
-        new AlertDialog.Builder(m).setTitle("Add TOKEN from Filmix").setView(box).setPositiveButton("OK", (d, w) -> {
+        new AlertDialog.Builder(m).setTitle(Lang.t("Add TOKEN from Filmix")).setView(box).setPositiveButton("OK", (d, w) -> {
             String t = token.getText().toString().trim();
             m.async(() -> {
                 String error = Filmix.setToken(t);
                 m.ui.post(() -> {
-                    Toast.makeText(m, error == null ? "Filmix: " + Filmix.status() : error, Toast.LENGTH_LONG).show();
+                    Toast.makeText(m, error == null ? "Filmix: " + Lang.t(Filmix.status()) : error, Toast.LENGTH_LONG).show();
                     m.closeOverlay();
                     filmixSheet(back);
                 });
             });
-        }).setNegativeButton("Cancel", null).show();
+        }).setNegativeButton(Lang.t("Cancel"), null).show();
     }
 
     // Settings → Profile: the account's CUB profiles (Lampa's; history, marks and grades are each one's), the one used
@@ -710,7 +701,7 @@ final class Settings extends Main.Part {
                     try {
                         m.saveAccount(new Cub.Account(a.token(), p.id(), p.name()));
                     } catch (IOException e) {
-                        Toast.makeText(m, "Couldn't save it: " + e.getMessage(), Toast.LENGTH_LONG).show();
+                        Toast.makeText(m, Lang.t("Couldn't save it: ") + e.getMessage(), Toast.LENGTH_LONG).show();
                         return;
                     }
                     m.closeOverlay();
@@ -718,7 +709,7 @@ final class Settings extends Main.Part {
                 }));
             }
             panel.requestFocus();
-        }, () -> wait.setText("CUB doesn't answer. Try again later."));
+        }, () -> wait.setText(Lang.t("CUB doesn't answer. Try again later.")));
     }
 
     void signOut(Runnable done) {
@@ -813,11 +804,11 @@ final class Settings extends Main.Part {
         for (Opt o : d.opts) {
             LinearLayout row = m.ux.sheetRow(o.name, o.value(m.settings()), null, v -> {
                 o.next(m.settings());
-                ((TextView) ((LinearLayout) v).getChildAt(1)).setText(o.value(m.settings()));
+                ((TextView) ((LinearLayout) v).getChildAt(1)).setText(Lang.t(o.value(m.settings())));
                 m.snow.refresh();
             });
             row.setOnFocusChangeListener((v, focused) -> {
-                if (focused) foot.setText(o.about);
+                if (focused) foot.setText(Lang.t(o.about));
             });
             list.addView(row);
             if (o == d.opts[0]) row.requestFocus();
@@ -863,7 +854,7 @@ final class Settings extends Main.Part {
         list.addView(m.ux.divider());
         for (Sources.Language l : all) {
             String code = l.code();
-            list.addView(m.ux.sheetRow(language(code), l.releases() < 0 ? code : code + " · " + l.releases() + " releases",
+            list.addView(m.ux.sheetRow(language(code), l.releases() < 0 ? code : Lang.f("{code} · {n} releases", "code", code, "n", String.valueOf(l.releases())),
                 Ui.check(Sources.selected(m.langs(), code)), v -> {
                     m.setLangs(Sources.toggle(m.langs(), code));
                     ((TextView) ((LinearLayout) v).getChildAt(1)).setText(Ui.check(Sources.selected(m.langs(), code)));
@@ -872,7 +863,7 @@ final class Settings extends Main.Part {
     }
 
     // A Torrentio flag's language, in English: its country's likely one, from the platform's own data (UA →
-    // Ukrainian, BR → Portuguese). EN is the worker's own (🇬🇧, or no flag); null (Sources.storyLang's) English too.
+    // Ukrainian, BR → Portuguese). EN is the flag's own (🇬🇧, or no flag).
     static String language(String code) {
         if (code == null || code.equals("EN")) return "English";
         if (Build.VERSION.SDK_INT < 24) return code; // no android.icu below Android 7: the flag's code stands in

@@ -9,13 +9,13 @@ import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.List;
 
-/** Net's rules about where the tokens go, on real sockets (127.0.0.1): the worker's address only, no redirects. */
+/** Net's rules about addresses and errors, on real sockets (127.0.0.1). */
 class NetSafetyTest {
-    // A server that records the X-Play-Token of each request it gets and answers with `code`, a Location when given.
-    private static HttpServer serve(List<String> tokens, int code, String location, String body) throws IOException {
+    // A server that answers with `code`, a Location when given; `seen` gets each request's path.
+    private static HttpServer serve(List<String> seen, int code, String location, String body) throws IOException {
         HttpServer s = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
         s.createContext("/", x -> {
-            tokens.add(String.valueOf(x.getRequestHeaders().getFirst("X-Play-Token")));
+            seen.add(x.getRequestURI().getPath());
             if (location != null) x.getResponseHeaders().add("Location", location);
             byte[] b = body.getBytes(StandardCharsets.UTF_8);
             x.sendResponseHeaders(code, b.length == 0 ? -1 : b.length);
@@ -30,49 +30,9 @@ class NetSafetyTest {
         return "http://127.0.0.1:" + s.getAddress().getPort();
     }
 
-    // The play token goes to the worker's own address and to nothing else (another port of the same host included).
-    void testTokenOnlyToTheWorker() throws Exception {
-        List<String> worker = new ArrayList<>(), other = new ArrayList<>();
-        HttpServer w = serve(worker, 200, null, "{}"), o = serve(other, 200, null, "{}");
-        String was = Home.worker, wasToken = Net.token;
-        try {
-            Home.worker = at(w);
-            Net.token = "secret-token-0123456789";
-            Net.read(at(w) + "/home");
-            Net.read(at(o) + "/home");
-            assert worker.equals(List.of("secret-token-0123456789")) : worker;
-            assert other.equals(List.of("null")) : other;
-        } finally {
-            Home.worker = was;
-            Net.token = wasToken;
-            w.stop(0);
-            o.stop(0);
-        }
-    }
-
-    // A redirect from the worker is not followed: the token would go on to wherever it points.
-    void testRedirectIsNotFollowed() throws Exception {
-        List<String> target = new ArrayList<>(), worker = new ArrayList<>();
-        HttpServer t = serve(target, 200, null, "{}");
-        HttpServer w = serve(worker, 302, at(t) + "/stolen", "");
-        String was = Home.worker, wasToken = Net.token;
-        try {
-            Home.worker = at(w);
-            Net.token = "secret-token-0123456789";
-            Net.Answer a = Net.send(Net.open(at(w) + "/x", 5000), null, null);
-            assert a.code() == 302 : a.code();
-            assert target.isEmpty() : "the redirect was followed: " + target;
-        } finally {
-            Home.worker = was;
-            Net.token = wasToken;
-            w.stop(0);
-            t.stop(0);
-        }
-    }
-
     // Anything but http(s) is refused as a FileNotFoundException; a bad character is an IOException, not a crash.
     void testBadAddressesAreIOExceptions() throws Exception {
-        // /home, /mine, /search and /card/ are built in-app (Workerless) when no worker is set
+        // /home, /mine, /search and /card/ are built in-app (Workerless)
         for (String url : new String[] {"file:///etc/passwd", "ftp://example.com/x", "/season/1", ""}) {
             try {
                 Net.open(url, 1000);
@@ -113,16 +73,8 @@ class NetSafetyTest {
         assert Net.post("/grades", null, new byte[0], "application/json") == 0;
     }
 
-    // No worker, nobody signed in: a mine post is the device's own (204), a worker path still says 0.
-    void testPostWithoutWorkerKeepsLocally() {
-        assert Home.worker.isEmpty();
+    // Nobody signed in: a mine post is the device's own (204).
+    void testPostWithoutAccountKeepsLocally() {
         assert Net.post("/mine/viewed/movie/1", null, new byte[0], "text/plain") == 204;
-        String was = Home.worker;
-        Home.worker = "http://worker.invalid";
-        try {
-            assert Net.post("/mine/viewed/movie/1", null, new byte[0], "text/plain") == 0;
-        } finally {
-            Home.worker = was;
-        }
     }
 }

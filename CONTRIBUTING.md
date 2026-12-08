@@ -14,7 +14,7 @@ ANDROID_SERIAL=<tv>:5555 tools/measure.sh local.lampax   # memory, CPU and frame
 
 - Logic lives in classes that import nothing from `android.*` and is tested on the computer's JVM first
   (`app/test`, `tools/TestRunner.java`); `Main.java` and its screens (`FilmPage`, `SourcesScreen`, `Settings`,
-  `History`, `VoiceSearch`, `Year`, `Playback`, `Posters`, `Discover`, `Episodes`, `RatingsScreen`, `SearchScreen`, `SignIn`, `KidsScreen`, each a `Main.Part`; `AskActivity`, over the player) are the view glue, `Net.java` the HTTP.
+  `History`, `Playback`, `Posters`, `Discover`, `Episodes`, `SearchScreen`, `SignIn`, each a `Main.Part`) are the view glue, `Net.java` the HTTP.
 - Every change keeps to the [budgets and design rules](docs/design.md) (no libraries beyond okhttp and okio, no animations, nothing kept in
   memory while the player plays) and is measured on a real stick. [docs/measurements.md](docs/measurements.md) is the log of every measurement.
 - `tools/emulator.sh` runs an Android TV emulator shaped like the stick, for looking at screens.

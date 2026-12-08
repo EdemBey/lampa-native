@@ -4,16 +4,13 @@ import static local.lampanative.Net.*;
 
 import android.app.Activity;
 import android.app.AlertDialog;
-import android.app.PendingIntent;
 import android.content.ActivityNotFoundException;
-import android.content.ComponentName;
 import android.content.Context;
 import android.content.Intent;
 import android.content.SharedPreferences;
 import android.content.pm.PackageManager;
 import android.content.pm.ResolveInfo;
 import android.net.Uri;
-import android.os.Build;
 import android.os.Bundle;
 import android.util.Log;
 import android.view.View;
@@ -24,16 +21,13 @@ import android.widget.Toast;
 import java.io.FileNotFoundException;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
-import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.concurrent.FutureTask;
-import java.util.concurrent.TimeUnit;
 import java.util.function.Consumer;
 
 /**
- * Playback: OK on a source asks the worker for TorBox's link (with the skip times and the season's stills), hands it to DDD, and
- * takes DDD's answer back (position, tracks, speed) into the marks and the worker's timeline. What is playing and whether a
+ * Playback: OK on a source asks for TorBox's link, hands it to DDD, and
+ * takes DDD's answer back (position, tracks, speed) into the marks and the device's timeline. What is playing and whether a
  * link is being asked stay in Main (the key handler, onCreate and Progress read them).
  */
 final class Playback extends Main.Part {
@@ -53,8 +47,7 @@ final class Playback extends Main.Part {
     // Timeline.Last's hash for an online play: "online:" + the balancer's name, its name field the voice ("" the film's own).
     static final String ONLINE = "online:";
 
-    // OK on a source: TorBox's link from the worker (~1 s) with the resume point (Lampa's key: the worker shares it
-    // with Lampa), then DDD from there. DDD hands back where it stopped: onActivityResult.
+    // OK on a source: TorBox's link (~1 s) with the resume point (Lampa's key), then DDD from there. DDD hands back where it stopped: onActivityResult.
     // level: the source list (or the film page, Continue) it was asked from: gone meanwhile, no DDD.
     void play(Film f, Home.Card c, int season, int episode, String hash, int fileIdx, String name,
                       View level) {
@@ -63,83 +56,39 @@ final class Playback extends Main.Part {
             return;
         }
         if (m.asking) { // a second OK while the link comes: one DDD, one playback
-            Toast.makeText(m, "Still getting the link…", Toast.LENGTH_SHORT).show();
+            Toast.makeText(m, Lang.t("Still getting the link…"), Toast.LENGTH_SHORT).show();
             return;
         }
-        if (m.kids && !m.kidsScreen.mayPlay(c)) return; // Continue's too: checked, and time left today
         m.asking = true;
         String key = Timeline.key(f, season, episode);
-        // Kids mode: no point of the household's, no play log row (the worker's &kids), no Ask about this moment
-        String path = Timeline.playPath(hash, fileIdx, name, m.kids ? "" : key, season > 0 ? Timeline.original(f) : null)
-            + (m.kids ? "&kids=1" + (season > 0 ? "&s=" + season + "&e=" + episode : "") : Timeline.playLog(Timeline.card(c), f.name(), season, episode)
-                + (m.homeServer.isEmpty() ? "" : "&ask=1")); // a film's /stream address, for Ask about this moment
+        String path = Timeline.playPath(hash, fileIdx, name, key, season > 0 ? Timeline.original(f) : null)
+            + Timeline.playLog(Timeline.card(c), f.name(), season, episode);
 
-        Toast.makeText(m, "Getting the link…", Toast.LENGTH_SHORT).show();
-        // Our DDD fork's skip times (intro, recap, credits) from the worker, asked alongside the link
-        String skipPath = Timeline.segmentsPath(c, f.imdb(), season, episode, hash, fileIdx, name, Timeline.original(f));
-        FutureTask<Answer> skipsAsked = skipPath == null ? null : new FutureTask<>(() -> m.ask(skipPath, null));
-        // The season's stills and overviews for our DDD fork's next episode card and paused screen (the page has
-        // read it: the HTTP cache's)
-        FutureTask<List<Film.Episode>> stillsAsked = season < 1 ? null : new FutureTask<>(() -> Film.season(
-            new String(read(Film.seasonUrl(c, season)), StandardCharsets.UTF_8)));
-        // their own threads: the link's task below waits for them, and the pool's three may all be busy
-        if (skipsAsked != null) Main.thread("segments", skipsAsked);
-        if (stillsAsked != null) Main.thread("stills", stillsAsked);
+        Toast.makeText(m, Lang.t("Getting the link…"), Toast.LENGTH_SHORT).show();
         m.async(() -> {
             String message;
             try {
                 Answer a = m.ask(path, null);
                 Timeline.Link l = Timeline.link(a.code(), a.body());
                 if (l.url() != null) {
-                    Map<String, String> skips = Map.of();
-                    try { // a second more at most: no skip button beats a late film
-                        if (skipsAsked != null) {
-                            Answer s = skipsAsked.get(1, TimeUnit.SECONDS);
-                            skips = Timeline.segments(s.code(), s.body());
-                        }
-                    } catch (Exception e) {
-                        Log.w(Main.TAG, "segments " + skipPath, e);
-                    }
-                    Map<String, String> skip = skips;
-                    Map<Integer, Film.Episode> of = new HashMap<>(); // this season's episodes by number
-                    try {
-                        if (stillsAsked != null) {
-                            for (Film.Episode e : stillsAsked.get(1, TimeUnit.SECONDS)) of.put(e.number(), e);
-                        }
-                    } catch (Exception e) {
-                        Log.w(Main.TAG, "stills " + c.id() + "/" + season, e);
-                    }
-                    String[] stills = l.playlist().stream().map(e -> e.season() == season && of.containsKey(e.episode())
-                        && !of.get(e.episode()).still().isEmpty() ? Main.STILL + of.get(e.episode()).still() : "")
-                        .toArray(String[]::new);
-                    String[] overviews = l.playlist().stream().map(e -> season < 1 ? f.overview()
-                        : e.season() == season && of.containsKey(e.episode()) ? of.get(e.episode()).overview() : "")
-                        .toArray(String[]::new);
+                    String[] stills = l.playlist().stream().map(e -> "").toArray(String[]::new);
+                    String[] overviews = l.playlist().stream().map(e -> season < 1 ? f.overview() : "").toArray(String[]::new);
                     m.ui.post(() -> {
                         m.asking = false;
                         // Back, Home or onDestroy meanwhile: no DDD (level null: from Home, ≡ on a poster)
                         if (m.stopped || level != null && !m.alive(level)) return;
                         // Continue plays it again (Last)
                         // ponytail: ~150 B a film played, in their own file (settings stays small); trim past ~1000
-                        if (m.kids && !m.kidsScreen.mayPlay(c)) return; // the time while the link came
                         m.kept("last").edit().putString(Timeline.card(c),
                             new Timeline.Last(season, episode, hash, fileIdx, name).save()).apply();
                         m.addHistory(c);
                         String[] titles = l.playlist().stream().map(e -> f.heading(e.season(), e.episode()))
                             .toArray(String[]::new);
-                        long startMs = l.startMs();
-                        List<Timeline.Episode> playlist = l.playlist();
-                        if (m.kids) {
-                            Timeline.Point at = m.kidsScreen.point(key);
-                            startMs = Timeline.startMs(at.time(), at.percent());
-                            playlist = Kids.keyed(playlist, f);
-                            m.kidsScreen.started(f, c, season, episode);
-                        }
-                        startPlayer(l.url(), f.heading(season, episode), m.kids ? Kids.audio(m.kidsScreen.langs())
-                            : Sources.audio(m.langs()), new Timeline.Playing(key, Timeline.card(c), season, episode, startMs,
-                            playlist), titles, stills, overviews, skip, m.kids || m.homeServer.isEmpty() ? null : Ask.film(f, c, l.stream()));
+                        startPlayer(l.url(), f.heading(season, episode), Sources.audio(m.langs()),
+                            new Timeline.Playing(key, Timeline.card(c), season, episode, l.startMs(), l.playlist()),
+                            titles, stills, overviews, Map.of());
                         // a torrent's episode: its next one's page once it ends (in "playing": the app may restart behind DDD)
-                        if (season > 0 && !m.kids) {
+                        if (season > 0) {
                             m.getSharedPreferences("playing", Context.MODE_PRIVATE).edit().putBoolean("torrent", true).apply();
                             playedFilm = f;
                             playedCard = c;
@@ -156,39 +105,39 @@ final class Playback extends Main.Part {
             String told = message;
             m.ui.post(() -> {
                 m.asking = false;
-                Toast.makeText(m, told, Toast.LENGTH_LONG).show();
+                Toast.makeText(m, Lang.t(told), Toast.LENGTH_LONG).show();
             });
         });
     }
 
     // titles: the playlist's (an episode and the ones after it in its torrent): DDD goes on to the next by itself.
-    // skips: the worker's skip times by "season:episode" ("0:0": a film). film: Ask about this moment's (Ask.film).
+    // skips: skip times by "season:episode" ("0:0": a film).
     void startPlayer(String url, String title, String audio, Timeline.Playing p, String[] titles,
-                             String[] stills, String[] overviews, Map<String, String> skips, String film) {
-        startPlayer(url, title, audio, p, titles, stills, overviews, skips, film, Map.of());
+                             String[] stills, String[] overviews, Map<String, String> skips) {
+        startPlayer(url, title, audio, p, titles, stills, overviews, skips, Map.of());
     }
 
     // headers: what the CDN checks (Referer, Origin, Authorizations, User-Agent) on every request for the link:
     // DDD takes them as "name, value" pairs in one array.
     void startPlayer(String url, String title, String audio, Timeline.Playing p, String[] titles,
-                             String[] stills, String[] overviews, Map<String, String> skips, String film,
+                             String[] stills, String[] overviews, Map<String, String> skips,
                              Map<String, String> headers) {
-        startPlayer(url, title, audio, p, titles, stills, overviews, skips, film, headers, List.of(), "");
+        startPlayer(url, title, audio, p, titles, stills, overviews, skips, headers, List.of(), "");
     }
 
     // subs: the link's subtitle files (the label, the url), thumbnail: the poster DDD shows while it loads ("" none).
     void startPlayer(String url, String title, String audio, Timeline.Playing p, String[] titles,
-                             String[] stills, String[] overviews, Map<String, String> skips, String film,
+                             String[] stills, String[] overviews, Map<String, String> skips,
                              Map<String, String> headers, List<Online.Track> subs, String thumbnail) {
-        startPlayer(url, title, audio, p, titles, stills, overviews, skips, film, headers, subs, thumbnail, List.of());
+        startPlayer(url, title, audio, p, titles, stills, overviews, skips, headers, subs, thumbnail, List.of());
     }
 
     // itemSubs: a playlist's subtitle files by item (video_list.subtitles, as the plugin's sanitizePlaylist sends them).
     void startPlayer(String url, String title, String audio, Timeline.Playing p, String[] titles,
-                             String[] stills, String[] overviews, Map<String, String> skips, String film,
+                             String[] stills, String[] overviews, Map<String, String> skips,
                              Map<String, String> headers, List<Online.Track> subs, String thumbnail,
                              List<List<Online.Track>> itemSubs) {
-        Consumer<String> start = pkg -> startPlayer(pkg, url, title, audio, p, titles, stills, overviews, skips, film,
+        Consumer<String> start = pkg -> startPlayer(pkg, url, title, audio, p, titles, stills, overviews, skips,
             headers, subs, thumbnail, itemSubs);
         PackageManager pm = m.getPackageManager();
         // every app that opens this link, as startPlayer hands it (a magnet: the torrent players only)
@@ -264,7 +213,7 @@ final class Playback extends Main.Part {
 
     // pkg: the player's package (DddExtras.players)
     private void startPlayer(String pkg, String url, String title, String audio, Timeline.Playing p, String[] titles,
-                             String[] stills, String[] overviews, Map<String, String> skips, String film,
+                             String[] stills, String[] overviews, Map<String, String> skips,
                              Map<String, String> headers, List<Online.Track> subs, String thumbnail,
                              List<List<Online.Track>> itemSubs) {
         playedFilm = null; // play() sets them again after this for a torrent
@@ -308,7 +257,7 @@ final class Playback extends Main.Part {
                     Bundle b = new Bundle();
                     if (!l.isEmpty()) {
                         b.putParcelableArray("uris", l.stream().map(t -> Uri.parse(t.url())).toArray(Uri[]::new));
-                        b.putStringArray("names", l.stream().map(t -> t.label().isEmpty() ? "Sub" : t.label()).toArray(String[]::new));
+                        b.putStringArray("names", l.stream().map(t -> t.label().isEmpty() ? Lang.t("Sub") : t.label()).toArray(String[]::new));
                     }
                     all.add(b);
                 }
@@ -323,7 +272,7 @@ final class Playback extends Main.Part {
             if (!thumbnail.isEmpty()) i.putExtra("thumbnail", thumbnail);
             if (!subs.isEmpty()) {
                 i.putExtra("subs", subs.stream().map(t -> Uri.parse(t.url())).toArray(Uri[]::new));
-                i.putExtra("subs.name", subs.stream().map(t -> t.label().isEmpty() ? "Sub" : t.label()).toArray(String[]::new));
+                i.putExtra("subs.name", subs.stream().map(t -> t.label().isEmpty() ? Lang.t("Sub") : t.label()).toArray(String[]::new));
             }
         }
         if (titles.length <= 1 && overviews.length > 0 && !overviews[0].isEmpty()) i.putExtra("overview", overviews[0]);
@@ -338,18 +287,10 @@ final class Playback extends Main.Part {
         if (tracks.contains(p.card() + " speed")) i.putExtra("speed", tracks.getFloat(p.card() + " speed", 1f));
         i.putExtra("return_result", true); // else DDD sends nothing back
         i.putExtra("return_progress", true); // our DDD fork: the position while it plays too (Progress)
-        // our DDD fork: the playing time left today, then it closes with end_by "limit"
-        if (m.kids) i.putExtra("stop_after_ms", m.kidsScreen.left());
-        if (film != null && !m.homeServer.isEmpty() && DddExtras.ddd(pkg)) { // our DDD fork: Ask about this moment
-            i.putExtra("ask_intent", askIntent(film));
-            // its activity that alone carries Fire TV's can_accept_voice_input: the mic key comes to it, not Alexa
-            i.setComponent(new ComponentName(pkg, DddExtras.DDD + ".ui.PlayerAskActivity")); // the class keeps DDD's name
-        }
 
         m.playing = p;
         SharedPreferences.Editor now = m.getSharedPreferences("playing", Context.MODE_PRIVATE).edit().clear()
             .putString("now", p.toJson()).putString("url", url);
-        if (m.kids) m.kidsScreen.counting(now, url, p.startMs());
         now.apply();
         // Before the launch, while we are on screen (a foreground service may only start then); stopped in result().
         boolean proxied = PlayProxy.owns(url);
@@ -365,21 +306,13 @@ final class Playback extends Main.Part {
             if (proxied) PlayService.stop(m);
             m.playing = null;
             m.getSharedPreferences("playing", Context.MODE_PRIVATE).edit().clear().apply(); // nothing is playing
-            Toast.makeText(m, "The player isn't installed.", Toast.LENGTH_LONG).show();
+            Toast.makeText(m, Lang.t("The player isn't installed."), Toast.LENGTH_LONG).show();
         }
     }
 
-    // What DDD starts from its paused screen, with the moment filled in. It can be filled in, so it has to be mutable: it
-    // names our own activity, which isn't exported, and an extra of its own (the film) beats a filled-in one; AskActivity
-    // checks the address it is told against what is playing. Only DDD gets it.
-    PendingIntent askIntent(String film) {
-        return PendingIntent.getActivity(m, 0, new Intent(m, AskActivity.class).putExtra("film", film),
-            PendingIntent.FLAG_UPDATE_CURRENT | (Build.VERSION.SDK_INT >= 31 ? PendingIntent.FLAG_MUTABLE : 0));
-    }
-
     // DDD's answer: position and duration (ms), end_by "completion" or "user", and the address it stopped on (a
-    // playlist: a later episode; the ones before it ended). Saved by the worker (stamped there: newest wins), where
-    // Lampa picks it up; the worker also marks an episode watched when DDD goes on from it (/stream), in case DDD
+    // playlist: a later episode; the ones before it ended). Saved to the device's timeline (and CUB's), where
+    // Lampa picks it up; an episode is marked watched when DDD goes on from it, in case DDD
     // never answers.
     void result(int request, int result, Intent data) {
         Timeline.Playing started = m.playing;
@@ -388,11 +321,9 @@ final class Playback extends Main.Part {
         if (request == PLAY) PlayService.stop(m);
         // Its answer carries the final position: the reports of Progress end with the playback (else its address
         // would stay good for any later broadcast that knew it)
-        if (request == PLAY && m.kids) m.kidsScreen.ended(data);
         if (request == PLAY) m.getSharedPreferences("playing", Context.MODE_PRIVATE).edit().clear().apply();
         if (request != PLAY || started == null) return;
         if (result == Activity.RESULT_OK && data != null && answered(started, data) && torrent) nextTorrent(started, data);
-        if (m.kids) m.kidsScreen.afterPlay(started.card());
     }
 
     // A torrent's episode watched to the end with nothing after it in DDD's list: the next aired episode's torrent page
@@ -432,7 +363,6 @@ final class Playback extends Main.Part {
         for (Timeline.Episode e : started.before(at)) {
             m.marks.put(e.key(), new Timeline.Point(0, 0, 100));
             m.played.add(e.key());
-            if (m.kids) m.kidsScreen.watched(e);
         }
         if (p != started) { // Continue goes on from the episode DDD stopped on, the same release
             SharedPreferences last = m.kept("last");
@@ -459,15 +389,6 @@ final class Playback extends Main.Part {
         m.marks.put(p.key(), new Timeline.Point((int) t[0], (int) t[1], (int) t[2]));
         m.played.add(p.key());
         m.filmPage.remark(); // the episode's row under the sources
-        if (m.kids) { // stays on the TV: no grade asked, nothing sent
-            KidsScreen.save(m, p, t);
-            return ended;
-        }
-        // a series' card with season 0 is one of its OVAs played as a film (WhereScreen's Torrents): the series isn't graded for it
-        if (p.season() == 0 && p.card().startsWith("movie") && t[2] >= 90 && !m.cub.grades().containsKey(p.card()) && m.account() != null) {
-            m.filmPage.askGradeFor = p.card();
-            m.filmPage.askGrade();
-        }
         String json = p.body(t, data.getStringExtra("end_by"));
         m.load(null, "timeline", () -> m.ask("/timeline", json.getBytes(StandardCharsets.UTF_8)).code(), code -> {
             if (code != 204) Log.w(Main.TAG, "timeline: HTTP " + code);

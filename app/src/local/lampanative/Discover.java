@@ -17,7 +17,7 @@ import java.util.function.Consumer;
 import java.util.function.IntFunction;
 
 // A genre with filters: its name, the filters as pills (OK: a sheet of choices, or a
-// switch), what they show in words, then the posters 5 a line, 20 more as focus nears the end (the worker's
+// switch), what they show in words, then the posters 5 a line, 20 more as focus nears the end (TMDB's
 // /discover; what you watched hidden here). Surprise me opens one shown, at random.
 final class Discover extends Main.Part {
     final String title;
@@ -178,11 +178,11 @@ final class Discover extends Main.Part {
         f = to;
         type.setText(Lang.t(f.series() ? "Series" : "Films"));
         if (genrePill != null) genrePill.setText(Lang.t("Genre: ") + Lang.t(genre.isEmpty() ? "Any" : genre));
-        years.setText("Years: " + Person.Filters.label(Person.Filters.YEARS, f.years()));
+        years.setText(Lang.f("Years: {value}", "value", Person.Filters.label(Person.Filters.YEARS, f.years())));
         country.setText(Lang.t("Country: ") + Person.Filters.country(f.country()));
-        score.setText("Score: " + Person.Filters.label(Person.Filters.SCORES, f.score()));
+        score.setText(Lang.f("Score: {value}", "value", Person.Filters.label(Person.Filters.SCORES, f.score())));
         sort.setText(Lang.t("Sort: ") + Person.Filters.label(Person.Filters.SORTS, f.sort()));
-        watched.setText("Watched: " + (hide ? "Hidden" : "Shown"));
+        watched.setText(Lang.f("Watched: {state}", "state", Lang.t(hide ? "Hidden" : "Shown")));
         words.setText(f.line(hide));
         reload();
     }
@@ -206,13 +206,12 @@ final class Discover extends Main.Part {
         if (loading || page >= pages) return;
         loading = true;
         int ask = asked, n = page + 1;
-        boolean direct = urls != null || Home.worker.isEmpty() || genre.isEmpty();
-        String url = TmdbGuard.clean(urls != null ? urls.apply(n) : direct ? f.tmdbUrl(genre, n) : f.url(genre, n));
+        String url = TmdbGuard.clean(urls != null ? urls.apply(n) : f.tmdbUrl(genre, n));
         boolean tv = urls != null ? urlsTv : f.series();
         m.async(() -> {
             try {
                 String body = new String(read(url), StandardCharsets.UTF_8);
-                Person.Found found = mixed ? MenuLists.releases(body) : direct ? Person.Found.parseTmdb(body, tv) : Person.Found.parse(body);
+                Person.Found found = mixed ? MenuLists.releases(body) : Person.Found.parseTmdb(body, tv);
                 m.ui.post(() -> {
                     if (ask != asked || !m.alive(level)) return;
                     loading = false;
@@ -223,16 +222,16 @@ final class Discover extends Main.Part {
                         ((LinearLayout) grid.getChildAt(0)).getChildAt(0).requestFocus(); // no pills to take it
                     }
                     if (grid.getChildCount() < 3) more(); // what you watched hid most: a screenful more
-                    if (shown.isEmpty() && page >= pages) words.setText(words.getText() + (urls != null ? " · Nothing found." : ". Nothing found."));
+                    if (shown.isEmpty() && page >= pages) words.setText(words.getText() + (urls != null ? " · " : ". ") + Lang.t("Nothing found") + (Lang.ru() ? "" : "."));
                 });
             } catch (Exception e) {
                 Log.w(Main.TAG, "discover " + url, e);
-                boolean none = e instanceof Status st && st.code == 404; // no such genre for films (Kids)
+                boolean none = e instanceof Status st && st.code == 404; // no such genre for films
                 m.ui.post(() -> {
                     if (ask != asked || !m.alive(level)) return;
                     loading = false;
-                    if (shown.isEmpty()) words.setText(none ? "TMDB has no " + (f.series() ? "series" : "films")
-                        + " in " + genre + "." : "TMDB didn't answer. Change a filter to try again.");
+                    if (shown.isEmpty()) words.setText(none ? Lang.f(f.series() ? "TMDB has no series in {genre}." : "TMDB has no films in {genre}.", "genre", Lang.t(genre))
+                        : Lang.t("TMDB didn't answer. Change a filter to try again."));
                 });
             }
         });

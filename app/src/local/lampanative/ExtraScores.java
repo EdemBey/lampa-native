@@ -49,7 +49,7 @@ final class ExtraScores extends Main.Part {
         super(m);
         SearchTitles.fetch = url -> get(url, null, 10000);
         SearchTitles.sink = line -> Log.i(Main.TAG, line);
-        // similarTitles' storage: the titles chosen from a source's list, per card, source and level (kids keep their own)
+        // similarTitles' storage: the titles chosen from a source's list, per card, source and level
         Similar.store = new Similar.Store() {
             @Override
             public String get(String slot) {

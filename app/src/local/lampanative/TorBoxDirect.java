@@ -36,11 +36,10 @@ import org.json.JSONException;
 import org.json.JSONObject;
 
 /**
- * The worker's TorBox routes (/streams, /play, /torbox) answered on the device with the user's own TorBox key, for a
- * stick with no worker: Torrentio and the TorBox API are called directly, as the Lampa TorBox plugin's native mode does,
- * and the answers are the JSON the worker sends (worker/cloudflare-worker.js sources, play, torboxAccount), so the
- * screens parse nothing new. Not here: zamunda.life, the audio table (their rows are null), /audio, /segments,
- * /addon. The key never goes in a log line (redact) or a file but the app's private settings.
+ * The TorBox routes (/streams, /play, /torbox) answered on the device with the user's own TorBox key: Torrentio and
+ * the TorBox API are called directly, as the Lampa TorBox plugin's native mode does, and the answers are the JSON the
+ * reference worker sent (sources, play, torboxAccount), so the screens parse nothing new. Not here: zamunda.life, the
+ * audio table (their rows are null). The key never goes in a log line (redact) or a file but the app's private settings.
  */
 final class TorBoxDirect {
     private TorBoxDirect() {}
@@ -75,7 +74,7 @@ final class TorBoxDirect {
     // Off the UI thread.
     static String setKey(String k) {
         Filmix.Store p = prefs;
-        if (p == null) return "Not ready yet.";
+        if (p == null) return Lang.t("Not ready yet.");
         if (k.isEmpty()) {
             p.put("torbox_key", null);
             LISTED.clear();
@@ -83,9 +82,9 @@ final class TorBoxDirect {
         }
         try {
             JSONObject me = api(k, "user/me", null);
-            if (me.optJSONObject("data") == null) return "TorBox refused the key.";
+            if (me.optJSONObject("data") == null) return Lang.t("TorBox refused the key.");
         } catch (IOException | JSONException e) {
-            return "TorBox didn't answer.";
+            return Lang.t("TorBox didn't answer.");
         }
         p.put("torbox_key", k);
         LISTED.clear();
@@ -108,8 +107,8 @@ final class TorBoxDirect {
             return list ? streams(path, query) : play(path.substring("/play/".length()), query);
         } catch (IOException | JSONException e) {
             Log.w(Main.TAG, "torbox " + path + ": " + redact(String.valueOf(e)));
-            // 503, not the worker's 502: that one makes the sources screen ask the addon through the worker
-            return list ? new LocalMine.Result(503, "Torrentio unavailable.") : new LocalMine.Result(502, "TorBox unavailable.");
+            // 503 for the list, 502 for a play
+            return list ? new LocalMine.Result(503, Lang.t("Torrentio unavailable.")) : new LocalMine.Result(502, Lang.t("TorBox unavailable."));
         }
     }
 
@@ -346,10 +345,10 @@ final class TorBoxDirect {
         }
         if (id < 0) {
             String why = !text(made, "detail").isEmpty() ? text(made, "detail") : text(made, "error");
-            return Got.stop(502, why.isEmpty() ? "TorBox refused it." : why);
+            return Got.stop(502, why.isEmpty() ? Lang.t("TorBox refused it.") : why);
         }
         JSONObject t = api("torrents/mylist?id=" + id + "&bypass_cache=true", null).optJSONObject("data");
-        if (t == null) return Got.stop(502, "TorBox lost it.");
+        if (t == null) return Got.stop(502, Lang.t("TorBox lost it."));
         if (!t.optBoolean("download_present")) {
             return Got.stop(202, new JSONObject().put("progress", Math.round(t.optDouble("progress", 0) * 100)).toString());
         }
@@ -360,9 +359,9 @@ final class TorBoxDirect {
             files.add(new TFile(f.optInt("id", -1), text(f, "name"), text(f, "short_name"), f.optLong("size")));
         }
         TFile file = season > 0 ? pickEpisode(files, season, episode, name) : pick(files, fileIdx, name);
-        if (file == null) return Got.stop(404, season > 0 ? "No S" + season + "E" + episode + " in this release." : "No video in it.");
+        if (file == null) return Got.stop(404, season > 0 ? Lang.f("No S{s}E{e} in this release.", "s", String.valueOf(season), "e", String.valueOf(episode)) : Lang.t("No video in it."));
         String link = download(id, file.id());
-        return link == null ? Got.stop(502, "No link.") : new Got(id, files, file, link, null);
+        return link == null ? Got.stop(502, Lang.t("No link.")) : new Got(id, files, file, link, null);
     }
 
     // requestdl takes the key as a query parameter (it is built for browser redirects); the answer is read here only.
@@ -387,13 +386,12 @@ final class TorBoxDirect {
         return "";
     }
 
-    // GET /play/<hash>?file=&name=&tl=[&series=<original name>][&kids=1] -> {url, time, percent[, playlist]}, 202
+    // GET /play/<hash>?file=&name=&tl=[&series=<original name>] -> {url, time, percent[, playlist]}, 202
     // {progress}, or a line of error (Timeline.link reads them). time, percent: the point kept on the device for tl.
     private static LocalMine.Result play(String hash, String query) throws IOException, JSONException {
-        boolean kids = !param(query, "kids").isEmpty();
         String tl = param(query, "tl");
         int time = 0, percent = 0;
-        if (!kids && !tl.isEmpty()) {
+        if (!tl.isEmpty()) {
             try {
                 Timeline.Point p = Timeline.marks(new String(Net.read("/timeline?hash=" + Url.enc(tl)), StandardCharsets.UTF_8)).get(tl);
                 if (p != null) {
@@ -446,7 +444,7 @@ final class TorBoxDirect {
                 }
                 if (l == null) continue;
                 Ep e = eps.get(i);
-                playlist.put(new JSONArray().put(e.season()).put(e.episode()).put(kids ? "" : Timeline.key(series, e.season(), e.episode()))
+                playlist.put(new JSONArray().put(e.season()).put(e.episode()).put(Timeline.key(series, e.season(), e.episode()))
                     .put(e.file().leaf()).put(l));
             }
             pool.shutdownNow(); // the late ones: no use any more
