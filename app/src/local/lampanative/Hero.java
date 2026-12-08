@@ -51,7 +51,7 @@ import java.util.List;
 final class Hero extends Main.Part {
     private static final int ICON_HOME = 0, ICON_SEARCH = 1, ICON_BELL = 2, ICON_CALENDAR = 3, ICON_GEAR = 4,
         ICON_FILM = 5, ICON_TV = 6, ICON_CARTOON = 7, ICON_CATALOG = 8, ICON_HISTORY = 9, ICON_EXIT = 10,
-        ICON_PERSONS = 11, ICON_FILTER = 12, ICON_STAR = 13, ICON_RELEASES = 14, ICON_YANI = 15, ICON_INFO = 16;
+        ICON_PERSONS = 11, ICON_FILTER = 12, ICON_STAR = 13, ICON_RELEASES = 14, ICON_YANI = 15, ICON_INFO = 16, ICON_RUS = 17;
 
     FrameLayout home; // Home's root in the full and medium presets; null in the light preset
     Billboard board; // the billboard and its backdrop; null in medium and light
@@ -528,6 +528,8 @@ final class Hero extends Main.Part {
         if (!m.kids) addMenuItem(list, ICON_CARTOON, "Anime", () -> openIn(from, () -> new Section(m, "anime").show()));
         if (!m.kids) addMenuItem(list, ICON_YANI, "YummyAnime", () -> openIn(from, () -> new YaniScreen(m).show()));
         if (!m.kids) addMenuItem(list, ICON_RELEASES, "Releases", () -> openIn(from, () -> Discover.releases(m).show()));
+        // rus.js appends «Русское» to the menu's first list (line 192): after the core's entries, before Settings
+        if (!m.kids) addMenuItem(list, ICON_RUS, Rus.TITLE, () -> m.menus.rus(from != null ? from : headFocus));
         if (!m.kids) {
             list.addView(m.ux.divider());
             addMenuItem(list, ICON_GEAR, "Settings", () -> m.settingsScreen.showSettings());
@@ -823,6 +825,24 @@ final class Hero extends Main.Part {
                     c.drawCircle(cx, cy, w * 0.4f, p);
                     c.drawLine(cx, t + h * 0.46f, cx, t + h * 0.72f, p);
                     c.drawPoint(cx, t + h * 0.3f, p);
+                }
+                case ICON_RUS -> { // rus.js rusSvg: "Ru" in a rounded square
+                    c.drawRoundRect(l + w * 0.11f, t + h * 0.11f, l + w * 0.89f, t + h * 0.89f, m.dp * 2, m.dp * 2, p);
+                    path.moveTo(l + w * 0.25f, t + h * 0.69f);
+                    path.lineTo(l + w * 0.25f, t + h * 0.31f);
+                    path.lineTo(l + w * 0.37f, t + h * 0.31f);
+                    path.quadTo(l + w * 0.5f, t + h * 0.31f, l + w * 0.5f, t + h * 0.44f);
+                    path.quadTo(l + w * 0.5f, t + h * 0.56f, l + w * 0.37f, t + h * 0.56f);
+                    path.lineTo(l + w * 0.25f, t + h * 0.56f);
+                    path.moveTo(l + w * 0.37f, t + h * 0.56f);
+                    path.lineTo(l + w * 0.49f, t + h * 0.69f);
+                    path.moveTo(l + w * 0.56f, t + h * 0.44f);
+                    path.lineTo(l + w * 0.56f, t + h * 0.59f);
+                    path.quadTo(l + w * 0.56f, t + h * 0.69f, l + w * 0.655f, t + h * 0.69f);
+                    path.quadTo(l + w * 0.75f, t + h * 0.69f, l + w * 0.75f, t + h * 0.59f);
+                    path.moveTo(l + w * 0.75f, t + h * 0.44f);
+                    path.lineTo(l + w * 0.75f, t + h * 0.69f);
+                    c.drawPath(path, p);
                 }
                 case ICON_EXIT -> {
                     c.drawCircle(cx, cy, w * 0.36f, p);

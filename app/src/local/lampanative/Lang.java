@@ -316,6 +316,14 @@ final class Lang {
         "Recommendations", "Рекомендации", // lampa title_recomendations
         "Refresh list", "Обновить список", // torbox-lampa-plugin torbox_filter_refresh
         "Releases", "Релизы", // lampa menu_relises
+        "Russian picks", "Русское", // rus.js
+        "Russian films", "Русские фильмы", // rus.js
+        "Russian series", "Русские сериалы", // rus.js
+        "Russian cartoons", "Русские мультфильмы", // rus.js
+        "IVI", "ИВИ", // rus.js
+        "KinoPoisk", "КиноПоиск", // rus.js
+        "STS", "СТС", // rus.js
+        "TNT", "ТНТ", // rus.js
         "Reload", "Обновить", // online_mod online_mod_variants_retry
         "Reload all", "Обновить все", // online_mod online_mod_variants_retry_all
         "Remove from history", "Удалить из истории", // lampa fav_remove_title
