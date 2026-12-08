@@ -681,7 +681,7 @@ final class Lang {
         "OK on the photo", "нажмите OK на фото", // app
         "TMDB didn't answer. Back, and {again} again.", "TMDB не ответил. Вернитесь назад и снова {again}.", // app
         "Follow", "Подписаться", // lampa title_subscribe
-        "Nothing cached in {langs}: ▶ Play lists the sources", "Нет в кеше для {langs}: ▶ «Играть» откроет список источников", // app
+        "Nothing cached in {langs}: ▶ Play lists the sources", "Нет в кеше ({langs}): ▶ «Играть» откроет список источников", // app
         "Plays", "Запустит", // app
         "Marked: {name}", "Метка: {name}", // app
         "TMDB's, under the cast", "От TMDB, под актёрами", // app
