@@ -14,8 +14,9 @@ MIN = 23
 # Their own code picks a platform class by Android version: those calls never run on 6.
 GUARDED = ("Lokhttp3/internal/platform/", "Lorg/chromium/")
 # d8's stand-in for ExecutorService.close() (Java 19) asks ForkJoinPool.commonPool(); allowed while only a GUARDED class
-# (Chromium's ChromeThreadPoolExecutor) calls it, checked below.
-CLOSE = re.compile(r"(L[^;]+\$\$ExternalSyntheticBackport\d+);\.m:\(Ljava/util/concurrent/ExecutorService;\)V")
+# (Chromium's ChromeThreadPoolExecutor) calls it, checked below. d8 names the class it lands in by what else it merges
+# there (…ExternalSyntheticBackport0, …ExternalSyntheticRecord0): any synthetic class.
+CLOSE = re.compile(r"(L[^;]+\$\$ExternalSynthetic[A-Za-z]+\d+);\.m:\(Ljava/util/concurrent/ExecutorService;\)V")
 
 dexdump, versions, app, lib = sys.argv[1:]
 since = {}
@@ -54,7 +55,7 @@ for line in dump:
     if m:
         cls = m.group(1)
         continue
-    if cls.startswith(GUARDED) or "$$ExternalSyntheticBackport" in cls and not closers and "ForkJoinPool;.commonPool" in line:
+    if cls.startswith(GUARDED) or "$$ExternalSynthetic" in cls and not closers and "ForkJoinPool;.commonPool" in line:
         continue
     for c, name, sig in re.findall(r"L((?:java|javax)/[^;]+);\.([^:]+):(\([^ ]*)", line):
         if c in own or c not in since:
