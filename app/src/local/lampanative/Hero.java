@@ -46,7 +46,7 @@ import android.widget.TextView;
 final class Hero extends Main.Part {
     private static final int ICON_HOME = 0, ICON_SEARCH = 1, ICON_BELL = 2, ICON_CALENDAR = 3, ICON_GEAR = 4,
         ICON_FILM = 5, ICON_TV = 6, ICON_CARTOON = 7, ICON_CATALOG = 8, ICON_HISTORY = 9, ICON_EXIT = 10,
-        ICON_PERSONS = 11, ICON_FILTER = 12, ICON_STAR = 13, ICON_RELEASES = 14, ICON_YANI = 15, ICON_INFO = 16, ICON_RUS = 17;
+        ICON_PERSONS = 11, ICON_FILTER = 12, ICON_STAR = 13, ICON_RELEASES = 14, ICON_YANI = 15, ICON_INFO = 16, ICON_RUS = 17, ICON_MENU = 18;
 
     FrameLayout home; // Home's root in the full and medium presets; null in the light preset
     Billboard board; // the billboard and its backdrop; null in medium and light
@@ -319,8 +319,14 @@ final class Hero extends Main.Part {
         }
         head.setBackground(grad);
 
+        View menuIcon = menuIcon();
+        if (menuIcon != null) {
+            head.addView(menuIcon);
+            ((LinearLayout.LayoutParams) menuIcon.getLayoutParams()).setMarginEnd(m.dp(10));
+        }
         View logo = new View(m);
         logo.setBackground(new MarkDrawable());
+        onPress(logo); // app.min.js head: '.head__logo-icon, .head__menu-icon' mousedown → Menu.toggle()
         head.addView(logo, m.dp(24), m.dp(24));
 
         TextView title = m.ux.text(label, 17, Color.WHITE);
@@ -372,6 +378,31 @@ final class Hero extends Main.Part {
         head.addView(headActions);
         GarlandView.follow(m, head); // garland.js: the bulbs under the bar, one per page
         return head;
+    }
+
+    // Lampa's head__menu-icon (sprite-menu, three bars): a touch screen has no Left to open the side menu, so a finger
+    // opens it here (app.min.js head, Menu.toggle()). Only where there is a touch screen; the remote never lands on it.
+    View menuIcon() {
+        if (!m.getPackageManager().hasSystemFeature(android.content.pm.PackageManager.FEATURE_TOUCHSCREEN)) return null;
+        TextView b = headIcon(ICON_MENU, null);
+        b.setFocusable(false);
+        onPress(b);
+        return b;
+    }
+
+    // On the finger's press, as Lampa's mousedown: a click would wait for the lift, and the first touch after the
+    // remote (leaving key mode moves the focus off the cards) loses it.
+    private void onPress(View v) {
+        v.setOnClickListener(x -> toggleMenu());
+        v.setOnTouchListener((x, e) -> {
+            if (e.getActionMasked() == android.view.MotionEvent.ACTION_DOWN) x.performClick();
+            return true;
+        });
+    }
+
+    void toggleMenu() {
+        if (m.overlay != null) m.closeOverlay();
+        else openMenu();
     }
 
     private TextView headIcon(int kind, View.OnClickListener click) {
@@ -694,6 +725,9 @@ final class Hero extends Main.Part {
             float l = b.left, t = b.top, w = b.width(), h = b.height(), cx = l + w / 2f, cy = t + h / 2f;
             path.reset();
             switch (kind) {
+                case ICON_MENU -> { // sprite-menu: three bars, 39 x 29
+                    for (float y : new float[] {0.22f, 0.5f, 0.78f}) c.drawLine(l + w * 0.1f, t + h * y, l + w * 0.9f, t + h * y, p);
+                }
                 case ICON_SEARCH -> {
                     c.drawCircle(l + w * 0.44f, t + h * 0.44f, w * 0.28f, p);
                     c.drawLine(l + w * 0.65f, t + h * 0.65f, l + w * 0.86f, t + h * 0.86f, p);

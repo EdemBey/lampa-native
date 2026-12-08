@@ -1350,6 +1350,9 @@ public class Main extends Activity {
         bell.setBackground(ux.glass(pill, 0x14ffffff, 0x26ffffff));
         bell(bell);
         bar.addView(bell, new FrameLayout.LayoutParams(-2, -2, Gravity.END | Gravity.CENTER_VERTICAL));
+        View menuIcon = hero.menuIcon(); // a finger's way to the side menu, as on the billboard's head bar (after the bell: Home finds it as child 1)
+        if (menuIcon != null) bar.addView(menuIcon, new FrameLayout.LayoutParams(menuIcon.getLayoutParams().width,
+            menuIcon.getLayoutParams().height, Gravity.START | Gravity.CENTER_VERTICAL));
         return bar;
     }
 
