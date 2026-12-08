@@ -61,6 +61,26 @@ final class MenuScreens extends Main.Part {
         d.show();
     }
 
+    // ---- Русское (rus.js) ----
+
+    // rus.js menuItem hover:enter, lines 152-190, its list view (Lampa.Select): one row per collection, OK opens it as
+    // category_full (Discover's grid). Its grid view's cover pictures come from the plugin author's site and are not used.
+    void rus(View from) {
+        LinearLayout list = m.ux.sheet(Rus.TITLE, null, null);
+        View first = null;
+        for (Categories.Cat c : Rus.collections()) {
+            View row = m.ux.sheetRow(c.title(), null, null, r -> {
+                m.closeOverlay();
+                m.hero.fresh(); // opened over a page by the menu: Home is what it opens over
+                m.openPage(from);
+                new Discover(m, c.title(), "", c::keyed, c.tv()).show();
+            });
+            list.addView(row);
+            if (first == null) first = row;
+        }
+        list.post(first::requestFocus);
+    }
+
     // ---- Favorites ----
 
     // One poster row per non-empty kind: My list (the rows /mine drew, held in mineShown), then each mark (Finish
