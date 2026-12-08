@@ -43,7 +43,7 @@ final class Section extends Main.Part {
     Section(Main m, String kind) {
         super(m);
         this.kind = kind;
-        cats = kind.equals("collections") ? new ArrayList<>() : Categories.rows(kind); // collections: read in show()
+        cats = Categories.rows(kind);
     }
 
     // A full page's frame: the billboard over the backdrop, the rows' scroll under it, the head bar. Pushed as a level.
@@ -106,16 +106,7 @@ final class Section extends Main.Part {
             window();
             m.hero.cull(near(), column);
         });
-        if (!kind.equals("collections")) {
-            pump();
-            return;
-        }
-        m.load(level, "collections", () -> Categories.collections(new String(read(Categories.COLLECTIONS), StandardCharsets.UTF_8)),
-            got -> {
-                cats.addAll(got);
-                if (cats.isEmpty()) empty();
-                pump();
-            }, this::empty);
+        pump();
     }
 
     // The next row, unless one is coming or focus is far from it: only rows near focus are read.
@@ -127,8 +118,7 @@ final class Section extends Main.Part {
         m.load(level, "section " + cat.title(), () -> {
             String body = new String(read(TmdbGuard.clean(cat.keyed(1))), StandardCharsets.UTF_8);
             org.json.JSONArray all = new org.json.JSONObject(body).optJSONArray("results");
-            return new Loaded(all == null ? 0 : all.length(),
-                (cat.mixed() ? MenuLists.releases(body) : Person.Found.parseTmdb(body, cat.tv())).cards());
+            return new Loaded(all == null ? 0 : all.length(), Person.Found.parseTmdb(body, cat.tv()).cards());
         }, got -> {
             busy = false;
             if (!got.cards().isEmpty()) addRow(cat, got.cards(), Categories.hasMore(got.raw()));
@@ -142,7 +132,7 @@ final class Section extends Main.Part {
     }
 
     private void empty() {
-        TextView none = m.ux.text(Lang.f("{service} didn't answer. Back, and open {section} again.", "service", kind.equals("collections") ? "CUB" : "TMDB", "section", Lang.t(Categories.title(kind))), 18, Theme.muted());
+        TextView none = m.ux.text(Lang.f("{service} didn't answer. Back, and open {section} again.", "service", "TMDB", "section", Lang.t(Categories.title(kind))), 18, Theme.muted());
         none.setPadding(m.halo, m.dp(28), 0, 0);
         column.addView(none);
     }

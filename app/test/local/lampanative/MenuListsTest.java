@@ -61,4 +61,24 @@ class MenuListsTest {
             new Home.Card(6, "tv", "Show", "2025", "/s.jpg", 0, ""))) : f.cards();
         assert MenuLists.releasesUrl(3).endsWith("sort=releases&results=20&page=3");
     }
+
+    void testReleasesTakeANullNameForAFilm() throws Exception {
+        // CUB's collections send a film's "name": null and "first_air_date": null
+        List<Home.Card> k = MenuLists.releases("""
+            {"results":[{"id":1,"name":null,"first_air_date":null,"title":"Верность","release_date":"2019-10-31","poster_path":"/a.jpg"},
+            {"id":2,"name":"Граница","first_air_date":"2000-12-13","poster_path":"/b.jpg"}]}""").cards();
+        assert k.get(0).type().equals("movie") && k.get(0).name().equals("Верность") && k.get(0).year().equals("2019") : k.get(0);
+        assert k.get(1).type().equals("tv") && k.get(1).name().equals("Граница") : k.get(1);
+    }
+
+    void testCollectionsAreCubsNewListAPageAtATime() throws Exception {
+        assert MenuLists.collectionsUrl(2).equals("https://cub.best/api/collections/list?category=new&page=2");
+        List<MenuLists.Collection> c = MenuLists.collections("""
+            {"secuses":true,"results":[{"id":5114,"title":"☆ТОП 100☆ 3","backdrop_path":"/b.jpg","items_count":80},
+            {"id":7,"title":"лучшие комедии","backdrop_path":null},{"title":"no id"}]}""");
+        assert c.size() == 2 : c;
+        assert c.get(0).title().equals("☆ТОП 100☆ 3") && c.get(0).backdrop().equals("/b.jpg") : c.get(0);
+        assert c.get(1).title().equals("Лучшие комедии") && c.get(1).backdrop().isEmpty() : c.get(1); // capitalizeFirstLetter
+        assert MenuLists.collectionPage(7, 2).equals("https://tmdb.cub.best/collections/7?page=2");
+    }
 }
