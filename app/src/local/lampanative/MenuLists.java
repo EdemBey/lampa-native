@@ -68,7 +68,7 @@ final class MenuLists {
         for (int i = 0; a != null && i < a.length(); i++) {
             JSONObject m = a.optJSONObject(i);
             if (m == null || Home.path(m, "poster_path").isEmpty() || m.optInt("id") <= 0) continue;
-            boolean tv = m.has("first_air_date") || m.has("name");
+            boolean tv = !m.isNull("first_air_date") || !m.isNull("name"); // CUB's collections send a film's "name": null
             cards.add(Home.Card.tmdb(m, tv ? "tv" : "movie"));
         }
         return new Person.Found(cards, Math.min(500, Math.max(1, o.optInt("total_pages", 1))));

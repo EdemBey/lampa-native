@@ -63,4 +63,23 @@ class CategoriesTest {
         assert Categories.hasMore(20) && !Categories.hasMore(19);
         assert Categories.isKind("movie") && !Categories.isKind("kids");
     }
+
+    void testCollectionsAreCubsNewListEachARowOfItsCards() throws Exception {
+        assert Categories.COLLECTIONS.equals("https://cub.best/api/collections/list?category=new");
+        List<Categories.Cat> c = Categories.collections("""
+            {"secuses":true,"results":[{"id":5114,"title":"☆ТОП 100☆ 3","items_count":80},
+            {"id":7,"title":"лучшие комедии"},{"title":"no id"}]}""");
+        assert c.size() == 2 : c;
+        assert c.get(0).title().equals("☆ТОП 100☆ 3") && c.get(0).cub() && c.get(0).mixed() : c.get(0);
+        assert c.get(1).title().equals("Лучшие комедии") : c.get(1).title(); // capitalizeFirstLetter
+        assert c.get(1).url(2).equals("https://tmdb.cub.best/collections/7?&page=2") : c.get(1).url(2);
+        assert c.get(1).keyed(1).equals(c.get(1).url(1)); // CUB's mirror takes no TMDB key
+        assert Categories.title("collections").equals("Collections");
+        // a collection's films carry "name": null (and series "title" absent): a null name is a film
+        List<Home.Card> k = MenuLists.releases("""
+            {"results":[{"id":1,"name":null,"first_air_date":null,"title":"Верность","release_date":"2019-10-31","poster_path":"/a.jpg"},
+            {"id":2,"name":"Граница","first_air_date":"2000-12-13","poster_path":"/b.jpg"}]}""").cards();
+        assert k.get(0).type().equals("movie") && k.get(0).name().equals("Верность") && k.get(0).year().equals("2019") : k.get(0);
+        assert k.get(1).type().equals("tv") && k.get(1).name().equals("Граница") : k.get(1);
+    }
 }

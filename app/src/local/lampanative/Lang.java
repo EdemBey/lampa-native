@@ -317,6 +317,7 @@ final class Lang {
         "Recommendations", "Рекомендации", // lampa title_recomendations
         "Refresh list", "Обновить список", // torbox-lampa-plugin torbox_filter_refresh
         "Releases", "Релизы", // lampa menu_relises
+        "Collections", "Подборки", // lampa menu_collections
         "Reload", "Обновить", // online_mod online_mod_variants_retry
         "Reload all", "Обновить все", // online_mod online_mod_variants_retry_all
         "Remove from history", "Удалить из истории", // lampa fav_remove_title
@@ -875,7 +876,7 @@ final class Lang {
         "TMDB has no series in {genre}.", "В TMDB нет сериалов в жанре «{genre}».", // app
         "TMDB has no films in {genre}.", "В TMDB нет фильмов в жанре «{genre}».", // app
         "TMDB didn't answer. Change a filter to try again.", "TMDB не ответил. Измените фильтр и повторите.", // app
-        "TMDB didn't answer. Back, and open {section} again.", "TMDB не ответил. Назад, и откройте «{section}» снова.", // app
+        "{service} didn't answer. Back, and open {section} again.", "{service} не ответил. Назад, и откройте «{section}» снова.", // app
         "before 1980", "до 1980", // app
         "from the {years}s", "в {years}-х", // app
         "most popular first", "сначала популярные", // app

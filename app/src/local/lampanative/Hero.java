@@ -508,6 +508,7 @@ final class Hero extends Main.Part {
         addMenuItem(list, ICON_CARTOON, "Anime", () -> openIn(from, () -> new Section(m, "anime").show()));
         addMenuItem(list, ICON_YANI, "YummyAnime", () -> openIn(from, () -> new YaniScreen(m).show()));
         addMenuItem(list, ICON_RELEASES, "Releases", () -> openIn(from, () -> Discover.releases(m).show()));
+        addMenuItem(list, ICON_CATALOG, "Collections", () -> openIn(from, () -> new Section(m, "collections").show())); // the owner's ask: CUB's collections
         list.addView(m.ux.divider());
         addMenuItem(list, ICON_GEAR, "Settings", () -> m.settingsScreen.showSettings());
         addMenuItem(list, ICON_INFO, "Information", () -> m.settingsScreen.showSettings("About")); // Settings' About row
