@@ -56,6 +56,8 @@ for f in settings turbo; do
 done
 uid=$(adb shell "stat -c %u /data/data/$P" 2>/dev/null | tr -d '\r' || true)
 # A file root made carries root's SELinux label: the app may not open it until restorecon
-[ -n "$uid" ] && sh "chown $uid:$uid $DIR/settings.xml $DIR/turbo.xml; chmod 660 $DIR/settings.xml $DIR/turbo.xml; restorecon $DIR/settings.xml $DIR/turbo.xml" 2>/dev/null || true
+if [ -n "$uid" ]; then
+    sh "chown $uid:$uid $DIR/settings.xml $DIR/turbo.xml; chmod 660 $DIR/settings.xml $DIR/turbo.xml; restorecon $DIR/settings.xml $DIR/turbo.xml" 2>/dev/null || true
+fi
 rm -rf "$tmp"
 echo "Keys written on $E; start LampaX."
