@@ -19,6 +19,17 @@ class MenuListsTest {
         assert c.equals(new Home.Card(603, "movie", "The Matrix", "1999", "/m.jpg", 82, "")) : c;
     }
 
+    void testCubCardsStayAsTheyAreInRussian() {
+        String was = Workerless.LANG;
+        Workerless.LANG = "ru";
+        try {
+            List<Home.Card> cards = List.of(new Home.Card(114, "movie", "Красотка", "1990", "/p.jpg", 74, ""));
+            assert Workerless.inLanguage(cards) == cards; // CUB's names are Russian already: nothing asked
+        } finally {
+            Workerless.LANG = was;
+        }
+    }
+
     void testKeysOfNewestFirst() {
         Map<String, String> marks = new java.util.LinkedHashMap<>();
         marks.put("movie_1", "viewed");

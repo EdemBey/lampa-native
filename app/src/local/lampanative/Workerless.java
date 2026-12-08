@@ -219,6 +219,16 @@ final class Workerless {
         }
     }
 
+    // CUB's TMDB mirror answers in Russian whatever language is asked (Releases, a collection's films): in another
+    // interface language each card as TMDB names it in that one, as Home's CUB cards are (renamed above).
+    static List<Home.Card> inLanguage(List<Home.Card> cards) {
+        if (LANG.startsWith("ru")) return cards;
+        english(cards, cards.size());
+        List<Home.Card> out = new ArrayList<>(cards.size());
+        for (Home.Card c : cards) out.add(ENGLISH.getOrDefault(c.type() + "/" + c.id(), c));
+        return out;
+    }
+
     private static void english(List<Home.Card> cards, int max) {
         synchronized (ENGLISH) { // the interface language changed: the names kept are in the old one
             if (!LANG.equals(englishLang)) {
