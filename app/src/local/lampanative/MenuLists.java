@@ -74,6 +74,34 @@ final class MenuLists {
         return new Person.Found(cards, Math.min(500, Math.max(1, o.optInt("total_pages", 1))));
     }
 
+    // ---- Collections (the owner's ask, 2026-12-08) ----
+
+    // Lampa has no Collections page today; its CUB source's main() (app.min.js ~44159-44183) asks this list and shows
+    // each one's films ('collections/' + id through CUB's TMDB mirror) titled capitalizeFirstLetter(title). Here the
+    // list is a grid of Lampa's collection cards (card--collection: the backdrop at w500, the title, no year), 20 a page.
+    record Collection(int id, String title, String backdrop) {}
+
+    static String collectionsUrl(int page) {
+        return Cub.API + "collections/list?category=new&page=" + page;
+    }
+
+    static List<Collection> collections(String json) throws JSONException {
+        JSONArray a = new JSONObject(json).optJSONArray("results");
+        List<Collection> out = new ArrayList<>();
+        for (int i = 0; a != null && i < a.length(); i++) {
+            JSONObject c = a.optJSONObject(i);
+            String t = c == null ? "" : c.optString("title").trim();
+            if (c == null || c.optInt("id") <= 0 || t.isEmpty()) continue;
+            out.add(new Collection(c.optInt("id"), Character.toUpperCase(t.charAt(0)) + t.substring(1), Home.path(c, "backdrop_path")));
+        }
+        return out;
+    }
+
+    // One page of a collection's films and series (MenuLists.releases reads it).
+    static String collectionPage(int id, int page) {
+        return Categories.CUB + "collections/" + id + "?page=" + page;
+    }
+
     // ---- Filter (the core's) ----
 
     // [cat, label]: the core's type list; "multmovie" is Cartoons, "multtv" Animated series.

@@ -190,6 +190,73 @@ final class MenuScreens extends Main.Part {
         more[0].run();
     }
 
+    // ---- Collections ----
+
+    private static final String COLLECTION_PIC = "https://image.tmdb.org/t/p/w500"; // card--collection's getPosterPath
+    private static final int COLLECTIONS_PER_LINE = 4;
+
+    // CUB's collections as cards, four to a line, the next page as focus nears the end (persons()' way); OK opens the
+    // collection's films and series as Discover's grid, Back returns here. Their logic is MenuLists'.
+    void collections() {
+        LinearLayout[] c = new LinearLayout[1];
+        ScrollView sv = page("collections", "Collections", c);
+        LinearLayout column = c[0];
+        List<ImageView> pics = new ArrayList<>();
+        m.pushLevel(sv, "", pics, false);
+        LinearLayout grid = new LinearLayout(m);
+        grid.setOrientation(LinearLayout.VERTICAL);
+        grid.setPadding(m.halo, m.dp(16), 0, 0);
+        grid.setClipChildren(false);
+        column.setClipChildren(false);
+        column.addView(grid);
+        int[] state = {0, 1, 0}; // page read, pages allowed, loading
+        LinearLayout[] last = new LinearLayout[1];
+        Runnable[] more = new Runnable[1];
+        int gap = m.dp(12);
+        // the page's side margins and the grid's halo inset; each tile is its picture plus a halo either side, and a gap
+        int w = (m.getResources().getDisplayMetrics().widthPixels - m.dp(120) - m.halo
+            - (gap + 2 * m.halo) * COLLECTIONS_PER_LINE) / COLLECTIONS_PER_LINE;
+        int h = w * 9 / 16;
+        more[0] = () -> {
+            if (state[2] == 1 || state[0] >= state[1]) return;
+            state[2] = 1;
+            int n = state[0] + 1;
+            m.load(sv, "collections " + n, () -> MenuLists.collections(new String(read(MenuLists.collectionsUrl(n)), StandardCharsets.UTF_8)), got -> {
+                state[0] = n;
+                state[1] = got.isEmpty() ? n : n + 1; // the list says no page count: its end is the empty page
+                state[2] = 0;
+                for (MenuLists.Collection k : got) {
+                    if (last[0] == null || last[0].getChildCount() == COLLECTIONS_PER_LINE) {
+                        last[0] = m.ux.line();
+                        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-2, -2);
+                        lp.topMargin = m.dp(10);
+                        grid.addView(last[0], lp);
+                    }
+                    ImageView pic = m.pix.picture(k.backdrop().isEmpty() ? null : COLLECTION_PIC + k.backdrop(), pics, Theme.CARD * m.dp);
+                    View tile = m.ux.tile(pic, w, h, Theme.CARD * m.dp, k.title(), "");
+                    tile.setOnClickListener(v -> {
+                        Discover d = new Discover(m, k.title(), "", p -> MenuLists.collectionPage(k.id(), p), false);
+                        d.mixed = true; // films and series in one answer
+                        d.show();
+                    });
+                    LinearLayout in = last[0];
+                    tile.setOnFocusChangeListener((v, on) -> {
+                        if (on && grid.indexOfChild(in) >= grid.getChildCount() - 2) more[0].run();
+                    });
+                    LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-2, -2);
+                    lp.rightMargin = gap;
+                    last[0].addView(tile, lp);
+                }
+                if (sv.findFocus() == null && grid.getChildCount() > 0) ((LinearLayout) grid.getChildAt(0)).getChildAt(0).requestFocus();
+                if (grid.getChildCount() < 3) more[0].run();
+            }, () -> {
+                state[2] = 0;
+                if (grid.getChildCount() == 0) column.addView(m.ux.text(Lang.f("{service} didn't answer. Back, and open {section} again.", "service", "CUB", "section", Lang.t("Collections")), 18, Theme.muted()));
+            });
+        };
+        more[0].run();
+    }
+
     // ---- Filter ----
 
     // The core's Filter: a side sheet, Start search first, then Type, Rating, Genre, Language, Year, each with what is

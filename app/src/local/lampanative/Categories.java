@@ -47,7 +47,6 @@ final class Categories {
             case "movie" -> "Movies";
             case "tv" -> "Series";
             case "cartoons" -> "Cartoons";
-            case "collections" -> "Collections";
             default -> "Anime";
         };
     }
@@ -120,24 +119,6 @@ final class Categories {
 
     private static Cat cub(String title, String query) {
         return new Cat(title, "", "?cat=anime" + query, true, false, true);
-    }
-
-    // Collections (the owner's ask, 2026-12-08): Lampa has no such menu page; its CUB source's main() (app.min.js
-    // ~44159-44183) asks this list and adds a row per collection, 'collections/' + id through CUB's TMDB mirror, titled
-    // capitalizeFirstLetter(title). Here those rows make the page; their cards are films and series mixed.
-    static final String COLLECTIONS = Cub.API + "collections/list?category=new";
-
-    static List<Cat> collections(String json) throws org.json.JSONException {
-        org.json.JSONArray a = new org.json.JSONObject(json).optJSONArray("results");
-        List<Cat> out = new ArrayList<>();
-        for (int i = 0; a != null && i < a.length(); i++) {
-            org.json.JSONObject c = a.optJSONObject(i);
-            String t = c == null ? "" : c.optString("title").trim();
-            if (c == null || c.optInt("id") <= 0 || t.isEmpty()) continue;
-            out.add(new Cat(Character.toUpperCase(t.charAt(0)) + t.substring(1), "", "collections/" + c.optInt("id") + "?",
-                false, true, true));
-        }
-        return out;
     }
 
     static List<Cat> rows(String kind) {
