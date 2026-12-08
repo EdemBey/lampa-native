@@ -52,9 +52,9 @@ final class Theme {
     // What only full draws: Home's billboard over the rows, and the backdrop behind them.
     static boolean billboard() { return ThemePreset.billboard(preset); }
 
-    // The preset on the stick: full when it isn't set.
+    // The preset on the stick; when it isn't set, light on Android 6 to 8, else full.
     static void load(Context c) {
-        apply(prefs(c).getString(KEY, ThemePreset.FULL));
+        apply(prefs(c).getString(KEY, ThemePreset.unset(android.os.Build.VERSION.SDK_INT)));
     }
 
     private static void apply(String stored) {

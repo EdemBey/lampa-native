@@ -82,7 +82,8 @@ keeps only the posters on the screen (to measure). Background (DDD playing) matt
   working folder: shellcheck, `javac -Xlint:all -Werror`, host tests.
 - **Every push** (`.githooks/pre-push`, ~30 s), run on the files of each pushed branch's newest commit: the same, plus the APK build and
   Android Lint with warnings as errors (API levels against minSdk 28, which stays in the manifest for that; TV
-  manifest rules). Verified: lint rejects an API 31 call.
+  manifest rules). Verified: lint rejects an API 31 call. Then lint again at minSdk 23 for Android's own APIs, and the
+  legacy APK, whose build fails on a java.* call Android 6 lacks that desugar_jdk_libs doesn't cover (`tools/legacy-api.py`).
 - **Releases**: a tag `v*` builds the APK signed with the release key from the repo's secrets
   (`.github/workflows/release.yml`) into a draft release: write its notes ("## New" bullets: Settings → Update reads them
   and keeps them for hours), then `gh release edit <tag> --draft=false`. The key, made once and kept safe (lost = every user reinstalls):

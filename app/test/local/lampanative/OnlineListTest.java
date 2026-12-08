@@ -21,17 +21,35 @@ class OnlineListTest {
         assert OnlineList.number("4K") == 2160 && OnlineList.number("HD") == -1;
     }
 
+    void testDefaultQualityWalksTheLadder() {
+        java.util.Set<String> alloha = java.util.Set.of("2160", "1080", "720", "480");
+        assert "2160".equals(OnlineList.defaultQuality(alloha, "", "2160")) : "Alloha unset: 2160";
+        assert "1080".equals(OnlineList.defaultQuality(alloha, "", "1080")) : "1080 → 1080p Ultra → … → 1080";
+        assert "720".equals(OnlineList.defaultQuality(alloha, "720p", "2160")) : "the chosen one";
+        assert "1080".equals(OnlineList.defaultQuality(alloha, "1440", "2160")) : "Lampa's stored form: no p; walks down";
+        assert "720".equals(OnlineList.defaultQuality(java.util.Set.of("720"), "2160p", "2160")) : "down first";
+        assert "1080".equals(OnlineList.defaultQuality(java.util.Set.of("1080"), "480p", "2160")) : "then up";
+        assert OnlineList.defaultQuality(java.util.Set.of("HD"), "", "2160") == null : "nothing on the ladder";
+    }
+
+    void testUnsetIs720OnTheLegacyApksAndroids() {
+        assert OnlineList.unset("Alloha", 23).equals("720") && OnlineList.unset("Kodik", 27).equals("720");
+        assert OnlineList.unset("Alloha", 28).equals("2160") && OnlineList.unset("Kodik", 28).equals("1080");
+        assert OnlineList.pick(g("Alloha", "2160p", "1080p", "720p"), "", 23).quality().equals("720p") : "720 on Android 6";
+        assert OnlineList.pick(g("Alloha", "2160p", "1080p", "720p"), "1080p", 23).quality().equals("1080p") : "a choice wins";
+    }
+
     void testPickIsACeiling() {
         OnlineList.Group d = OnlineList.group(ROWS).get(0), k = OnlineList.group(ROWS).get(1);
-        assert OnlineList.pick(d, "").quality().equals("1080p");
-        assert OnlineList.pick(d, "720p").quality().equals("720p");
-        assert OnlineList.pick(d, "900p").quality().equals("720p");
-        assert OnlineList.pick(k, "480p").quality().equals("1080p"); // nothing below: the lowest there is
+        assert OnlineList.pick(d, "", 34).quality().equals("1080p");
+        assert OnlineList.pick(d, "720p", 34).quality().equals("720p");
+        assert OnlineList.pick(d, "900p", 34).quality().equals("720p");
+        assert OnlineList.pick(k, "480p", 34).quality().equals("1080p"); // nothing below: the lowest there is
     }
 
     void testInfoAndSummary() {
         OnlineList.Group d = OnlineList.group(ROWS).get(0);
-        assert OnlineList.info(d, OnlineList.pick(d, ""), "Iron Man", "Alloha").equals("480p ~ 1080p / Alloha");
+        assert OnlineList.info(d, OnlineList.pick(d, "", 34), "Iron Man", "Alloha").equals("480p ~ 1080p / Alloha");
         assert OnlineList.info(new OnlineList.Group("A", List.of(row("A", "", "Other cut"))), row("A", "", "Other cut"), "Iron Man", "HDrezka")
             .equals("Other cut / HDrezka");
         assert OnlineList.summary("", "").equals("All") && OnlineList.summary("Кравец", "720p").equals("Кравец, 720p");
@@ -52,11 +70,11 @@ class OnlineListTest {
     }
 
     void testUnsetQualityIsTheDefaultCap() {
-        assert OnlineList.pick(g("Kodik", "2160p", "1080p", "720p"), "").quality().equals("1080p") : "1080 ceiling when never chosen";
-        assert OnlineList.pick(g("Alloha", "2160p", "1080p", "720p"), "").quality().equals("2160p") : "Alloha passes 2160";
-        assert OnlineList.pick(g("Kodik", "2160p", "720p"), "").quality().equals("720p") : "walk down first";
-        assert OnlineList.pick(g("Kodik", "2160p", "1440p"), "").quality().equals("1440p") : "none below: the lowest above";
-        assert OnlineList.pick(g("Kodik", "1080p", "1080p Ultra"), "").quality().equals("1080p Ultra") : "Ultra first as the ladder";
+        assert OnlineList.pick(g("Kodik", "2160p", "1080p", "720p"), "", 34).quality().equals("1080p") : "1080 ceiling when never chosen";
+        assert OnlineList.pick(g("Alloha", "2160p", "1080p", "720p"), "", 34).quality().equals("2160p") : "Alloha passes 2160";
+        assert OnlineList.pick(g("Kodik", "2160p", "720p"), "", 34).quality().equals("720p") : "walk down first";
+        assert OnlineList.pick(g("Kodik", "2160p", "1440p"), "", 34).quality().equals("1440p") : "none below: the lowest above";
+        assert OnlineList.pick(g("Kodik", "1080p", "1080p Ultra"), "", 34).quality().equals("1080p Ultra") : "Ultra first as the ladder";
         assert OnlineList.number("2K") == 1440;
     }
 

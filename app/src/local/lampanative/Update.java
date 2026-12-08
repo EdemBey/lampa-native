@@ -77,8 +77,14 @@ final class Update {
         return pick(json, n -> n.endsWith(".apk"), PLAYER_MAX_BYTES);
     }
 
+    // The APK for this Android: below 9 only lampa-native-*-legacy.apk (the others are minSdk 28 and can't install there),
+    // with no fallback; from 9 up as parse(json, cronet) with cronet below Android 14.
+    static Release parse(String json, int sdk) {
+        return sdk < 28 ? pick(json, n -> n.matches("lampa-native-.*-legacy\\.apk"), MAX_BYTES) : parse(json, sdk < 34);
+    }
+
     private static Release pick(String json, boolean cronet) {
-        return pick(json, n -> n.matches("lampa-native-.*\\.apk") && n.endsWith("-cronet.apk") == cronet, MAX_BYTES);
+        return pick(json, n -> n.matches("lampa-native-.*\\.apk") && !n.endsWith("-legacy.apk") && n.endsWith("-cronet.apk") == cronet, MAX_BYTES);
     }
 
     private static Release pick(String json, java.util.function.Predicate<String> named, long max) {

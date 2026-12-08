@@ -1,6 +1,7 @@
 package local.lampanative;
 
 import android.content.Context;
+import android.os.Build;
 import android.content.res.ColorStateList;
 import android.graphics.Canvas;
 import android.graphics.Paint;
@@ -100,7 +101,7 @@ final class OnlinePicker extends Main.Part {
         root = top;
         top.setBackgroundColor(0xe0000000); // a plain scrim over the dimmed backdrop (Lampa's page is darker still, no blur pass): the rows read the same on a bright backdrop
         LinearLayout both = new LinearLayout(m);
-        both.setPadding(m.dp(19), Theme.hero() ? m.hero.headH() + m.dp(4) : m.dp(40), 0, 0); // under the head bar
+        both.setPadding(m.dp(19), m.hero.headH() + m.dp(4), 0, 0); // under the head bar
         List<ImageView> pics = new ArrayList<>();
         both.addView(infoPanel(f, c, pics), new LinearLayout.LayoutParams((int) (screenW * 0.27f) - m.dp(19), -1));
         LinearLayout right = Ui.trapped(m); // Left and Right never leave it
@@ -308,7 +309,7 @@ final class OnlinePicker extends Main.Part {
         }
         for (OnlineList.Group g : groups) {
             if (!voice.isEmpty() && !g.voice().equals(voice)) continue;
-            Online.Row r = OnlineList.pick(g, quality);
+            Online.Row r = OnlineList.pick(g, quality, Build.VERSION.SDK_INT);
             String title = g.voice().isEmpty() ? film.heading(season, episode) : g.voice();
             String seen = OnlineViewed.key(Timeline.original(film), season, episode, g.voice());
             made.add(row(title, OnlineList.info(g, r, film.name(), name), new Play(m), this::percent, () -> m.kept(VIEWED).getBoolean(seen, false),
@@ -835,7 +836,7 @@ final class OnlinePicker extends Main.Part {
                     return;
                 }
                 OnlineList.Group g = found.stream().filter(x -> x.voice().equals(voice)).findFirst().orElse(found.get(0));
-                link(OnlineList.pick(g, m.kept("online").getString("quality", "")), g.rows(), p, f, c, season, episode, level);
+                link(OnlineList.pick(g, m.kept("online").getString("quality", ""), Build.VERSION.SDK_INT), g.rows(), p, f, c, season, episode, level);
             });
         });
     }
@@ -947,7 +948,7 @@ final class OnlinePicker extends Main.Part {
                 FutureTask<Resolved> task = new FutureTask<>(() -> {
                     synchronized (p) {
                         for (OnlineList.Group g : OnlineList.group(p.find(askF, askC, season, n))) {
-                            if (g.voice().equals(voice)) return resolve(p, OnlineList.pick(g, quality), f, c, season, n, skipMs);
+                            if (g.voice().equals(voice)) return resolve(p, OnlineList.pick(g, quality, Build.VERSION.SDK_INT), f, c, season, n, skipMs);
                         }
                     }
                     missing.set(true);

@@ -12,7 +12,6 @@ import java.io.IOException;
 import java.net.HttpURLConnection;
 import java.net.URLEncoder;
 import java.nio.charset.StandardCharsets;
-import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.Future;
 import java.util.concurrent.FutureTask;
 import java.util.concurrent.TimeUnit;
@@ -142,7 +141,11 @@ final class VoiceSearch extends Main.Part {
         String country = m.country();
         String viewer = a == null ? null : a.token() + "/" + a.profile() + "/" + country;
         if (Voice.reuse(taste, SystemClock.elapsedRealtime() - tasteAt, viewer != null && viewer.equals(tasteFor))) return taste;
-        if (a == null) return CompletableFuture.completedFuture(""); // nobody signed in: nothing to ask
+        if (a == null) { // nobody signed in: nothing to ask
+            FutureTask<String> none = new FutureTask<>(() -> "");
+            none.run();
+            return none;
+        }
         FutureTask<String> t = new FutureTask<>(() -> {
             try {
                 m.token(); // read again after a refusal, as m.ask does (open() sends it)

@@ -8,6 +8,7 @@ import android.graphics.Bitmap;
 import android.graphics.Color;
 import android.graphics.Typeface;
 import android.graphics.drawable.Drawable;
+import android.os.Build;
 import android.os.Bundle;
 import android.text.SpannableStringBuilder;
 import android.text.Spanned;
@@ -167,7 +168,7 @@ final class FilmPage extends Main.Part {
             if (raw == null) throw new IOException("not a picture");
             // Theme full: the backdrop is bright (the card's Scrim darkens it under the blocks); light: dimmed as before
             Bitmap b = Posters.fit(raw, m.soft ? sw : raw.getWidth(), m.soft ? sh : raw.getHeight(), !Theme.hero());
-            if (!m.soft) {
+            if (!m.soft && Build.VERSION.SDK_INT >= 26) {
                 Bitmap g = b.copy(Bitmap.Config.HARDWARE, false);
                 b.recycle();
                 if (g == null) throw new IOException("no GPU copy"); // out of graphics memory: logged by load()
@@ -676,12 +677,10 @@ final class FilmPage extends Main.Part {
         LinearLayout column = new LinearLayout(m);
         column.setOrientation(LinearLayout.VERTICAL);
         int pad = m.dp(60);
-        column.setPadding(pad - m.halo, Theme.hero() ? m.hero.headH() : m.dp(36), pad, pad); // the photo and name take the halo back (strip())
+        column.setPadding(pad - m.halo, m.hero.headH(), pad, pad); // the photo and name take the halo back (strip())
         sv.addView(column);
-        if (Theme.hero()) {
-            m.hero.head(sv, null);
-            sv.setBackground(m.hero.ground());
-        }
+        m.hero.head(sv, null);
+        if (Theme.hero()) sv.setBackground(m.hero.ground());
         List<ImageView> pics = new ArrayList<>();
         LinearLayout content = new LinearLayout(m);
         content.setPadding(m.halo, 0, 0, 0);

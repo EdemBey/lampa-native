@@ -45,15 +45,38 @@ final class OnlineList {
         return out;
     }
 
+    // Lampa's Settings → Player → Default video quality (video_quality_default, app.min.js: 480 … 2160, 1080 unset).
+    static final String[] PLAYER_QUALITIES = {"480p", "720p", "1080p", "1440p", "2160p"};
+    private static final List<String> LADDER = List.of("2160p", "2160", "4K", "1440p", "1440", "2K", "1080p Ultra", "1080p",
+        "1080", "720p", "720", "480p", "480", "360p", "360", "240p", "240");
+
+    // online_mod.js getDefaultQuality (~20572): of the labels a link lists, the one to play: the stored quality ("" unset:
+    // unsetDefault), 1080p read as 1080p Ultra, then down the ladder, then up. null when no label is on the ladder.
+    static String defaultQuality(java.util.Collection<String> labels, String stored, String unsetDefault) {
+        String want = stored == null || stored.isEmpty() ? unsetDefault + "p" : stored.matches("\\d+") ? stored + "p" : stored;
+        if (want.equals("1080p")) want = "1080p Ultra";
+        int idx = LADDER.indexOf(want);
+        if (idx < 0) return null;
+        for (int i = idx; i < LADDER.size(); i++) if (labels.contains(LADDER.get(i))) return LADDER.get(i);
+        for (int i = idx - 1; i >= 0; i--) if (labels.contains(LADDER.get(i))) return LADDER.get(i);
+        return null;
+    }
+
+    // The quality while none is chosen: Lampa's 1080, 2160 on Alloha (getDefaultQuality(..., '2160')); 720 for every
+    // source on Android 6 to 8 (the legacy APK's boxes; the owner's call of 2026-12-08: a 4K playlist outgrows their heap).
+    static String unset(String provider, int sdk) {
+        return sdk < 28 ? "720" : "Alloha".equals(provider) ? "2160" : "1080";
+    }
+
     // The voice's row for a wanted quality: that quality, else the best below it, else the lowest above (getDefaultQuality's walk:
-    // Lampa's default quality is a ceiling, not a demand). "" (never chosen) is the plugin's unset default: 1080, and
-    // 2160 on Alloha (getDefaultQuality(..., '2160')); "1080p Ultra" ranks above "1080p" as in its ladder.
-    static Online.Row pick(Group g, String wanted) {
+    // Lampa's default quality is a ceiling, not a demand). "" (never chosen) is unset(): 1080, 2160 on Alloha, 720 on
+    // Android 6 to 8; "1080p Ultra" ranks above "1080p" as in its ladder.
+    static Online.Row pick(Group g, String wanted, int sdk) {
         List<Online.Row> rows = new ArrayList<>(g.rows());
         rows.sort((a, b) -> Integer.compare(rank(b.quality()), rank(a.quality())));
         boolean unset = wanted == null || wanted.isEmpty();
         if (!unset) for (Online.Row r : rows) if (r.quality().equals(wanted)) return r;
-        int ceiling = unset ? "Alloha".equals(rows.get(0).provider()) ? 2160 : 1080 : number(wanted);
+        int ceiling = number(unset ? unset(rows.get(0).provider(), sdk) : wanted);
         for (Online.Row r : rows) if (number(r.quality()) <= ceiling) return r;
         return rows.get(rows.size() - 1);
     }

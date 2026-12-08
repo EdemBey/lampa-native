@@ -28,12 +28,23 @@ final class EmbeddedCronet implements ChromeNet.Engine {
 
     // Called by ChromeNet.available through reflection. The same settings as the platform's engine.
     static ChromeNet.Engine build(Context context) {
-        return new EmbeddedCronet(new CronetEngine.Builder(context)
+        CronetEngine engine = new CronetEngine.Builder(context)
             .enableHttp2(true)
             .enableQuic(false)
             .enableBrotli(true)
             .enableHttpCache(CronetEngine.Builder.HTTP_CACHE_DISABLED, 0)
-            .build());
+            .build();
+        // Cronet checks certificates against the system's roots, then these: below Android 7.1.1 Let's Encrypt's
+        // (Alloha's API) is missing there, as it is for HttpsURLConnection (LegacyTls).
+        byte[] isrg = LegacyTls.missingRoot();
+        if (isrg != null) {
+            try {
+                org.chromium.net.X509Util.addTestRootCertificate(isrg);
+            } catch (java.security.GeneralSecurityException e) { // the engine still serves the sites it can verify
+                android.util.Log.w(Main.TAG, "cronet: ISRG root not added", e);
+            }
+        }
+        return new EmbeddedCronet(engine);
     }
 
     @Override

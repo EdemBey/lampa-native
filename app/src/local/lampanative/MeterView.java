@@ -4,6 +4,7 @@ import android.app.ActivityManager;
 import android.content.Context;
 import android.graphics.Canvas;
 import android.graphics.Paint;
+import android.os.Build;
 import android.os.Debug;
 import android.os.Handler;
 import android.os.Process;
@@ -45,10 +46,8 @@ final class MeterView extends View {
     private long ticks = -1, cpuAt, graphicsAt = -1;
     private int graphicsKb;
     private boolean running;
-    private final Window.OnFrameMetricsAvailableListener onFrame = (w, m, dropped) -> {
-        frames++;
-        slowestNs = Math.max(slowestNs, m.getMetric(FrameMetrics.TOTAL_DURATION));
-    };
+    // A Window.OnFrameMetricsAvailableListener (API 24), made only there: on Android 6 its class fails to load at all.
+    private Object onFrame;
     private final Runnable tick = this::sample;
 
     private record Memory(String line, int mb) {}
@@ -68,7 +67,13 @@ final class MeterView extends View {
 
     void start() {
         running = true;
-        if (gpu) window.addOnFrameMetricsAvailableListener(onFrame, ui);
+        if (gpu && Build.VERSION.SDK_INT >= 24) {
+            if (onFrame == null) onFrame = (Window.OnFrameMetricsAvailableListener) (w, m, dropped) -> {
+                frames++;
+                slowestNs = Math.max(slowestNs, m.getMetric(FrameMetrics.TOTAL_DURATION));
+            };
+            window.addOnFrameMetricsAvailableListener((Window.OnFrameMetricsAvailableListener) onFrame, ui);
+        }
         framesAt = SystemClock.uptimeMillis();
         ui.post(tick);
     }
@@ -76,7 +81,9 @@ final class MeterView extends View {
     void stop() {
         running = false;
         ui.removeCallbacks(tick);
-        if (gpu) window.removeOnFrameMetricsAvailableListener(onFrame);
+        if (gpu && Build.VERSION.SDK_INT >= 24 && onFrame != null) {
+            window.removeOnFrameMetricsAvailableListener((Window.OnFrameMetricsAvailableListener) onFrame);
+        }
     }
 
     private void sample() {

@@ -223,8 +223,7 @@ final class PlayProxy {
     private static void playlist(OutputStream out, Map<String, String> query) throws IOException {
         String key = query.getOrDefault("k", "");
         try {
-            String text = Alloha.playlist(key, query.getOrDefault("q", ""), query.get("a"));
-            byte[] body = HlsRewrite.rewrite(text, key).getBytes(StandardCharsets.UTF_8);
+            byte[] body = Alloha.playlist(key, query.getOrDefault("q", ""), query.get("a"));
             reply(out, 200, HLS, Map.of("Content-Length", String.valueOf(body.length)), body);
         } catch (Exception e) {
             // 503: hls.js asks again where a 500 makes it give up.

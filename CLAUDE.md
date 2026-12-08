@@ -34,7 +34,7 @@ Rules that follow from it:
 
 ## Hard limits (each one measured; numbers in docs/design.md)
 
-- **Device:** Fire TV Stick 4K, Android 11 (API 30, `targetSdk` 30; `minSdk` 28 so Android 9 boxes install it too), 1.7 GB RAM, 4 slow cores,
+- **Device:** Fire TV Stick 4K, Android 11 (API 30, `targetSdk` 30; `minSdk` 28 so Android 9 boxes install it too; 23 in the legacy APK), 1.7 GB RAM, 4 slow cores,
   PowerVR GE9215, 1920×1080 at density 2.0. Every API you call must exist on API 28: Android Lint fails the push
   otherwise (`Url`, `Body` and the regex counting in `Rezka` exist because of that).
 - **Budgets:** ≤ 80 MB in menus, ≤ 40 MB in the background while DDD plays, ~0 % CPU idle, < 5 % dropped frames.
@@ -42,7 +42,10 @@ Rules that follow from it:
   androidx, Gradle. `app/build.sh` builds with plain SDK tools. One exception, the owner's call (2026-12-04): a
   second APK, `CRONET=1 app/build.sh` → `lampa-native-*-cronet.apk`, carries cronet-embedded 119 and
   protobuf-javalite (`tools/cronet.sh`, `app/cronet/`) for Android 9–13, because kinobox and Alloha's CDN cut off any
-  handshake but Chromium's and only Android 14 has Cronet built in. The plain APK stays library-free.
+  handshake but Chromium's and only Android 14 has Cronet built in. A third, the owner's call (2026-12-07):
+  `LEGACY=1 app/build.sh` → `lampa-native-*-legacy.apk`, the cronet APK at `minSdk` 23 for Android 6–8, with
+  desugar_jdk_libs (`tools/desugar.sh`) for the Java APIs those lack; `tools/legacy-api.py` and `tools/lint.sh`'s
+  second pass keep it from calling what Android 6 hasn't. The plain APK stays library-free.
 - **No animations, no blur.** Rows jump by whole cards; focus is a white halo. The seasonal snow and garland are the
   owner's plugins, ported, and the only moving things.
 - **Pictures are the main cost:** sized exactly (TMDB `w300` posters, `w1280` backdrops), loaded near the viewport
@@ -170,6 +173,6 @@ ANDROID_SERIAL=<tv>:5555 tools/measure.sh local.lampax   # memory, CPU, frames o
 - Commit keys, tokens, cookies, passwords, personal paths or the play token. `app/local.env` is
   git-ignored for that reason.
 - Add a dependency, an animation, a background timer or a second service.
-- Call an API newer than 28 without a fallback.
+- Call an API newer than 28 without a fallback (newer than 23 for Android's own APIs: the legacy APK).
 - Ship a feature the reference doesn't have, or drop one it has.
 - Drive someone's TV over adb without asking: it takes over their screen.

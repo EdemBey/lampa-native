@@ -34,6 +34,18 @@ class HlsRewriteTest {
         assert List.of("index-1.m3u8@-").equals(got) : got;
     }
 
+    void testBytesAreTheTextInUtf8() {
+        String pl = "#EXTM3U\n#EXTINF:6.0,\r\nseg 1.ts\n\n#EXTINF:4.0,\nсег-2.ts";
+        assert new String(HlsRewrite.bytes(pl, "k"), StandardCharsets.UTF_8).equals(HlsRewrite.rewrite(pl, "k"));
+        assert HlsRewrite.rewrite(pl, "k").endsWith("&t=6\n") : HlsRewrite.rewrite(pl, "k");
+    }
+
+    void testEachLineIsMappedBeforeItIsRewritten() {
+        String pl = "#EXTM3U\n#EXTINF:6.0,\r\nseg1.ts\n#EXTINF:4.0,\nseg2.ts";
+        String mapped = new String(HlsRewrite.bytes(pl, "k", l -> l.startsWith("#") ? l : "https://cdn/v/" + l), StandardCharsets.UTF_8);
+        assert mapped.equals(HlsRewrite.rewrite(pl.replace("seg", "https://cdn/v/seg"), "k")) : mapped;
+    }
+
     void testKeyUriGetsNoPositionAndTagsStay() {
         String out = HlsRewrite.rewrite("#EXTM3U\n#EXT-X-KEY:METHOD=AES-128,URI=\"k.bin\"\n#EXTINF:6.006,\ns.ts\n", "a b");
         assert out.contains("URI=\"/seg?u=k.bin&k=a%20b\"") : out;

@@ -15,4 +15,5 @@ while read -r _ local_sha _ _; do
     "$snap/tools/check.sh" < /dev/null
     "$snap/app/build.sh" < /dev/null > /dev/null
     "$snap/tools/lint.sh" < /dev/null
+    LEGACY=1 "$snap/app/build.sh" < /dev/null > /dev/null # with its dex check, tools/legacy-api.py
 done

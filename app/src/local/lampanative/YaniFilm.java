@@ -9,7 +9,6 @@ import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
@@ -56,7 +55,7 @@ final class YaniFilm extends Main.Part {
         YaniOrder.Movie mv = new YaniOrder.Movie(c.type(), yearOf(c.year()), t.animation() || x.anime(),
             t.language().isEmpty() && x.anime() ? "ja" : t.language(), KpId.cached(c.type(), c.id()), t.shown(), f.original(), names);
         try {
-            return CompletableFuture.supplyAsync(() -> YaniOrder.data(c.type() + c.id(), url, mv, YaniScreen::read, this::enrich), EXEC)
+            return EXEC.submit(() -> YaniOrder.data(c.type() + c.id(), url, mv, YaniScreen::read, this::enrich))
                 .get(PAGE_WAIT, TimeUnit.MILLISECONDS);
         } catch (InterruptedException | java.util.concurrent.ExecutionException | java.util.concurrent.TimeoutException e) {
             Log.i(Main.TAG, "yani page: no data (" + e.getClass().getSimpleName() + ")");

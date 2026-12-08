@@ -18,6 +18,11 @@ class ThemePresetTest {
         assert !ThemePreset.chrome(ThemePreset.LIGHT) && !ThemePreset.billboard(ThemePreset.LIGHT);
     }
 
+    void testLightUnsetOnTheLegacyApksAndroids() {
+        assert ThemePreset.unset(23).equals(ThemePreset.LIGHT) && ThemePreset.unset(27).equals(ThemePreset.LIGHT);
+        assert ThemePreset.unset(28).equals(ThemePreset.FULL) && ThemePreset.unset(34).equals(ThemePreset.FULL);
+    }
+
     void testLabels() {
         assert ThemePreset.label("medium").equals("Medium") && ThemePreset.label("full").equals("Full")
             && ThemePreset.label("light").equals("Light");

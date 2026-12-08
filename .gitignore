@@ -7,3 +7,4 @@ app/assets/lampa/
 .claude/
 /*.png
 prompts/
+app/keys.env

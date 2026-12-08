@@ -192,8 +192,10 @@ final class AllohaSign {
             }
         }
         double seconds = 0;
-        for (String l : variant.split("\n")) {
-            if (!l.startsWith("#EXTINF:")) continue;
+        // indexOf, not split(): a film's variant is megabytes, and Android 6's 48 MB heap held it twice
+        for (int at = variant.indexOf("#EXTINF:"); at >= 0; at = variant.indexOf("#EXTINF:", at + 8)) {
+            int end = variant.indexOf('\n', at);
+            String l = variant.substring(at, end < 0 ? variant.length() : end);
             int comma = l.indexOf(',');
             seconds += number(comma < 0 ? l.substring(8) : l.substring(8, comma));
         }
@@ -215,10 +217,11 @@ final class AllohaSign {
         }
     }
 
-    // report() in alloha.mjs: what the player tells the websocket. pos is NaN until a segment named its second.
-    static String report(String type, double pos, String q, long ts) throws JSONException {
+    // report() in alloha.mjs: what the player tells the websocket. pos is NaN until a segment named its second. track:
+    // the playing track's audioId, as the player's A0() sends yN (app.595711bd.js, AA on readyhls/audiochange); "1" unknown.
+    static String report(String type, double pos, String q, String track, long ts) throws JSONException {
         return new JSONObject().put("type", type).put("current_time", (long) Math.floor(secs(pos))).put("resolution", q)
-            .put("track_id", "1").put("speed", 1).put("subtitle", -1).put("ts", ts).toString();
+            .put("track_id", track == null || track.isEmpty() ? "1" : track).put("speed", 1).put("subtitle", -1).put("ts", ts).toString();
     }
 
     private static double secs(double pos) {

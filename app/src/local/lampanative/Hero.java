@@ -20,6 +20,7 @@ import android.graphics.drawable.Drawable;
 import android.graphics.drawable.GradientDrawable;
 import android.graphics.drawable.ShapeDrawable;
 import android.graphics.drawable.shapes.RectShape;
+import android.os.Build;
 import android.text.PrecomputedText;
 import android.text.SpannableStringBuilder;
 import android.text.Spanned;
@@ -203,7 +204,7 @@ final class Hero extends Main.Part {
     }
 
     int headH() {
-        return Theme.hero() ? m.dp(48) : 0; // light: no bar, so no band for it
+        return Theme.hero() ? m.dp(48) : m.dp(80); // light: the tab pill's band (lightBar), Home's 24 dp above it
     }
 
     // theme.js .head:after: the bar's own 3.2 em fade below it, so scrolled content dims out under the bar.
@@ -218,10 +219,10 @@ final class Hero extends Main.Part {
 
     // The head bar for a level on m.page (film card, lists, Favorites...): level is the view given to m.pushLevel (before
     // or after it); title null or "" = mark and icons only (the film card). The bar sits over the level (leave headH() at
-    // its top), follows it when another level covers it or Back brings it back, and goes with it. Light preset: nothing.
+    // its top), follows it when another level covers it or Back brings it back, and goes with it. Light preset: Home's
+    // tab pill instead (lightBar).
     View head(View level, String title) {
-        if (!Theme.hero()) return null;
-        View bar = buildHead(title == null ? "" : title, false);
+        View bar = Theme.hero() ? buildHead(title == null ? "" : title, false) : lightBar(title);
         View.OnAttachStateChangeListener follow = new View.OnAttachStateChangeListener() {
             @Override
             public void onViewAttachedToWindow(View v) {
@@ -242,6 +243,20 @@ final class Hero extends Main.Part {
         level.postDelayed(() -> keepFocus(level), 1500); // a screen that stays empty still has a target
         if (level.getParent() != null) follow.onViewAttachedToWindow(level); // already on the page
         return bar;
+    }
+
+    // Light preset (the owner's call, 2026-12-08: Android 6 to 8 boxes default to it): Home's tab pill on every page, on a
+    // band of the page's ground so what scrolls under it doesn't read through; the tab of the page lit, if it is one.
+    private View lightBar(String title) {
+        FrameLayout band = m.tabBar("Search".equals(title) || "Settings".equals(title) ? title : "");
+        band.setBackgroundColor(Theme.bg());
+        band.setPadding(m.dp(40), m.dp(24), m.dp(40), 0); // where Home's sits
+        return band;
+    }
+
+    // The bar head() put over a level, null when none.
+    View bar(View level) {
+        return bars.get(level);
     }
 
     // Lampa's empty screen (.empty): a title over a line, centred in the upper middle.
@@ -451,7 +466,7 @@ final class Hero extends Main.Part {
     void openMenu() {
         if (m.overlay != null) return;
         View from = returnTarget(); // Back from the entry opened lands there
-        int w = m.dp(186), headH = headH(); // light: no bar, the menu from the top
+        int w = m.dp(186), headH = Theme.hero() ? headH() : 0; // light: no head bar, the menu from the top
         LinearLayout panel = new LinearLayout(m) {
             @Override
             public boolean dispatchKeyEvent(KeyEvent event) {
@@ -613,7 +628,7 @@ final class Hero extends Main.Part {
         Bitmap b = BitmapFactory.decodeByteArray(data, 0, data.length, o);
         if (b == null) return null;
         bakeShade(b);
-        Bitmap hw = b.copy(Bitmap.Config.HARDWARE, false);
+        Bitmap hw = Build.VERSION.SDK_INT < 26 ? null : b.copy(Bitmap.Config.HARDWARE, false); // below Android 8: the mutable one draws
         if (hw == null) return b; // no GPU copy: the mutable one still draws
         b.recycle();
         return hw;

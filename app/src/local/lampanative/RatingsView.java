@@ -6,6 +6,7 @@ import android.graphics.Paint;
 import android.graphics.Rect;
 import android.graphics.RectF;
 import android.graphics.Typeface;
+import android.os.Build;
 import android.view.KeyEvent;
 import android.view.View;
 import java.util.List;
@@ -39,7 +40,7 @@ final class RatingsView extends View {
         this.under = under;
         this.moved = moved;
         setFocusable(true);
-        setDefaultFocusHighlightEnabled(false); // it draws its own
+        if (Build.VERSION.SDK_INT >= 26) setDefaultFocusHighlightEnabled(false); // it draws its own
     }
 
     void set(List<Ratings.Row> rows) {

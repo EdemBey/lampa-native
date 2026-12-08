@@ -139,6 +139,7 @@ final class Lang {
         "date of release", "Дата релиза", // lampa full_date_of_release
         "Days left", "Осталось дней", // lampa full_episode_days_left
         "Default video quality", "Качество видео по умолчанию", // lampa settings_player_quality
+        "Preferred video quality for viewing", "Предпочтительное качество видео для просмотра", // lampa settings_player_quality_descr
         "Detective", "Детектив", // lampa filter_genre_de
         "Device not authorized", "Устройство не авторизовано", // online_mod online_mod_filmix_nodevice
         "Documentary", "Документальный", // lampa filter_genre_dc

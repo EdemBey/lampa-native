@@ -6,6 +6,7 @@ import android.graphics.Bitmap;
 import android.graphics.Color;
 import android.graphics.Typeface;
 import android.graphics.drawable.BitmapDrawable;
+import android.os.Build;
 import android.text.PrecomputedText;
 import android.text.SpannableStringBuilder;
 import android.text.Spanned;
@@ -262,10 +263,10 @@ final class Billboard extends Main.Part {
 
     private void detail(Home.Card c) {
         // The overview's glyphs are measured here, off the UI thread: setText of it then costs a line break, not 8+ ms on the box.
-        PrecomputedText.Params params = text.getTextMetricsParams();
+        PrecomputedText.Params params = Build.VERSION.SDK_INT >= 28 ? text.getTextMetricsParams() : null; // below Android 9: plain text
         m.lookupLoad(null, "hero " + c.id(), () -> {
             Film parsed = Film.parse(new String(read(Film.url(c)), StandardCharsets.UTF_8));
-            return new Detail(parsed, PrecomputedText.create(parsed.overview(), params));
+            return new Detail(parsed, Build.VERSION.SDK_INT >= 28 ? PrecomputedText.create(parsed.overview(), params) : null);
         },
             d -> {
                 Film f = d.film();
@@ -282,7 +283,7 @@ final class Billboard extends Main.Part {
                     more -> {
                         if (same(c, card)) paintRates(Home.heroRates(c.score(), Shikimori.merge(f.scores(), more)));
                     });
-                text.setText(d.overview());
+                text.setText(d.overview() == null ? f.overview() : d.overview());
                 text.setVisibility(f.overview().isEmpty() ? View.GONE : View.VISIBLE);
             }, () -> {});
     }

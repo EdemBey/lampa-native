@@ -2,7 +2,7 @@
 
 ## You need
 
-- An Android TV device with Android 9 or later (a Fire TV on Fire OS 8, such as the 2023 Fire TV Stick 4K, a Chromecast with Google TV, …) and
+- An Android TV device with Android 9 or later (Android 6 to 8: the `-legacy` APK) (a Fire TV on Fire OS 8, such as the 2023 Fire TV Stick 4K, a Chromecast with Google TV, …) and
   [adb](https://developer.android.com/tools/adb) on a computer, with ADB debugging on in the TV's developer options.
 - [DDD Player Plus](https://github.com/EdemBey/dddplayer/releases) 1.11.0 or later on the TV: required, it plays
   everything. Torrents without a TorBox key stream in its built-in torrent engine.

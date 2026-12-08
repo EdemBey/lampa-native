@@ -111,7 +111,8 @@ final class TorBoxRows {
     // Torrentio marks audio languages with country flags (🇬🇧 for English); no flags = an English release.
     static List<String> languagesOf(String line) {
         Set<String> codes = new java.util.LinkedHashSet<>();
-        int[] cp = line.codePoints().toArray();
+        int[] cp = new int[line.codePointCount(0, line.length())]; // not codePoints(): Android 6 has no String streams
+        for (int i = 0, j = 0; j < cp.length; i += Character.charCount(cp[j++])) cp[j] = line.codePointAt(i);
         for (int i = 0; i + 1 < cp.length; i++) {
             if (cp[i] < 0x1F1E6 || cp[i] > 0x1F1FF || cp[i + 1] < 0x1F1E6 || cp[i + 1] > 0x1F1FF) continue;
             String code = "" + (char) (cp[i] - 0x1F1A5) + (char) (cp[i + 1] - 0x1F1A5);

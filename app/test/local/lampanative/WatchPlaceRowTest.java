@@ -620,6 +620,17 @@ class WatchPlaceRowTest {
         assert WatchPlaceRow.sourceOf(tr, "kodik", list("shiki:1", 1, 24), s4e1, alt, true) == null;
         assert Arrays.equals(WatchPlaceRow.sourceOf(tr, "kodik", list("shiki:1", 1, 24), new Place(1, 5), alt, true), new int[] {1, 5});
         assert Arrays.equals(WatchPlaceRow.sourceOf(tr, "kodik", list("shiki:4", 1, 13), s4e1, alt, true), new int[] {1, 1});
+        // an unproven Kodik entry is still played: an airing show (TMDB 313346: TMDB lists 12, Kodik and YummyAnime 9 aired)
+        WatchCard ongoing = card(313346, "Tsuihou", 1, c(1, 12), 1, 12);
+        WatchPlace.Alt nine = new WatchPlace.Alt().y(9).ys("63431");
+        assert Arrays.equals(WatchPlaceRow.sourceOf(ongoing, "kodik", list("shiki:63431", 1, 9), new Place(1, 1), nine, true), new int[] {1, 1});
+        assert Arrays.equals(WatchPlaceRow.sourceOf(ongoing, "kodik", list("shiki:63431", 1, 9), new Place(1, 9), nine, true), new int[] {1, 9});
+        assert WatchPlaceRow.sourceOf(ongoing, "kodik", list("shiki:63431", 1, 9), new Place(1, 10), nine, true) == null; // not out yet
+        // its second part airing (TMDB 12 + 13, Kodik's own entry 10 so far): the parts before it in YummyAnime's order
+        WatchCard two = card(7, "Two", 2, null, 1, 12, 2, 13);
+        WatchPlace.Alt parts = new WatchPlace.Alt().y(12, 10).ys("1", "2");
+        assert Arrays.equals(WatchPlaceRow.sourceOf(two, "kodik", list("shiki:2", 1, 10), new Place(2, 3), parts, true), new int[] {1, 3});
+        assert WatchPlaceRow.sourceOf(two, "kodik", list("shiki:2", 1, 10), new Place(1, 3), parts, true) == null; // part 1 is another entry
         // no card (a worker's page): its own numbers only
         assert Arrays.equals(WatchPlaceRow.sourceOf(null, "alloha", list("", 1, 24, 2, 13, 3, 13, 4, 13), s4e1, null, true), new int[] {4, 1});
         assert WatchPlaceRow.sourceOf(null, "alloha", list("", 1, 63), s4e1, null, true) == null;

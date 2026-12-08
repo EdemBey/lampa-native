@@ -12,6 +12,12 @@ final class ThemePreset {
         return MEDIUM.equals(stored) ? MEDIUM : LIGHT.equals(stored) ? LIGHT : FULL;
     }
 
+    // The preset before the user picks one: light on Android 6 to 8 (the legacy APK's boxes, the owner's call of
+    // 2026-12-08: they are the weakest), full from 9.
+    static String unset(int sdk) {
+        return sdk < 28 ? LIGHT : FULL;
+    }
+
     // Shadows, edges, head bar, side menu: everything but light.
     static boolean chrome(String preset) {
         return !LIGHT.equals(preset);

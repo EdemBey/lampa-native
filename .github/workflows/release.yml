@@ -39,9 +39,12 @@ jobs:
           cp app/build/lampa-native.apk "lampa-native-$GITHUB_REF_NAME.apk"
           # The same app with Cronet inside, for Android 9 to 13 (app/build.sh CRONET=1); Settings → Update picks it there.
           KEYSTORE="$RUNNER_TEMP/release.jks" CRONET=1 app/build.sh
-          rm "$RUNNER_TEMP/release.jks"
           cp app/build/lampa-native-cronet.apk "lampa-native-$GITHUB_REF_NAME-cronet.apk"
-          for f in "lampa-native-$GITHUB_REF_NAME.apk" "lampa-native-$GITHUB_REF_NAME-cronet.apk"; do sha256sum "$f" > "$f.sha256"; done
+          # And for Android 6 to 8 (app/build.sh LEGACY=1): Cronet plus desugar_jdk_libs, minSdk 23.
+          KEYSTORE="$RUNNER_TEMP/release.jks" LEGACY=1 app/build.sh
+          rm "$RUNNER_TEMP/release.jks"
+          cp app/build/lampa-native-legacy.apk "lampa-native-$GITHUB_REF_NAME-legacy.apk"
+          for f in lampa-native-"$GITHUB_REF_NAME"{,-cronet,-legacy}.apk; do sha256sum "$f" > "$f.sha256"; done
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with: { name: apk, path: lampa-native-*.apk*, if-no-files-found: error }
   publish:

@@ -26,7 +26,6 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
-import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
@@ -432,7 +431,7 @@ final class TorBoxDirect {
             ExecutorService pool = Executors.newFixedThreadPool(PLAYLIST_THREADS);
             List<Future<String>> links = new ArrayList<>();
             for (Ep e : eps) {
-                links.add(e.file().id() == got.file().id() ? CompletableFuture.completedFuture(got.link())
+                links.add(e.file().id() == got.file().id() ? pool.submit(got::link)
                     : pool.submit(() -> download(got.id(), e.file().id())));
             }
             pool.shutdown();

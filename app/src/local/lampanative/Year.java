@@ -39,12 +39,13 @@ final class Year extends Main.Part {
         sv.setSmoothScrollingEnabled(false);
         LinearLayout column = new LinearLayout(m);
         column.setOrientation(LinearLayout.VERTICAL);
-        column.setPadding(m.dp(60) - m.halo, Theme.hero() ? m.hero.headH() + m.dp(8) : m.dp(36), m.dp(60), m.dp(60)); // the posters' row takes the halo back
+        column.setPadding(m.dp(60) - m.halo, m.hero.headH() + m.dp(8), m.dp(60), m.dp(60)); // the posters' row takes the halo back
         sv.addView(column);
         if (Theme.hero()) { // the title is the head bar's
             sv.setBackground(m.hero.ground());
             m.hero.head(sv, "Your " + year);
         } else {
+            m.hero.head(sv, "Your " + year); // the tab pill
             TextView head = m.ux.text("Your " + year, 24, Color.WHITE);
             head.setTypeface(m.medium);
             head.setPadding(m.halo, 0, 0, m.dp(12));

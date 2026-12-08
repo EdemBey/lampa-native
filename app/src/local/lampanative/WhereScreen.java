@@ -7,6 +7,7 @@ import android.graphics.Color;
 import android.graphics.Paint;
 import android.graphics.Typeface;
 import android.graphics.drawable.StateListDrawable;
+import android.os.Build;
 import android.text.TextUtils;
 import android.view.Gravity;
 import android.view.View;
@@ -175,7 +176,7 @@ final class WhereScreen extends Main.Part {
         top.setBackgroundColor(0xe0000000); // as OnlinePicker's: a plain scrim over the dimmed backdrop
         LinearLayout both = new LinearLayout(m);
         int left = m.dp(EM * 2.5f), right = m.dp(EM * 1.5f);
-        both.setPadding(left, Theme.hero() ? m.hero.headH() + m.dp(4) : m.dp(40), right, 0);
+        both.setPadding(left, m.hero.headH() + m.dp(4), right, 0);
         List<ImageView> pics = new ArrayList<>();
         int heroW = (int) ((screenW - left - right) * 0.30f);
         LinearLayout.LayoutParams hp = new LinearLayout.LayoutParams(heroW, -1);
@@ -1082,7 +1083,7 @@ final class WhereScreen extends Main.Part {
     private void play(Src s, OnlineList.Group g) {
         String quality = m.kept("online").getString("quality", "");
         if (!s.cached) {
-            op.link(OnlineList.pick(g, quality), g.rows(), s.p, film, card, season, episode, root);
+            op.link(OnlineList.pick(g, quality, Build.VERSION.SDK_INT), g.rows(), s.p, film, card, season, episode, root);
             return;
         }
         if (m.asking) {
@@ -1097,7 +1098,7 @@ final class WhereScreen extends Main.Part {
                 return null;
             }
         }, got -> {
-            if (got != null) op.link(OnlineList.pick(got, quality), got.rows(), s.p, film, card, season, episode, root);
+            if (got != null) op.link(OnlineList.pick(got, quality, Build.VERSION.SDK_INT), got.rows(), s.p, film, card, season, episode, root);
             else { // the source no longer lists it: what was kept is old
                 Toast.makeText(m, "The voice is gone. Searching again…", Toast.LENGTH_LONG).show();
                 again(s);

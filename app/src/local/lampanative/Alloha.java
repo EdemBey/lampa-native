@@ -2,6 +2,7 @@ package local.lampanative;
 
 import android.content.Context;
 import android.content.SharedPreferences;
+import android.os.Build;
 import android.util.Log;
 import java.io.IOException;
 import java.io.InputStream;
@@ -48,6 +49,8 @@ final class Alloha implements Online.Provider {
     // Settings → Alloha token: the user's own, for Alloha's API when kinobox has nothing ("": none)
     static final String TOKEN_KEY = "alloha_token";
     private static volatile SharedPreferences settings;
+    // Settings → Player → Default video quality (the Filter's too): "" unset
+    private static volatile java.util.function.Supplier<String> wanted = () -> "";
     private static final String LANG = "ru-RU,ru;q=0.9,en-US;q=0.8,en;q=0.7";
     private static final String HTML = "text/html,application/xhtml+xml,application/xml;q=0.9,image/avif,image/webp,image/apng,*/*;q=0.8";
     private static final String FORM = "application/x-www-form-urlencoded; charset=UTF-8";
@@ -99,7 +102,7 @@ final class Alloha implements Online.Provider {
     // What Alloha says when it throttles a repeated /bnsi or will not hand out a session: another resolve that soon
     // can only fail, and every retry digs deeper.
     private static final Pattern REFUSAL = Pattern.compile("no websocket session|guard:|bnsi: \\d+ without hlsSource");
-    private static final OkHttpClient WS = new OkHttpClient.Builder()
+    private static final OkHttpClient WS = LegacyTls.okhttp(new OkHttpClient.Builder())
         .connectTimeout(10, TimeUnit.SECONDS)
         .readTimeout(0, TimeUnit.SECONDS) // the player's socket is idle between reports
         .build();
@@ -108,6 +111,7 @@ final class Alloha implements Online.Provider {
 
     static void install(Context c) {
         settings = c.getSharedPreferences("settings", Context.MODE_PRIVATE);
+        if (c instanceof Main main) wanted = () -> main.kept("online").getString("quality", "");
         pages = c.getSharedPreferences("alloha_pages", Context.MODE_PRIVATE);
         Online.register(new Alloha());
     }
@@ -173,6 +177,7 @@ final class Alloha implements Online.Provider {
         final long playerInitAt = System.currentTimeMillis();
         final String clientSessionId = randomHex();
         volatile String q;         // the quality being played
+        volatile String track;     // the audioId of the track being played: the reports' track_id
         volatile double pos = Double.NaN;
         volatile double reportedPos = Double.NaN;
         final AtomicLong bytes = new AtomicLong();
@@ -410,7 +415,7 @@ final class Alloha implements Online.Provider {
         try {
             // Resolve only: prepared() would close the socket of the episode playing (one at a time); playlist() opens it.
             Info info = info(src);
-            String label = quality(info.qualities);
+            String label = chosen(info.qualities);
             if (label == null) {
                 IOException none = new IOException("bnsi: 404 without hlsSource");
                 cooldown(key, none);
@@ -538,6 +543,12 @@ final class Alloha implements Online.Provider {
     }
 
     // The qualities of the voice the player switched to (alloha.mjs sourceFor); without one, the row's own.
+    // The audioId the player reports for the track: the asked one, else the default, else the first (its AA()).
+    private static String trackOf(Info info, String audio) {
+        AllohaSign.Source s = AllohaVoices.chosen(info.sources, audio);
+        return s == null || s.audioId() == null || s.audioId().isEmpty() ? "1" : s.audioId();
+    }
+
     private static Map<String, String> qualitiesOf(Info info, String audio) {
         AllohaSign.Source s = AllohaVoices.pick(info.sources, audio);
         return s == null ? info.qualities : s.qualities();
@@ -670,16 +681,27 @@ final class Alloha implements Online.Provider {
 
     // The episode's playlist for the player: the asked quality (or the best it lists), the master and then its first
     // variant, and every URI made absolute — PlayProxy knows no other address to resolve them against.
-    static String playlist(String key, String quality, String audio) throws Exception {
+    static byte[] playlist(String key, String quality, String audio) throws Exception {
         String src = key == null ? null : page(key);
         if (src == null) throw new IOException("proxy: unknown episode");
-        Info info = prepared(src);
+        Info info = info(src);
         AUDIO.put(key, audio == null ? "" : audio);
         Map<String, String> qualities = qualitiesOf(info, audio);
         String label = qualities.containsKey(quality) ? quality : quality(qualities);
         if (label == null) throw new IOException("bnsi: 404 without hlsSource");
         WANT.put(key, label);
-        info.q = label;
+        // The player's AA(quality, audioId) on readyhls and audiochange: a new quality or track is a new playback_start,
+        // and the edge hash its config_update brings is the one the CDN takes for that track's segments. The socket is
+        // opened (or reopened) with both already set, so its first report names them.
+        String track = trackOf(info, audio);
+        if (!label.equals(info.q) || !track.equals(info.track)) {
+            info.q = label;
+            info.track = track;
+            synchronized (SOCKET) {
+                close(info);
+            }
+        }
+        info = prepared(src);
         String url = qualities.get(label);
         String masterUrl = url;
         Answer a = signed(key, url);
@@ -690,13 +712,14 @@ final class Alloha implements Online.Provider {
             url = resolve(url, first(text));
             a = signed(key, url);
             if (a.code() != 200) throw new IOException("variant HTTP " + a.code() + " " + a.header("x-vd"));
-            text = a.body().replace("\r\n", "\n");
+            text = a.body(); // no replace(): its CRs are trimmed line by line, and a film's variant is megabytes
         }
         if (!text.startsWith("#EXTM3U")) throw new IOException("proxy: not a playlist, " + a.header("content-type"));
         ORIGINS.put(key, dir(url));
         MOVES.remove(key); // the playlist the player is given sits where the player will ask for its segments
         info.meta.put(label, AllohaSign.meta(masterUrl, master, text)); // what /events reports of the stream
-        return absolute(text, url);
+        String base = url;
+        return HlsRewrite.bytes(text, key, s -> s.startsWith("#") ? tags(s, base) : uri(s, base));
     }
 
     // A refused signature (401/403/410, or the CDN saying so with x-vd): the ladder runs once, then the answer stands.
@@ -777,11 +800,13 @@ final class Alloha implements Online.Provider {
         }
         String src = page(key);
         if (src == null) throw new IOException("proxy: unknown episode");
-        Info next = prepared(src); // also opens the socket: without its edge hash the master gets a 401
+        Info next = info(src);
         String want = WANT.get(key);
         Map<String, String> qualities = qualitiesOf(next, AUDIO.get(key)); // the voice the player holds, not the row's
         String label = want != null && qualities.containsKey(want) ? want : quality(qualities);
         next.q = label;
+        next.track = trackOf(next, AUDIO.get(key)); // set before the socket opens, as in playlist()
+        next = prepared(src); // also opens the socket: without its edge hash the master gets a 401
         if (blocked && info != null) { // refreshEpisode in alloha.mjs: the position and bytes carry over to the new session
             next.pos = info.pos;
             next.reportedPos = info.reportedPos;
@@ -847,19 +872,9 @@ final class Alloha implements Online.Provider {
         return AllohaSign.cdn(HOSTS, url);
     }
 
-    // Every URI of a playlist as an absolute address, its host remembered as one of the CDN's.
-    private static String absolute(String text, String base) {
-        StringBuilder out = new StringBuilder(text.length() + 512);
-        for (String line : text.split("\n")) {
-            String s = line.trim();
-            if (s.isEmpty()) continue;
-            out.append(s.startsWith("#") ? tags(s, base) : uri(s, base)).append('\n');
-        }
-        return out.toString();
-    }
-
     private static final Pattern URI_ATTRIBUTE = Pattern.compile("URI=\"([^\"]*)\"");
 
+    // A playlist's URI as an absolute address, its host remembered as one of the CDN's.
     private static String uri(String s, String base) {
         if (s.startsWith("https://")) {
             AllohaSign.trust(HOSTS, s);
@@ -974,7 +989,7 @@ final class Alloha implements Online.Provider {
             || "".equals(skipTime) || Integer.valueOf(0).equals(skipTime);
         info.skips = AllohaSign.skipsOf(none ? "" : String.valueOf(skipTime));
         info.guard = signGuard(src, origin, id);
-        info.q = quality(info.qualities); // playlist() names the quality really played; the socket opens before it
+        info.q = chosen(info.qualities); // playlist() names the quality really played; the socket opens before it
         return info;
     }
 
@@ -1114,7 +1129,7 @@ final class Alloha implements Online.Provider {
     private static boolean report(Info s, WebSocket ws, String type, double pos) {
         if (ws == null) return false;
         try {
-            boolean sent = ws.send(AllohaSign.report(type, pos, s.q, System.currentTimeMillis()));
+            boolean sent = ws.send(AllohaSign.report(type, pos, s.q, s.track, System.currentTimeMillis()));
             if (sent) Log.i(Main.TAG, "alloha: ws> " + type + " " + (Double.isNaN(pos) ? 0 : (long) pos) + " " + s.q);
             return sent;
         } catch (Exception e) {
@@ -1286,6 +1301,13 @@ final class Alloha implements Online.Provider {
         byte[] b = new byte[16];
         RANDOM.nextBytes(b);
         return hex(b);
+    }
+
+    // The quality to play: getDefaultQuality's walk from Settings → Player → Default video quality (Alloha unset: 2160, 720
+    // on Android 6 to 8); the best listed when no label is on its ladder; null when none is listed.
+    private static String chosen(Map<String, String> qualities) {
+        String q = OnlineList.defaultQuality(qualities.keySet(), wanted.get(), OnlineList.unset("Alloha", Build.VERSION.SDK_INT));
+        return q != null ? q : quality(qualities);
     }
 
     // The best quality the episode lists, null when it lists none.

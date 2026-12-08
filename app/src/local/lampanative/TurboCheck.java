@@ -9,6 +9,8 @@ import android.graphics.Canvas;
 import android.graphics.Color;
 import android.graphics.Paint;
 import android.net.Uri;
+import android.net.http.SslCertificate;
+import android.net.http.SslError;
 import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
@@ -21,6 +23,7 @@ import android.view.MotionEvent;
 import android.view.View;
 import android.webkit.CookieManager;
 import android.webkit.RenderProcessGoneDetail;
+import android.webkit.SslErrorHandler;
 import android.webkit.WebResourceRequest;
 import android.webkit.WebSettings;
 import android.webkit.WebView;
@@ -28,7 +31,12 @@ import android.webkit.WebViewClient;
 import android.widget.FrameLayout;
 import android.widget.TextView;
 import android.widget.Toast;
+import java.io.ByteArrayInputStream;
 import java.net.HttpURLConnection;
+import java.security.cert.CertificateException;
+import java.security.cert.CertificateFactory;
+import java.security.cert.X509Certificate;
+import java.util.HashMap;
 import java.util.Map;
 import java.util.concurrent.atomic.AtomicBoolean;
 
@@ -103,6 +111,23 @@ public class TurboCheck extends Activity {
                 return r.isForMainFrame() && !inside(r.getUrl());
             }
 
+            // Android 6 to 7.0: the WebView knows no Let's Encrypt root, and obrut's pages are signed by it. Proceed only
+            // when the app's own check (LegacyTls: the system's roots plus ISRG X1) passes for this certificate and host.
+            @Override
+            @SuppressLint("WebViewClientOnReceivedSslError") // proceeds only after LegacyTls.webTrusts
+            public void onReceivedSslError(WebView v, SslErrorHandler handler, SslError error) {
+                byte[] der = SslCertificate.saveState(error.getCertificate()).getByteArray("x509-certificate");
+                X509Certificate site = null;
+                try {
+                    if (der != null) site = (X509Certificate) CertificateFactory.getInstance("X.509")
+                        .generateCertificate(new ByteArrayInputStream(der));
+                } catch (CertificateException e) {
+                    // refused below
+                }
+                if (LegacyTls.webTrusts(site, Uri.parse(error.getUrl()).getHost())) handler.proceed();
+                else handler.cancel();
+            }
+
             @Override
             public void onPageFinished(WebView v, String at) {
                 probe();
@@ -135,7 +160,10 @@ public class TurboCheck extends Activity {
                 + "<button style='margin:40px;width:600px;height:200px;font-size:48px' onclick=\"document.getElementById('t').textContent='Tapped by the cursor'\">Tap me</button>",
                 "text/html", "utf-8", null);
         } else {
-            web.loadUrl(url, Map.of("Referer", referer));
+            // A HashMap, not Map.of: Android 6's WebView removes from the headers it is given (immutable: a crash)
+            Map<String, String> h = new HashMap<>();
+            h.put("Referer", referer);
+            web.loadUrl(url, h);
             UI.postDelayed(this::poll, POLL_MS);
         }
     }

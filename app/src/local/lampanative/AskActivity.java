@@ -54,6 +54,7 @@ public class AskActivity extends Activity {
 
     @Override
     protected void onCreate(Bundle saved) {
+        LegacyTls.install(); // before any request: Android 6 needs Let's Encrypt's root
         super.onCreate(saved);
         open++;
         Main.server(this);

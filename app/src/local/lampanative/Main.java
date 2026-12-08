@@ -290,6 +290,7 @@ public class Main extends Activity {
 
     @Override
     protected void onCreate(Bundle saved) {
+        LegacyTls.install(); // before any request: Android 6 needs Let's Encrypt's root
         // The manifest draws in software; the GPU (the default since 2026-11-30) is switched on here unless Settings
         // chose software (Android can switch a window's GPU on, never off). On the owner's box (Amlogic, 4 cores):
         // software takes ~90% of a core on the UI thread, a frame every ~300 ms; GPU ~10% and 33 ms. Software keeps
@@ -373,16 +374,18 @@ public class Main extends Activity {
         root.getViewTreeObserver().addOnScrollChangedListener(pix::updateWindow);
         root.getViewTreeObserver().addOnGlobalLayoutListener(pix::updateWindow);
         // Nothing here is needed by the first poster: the providers and the player's proxy wait for the first frame (a
-        // provider is first used when its sources open, the proxy at Play).
-        root.getViewTreeObserver().addOnDrawListener(new ViewTreeObserver.OnDrawListener() {
+        // provider is first used when its sources open, the proxy at Play). Pre-draw, not OnDraw: before Android 8 a view
+        // not yet attached drops its OnDraw listeners (Alloha, HDrezka and Turbo never registered on Android 6); posted
+        // from the pre-draw, the work still runs after that first frame.
+        root.getViewTreeObserver().addOnPreDrawListener(new ViewTreeObserver.OnPreDrawListener() {
             boolean posted;
 
             @Override
-            public void onDraw() {
-                if (posted) return;
+            public boolean onPreDraw() {
+                if (posted) return true;
                 posted = true;
                 ui.post(() -> {
-                    root.getViewTreeObserver().removeOnDrawListener(this);
+                    root.getViewTreeObserver().removeOnPreDrawListener(this);
                     Alloha.install(Main.this);
                     PlayProxy.start(Main.this); // its own port, once per process: the player's segments go through Alloha's signatures
                     Rezka.install(settings());
@@ -392,6 +395,7 @@ public class Main extends Activity {
                     Turbo.install(Main.this);
                     updater.check(); // asks GitHub only when its kept answer is old; off the UI thread
                 });
+                return true;
             }
         });
         // the user's own TorBox key, for no worker: before a restore below opens its source list (after the first draw,
@@ -1502,7 +1506,7 @@ public class Main extends Activity {
         tabs.setPadding(p4, p4, p4, p4);
         tabs.setBackground(Theme.hero() ? ux.shape(Theme.PANEL * dp, 0xa00a0c12, Theme.edge())
             : ux.shape(pill, 0x14ffffff, Theme.edge()));
-        for (String name : kids ? List.of("Home", "Search") : List.of("Home", "Search", "Coming up", "Settings")) {
+        for (String name : kids ? List.of("Home", "Search") : List.of("Home", "Search", "Settings")) { // no Coming up (the owner's call, 2026-12-08)
             TextView t = ux.tab(name, name.equals(here), v -> goTab(name, v));
             if (name.equals("Coming up")) t.setText(comingLabel(cub.comingOut()));
             LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-2, -2);
@@ -1642,6 +1646,14 @@ public class Main extends Activity {
 
     @Override
     public boolean onKeyDown(int keyCode, KeyEvent event) {
+        // Light: Up where nothing is above (a list's first row, Where to watch's column) goes to the page's tab pill
+        if (keyCode == KeyEvent.KEYCODE_DPAD_UP && !Theme.hero() && page != null && overlay == null) {
+            View f = page.findFocus(), bar = hero.bar(pageTop);
+            if (f != null && bar instanceof ViewGroup g && !Ui.inside(f, g)) {
+                View up = f.focusSearch(View.FOCUS_UP);
+                if ((up == null || up == f) && bar.requestFocus()) return true;
+            }
+        }
         if (Voice.isKey(keyCode)) { // held: Search listens until it is let go (onKeyUp)
             if (event.getRepeatCount() == 0 && kids) Toast.makeText(this, "No voice search in Kids mode", Toast.LENGTH_SHORT).show();
             else if (event.getRepeatCount() == 0) voiceSearch.listen();

@@ -6,6 +6,7 @@ import android.app.NotificationManager;
 import android.app.Service;
 import android.content.Context;
 import android.content.Intent;
+import android.os.Build;
 import android.os.IBinder;
 
 /**
@@ -19,7 +20,9 @@ public final class PlayService extends Service {
 
     static void start(Context c) {
         on = true;
-        c.startForegroundService(new Intent(c, PlayService.class));
+        Intent i = new Intent(c, PlayService.class);
+        if (Build.VERSION.SDK_INT >= 26) c.startForegroundService(i);
+        else c.startService(i);
     }
 
     static void stop(Context c) {
@@ -29,15 +32,21 @@ public final class PlayService extends Service {
 
     @Override
     public int onStartCommand(Intent intent, int flags, int startId) {
-        NotificationManager nm = getSystemService(NotificationManager.class);
-        // Low importance: no sound, no vibration, no heads-up.
-        nm.createNotificationChannel(new NotificationChannel(CHANNEL, "Playing", NotificationManager.IMPORTANCE_LOW));
         // Entered startForeground first even when about to stop: startForegroundService requires it.
         // The icon is the manifest's @drawable/icon (there is no R class in this build).
-        startForeground(1, new Notification.Builder(this, CHANNEL).setSmallIcon(getApplicationInfo().icon)
+        startForeground(1, notification().setSmallIcon(getApplicationInfo().icon)
             .setContentTitle("LampaX").setContentText("Playing").setOngoing(true).build());
         if (!on) stopSelf();
         return START_NOT_STICKY;
+    }
+
+    // Android 8+ wants a channel (low importance: no sound, no vibration, no heads-up); before it the builder has none.
+    @SuppressWarnings("deprecation")
+    private Notification.Builder notification() {
+        if (Build.VERSION.SDK_INT < 26) return new Notification.Builder(this);
+        getSystemService(NotificationManager.class)
+            .createNotificationChannel(new NotificationChannel(CHANNEL, "Playing", NotificationManager.IMPORTANCE_LOW));
+        return new Notification.Builder(this, CHANNEL);
     }
 
     @Override

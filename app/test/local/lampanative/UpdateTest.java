@@ -36,6 +36,21 @@ class UpdateTest {
         assert old != null && old.url().equals(URL) : old;
     }
 
+    // Android 6-8 takes only the legacy APK, and a release without one offers nothing; 9+ never takes the legacy one.
+    void testLegacyApk() {
+        String base = "https://github.com/o/r/releases/download/v1.4/";
+        String legacy = "{\"name\":\"lampa-native-v1.4-legacy.apk\",\"size\":7000000,\"digest\":\"sha256:" + "2".repeat(64)
+            + "\",\"browser_download_url\":\"" + base + "lampa-native-v1.4-legacy.apk\"}";
+        String plain = "{\"name\":\"lampa-native-v1.4.apk\",\"size\":900000,\"digest\":\"sha256:" + SHA
+            + "\",\"browser_download_url\":\"" + base + "lampa-native-v1.4.apk\"}";
+        String both = "{\"tag_name\":\"v1.4\",\"body\":\"\",\"assets\":[" + legacy + "," + plain + "]}";
+        Update.Release l = Update.parse(both, 26);
+        assert l != null && l.url().endsWith("-legacy.apk") && l.size() == 7000000 : l;
+        Update.Release p = Update.parse(both, 30);
+        assert p != null && p.url().endsWith("v1.4.apk") : p;
+        assert Update.parse("{\"tag_name\":\"v1.4\",\"body\":\"\",\"assets\":[" + plain + "]}", 26) == null : "no fallback";
+    }
+
     void testParse() {
         Update.Release r = Update.parse(api("v0.2.1", BODY, "lampa-native-v0.2.1.apk", "sha256:" + SHA, URL));
         assert r != null && r.tag().equals("v0.2.1") && r.size() == 168475 && r.url().equals(URL) && r.sha256().equals(SHA) : r;

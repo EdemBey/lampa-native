@@ -4,7 +4,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
-import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.FutureTask;
 import java.util.concurrent.TimeUnit;
 import java.util.function.Function;
 import org.json.JSONArray;
@@ -67,7 +67,9 @@ final class OnlineSkips {
         List<String> segments = List.of();
         if (mal.isEmpty() || !id.voice().isEmpty()) {
             try { // prepare: only a missing MAL id or Kodik's own timings need a YummyAnime lookup
-                Found got = CompletableFuture.supplyAsync(() -> lookup(id, episode, season, kp, seasons)).get(WAIT_MS, TimeUnit.MILLISECONDS);
+                FutureTask<Found> task = new FutureTask<>(() -> lookup(id, episode, season, kp, seasons));
+                new Thread(task).start(); // not CompletableFuture: Android 6 has none
+                Found got = task.get(WAIT_MS, TimeUnit.MILLISECONDS);
                 if (mal.isEmpty()) {
                     mal = got.mal();
                     ep = got.episode(); // the season rule may renumber the episode; a named id keeps its own

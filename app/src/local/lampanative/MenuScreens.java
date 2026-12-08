@@ -40,7 +40,8 @@ final class MenuScreens extends Main.Part {
             m.hero.head(sv, title);
             sv.setBackground(m.hero.ground());
         } else {
-            column[0].setPadding(pad - m.halo, m.dp(36), pad, pad); // the posters' halos (strip())
+            column[0].setPadding(pad - m.halo, m.hero.headH(), pad, pad); // the posters' halos (strip())
+            m.hero.head(sv, title); // the tab pill
             TextView head = m.ux.text(title, 36, Color.WHITE);
             head.setTypeface(m.medium);
             head.setPadding(m.halo, 0, 0, 0);

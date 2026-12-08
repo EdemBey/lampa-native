@@ -10,6 +10,7 @@ import android.content.res.ColorStateList;
 import android.graphics.drawable.Drawable;
 import android.icu.util.ULocale;
 import android.net.Uri;
+import android.os.Build;
 import android.os.Process;
 import android.os.SystemClock;
 import android.text.InputType;
@@ -67,7 +68,7 @@ final class Settings extends Main.Part {
     // Back goes up one level, then closes. at: a row (its folder opens, focused on it) or a folder (the list, on it).
     static final String[][] FOLDERS = {
         {"Interface", "Interface language", "Drawing", "Appearance", "Snow", "Garland", "Stats overlay"},
-        {"Player", "Play picks", "Playlist size", "Reset default player", "Audio languages"},
+        {"Player", "Default video quality", "Play picks", "Playlist size", "Reset default player", "Audio languages"},
         {"Sources", "HDrezka", "Mirror for HDrezka", "Cookie for HDrezka", "Show Premium voices", "Fix video stream for HDrezka",
             "Proxy video stream (Ukr)", "Proxy server for HDrezka (Ukr)", "Prefer stream over HTTP", "Prefer MP4 stream",
             "Cookie for FanSerials", "Fill cookie for FanSerials", "Filmix", "Alloha token", "Turbo domain", "Turbo id", "TorBox", "TorBox key", "Torrent parsers", "Worker"},
@@ -326,6 +327,10 @@ final class Settings extends Main.Part {
                 m.settings().edit().putBoolean("picks", !m.picks()).apply();
                 ((TextView) ((LinearLayout) v).getChildAt(1)).setText(m.picks() ? "Best cached" : "Ask each time");
             });
+        String q = m.kept("online").getString("quality", ""); // the Filter's too (OnlinePicker)
+        setting(list, help, "Default video quality", q.isEmpty() ? OnlineList.unset("", Build.VERSION.SDK_INT) + "p" : q,
+            "Preferred video quality for viewing",
+            v -> showQualities());
         setting(list, help, "Playlist size", playlistSize(m.settings().getInt("playlist_max", OnlineList.PLAYLIST_DEFAULT)),
             "How many episodes of the season go to the player around the one you pressed, as many before it as after.",
             v -> showPlaylistSizes());
@@ -430,6 +435,22 @@ final class Settings extends Main.Part {
 
     private static String playlistSize(int n) {
         return n <= 0 ? Lang.t("Unlimited") : String.valueOf(n);
+    }
+
+    // Lampa's Settings → Player → Default video quality (video_quality_default): 480p … 2160p, kept where the Filter keeps it.
+    void showQualities() {
+        String now = m.kept("online").getString("quality", "");
+        LinearLayout list = m.ux.sheet("Default video quality", null, null);
+        for (String q : OnlineList.PLAYER_QUALITIES) {
+            boolean on = q.equals(now.isEmpty() ? OnlineList.unset("", Build.VERSION.SDK_INT) + "p" : now);
+            LinearLayout row = m.ux.sheetRow(q, null, Ui.check(on), v -> {
+                m.kept("online").edit().putString("quality", q).apply();
+                m.closeOverlay();
+                showSettings("Default video quality");
+            });
+            list.addView(row);
+            if (on) row.requestFocus();
+        }
     }
 
     // Settings → Playlist size: Unlimited, 1, 5, 10 … 100; OK keeps it and goes back to the row.
@@ -854,6 +875,7 @@ final class Settings extends Main.Part {
     // Ukrainian, BR → Portuguese). EN is the worker's own (🇬🇧, or no flag); null (Sources.storyLang's) English too.
     static String language(String code) {
         if (code == null || code.equals("EN")) return "English";
+        if (Build.VERSION.SDK_INT < 24) return code; // no android.icu below Android 7: the flag's code stands in
         String name = ULocale.addLikelySubtags(new ULocale("und_" + code)).getDisplayLanguage(ULocale.ENGLISH);
         return name.isEmpty() || name.startsWith("Unknown") || name.equalsIgnoreCase("und") ? code : name;
     }

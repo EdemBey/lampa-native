@@ -120,6 +120,7 @@ final class WatchPlaceRow {
         private final java.util.Iterator<List<Elt>> seasons;
         private List<Elt> items;
         private int next;
+        private final List<Elt> loose = new ArrayList<>(); // pending entries of a source's own release (Kodik's shiki:)
 
         Placed(WatchCard card, String balancer, Map<Integer, List<Elt>> bySeason, Alt alt, boolean anime) {
             this.card = card;
@@ -135,7 +136,7 @@ final class WatchPlaceRow {
         synchronized int[] find(Place pin) {
             while (!placed.containsKey(pin)) {
                 while (items == null || next >= items.size()) {
-                    if (!seasons.hasNext()) return placed.getOrDefault(pin, raw.get(pin));
+                    if (!seasons.hasNext()) return placed.containsKey(pin) ? placed.get(pin) : raw.containsKey(pin) ? raw.get(pin) : guess(pin);
                     items = seasons.next();
                     next = 0;
                 }
@@ -145,8 +146,30 @@ final class WatchPlaceRow {
                 int[] own = {el.season, el.episode};
                 if (p != null) placed.putIfAbsent(p, own);
                 else if (el.src.isEmpty()) raw.putIfAbsent(new Place(el.season, el.episode), own);
+                else if (el.pending) loose.add(el);
             }
             return placed.get(pin);
+        }
+
+        // The owner's call (2026-12-08), not the plugin's (its page lists every row and lets an unproven one play; ours asks for
+        // one episode): an entry the rules could not prove (an airing show: TMDB lists 12, Kodik 9) is still played. By the
+        // parts before it in YummyAnime's order, else by its own numbers; never a row the user marked "never link".
+        private int[] guess(Place pin) {
+            int abs = pin.episode();
+            for (WatchPlaceStore.TmdbSeason s : card == null ? List.<WatchPlaceStore.TmdbSeason>of() : card.seasons()) {
+                if (s.number() > 0 && s.number() < pin.season()) abs += s.episodes();
+            }
+            int[] own = null;
+            for (Elt el : loose) {
+                Matcher m = SHIKI.matcher(el.src);
+                int k = m.matches() && alt != null && alt.ys != null && alt.y != null ? alt.ys.indexOf(m.group(1)) : -1;
+                if (k >= 0 && k < alt.y.length && el.season == 1) {
+                    if (WatchPlace.bounds(alt.y)[k] + el.episode == abs) return new int[] {el.season, el.episode};
+                } else if (own == null && el.season == pin.season() && el.episode == pin.episode()) {
+                    own = new int[] {el.season, el.episode};
+                }
+            }
+            return own;
         }
     }
 
@@ -229,6 +252,7 @@ final class WatchPlaceRow {
     }
 
     private static final Pattern DIGITS = Pattern.compile("(\\d+)");
+    private static final Pattern SHIKI = Pattern.compile("^shiki:(\\d+)$");
 
     // pinSeason (1415): the balancer season whose label carries the pinned season's number, -1 if none
     static int pinSeason(Place pin, List<String> labels) {

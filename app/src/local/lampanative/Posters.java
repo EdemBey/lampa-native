@@ -16,6 +16,7 @@ import android.graphics.PorterDuff;
 import android.graphics.PorterDuffColorFilter;
 import android.graphics.Shader;
 import android.graphics.drawable.BitmapDrawable;
+import android.os.Build;
 import android.os.SystemClock;
 import android.util.Log;
 import android.view.View;
@@ -337,13 +338,14 @@ final class Posters extends Main.Part {
     // 200×300 px (240 KB) a poster, not 300×450 (540 KB), and nothing looks smaller than it is drawn.
     static Bitmap decode(byte[] data, boolean gpu, int sample, int shownW) {
         BitmapFactory.Options o = new BitmapFactory.Options();
-        if (gpu && shownW > 0 && shownW < 300) {
+        if (gpu && Build.VERSION.SDK_INT >= 26 && shownW > 0 && shownW < 300) {
             o.inScaled = true;
             o.inDensity = 300;
             o.inTargetDensity = shownW;
         }
-        o.inPreferredConfig = gpu ? Bitmap.Config.HARDWARE : Bitmap.Config.RGB_565;
-        o.inMutable = !gpu;
+        boolean hw = gpu && Build.VERSION.SDK_INT >= 26; // no HARDWARE bitmaps below Android 8
+        o.inPreferredConfig = gpu && Build.VERSION.SDK_INT >= 26 ? Bitmap.Config.HARDWARE : Bitmap.Config.RGB_565;
+        o.inMutable = !hw;
         o.inSampleSize = sample;
         return BitmapFactory.decodeByteArray(data, 0, data.length, o);
     }

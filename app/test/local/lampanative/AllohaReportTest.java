@@ -10,17 +10,24 @@ class AllohaReportTest {
     private static final AllohaSign.Meta META = new AllohaSign.Meta("https://cdn/m.m3u8", 4000000, 23.976, 1920, 1080, 600.5);
 
     void testReportShapeIsNodes() throws Exception {
-        JSONObject m = new JSONObject(AllohaSign.report("playing", 125.9, "1080", 1700000000000L));
+        JSONObject m = new JSONObject(AllohaSign.report("playing", 125.9, "1080", "1", 1700000000000L));
         assert m.length() == 7 : m;
         assert "playing".equals(m.getString("type")) && m.getLong("current_time") == 125;
         assert "1080".equals(m.get("resolution")) : "a string, as s.q is";
         assert "1".equals(m.get("track_id")) : "a string";
         assert m.getInt("speed") == 1 && m.getInt("subtitle") == -1 && m.getLong("ts") == 1700000000000L;
-        assert new JSONObject(AllohaSign.report("playback_start", Double.NaN, "720", 1)).getLong("current_time") == 0;
+        assert new JSONObject(AllohaSign.report("playback_start", Double.NaN, "720", "1", 1)).getLong("current_time") == 0;
+    }
+
+    // The player's AA(quality, audioId): track_id is the playing track's audioId. A film's CDN refused every voice but
+    // the first ~16 s in when "1" went for all of them (stream_token_invalid, The Odyssey, 2026-12-08).
+    void testTrackIdIsThePlayingTracksAudioId() throws Exception {
+        assert "7".equals(new JSONObject(AllohaSign.report("playback_start", 0, "1080", "7", 1)).get("track_id"));
+        assert "1".equals(new JSONObject(AllohaSign.report("playback_start", 0, "1080", null, 1)).get("track_id"));
     }
 
     void testReportAndEventsSendSpeedOne() throws Exception {
-        assert AllohaSign.report("playing", 5, "1080", 1).contains("\"speed\":1,");
+        assert AllohaSign.report("playing", 5, "1080", "1", 1).contains("\"speed\":1,");
         String e = AllohaSign.events("t", "d", null, "1080", META, 300, 30, 0, 0, 1000, 0, "s", "r", false, 100000);
         assert e.contains("\"playbackRate\":1,");
     }

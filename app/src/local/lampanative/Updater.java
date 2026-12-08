@@ -53,8 +53,8 @@ final class Updater extends Main.Part {
     private Own own() {
         if (own == null) {
             try {
-                PackageInfo p = m.getPackageManager().getPackageInfo(m.getPackageName(), PackageManager.GET_SIGNING_CERTIFICATES);
-                own = new Own(p.versionName, p.getLongVersionCode(), certs(p));
+                PackageInfo p = m.getPackageManager().getPackageInfo(m.getPackageName(), signFlag());
+                own = new Own(p.versionName, code(p), certs(p));
             } catch (PackageManager.NameNotFoundException e) {
                 throw new IllegalStateException(e); // our own package
             }
@@ -63,8 +63,25 @@ final class Updater extends Main.Part {
     }
 
     // The certificates this package is signed with.
+    @SuppressWarnings("deprecation") // signatures: below Android 9 there is no signingInfo
     private static Set<Signature> certs(PackageInfo p) {
+        if (Build.VERSION.SDK_INT < 28) return p.signatures == null ? Set.of() : new HashSet<>(List.of(p.signatures));
         return p.signingInfo == null ? Set.of() : new HashSet<>(List.of(p.signingInfo.getApkContentsSigners()));
+    }
+
+    @SuppressWarnings("deprecation") // GET_SIGNATURES, versionCode: the only ones below Android 9
+    private static int signFlag() {
+        return Build.VERSION.SDK_INT < 28 ? PackageManager.GET_SIGNATURES : PackageManager.GET_SIGNING_CERTIFICATES;
+    }
+
+    @SuppressWarnings("deprecation")
+    private static long code(PackageInfo p) {
+        return Build.VERSION.SDK_INT < 28 ? p.versionCode : p.getLongVersionCode();
+    }
+
+    // Below Android 8 "unknown sources" is one global switch with no per-app question: treated as allowed.
+    private boolean canInstall() {
+        return Build.VERSION.SDK_INT < 26 || m.getPackageManager().canRequestPackageInstalls();
     }
 
     // About's value.
@@ -100,8 +117,8 @@ final class Updater extends Main.Part {
         m.load(null, "update check", () -> {
             Net.Answer a = Net.send(Net.open(Update.api(m.updateRepo), 15000), null, null);
             if (a.code() != 200) throw new Net.Status(a.code());
-            // Below Android 14 the box needs Chromium inside the APK (ChromeNet): the cronet build.
-            return Update.parse(a.body(), android.os.Build.VERSION.SDK_INT < 34);
+            // Below Android 14 the box needs Chromium inside the APK (ChromeNet): the cronet build; below 9 the legacy one.
+            return Update.parse(a.body(), Build.VERSION.SDK_INT);
         }, got -> {
             Update.Release before = latest();
             p.edit().putString("update", got == null ? "" : got.json()).apply();
@@ -123,7 +140,7 @@ final class Updater extends Main.Part {
         SpannableStringBuilder s = new SpannableStringBuilder(Update.headline(r, own().version()));
         s.setSpan(new ForegroundColorSpan(0xffffffff), 0, s.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
         for (String line : Update.detail(r)) paragraph(s, line);
-        String warn = Update.warn(r, !m.getPackageManager().canRequestPackageInstalls());
+        String warn = Update.warn(r, !canInstall());
         if (!warn.isEmpty()) {
             int from = paragraph(s, warn);
             s.setSpan(new ForegroundColorSpan(0xfff39c12), from, s.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
@@ -151,7 +168,7 @@ final class Updater extends Main.Part {
     // next OK carries on).
     private void install(Update.Release r, TextView value) {
         if (loading) return;
-        if (!m.getPackageManager().canRequestPackageInstalls()) {
+        if (!canInstall()) {
             allow();
             return;
         }
@@ -172,7 +189,7 @@ final class Updater extends Main.Part {
     // Playback's "Install DDD Player Plus": its latest release from GitHub, downloaded, checked and handed to the installer
     // the way an update of ours is (Fire TV asks to install it).
     void installPlayer() {
-        if (!m.getPackageManager().canRequestPackageInstalls()) {
+        if (!canInstall()) {
             allow();
             return;
         }
@@ -191,6 +208,7 @@ final class Updater extends Main.Part {
     // Toast says where the switch is either way.
     private void allow() {
         Toast.makeText(m, Update.ALLOW, Toast.LENGTH_LONG).show();
+        if (Build.VERSION.SDK_INT < 26) return; // no per-app screen there
         try {
             m.startActivity(new Intent(android.provider.Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,
                 Uri.parse("package:" + m.getPackageName())));
@@ -208,11 +226,11 @@ final class Updater extends Main.Part {
             if (!Net.download(r.url(), apk, r.size(), Update::github).equals(r.sha256())) {
                 return "The download doesn't match GitHub's checksum, so it wasn't installed.";
             }
-            PackageInfo p = m.getPackageManager().getPackageArchiveInfo(apk.getPath(), PackageManager.GET_SIGNING_CERTIFICATES);
+            PackageInfo p = m.getPackageManager().getPackageArchiveInfo(apk.getPath(), signFlag());
             if (p == null) return "Couldn't read the download, so it wasn't installed.";
             // o null: DDD Player Plus (installPlayer); Android checks its signature against one installed itself
             String why = o == null ? (DddExtras.PLUS.equals(p.packageName) ? null : "That isn't DDD Player Plus, so it wasn't installed.")
-                : Update.refusal(p.packageName, p.getLongVersionCode(), certs(p), m.getPackageName(), o.code(), o.certs());
+                : Update.refusal(p.packageName, code(p), certs(p), m.getPackageName(), o.code(), o.certs());
             if (why != null) return why;
             if (m.stopped || m.isDestroyed()) return null; // a film plays, or Home: Android lets no one ask from there
             commit(apk, r.size(), p.packageName);

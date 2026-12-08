@@ -1,7 +1,8 @@
 package local.lampanative;
 
-import java.net.URLEncoder;
+import java.io.ByteArrayOutputStream;
 import java.nio.charset.StandardCharsets;
+import java.util.function.UnaryOperator;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
@@ -14,27 +15,46 @@ final class HlsRewrite {
      * #EXTINF above it), an init map, a key or another playlist does not.
      */
     static String rewrite(String text, String key) {
-        StringBuilder out = new StringBuilder(text.length() + 512);
+        return new String(bytes(text, key), StandardCharsets.UTF_8);
+    }
+
+    // The same, straight to UTF-8 and line by line: a film's playlist runs to megabytes, and Android 6's 48 MB heap ran
+    // out holding it split, in a StringBuilder, as a String and as bytes at once (a 173-minute film at 720p, 2026-12-08).
+    static byte[] bytes(String text, String key) {
+        return bytes(text, key, UnaryOperator.identity());
+    }
+
+    // each: what the line becomes first (Alloha makes its URIs absolute), in the same pass: a second copy of a film's
+    // playlist as a String was the next OOM on Android 6 (The Odyssey at 720p, 2026-12-08).
+    static byte[] bytes(String text, String key, UnaryOperator<String> each) {
+        ByteArrayOutputStream out = new ByteArrayOutputStream(text.length() + text.length() / 2);
         double at = 0;         // the second of the episode the next segment starts at
         double duration = -1;  // of the #EXTINF above it, -1 when there is none
         boolean variant = false; // the URI under an #EXT-X-STREAM-INF is a playlist, not a segment
-        for (String raw : text.split("\n")) {
-            String line = raw.trim();
+        for (int from = 0, end; from < text.length(); from = end + 1) {
+            end = text.indexOf('\n', from);
+            if (end < 0) end = text.length();
+            String line = text.substring(from, end).trim();
             if (line.isEmpty()) continue;
+            line = each.apply(line);
+            String put;
             if (line.startsWith("#EXTINF:")) {
                 duration = seconds(line);
-                out.append(line).append('\n');
+                put = line;
             } else if (line.startsWith("#")) {
                 variant = line.startsWith("#EXT-X-STREAM-INF");
-                out.append(tags(line, key)).append('\n');
+                put = tags(line, key);
             } else {
-                out.append(proxied(line, key, variant || duration < 0 ? -1 : (int) Math.floor(at))).append('\n');
+                put = proxied(line, key, variant || duration < 0 ? -1 : (int) Math.floor(at));
                 if (!variant && duration > 0) at += duration;
                 duration = -1;
                 variant = false;
             }
+            byte[] b = put.getBytes(StandardCharsets.UTF_8);
+            out.write(b, 0, b.length);
+            out.write('\n');
         }
-        return out.toString();
+        return out.toByteArray();
     }
 
     // #EXTINF:6.006, -> 6.006; a line that names no number counts as nothing.
