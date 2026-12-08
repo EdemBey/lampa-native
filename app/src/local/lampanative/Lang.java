@@ -316,6 +316,7 @@ final class Lang {
         "Recommendations", "Рекомендации", // lampa title_recomendations
         "Refresh list", "Обновить список", // torbox-lampa-plugin torbox_filter_refresh
         "Releases", "Релизы", // lampa menu_relises
+        "Collections", "Подборки", // lampa menu_collections
         "Reload", "Обновить", // online_mod online_mod_variants_retry
         "Reload all", "Обновить все", // online_mod online_mod_variants_retry_all
         "Remove from history", "Удалить из истории", // lampa fav_remove_title

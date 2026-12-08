@@ -528,6 +528,7 @@ final class Hero extends Main.Part {
         if (!m.kids) addMenuItem(list, ICON_CARTOON, "Anime", () -> openIn(from, () -> new Section(m, "anime").show()));
         if (!m.kids) addMenuItem(list, ICON_YANI, "YummyAnime", () -> openIn(from, () -> new YaniScreen(m).show()));
         if (!m.kids) addMenuItem(list, ICON_RELEASES, "Releases", () -> openIn(from, () -> Discover.releases(m).show()));
+        if (!m.kids) addMenuItem(list, ICON_CATALOG, "Collections", () -> openIn(from, () -> new Section(m, "collections").show())); // the owner's ask: CUB's collections
         if (!m.kids) {
             list.addView(m.ux.divider());
             addMenuItem(list, ICON_GEAR, "Settings", () -> m.settingsScreen.showSettings());
