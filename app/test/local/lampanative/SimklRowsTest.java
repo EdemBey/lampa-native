@@ -163,10 +163,10 @@ class SimklRowsTest {
              {"progress":30,"paused_at":"2026-12-09T11:00:00Z","movie":{"ids":{"tmdb":"155"}}},
              {"progress":30,"paused_at":"2026-12-01T11:00:00Z","movie":{"ids":{"tmdb":"9"}}},
              {"progress":30,"paused_at":"2026-12-09T11:00:00Z","movie":{"ids":{"simkl":5}}}]""";
-        List<SimklRows.Started> got = SimklRows.started(json, 2);
+        List<SimklRows.Started> got = SimklRows.started(json, List.of(), 2);
         assert got.size() == 2 && got.get(0).card().equals("movie_155") && got.get(1).card().equals("tv_7") : got;
         assert got.get(1).at() == java.time.Instant.parse("2026-12-09T12:00:00Z").toEpochMilli();
-        assert SimklRows.started(json, 9).get(0).card().equals("movie_9") && SimklRows.started("null", 9).isEmpty();
+        assert SimklRows.started(json, List.of(), 9).get(0).card().equals("movie_9") && SimklRows.started("null", List.of(), 9).isEmpty();
     }
 
     void testMarksMadeBeforeSimklGoUpWithoutLoweringSimkls() throws Exception {
@@ -201,7 +201,7 @@ class SimklRowsTest {
             [{"progress":27.47,"paused_at":"2026-12-09T11:36:57Z","type":"episode","episode":{"season":1,"number":2},
               "anime":{"title":"Black Clover","anime_type":"tv","ids":{"simkl":644079,"tmdb":"73223"}}}]""";
         assert SimklRows.playback(json, 73223, false).equals(List.of(new SimklRows.Mark(1, 2, 27.47, 1796816217000L)));
-        assert SimklRows.started(json, 9).get(0).card().equals("tv_73223");
+        assert SimklRows.started(json, List.of(), 9).get(0).card().equals("tv_73223");
         String mine = "{\"timelines\":{\"1\":{\"time\":300,\"duration\":1440,\"percent\":21,\"updated\":1796816000000,"
             + "\"card\":\"tv_73223\",\"season\":1,\"episode\":2}}}";
         assert SimklRows.upload(mine, id -> "", json, 9).pauses().isEmpty(); // Simkl's is newer: it stays
@@ -216,5 +216,19 @@ class SimklRowsTest {
         out.clear();
         assert SimklRows.apply(marks, "Film", "movie_1", k -> new Timeline.Point(0, 0, 40, 2000), k -> 0, out).isEmpty();
         assert SimklRows.apply(marks, "Film", "movie_1", k -> new Timeline.Point(2400, 6000, 40, 2000), k -> 6000, out).isEmpty();
+    }
+
+    // A series whose episodes were watched to the end elsewhere has no resume point: Simkl's "watching" lists name it
+    void testSeriesBeingWatchedComeWithTheBegunOnes() throws Exception {
+        String playback = "[{\"progress\":30,\"paused_at\":\"2026-12-09T11:00:00Z\",\"movie\":{\"ids\":{\"tmdb\":\"155\"}}}]";
+        String anime = """
+            {"anime":[{"last_watched_at":"2026-12-09T12:00:56Z","status":"watching","next_to_watch":"E2",
+              "show":{"title":"Black Clover","ids":{"simkl":644079,"tmdb":"73223"}},"anime_type":"tv"}]}""";
+        String shows = "{\"shows\":[{\"last_watched_at\":\"2026-12-01T12:00:00Z\",\"show\":{\"ids\":{\"tmdb\":\"7\"}}},"
+            + "{\"last_watched_at\":null,\"show\":{\"ids\":{\"simkl\":1}}}]}";
+        List<SimklRows.Started> got = SimklRows.started(playback, List.of(shows, anime, "{}", "null"), 9);
+        assert got.size() == 3 && got.get(0).card().equals("tv_7") && got.get(1).card().equals("movie_155")
+            && got.get(2).card().equals("tv_73223") : got;
+        assert got.get(2).at() == java.time.Instant.parse("2026-12-09T12:00:56Z").toEpochMilli();
     }
 }

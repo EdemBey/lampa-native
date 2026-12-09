@@ -351,4 +351,67 @@ class LocalMineTest {
         assert card.getString("source").equals("tmdb") && card.getJSONArray("genre_ids").getInt(0) == 28 && !card.has("tagline")
             && !card.has("imdb_id") && card.getString("img").equals("https://image.tmdb.org/t/p/w300/m.jpg") : card;
     }
+
+    // Coming up and What's new (the owner's ask, 2026-12-09; the worker's are gone): from the air dates TMDB gave
+    // for the series of the history. A coming episode within four weeks; an aired one of the last two weeks that
+    // is past what was watched.
+    void testComingAndNewsFromAirDates() throws Exception {
+        long day = 86_400_000L, now = 20_000 * day; // 2024-10-04
+        LocalMine m = counted(SEASONS, 2, 1);
+        post(m, "/timeline", point("11", 10, 10, 95, 5000, "tv_1399", 1, 2), null, now);
+        m.air(1399, new LocalMine.Air("2024-10-10", 2, 2, "2024-10-01", 2, 1));
+        JSONObject o = new JSONObject(m.handle(false, "/mine", "", new byte[0], null, now).body());
+        JSONArray coming = o.getJSONArray("coming"), news = o.getJSONArray("news");
+        assert coming.length() == 1 && coming.getJSONArray(0).getString(0).equals("2024-10-10") : coming;
+        assert coming.getJSONArray(0).getJSONArray(1).getInt(0) == 1399 && coming.getJSONArray(0).getString(2).equals("S2 E2");
+        assert coming.getJSONArray(0).getString(3).equals("airs") && coming.getJSONArray(0).getJSONArray(4).getInt(1) == 2;
+        assert news.length() == 1 && news.getJSONArray(0).getLong(0) == 19_997 * day : news;
+        assert news.getJSONArray(0).getString(2).equals("Game · S2 E1") && news.getJSONArray(0).getString(3).equals("New episode");
+        Cub.Mine parsed = Cub.Mine.parse(o.toString()); // as the screens read it
+        assert parsed.coming().size() == 1 && parsed.news().size() == 1;
+
+        LocalMine kept = LocalMine.parse(m.json()); // the dates are kept with the store
+        assert new JSONObject(kept.handle(false, "/mine", "", new byte[0], null, now).body()).getJSONArray("news").length() == 1;
+
+        post(m, "/timeline", point("13", 10, 10, 95, 5002, "tv_1399", 2, 1), null, now); // watched: nothing new
+        assert new JSONObject(m.handle(false, "/mine", "", new byte[0], null, now).body()).getJSONArray("news").length() == 0;
+
+        m.air(1399, new LocalMine.Air("2024-12-25", 2, 2, "2024-09-01", 2, 1)); // too far ahead, too long ago
+        o = new JSONObject(m.handle(false, "/mine", "", new byte[0], null, now).body());
+        assert o.getJSONArray("coming").length() == 0 && o.getJSONArray("news").length() == 0 : o;
+
+        // In your voice (the device's own check of the source last played; not synced): the new episode is asked
+        // about until it is found, then its line says so, with the time it was found, and the calendar's day is "out"
+        LocalMine v = counted(SEASONS, 2, 1);
+        post(v, "/timeline", point("11", 10, 10, 95, 5000, "tv_1399", 1, 2), null, now);
+        v.air(1399, new LocalMine.Air("2024-10-10", 2, 2, "2024-10-01", 2, 1));
+        assert java.util.Arrays.equals(v.fresh(SHOW, now), new int[] {2, 1});
+        v.voiced(1399, 2, 1, now - 5, "LostFilm");
+        assert v.fresh(SHOW, now) == null : "found: not asked again";
+        JSONObject vo = new JSONObject(LocalMine.parse(v.json()).handle(false, "/mine", "", new byte[0], null, now).body());
+        assert vo.getJSONArray("news").getJSONArray(0).getLong(0) == now - 5 : vo.getJSONArray("news");
+        assert vo.getJSONArray("news").getJSONArray(0).getString(3).equals("Out in your voice · LostFilm");
+        v.episodes(1399, java.util.List.of(new LocalMine.Ep("2024-10-01", 2, 1), new LocalMine.Ep("2024-10-10", 2, 2)));
+        JSONArray days = new JSONObject(v.handle(false, "/mine", "", new byte[0], null, now).body()).getJSONArray("coming");
+        assert days.getJSONArray(0).getString(3).equals("out") && days.getJSONArray(1).getString(3).equals("airs") : days;
+        assert LocalMine.inVoice(java.util.List.of("LostFilm", "HDrezka Studio"), "LostFilm");
+        assert !LocalMine.inVoice(java.util.List.of("HDrezka Studio"), "LostFilm") && !LocalMine.inVoice(java.util.List.of(), "");
+        assert LocalMine.inVoice(java.util.List.of("One", "One"), "") && !LocalMine.inVoice(java.util.List.of("One", "Two"), "");
+
+        // The month's calendar: with the airing season's dates known, every episode from the month's first day to
+        // four weeks ahead, the aired ones too
+        m.air(1399, new LocalMine.Air("2024-10-10", 2, 2, "2024-10-03", 2, 1));
+        m.episodes(1399, java.util.List.of(new LocalMine.Ep("2024-09-26", 1, 3), new LocalMine.Ep("2024-10-03", 2, 1),
+            new LocalMine.Ep("2024-10-10", 2, 2), new LocalMine.Ep("2024-11-20", 2, 3), new LocalMine.Ep("", 2, 4)));
+        coming = new JSONObject(m.handle(false, "/mine", "", new byte[0], null, now).body()).getJSONArray("coming");
+        assert coming.length() == 2 && coming.getJSONArray(0).getString(0).equals("2024-10-03") : coming;
+        assert coming.getJSONArray(0).getString(3).equals("aired") && coming.getJSONArray(1).getString(3).equals("airs") : coming;
+        coming = new JSONObject(LocalMine.parse(m.json()).handle(false, "/mine", "", new byte[0], null, now).body()).getJSONArray("coming");
+        assert coming.length() == 2 : "kept with the store";
+
+        LocalMine never = counted(SEASONS, 2, 1); // nothing watched of it: not "a series you watch"
+        never.air(1399, new LocalMine.Air("2024-10-10", 2, 2, "2024-10-01", 2, 1));
+        o = new JSONObject(never.handle(false, "/mine", "", new byte[0], null, now).body());
+        assert o.getJSONArray("coming").length() == 0 && o.getJSONArray("news").length() == 0 : o;
+    }
 }

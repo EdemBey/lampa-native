@@ -488,6 +488,29 @@ public class Main extends Activity {
         });
         loadMine();
         Simkl.home(this);
+        airDates();
+    }
+
+    // Coming up and What's new (the owner's ask, 2026-12-09): the watched series' air dates, asked of TMDB once a
+    // day at a start (their cards, which note them: Workerless.card); the app has no timers.
+    private void airDates() {
+        String today = LocalDate.now().toString();
+        if (today.equals(settings().getString("air_day", ""))) return;
+        load(null, "air dates", () -> {
+            for (Home.Card c : Workerless.series()) {
+                try {
+                    Film f = Film.parse(new String(read(Film.url(c)), StandardCharsets.UTF_8));
+                    Workerless.airEpisodes(c);
+                    inVoice(f, c);
+                } catch (IOException | org.json.JSONException e) {
+                    Log.w(TAG, "air dates of " + c.id(), e); // the dates it had stay
+                }
+            }
+            return today;
+        }, day -> {
+            settings().edit().putString("air_day", day).apply();
+            loadMine();
+        }, () -> { });
     }
 
     // A fresh /mine (CUB's, or the device's own rows when none is signed in), drawn when it differs and kept on the stick for the next start.
@@ -957,79 +980,25 @@ public class Main extends Activity {
         return send(open(path, 30000), body, type); // TorBox can take a while
     }
 
-    // Coming up: the next episodes of the series you follow, and My list's films not out
-    // yet, four weeks ahead, by day (/mine's, drawn as it last came). OK opens one.
-    void openComing(View from) {
-        openPage(from);
-        LinearLayout list = tabPage("Coming up");
-        String audio = audioNames();
-        list.addView(ux.text(cub.coming().isEmpty() ? account() == null ? "Sign in to CUB in Settings: what's coming comes "
-            + "from your history." : "Nothing new for the series you watch in the next four weeks." : audio == null
-            ? "Next episodes of the series you watch, and films from My list, for the next four weeks. The days are when an "
-            + "episode airs; Out once a release of it is."
-            : Lang.f("Next episodes of the series you watch, and films from My list, for the next four weeks. The days are "
-            + "when an episode airs in English; {audio} audio usually follows a few days later, and Out means a release "
-            + "with it is there.", "audio", audio), 16, 0xff9a9a9a));
-        LocalDate today = LocalDate.now();
-        LinearLayout day = null;
-        String at = null;
-        View first = null;
-        for (Cub.Coming x : cub.coming()) {
-            if (!x.date().equals(at)) { // a day: its name and date on the left, its rows on the right
-                at = x.date();
-                String[] d = Cub.day(at, today);
-                LinearLayout group = new LinearLayout(this);
-                LinearLayout when = new LinearLayout(this);
-                when.setOrientation(LinearLayout.VERTICAL);
-                when.setPadding(0, dp(10), 0, 0);
-                TextView name = ux.text(d[0], 18, Color.WHITE);
-                name.setTypeface(medium);
-                when.addView(name);
-                when.addView(ux.text(d[1], 15, 0xff9a9a9a));
-                group.addView(when, dp(120), -2);
-                day = new LinearLayout(this);
-                day.setOrientation(LinearLayout.VERTICAL);
-                LinearLayout.LayoutParams right = new LinearLayout.LayoutParams(0, -2, 1);
-                right.setMarginStart(dp(20));
-                group.addView(day, right);
-                LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-1, -2);
-                lp.topMargin = dp(14);
-                list.addView(group, lp);
-            }
-            SpannableStringBuilder end = new SpannableStringBuilder(switch (x.state()) {
-                case "out" -> Lang.t("Out");
-                case "waiting" -> audio == null ? Lang.t("Waiting for a release") : Lang.f("Waiting for {audio}", "audio", audio);
-                case "airs" -> Lang.t("Airs");
-                default -> Lang.t("Film");
-            });
-            end.setSpan(x.state().equals("out") ? new Ui.Tint(Home.GREEN, 0xff0a7d3e) : new Ui.Tint(0xff9a9a9a, 0xff4a4a4a), 0,
-                end.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
-            LinearLayout r = ux.row(x.card().name(), x.what(), end, v -> filmPage.showFilm(x.card(), null));
-            if (x.state().equals("out") && x.season() > 0) cachedLabel(x, (TextView) r.getChildAt(1));
-            r.setPadding(dp(18), dp(8), dp(18), dp(8));
-            ((LinearLayout.LayoutParams) r.getLayoutParams()).bottomMargin = dp(4);
-            day.addView(r);
-            if (first == null) first = r;
+    // A new episode in your voice (the owner's ask, 2026-12-09): the source this series was last played from on
+    // this device is asked for the episode, and its voices for the one kept. The device's own, not synced: another
+    // device plays another source. A TorBox release has no voice to ask for.
+    private void inVoice(Film f, Home.Card c) {
+        int[] ep = Workerless.freshEpisode(c);
+        Timeline.Last last = Timeline.Last.of(kept("last").getString(Timeline.card(c), ""));
+        if (ep == null || last == null || !last.hash().startsWith(Playback.ONLINE)) return;
+        String source = last.hash().substring(Playback.ONLINE.length());
+        for (Online.Provider p : Online.all()) {
+            if (!p.name().equals(source)) continue;
+            List<String> voices = new ArrayList<>();
+            for (Online.Row r : p.find(f, c, ep[0], ep[1])) voices.add(r.voice());
+            if (LocalMine.inVoice(voices, last.name())) Workerless.voiced(c, ep[0], ep[1], last.name());
         }
-        if (first != null) list.post(first::requestFocus);
     }
 
-    // An out episode's "Out" → "⚡ Cached" once TorBox has a release of it in your audio languages (the design's):
-    // the same first sources page as ▶ Play's pick.
-    void cachedLabel(Cub.Coming x, TextView label) {
-        String langs = langs();
-        load(null, "coming " + x.card().id(), () -> {
-            Film film = Film.parse(new String(read(Film.url(x.card())), StandardCharsets.UTF_8));
-            if (film.imdb().isEmpty()) return null;
-            Sources.Page p = Sources.parse(new String(read(Sources.url(film.imdb(), x.season(), x.episode(), langs,
-                0)), StandardCharsets.UTF_8));
-            if (Sources.best(p.streams()) == null) return null;
-            SpannableStringBuilder cached = new SpannableStringBuilder(Sources.BOLT + " " + Lang.t("Cached"));
-            cached.setSpan(new Ui.Tint(Home.GREEN, 0xff0a7d3e), 0, cached.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
-            return cached;
-        }, cached -> {
-            if (cached != null) label.setText(cached);
-        }, () -> { }); // stays "Out"
+    // Schedule: the month's calendar of the series you watch (Schedule).
+    void openComing(View from) {
+        Schedule.show(this, from);
     }
 
     // Search: a keyboard (EN or RU) on the left, the results on the right while typing;
@@ -1406,7 +1375,12 @@ public class Main extends Activity {
             SpannableStringBuilder end = new SpannableStringBuilder(Cub.ago(LocalDateTime.ofInstant(Instant.ofEpochMilli(n.t()),
                 zone), today));
             end.setSpan(new Ui.Tint(0xff9a9a9a, 0xff4a4a4a), 0, end.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
-            LinearLayout r = ux.sheetRow(n.head(), n.line(), end, v -> {
+            // the device's own head ends with the episode ("Signal · S2 E1"): its letters in the interface language
+            int dot = n.head().lastIndexOf(" · ");
+            String head = dot < 0 ? n.head() : n.head().substring(0, dot + 3) + Timeline.nextShown(n.head().substring(dot + 3));
+            int voice = n.line().indexOf(" · "); // "Out in your voice · LostFilm": the voice's name stays
+            String line = voice < 0 ? Lang.t(n.line()) : Lang.t(n.line().substring(0, voice)) + n.line().substring(voice);
+            LinearLayout r = ux.sheetRow(head, line, end, v -> {
                 closeOverlay();
                 if (page == null) filmPage.openFilm(n.card(), from, null);
                 else filmPage.showFilm(n.card(), null);

@@ -300,8 +300,24 @@ final class SimklRows {
     // GET /sync/playback (the owner's ask, 2026-12-09; the plugin reads Trakt only when a card opens): the titles
     // begun, each once by its newest point, the newest `max` of them, oldest first (the last one added to the
     // device's history is its first)
-    static List<Started> started(String json, int max) throws JSONException {
+    // watching: GET /sync/all-items/shows/watching and .../anime/watching, the series with watched episodes (one
+    // watched to the end leaves no resume point), by the time of the last one watched.
+    static List<Started> started(String json, List<String> watching, int max) throws JSONException {
         Map<String, Started> by = new java.util.HashMap<>();
+        for (String lists : watching) {
+            JSONObject o = lists.trim().startsWith("{") ? new JSONObject(lists) : new JSONObject();
+            for (String kind : new String[] {"shows", "anime"}) {
+                JSONArray a = o.optJSONArray(kind);
+                for (int i = 0; a != null && i < a.length(); i++) {
+                    JSONObject it = a.optJSONObject(i), show = it == null ? null : it.optJSONObject("show");
+                    JSONObject ids = show == null ? null : show.optJSONObject("ids");
+                    int id = ids == null ? 0 : ids.optInt("tmdb");
+                    if (id <= 0) continue;
+                    Started now = new Started(false, id, ms(it.optString("last_watched_at")));
+                    by.merge(now.card(), now, (x, y) -> x.at() >= y.at() ? x : y);
+                }
+            }
+        }
         JSONArray list = json.trim().startsWith("[") ? new JSONArray(json) : new JSONArray();
         for (int i = 0; i < list.length(); i++) {
             JSONObject it = list.optJSONObject(i);

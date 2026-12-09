@@ -54,6 +54,9 @@ final class LocalMine {
     private final List<Entry> book = new ArrayList<>(); // newest first
     private final Map<String, String> marks = new LinkedHashMap<>(); // "movie_603" -> viewed|scheduled|thrown
     private final Map<Integer, Show> shows = new LinkedHashMap<>(); // series id -> its counts, oldest noted first
+    private final Map<Integer, Air> airs = new LinkedHashMap<>(); // series id -> its air dates, oldest noted first
+    private final Map<Integer, List<Ep>> eps = new LinkedHashMap<>(); // series id -> its airing season's episodes
+    private final Map<Integer, Voiced> voiced = new LinkedHashMap<>(); // series id -> its episode found in your voice
     private int filmStartedS = FILM_STARTED_S, triedS = TRIED_S;
     private boolean changed;
     // A view over CUB's dump (view): its history and books are the account's, and a series with no point of ours still
@@ -113,6 +116,119 @@ final class LocalMine {
         return s == null ? null : s.seasons;
     }
 
+    /** A series' air dates as TMDB gave them with its card ("" none): the next episode to air and the last aired. */
+    record Air(String nextDate, int nextS, int nextE, String lastDate, int lastS, int lastE) {}
+
+    /** A series' newest episode found in the voice of the source last played here: when (ms) and the voice. */
+    record Voiced(int season, int episode, long t, String voice) {}
+
+    synchronized void voiced(int id, int season, int episode, long t, String voice) {
+        voiced.remove(id);
+        voiced.put(id, new Voiced(season, episode, t, voice));
+        for (Iterator<Integer> i = voiced.keySet().iterator(); voiced.size() > SHOWS_MAX && i.hasNext(); ) {
+            i.next();
+            i.remove();
+        }
+        changed = true;
+    }
+
+    // What's new's episode of a series ({season, episode}) while it is not yet found in your voice: the one to ask
+    // the source about; null: none, or found
+    synchronized int[] fresh(Home.Card c, long now) {
+        Air a = airs.get(c.id());
+        if (a == null || !news(a, furthest(key(c)), Math.floorDiv(now, DAY))) return null;
+        Voiced v = voiced.get(c.id());
+        return v != null && v.season == a.lastS && v.episode == a.lastE ? null : new int[] {a.lastS, a.lastE};
+    }
+
+    // The last aired episode is news: aired in the past two weeks and past the furthest one watched
+    private static boolean news(Air a, int[] watched, long today) {
+        if (!DATE.matcher(a.lastDate).matches() || !(a.lastS > watched[0] || a.lastS == watched[0] && a.lastE > watched[1])) return false;
+        long d = java.time.LocalDate.parse(a.lastDate).toEpochDay();
+        return d <= today && d >= today - 14;
+    }
+
+    // Your voice among a source's voices for an episode (WhereScreen.mine's rule: the kept voice, or the only one
+    // there is when none was kept)
+    static boolean inVoice(java.util.Collection<String> voices, String kept) {
+        return kept.isEmpty() ? new HashSet<>(voices).size() == 1 : voices.contains(kept);
+    }
+
+    /** An episode of the season a series is airing, with its day ("" none yet). */
+    record Ep(String date, int season, int episode) {}
+
+    // The airing season's episodes (Schedule's month): asked with the air dates, once a day
+    synchronized void episodes(int id, List<Ep> all) {
+        if (all.equals(eps.get(id))) return;
+        eps.remove(id);
+        eps.put(id, List.copyOf(all));
+        for (Iterator<Integer> i = eps.keySet().iterator(); eps.size() > SHOWS_MAX && i.hasNext(); ) {
+            i.next();
+            i.remove();
+        }
+        changed = true;
+    }
+
+    synchronized void air(int id, Air a) {
+        if (a.equals(airs.get(id))) return;
+        airs.remove(id);
+        airs.put(id, a);
+        for (Iterator<Integer> i = airs.keySet().iterator(); airs.size() > SHOWS_MAX && i.hasNext(); ) {
+            i.next();
+            i.remove();
+        }
+        changed = true;
+    }
+
+    // The history's series something was watched of, newest first: the ones whose air dates are worth asking
+    synchronized List<Home.Card> series(int max) {
+        List<Home.Card> out = new ArrayList<>();
+        for (Entry e : history) {
+            String key = key(e.card);
+            if (out.size() < max && e.card.type().equals("tv") && !away(key) && newest(key, false) != null) out.add(e.card);
+        }
+        return out;
+    }
+
+    private static final long DAY = 86_400_000L;
+    private static final Pattern DATE = Pattern.compile("^\\d{4}-\\d{2}-\\d{2}$");
+
+    // Coming up and What's new (the owner's ask, 2026-12-09; the worker's are gone with it): a watched series'
+    // episodes from this month's first day to four weeks ahead, by day ("aired" or "airs"; only the next one when
+    // its season's dates are not known); its last aired one of the past two weeks when it is past the furthest
+    // episode watched, newest first.
+    private void airing(long now, JSONArray coming, JSONArray news) throws JSONException {
+        long today = Math.floorDiv(now, DAY);
+        List<JSONArray> ahead = new ArrayList<>(), out = new ArrayList<>();
+        for (Entry e : history) {
+            String key = key(e.card);
+            Air a = airs.get(e.card.id());
+            if (a == null || !e.card.type().equals("tv") || away(key) || newest(key, false) == null) continue;
+            List<Ep> season = eps.get(e.card.id());
+            if (season == null) season = List.of(new Ep(a.nextDate, a.nextS, a.nextE));
+            long from = java.time.LocalDate.ofEpochDay(today).withDayOfMonth(1).toEpochDay();
+            Voiced v = voiced.get(e.card.id());
+            for (Ep p : season) {
+                if (!DATE.matcher(p.date).matches()) continue;
+                long d = java.time.LocalDate.parse(p.date).toEpochDay();
+                boolean mine = v != null && v.season == p.season && v.episode == p.episode; // in your voice
+                if (d >= from && d <= today + 28) ahead.add(new JSONArray().put(p.date).put(array(e.card))
+                    .put("S" + p.season + " E" + p.episode).put(mine ? "out" : d < today ? "aired" : "airs")
+                    .put(new JSONArray().put(p.season).put(p.episode)));
+            }
+            if (news(a, furthest(key), today)) {
+                boolean found = v != null && v.season == a.lastS && v.episode == a.lastE;
+                out.add(new JSONArray().put(found ? v.t : java.time.LocalDate.parse(a.lastDate).toEpochDay() * DAY).put(array(e.card))
+                    .put(e.card.name() + " · S" + a.lastS + " E" + a.lastE)
+                    .put(found ? "Out in your voice" + (v.voice.isEmpty() ? "" : " · " + v.voice) : "New episode"));
+            }
+        }
+        ahead.sort((x, y) -> x.optString(0).compareTo(y.optString(0)));
+        out.sort((x, y) -> Long.compare(y.optLong(0), x.optLong(0)));
+        for (JSONArray x : ahead) coming.put(x);
+        for (JSONArray x : out) news.put(x);
+    }
+
     synchronized void note(int id, int[][] seasons, int lastS, int lastE) {
         Show n = new Show(seasons, lastS, lastE), was = shows.get(id);
         if (was != null && java.util.Arrays.deepEquals(was.seasons, seasons) && was.lastS == lastS && was.lastE == lastE) return;
@@ -148,7 +264,7 @@ final class LocalMine {
     synchronized Result handle(boolean post, String path, String query, byte[] body, Home.Card card, long now) {
         try {
             if (path.equals("/timeline")) return post ? write(body, now) : timelines(param(query, "hash"));
-            if (path.equals("/mine") && !post) return new Result(200, mine().toString());
+            if (path.equals("/mine") && !post) return new Result(200, mine(now).toString());
             if (path.equals("/mine/history") && !post) return new Result(200, page(param(query, "tz")).toString());
             if (path.equals("/mine/unwatch") && post) return unwatch(body, now);
             Matcher m = LIST.matcher(path);
@@ -291,7 +407,7 @@ final class LocalMine {
     // GET /mine: {rows, marks, grades, new, mylist, left, percent, seen, next, coming, follows, news, because}.
     // Continue browsing: the history's films begun (FILM_STARTED_S in, under 90 %) and series with a point, not marked
     // away; "next" is a series' episode to go on with ("S2 E4 · 12m left", "S2 E5 · up next"). My list: the books.
-    private JSONObject mine() throws JSONException {
+    private JSONObject mine(long now) throws JSONException {
         JSONArray cont = new JSONArray();
         JSONObject lefts = new JSONObject(), percent = new JSONObject(), next = new JSONObject();
         JSONArray seen = new JSONArray(), mylist = new JSONArray(), mine = new JSONArray();
@@ -328,9 +444,11 @@ final class LocalMine {
             }
         }
         if (finish.length() > 0) rows.put(new JSONArray().put("Finish later").put(finish));
+        JSONArray coming = new JSONArray(), news = new JSONArray();
+        airing(now, coming, news);
         return new JSONObject().put("rows", rows).put("marks", new JSONObject(marks)).put("grades", new JSONObject())
             .put("new", new JSONObject()).put("mylist", mylist).put("left", lefts).put("percent", percent).put("seen", seen)
-            .put("next", next).put("coming", new JSONArray()).put("follows", new JSONArray()).put("news", new JSONArray())
+            .put("next", next).put("coming", coming).put("follows", new JSONArray()).put("news", news)
             .put("because", new JSONObject());
     }
 
@@ -468,8 +586,25 @@ final class LocalMine {
                 for (int[] x : sh.seasons) all.put(new JSONArray().put(x[0]).put(x[1]));
                 counts.put(String.valueOf(e.getKey()), new JSONArray().put(sh.lastS).put(sh.lastE).put(all));
             }
+            JSONObject air = new JSONObject();
+            for (Map.Entry<Integer, Air> e : airs.entrySet()) {
+                Air a = e.getValue();
+                air.put(String.valueOf(e.getKey()), new JSONArray().put(a.nextDate).put(a.nextS).put(a.nextE).put(a.lastDate)
+                    .put(a.lastS).put(a.lastE));
+            }
+            JSONObject found = new JSONObject();
+            for (Map.Entry<Integer, Voiced> e : voiced.entrySet()) {
+                Voiced v = e.getValue();
+                found.put(String.valueOf(e.getKey()), new JSONArray().put(v.season).put(v.episode).put(v.t).put(v.voice));
+            }
+            JSONObject seasons = new JSONObject();
+            for (Map.Entry<Integer, List<Ep>> e : eps.entrySet()) {
+                JSONArray all = new JSONArray();
+                for (Ep p : e.getValue()) all.put(new JSONArray().put(p.date).put(p.season).put(p.episode));
+                seasons.put(String.valueOf(e.getKey()), all);
+            }
             return new JSONObject().put("points", pts).put("history", entries(history)).put("book", entries(book))
-                .put("marks", new JSONObject(marks)).put("shows", counts).toString();
+                .put("marks", new JSONObject(marks)).put("shows", counts).put("air", air).put("eps", seasons).put("voiced", found).toString();
         } catch (JSONException e) {
             throw new AssertionError(e); // numbers and strings only
         }
@@ -503,6 +638,42 @@ final class LocalMine {
         }
         read(o.optJSONArray("history"), s.history, HISTORY_MAX);
         read(o.optJSONArray("book"), s.book, BOOK_MAX);
+        JSONObject air = o.optJSONObject("air");
+        for (Iterator<String> i = air == null ? List.<String>of().iterator() : air.keys(); i.hasNext(); ) {
+            String id = i.next();
+            JSONArray a = air.optJSONArray(id);
+            try {
+                if (a != null) s.airs.put(Integer.parseInt(id), new Air(a.optString(0), a.optInt(1), a.optInt(2), a.optString(3),
+                    a.optInt(4), a.optInt(5)));
+            } catch (NumberFormatException e) {
+                // skipped
+            }
+        }
+        JSONObject found = o.optJSONObject("voiced");
+        for (Iterator<String> i = found == null ? List.<String>of().iterator() : found.keys(); i.hasNext(); ) {
+            String id = i.next();
+            JSONArray a = found.optJSONArray(id);
+            try {
+                if (a != null) s.voiced.put(Integer.parseInt(id), new Voiced(a.optInt(0), a.optInt(1), a.optLong(2), a.optString(3)));
+            } catch (NumberFormatException e) {
+                // skipped
+            }
+        }
+        JSONObject months = o.optJSONObject("eps");
+        for (Iterator<String> i = months == null ? List.<String>of().iterator() : months.keys(); i.hasNext(); ) {
+            String id = i.next();
+            JSONArray a = months.optJSONArray(id);
+            List<Ep> all = new ArrayList<>();
+            for (int j = 0; a != null && j < a.length(); j++) {
+                JSONArray p = a.optJSONArray(j);
+                if (p != null) all.add(new Ep(p.optString(0), p.optInt(1), p.optInt(2)));
+            }
+            try {
+                s.eps.put(Integer.parseInt(id), all);
+            } catch (NumberFormatException e) {
+                // skipped
+            }
+        }
         JSONObject counts = o.optJSONObject("shows");
         for (Iterator<String> i = counts == null ? List.<String>of().iterator() : counts.keys(); i.hasNext(); ) {
             String id = i.next();
@@ -615,6 +786,9 @@ final class LocalMine {
         v.triedS = triedS;
         v.points.putAll(points);
         v.shows.putAll(shows);
+        v.airs.putAll(airs);
+        v.eps.putAll(eps);
+        v.voiced.putAll(voiced);
         v.marks.putAll(c.marks);
         v.marks.putAll(marks);
         v.history.addAll(c.history);

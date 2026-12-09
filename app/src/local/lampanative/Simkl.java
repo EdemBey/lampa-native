@@ -238,7 +238,13 @@ final class Simkl {
         if (a.code() != 200) return false;
         Cub.Account account = m.account();
         boolean any = false;
-        for (SimklRows.Started s : SimklRows.started(a.body(), HOME_MAX)) {
+        List<String> watching = new ArrayList<>();
+        for (String path : new String[] {"/sync/all-items/shows/watching", "/sync/all-items/anime/watching"}) {
+            Answer w = request(m, path, null);
+            said(path, w);
+            if (w.code() == 200) watching.add(w.body());
+        }
+        for (SimklRows.Started s : SimklRows.started(a.body(), watching, HOME_MAX)) {
             if (!all && kept(m).getLong("at " + s.card(), -1) >= s.at()) continue;
             // only the id and the type are known: enough for the card's address, TMDB names the rest
             Home.Card c = new Home.Card(s.id(), s.film() ? "movie" : "tv", "", "", "", 0, "");

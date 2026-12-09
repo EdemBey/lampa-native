@@ -408,6 +408,16 @@ final class Workerless {
         }
 
         if (tv) {
+            // Coming up and What's new read these (LocalMine.airing). The next one's numbers are TMDB's own, also
+            // for a series Lampa splits: TMDB gives no date to count its part by.
+            JSONObject next = m.optJSONObject("next_episode_to_air"), aired = m.optJSONObject("last_episode_to_air");
+            mine.air(Integer.parseInt(p[3]), new LocalMine.Air(next == null ? "" : next.optString("air_date"),
+                next == null ? 0 : next.optInt("season_number"), next == null ? 0 : next.optInt("episode_number"),
+                aired == null ? "" : aired.optString("air_date"), lastAired == null ? 0 : lastAired.optInt("season_number"),
+                lastAired == null ? 0 : lastAired.optInt("episode_number")));
+            // the season it airs, by TMDB's own number (airEpisodes)
+            int airing = next != null ? next.optInt("season_number") : aired != null ? aired.optInt("season_number") : 0;
+            if (airing > 0) AIRING.put(Integer.parseInt(p[3]), airing);
             noteShow(Integer.parseInt(p[3]), episodes, lastAired);
             List<Integer> genreIds = new ArrayList<>();
             for (int i = 0; genres != null && i < genres.length(); i++) genreIds.add(genres.optJSONObject(i) == null ? 0 : genres.optJSONObject(i).optInt("id"));
@@ -556,6 +566,39 @@ final class Workerless {
         Split split = split(m.optInt("id"), episodes, m.optJSONObject("last_episode_to_air"));
         noteShow(m.optInt("id"), split.episodes(), split.lastAired());
     }
+
+    // What's new's episode of a series not yet found in your voice ({season, episode}; null none), and its finding
+    static int[] freshEpisode(Home.Card c) {
+        return mine.fresh(c, System.currentTimeMillis());
+    }
+
+    static void voiced(Home.Card c, int season, int episode, String voice) {
+        mine.voiced(c.id(), season, episode, System.currentTimeMillis(), voice);
+        if (mine.takeChanged()) save.run();
+    }
+
+    private static final Map<Integer, Integer> AIRING = new ConcurrentHashMap<>(); // series id -> the season it airs
+
+    // Schedule's month: the days of every episode of the season a series airs (its card was just read: AIRING)
+    static void airEpisodes(Home.Card c) throws IOException, JSONException {
+        Integer season = AIRING.get(c.id());
+        if (season == null) return;
+        Film.SeasonDetail d = Film.parseTmdbSeason(new String(Net.read(Film.tmdbSeasonUrl(c, season, null)), StandardCharsets.UTF_8));
+        List<LocalMine.Ep> all = new ArrayList<>();
+        for (Film.Episode e : d.episodes()) all.add(new LocalMine.Ep(e.airDate(), season, e.number()));
+        mine.episodes(c.id(), all);
+        if (mine.takeChanged()) save.run();
+    }
+
+    // The watched series whose air dates Coming up and What's new go by (the device's history, or CUB's)
+    static List<Home.Card> series() {
+        Cub.Account a = account.get();
+        if (a == null) return mine.series(SERIES_ASKED);
+        LocalMine.Cloud c = LocalMine.cloud(dump(a));
+        return c == null ? List.of() : mine.view(c).series(SERIES_ASKED);
+    }
+
+    private static final int SERIES_ASKED = 30; // one TMDB request each, once a day
 
     // The aired episode after (s, e), as Continue's next: null when not known or not out
     static int[] nextAired(int id, int s, int e) {

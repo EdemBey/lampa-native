@@ -675,6 +675,8 @@ final class Lang {
         "Waiting for {audio}", "Ждём озвучку: {audio}", // app
         "Out", "Вышло", // app
         "Airs", "Выходит", // app
+        "New episode", "Новая серия", // app
+        "Out in your voice", "Вышла в вашей озвучке", // app
         "Film", "Фильм", // app
         "Tomorrow", "Завтра", // app
         "no date yet", "даты пока нет", // app
