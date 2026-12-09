@@ -40,6 +40,21 @@ class DriveRowsTest {
         // A file not there yet, or not ours: this device's
         assert new JSONObject(DriveRows.merge("", local, "")).getJSONObject("points").getJSONArray("a").getInt(0) == 50;
         assert new JSONObject(DriveRows.merge("", local, "<html>")).getJSONArray("history").length() == 1;
+        // Lampa's three bookmarks each by itself
+        String likes = "{\"like\":[[5," + card(7, "tv") + "]],\"wath\":[[6," + card(8, "movie") + "]]}";
+        JSONObject both = new JSONObject(DriveRows.merge("", likes, "{\"like\":[[9," + card(9, "tv") + "]]}"));
+        assert both.getJSONArray("like").length() == 2 && both.getJSONArray("wath").length() == 1 && both.getJSONArray("book").isEmpty() : both;
+    }
+
+    // The title's last choice (balancer, voice, episode: Timeline.Last) goes in the file too, the newer one wins
+    void testTheLastChoiceGoesInTheFile() throws Exception {
+        String k = "0\n0\nonline:Kodik\n-1\n1000\nAniLibria", t = "1\n3\nonline:Alloha\n-1\n2000\nHDrezka";
+        JSONObject lasts = DriveRows.lasts(java.util.Map.of("movie_1", k, "tv_2", t, "tv_3", "junk"));
+        assert lasts.length() == 2 && lasts.getJSONArray("tv_2").getString(2).equals("online:Alloha") : lasts;
+        String newer = "1\n4\nonline:Kodik\n-1\n3000\nAniLibria";
+        String local = "{\"last\":" + lasts + "}", remote = "{\"last\":" + DriveRows.lasts(java.util.Map.of("tv_2", newer)) + "}";
+        java.util.Map<String, String> got = DriveRows.lasts(new JSONObject(DriveRows.merge("", local, remote)));
+        assert got.get("tv_2").equals(newer) && got.get("movie_1").equals(k) && got.size() == 2 : got;
     }
 
     // Google's sign-in for TVs (oauth2/limited-input-device): the code, the token while it waits, the file's id

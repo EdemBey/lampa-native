@@ -812,9 +812,7 @@ final class FilmPage extends Main.Part {
             list.addView(m.ux.divider());
         }
         if (f != null) {
-            boolean listed = m.cub.list().contains(Timeline.card(c));
-            list.addView(m.ux.sheetRow(listed ? "Remove from My list" : "Add to My list", "Lampa's Bookmarks, its Later too",
-                null, r -> toggleList(c)));
+            bookRows(list, c);
             list.addView(m.ux.divider());
         }
         for (String[] mark : Cub.MARKS) list.addView(m.ux.sheetRow(mark[1], mark[2], Ui.check(mark[0].equals(now)), r -> setMark(c, mark[0])));
@@ -822,15 +820,17 @@ final class FilmPage extends Main.Part {
             null, r -> setMark(c, "none")));
     }
 
-    // The bookmark button, signed in: My list (Lampa's Bookmarks) and the marks the app's CUB client can set, as the
-    // ⋯ sheet lists them. Their posts go through Net.post.
+    // The bookmark button: Lampa's (components/full/start/bookmarks.js) Bookmarks, Like, Later and History, each a
+    // check of its own, then under Status the marks the app's CUB client can set, as the ⋯ sheet lists them. Their
+    // posts go through Net.post.
     void favoritesSheet(Home.Card c, Film f) {
         String now = m.cub.marks().get(Timeline.card(c)), name = Cub.markName(now);
         LinearLayout list = m.ux.sheet("Favorites", name == null ? null : Lang.f("Marked: {name}", "name", Lang.t(name)), this::remark); // the bookmark's fill
-        boolean listed = m.cub.list().contains(Timeline.card(c));
-        list.addView(m.ux.sheetRow(listed ? "Remove from My list" : "Add to My list", "Lampa's Bookmarks, its Later too",
-            Ui.check(listed), r -> toggleList(c)));
+        bookRows(list, c);
         list.addView(m.ux.divider());
+        TextView status = m.ux.text("Status", 18, 0xff999999); // Lampa's separator, settings_cub_status
+        status.setPadding(m.dp(24), m.dp(8), m.dp(24), m.dp(4));
+        list.addView(status);
         for (String[] mark : Cub.MARKS) list.addView(m.ux.sheetRow(mark[1], mark[2], Ui.check(mark[0].equals(now)), r -> setMark(c, mark[0])));
         if (now != null) list.addView(m.ux.sheetRow("No mark", "Back in Continue browsing while it's being watched",
             null, r -> setMark(c, "none")));
@@ -970,16 +970,17 @@ final class FilmPage extends Main.Part {
         showGenre(genre);
     }
 
-    // Add to (Remove from) My list: Lampa's Bookmarks (its Later too when removing).
-    void toggleList(Home.Card c) {
+    // Lampa's bookmark menu's checks (full/start/bookmarks.js: book, like, wath, history), each kind in or out by
+    // itself as Favorite.toggle
+    private static final String[][] BOOKS = {{"book", "Bookmarks"}, {"like", "Like"}, {"wath", "Later"}, {"history", "Browsing history"}};
+
+    void bookRows(LinearLayout list, Home.Card c) {
         String key = Timeline.card(c);
-        boolean listed = m.cub.list().contains(key);
-        postMine(c, listed ? "unbook" : "book", () -> {
-            Set<String> l = new HashSet<>(m.cub.list());
-            if (listed) l.remove(key);
-            else l.add(key);
-            m.cub = m.cub.withList(l);
-        });
+        for (String[] k : BOOKS) {
+            boolean on = m.cub.in(k[0], key);
+            list.addView(m.ux.sheetRow(k[1], null, Ui.check(on), r -> postMine(c, (on ? "un" : "") + k[0],
+                () -> m.cub = m.cub.withBook(k[0], key, !on))));
+        }
     }
 
     void setMark(Home.Card c, String mark) {

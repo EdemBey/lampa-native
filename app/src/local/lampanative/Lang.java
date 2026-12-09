@@ -232,6 +232,10 @@ final class Lang {
         "Large", "Большие", // lampa settings_param_subtitles_size_bigger
         "Last year", "Прошлый год", // lampa title_last_year
         "Later", "Позже", // lampa title_wath
+        "Bookmarks", "Закладки", // lampa title_book
+        "Like", "Нравится", // lampa title_like
+        "Browsing history", "История просмотров", // lampa title_history
+        "Status", "Статус", // lampa settings_cub_status
         "Latvian", "Латышский", // lampa filter_lang_lv
         "Laughter of the 2000s", "Смех 2000-х", // lampa title_comedy_of_2000
         "Leechers", "Качают", // lampa torrent_item_grabs

@@ -36,7 +36,7 @@ final class LocalMine {
     static final int FILM_STARTED_S = 180;
     static final int TRIED_S = 60;
     static final int SHOWS_MAX = 300; // series whose episode counts are kept (~100 B each)
-    private static final Pattern LIST = Pattern.compile("^/mine/(history|unhistory|book|unbook|viewed|scheduled|thrown|none)"
+    private static final Pattern LIST = Pattern.compile("^/mine/(history|unhistory|book|unbook|like|unlike|wath|unwath|viewed|scheduled|thrown|none)"
         + "/(movie|tv)/(\\d+)$");
     private static final Pattern HASH = Pattern.compile("^\\d{1,10}$");
     private static final Pattern CARD = Pattern.compile("^(movie|tv)_\\d+$");
@@ -51,7 +51,9 @@ final class LocalMine {
 
     private final Map<String, Pt> points = new HashMap<>();
     private final List<Entry> history = new ArrayList<>(); // newest first
-    private final List<Entry> book = new ArrayList<>(); // newest first
+    // Lampa's bookmarks, each kind by itself as Lampa keeps them (the owner's ask, 2026-12-09): Bookmarks, Like,
+    // Later; newest first
+    private final List<Entry> book = new ArrayList<>(), like = new ArrayList<>(), wath = new ArrayList<>();
     private final Map<String, String> marks = new LinkedHashMap<>(); // "movie_603" -> viewed|scheduled|thrown
     private final Map<Integer, Show> shows = new LinkedHashMap<>(); // series id -> its counts, oldest noted first
     private final Map<Integer, Air> airs = new LinkedHashMap<>(); // series id -> its air dates, oldest noted first
@@ -59,12 +61,9 @@ final class LocalMine {
     private final Map<Integer, Voiced> voiced = new LinkedHashMap<>(); // series id -> its episode found in your voice
     private int filmStartedS = FILM_STARTED_S, triedS = TRIED_S;
     private boolean changed;
-    // A view over CUB's dump (view): its history and books are the account's, and a series with no point of ours still
-    // continues (the worker's shared timeline is not there to say it was caught up); "Finish later" is its row.
-    private boolean cloud;
+    // A view over CUB's dump (view) has the account's Finish later (Scheduled) as its row.
     private final List<Entry> later = new ArrayList<>();
     static final int HISTORY_TITLES = 150; // the worker's HISTORY_TITLES: the newest titles of CUB's history read
-    static final int SERIES_MAX = 30; // the worker's series in Continue browsing's reach
 
     /** A series' episode counts as TMDB's /card gives them: {season, episodes} for each, and the last episode aired. */
     record Show(int[][] seasons, int lastS, int lastE) {
@@ -250,7 +249,7 @@ final class LocalMine {
     // These two lists need the card a request does not carry (the worker asks TMDB): the caller supplies it.
     static boolean needsCard(String path) {
         Matcher m = LIST.matcher(path);
-        return m.matches() && (m.group(1).equals("history") || m.group(1).equals("book"));
+        return m.matches() && List.of("history", "book", "like", "wath").contains(m.group(1));
     }
 
     // True once since the last call when a request changed what is kept: the caller saves it.
@@ -358,6 +357,32 @@ final class LocalMine {
 
     // POST /mine/<list>/<type>/<id> -> 204. history and book move the card to the front (once each); unhistory and
     // unbook take it out; viewed, scheduled and thrown mark it (one at a time), none clears the mark.
+    // CUB's history, My list and marks into the device's, so Drive's file has them too (the owner's ask, 2026-12-09):
+    // a title once, at its newer time; a mark the device has stays the device's. Changed only when CUB had more.
+    synchronized void fold(Cloud c) {
+        boolean more = union(history, c.history, HISTORY_MAX) | union(book, c.book, BOOK_MAX) | union(like, c.like, BOOK_MAX)
+            | union(wath, c.wath, BOOK_MAX);
+        for (Map.Entry<String, String> e : c.marks.entrySet()) more |= marks.putIfAbsent(e.getKey(), e.getValue()) == null;
+        if (more) changed = true;
+    }
+
+    // to: the newest of both lists, a title once at its newer time, newest first; whether to changed
+    private static boolean union(List<Entry> to, List<Entry> from, int max) {
+        Map<String, Entry> all = new LinkedHashMap<>();
+        for (Entry e : to) all.put(key(e.card), e);
+        for (Entry e : from) {
+            Entry was = all.get(key(e.card));
+            if (was == null || e.t > was.t) all.put(key(e.card), e);
+        }
+        List<Entry> out = new ArrayList<>(all.values());
+        out.sort((x, y) -> Long.compare(y.t, x.t));
+        while (out.size() > max) out.remove(out.size() - 1);
+        if (out.equals(to)) return false;
+        to.clear();
+        to.addAll(out);
+        return true;
+    }
+
     // Drive's merge (DriveRows.merge) in place of this device's points, history, My list and marks; the rest
     // (season counts, air dates, voices found) is the device's own
     synchronized void take(String json) {
@@ -366,8 +391,10 @@ final class LocalMine {
         points.putAll(got.points);
         history.clear();
         history.addAll(got.history);
-        book.clear();
+        for (List<Entry> to : List.of(book, like, wath)) to.clear();
         book.addAll(got.book);
+        like.addAll(got.like);
+        wath.addAll(got.wath);
         marks.clear();
         marks.putAll(got.marks);
         changed = true;
@@ -375,10 +402,14 @@ final class LocalMine {
 
     private Result list(String list, String type, int id, Home.Card card, long now) {
         String key = type + "_" + id;
-        if (card == null && (list.equals("history") || list.equals("book"))) return new Result(502, "{}"); // no TMDB card
+        if (card == null && List.of("history", "book", "like", "wath").contains(list)) return new Result(502, "{}"); // no TMDB card
         switch (list) {
             case "history" -> add(history, card, key, now, HISTORY_MAX);
             case "book" -> add(book, card, key, now, BOOK_MAX);
+            case "like" -> add(like, card, key, now, BOOK_MAX);
+            case "wath" -> add(wath, card, key, now, BOOK_MAX);
+            case "unlike" -> like.removeIf(e -> key(e.card).equals(key));
+            case "unwath" -> wath.removeIf(e -> key(e.card).equals(key));
             case "unhistory" -> history.removeIf(e -> key(e.card).equals(key));
             case "unbook" -> book.removeIf(e -> key(e.card).equals(key));
             case "none" -> marks.remove(key);
@@ -420,37 +451,56 @@ final class LocalMine {
     }
 
     // GET /mine: {rows, marks, grades, new, mylist, left, percent, seen, next, coming, follows, news, because}.
-    // Continue browsing: the history's films begun (FILM_STARTED_S in, under 90 %) and series with a point, not marked
-    // away; "next" is a series' episode to go on with ("S2 E4 · 12m left", "S2 E5 · up next"). My list: the books.
+    // Continue browsing: Lampa's continues() (core/favorite.js): the history, newest first, but for what is marked
+    // Watched or Not interested (and Finish later, its own row), its first 19, played here or not. A film begun shows
+    // its time left; "next" is a series' episode to go on with ("S2 E4 · 12m left", "S2 E5 · up next"). My list: the books.
     private JSONObject mine(long now) throws JSONException {
         JSONArray cont = new JSONArray();
         JSONObject lefts = new JSONObject(), percent = new JSONObject(), next = new JSONObject();
         JSONArray seen = new JSONArray(), mylist = new JSONArray(), mine = new JSONArray();
-        int series = 0;
         for (Entry e : history) {
             String key = key(e.card);
             Pt film = e.card.type().equals("movie") ? newest(key, false) : null;
             if (film != null && film.percent >= 90) seen.put(key);
             if (cont.length() >= CONTINUE_MAX || away(key)) continue;
             if (film != null) {
-                if (film.time < filmStartedS || film.percent >= 90) continue;
-                lefts.put(key, Math.max(0, film.duration - film.time));
-                percent.put(key, film.percent);
-            } else {
-                boolean tv = e.card.type().equals("tv");
-                String n = tv ? nextOf(key, e.card.id(), lefts) : null;
+                if (film.time >= filmStartedS && film.percent < 90) {
+                    lefts.put(key, Math.max(0, film.duration - film.time));
+                    percent.put(key, film.percent);
+                }
+            } else if (e.card.type().equals("tv")) {
+                String n = nextOf(key, e.card.id(), lefts);
                 if (n != null) next.put(key, n);
-                else if (!cloud || !tv || ++series > SERIES_MAX || caughtUp(key, e.card.id())) continue;
             }
             cont.put(array(e.card));
         }
         JSONArray rows = new JSONArray();
         if (cont.length() > 0) rows.put(new JSONArray().put("Continue browsing").put(cont));
-        for (Entry b : book) {
+        // My list: Bookmarks and Later together, newest first (the worker's row)
+        List<Entry> listed = new ArrayList<>(book);
+        union(listed, wath, BOOK_MAX);
+        for (Entry b : listed) {
             mylist.put(key(b.card));
             if (mine.length() < MY_LIST_ROW && !"viewed".equals(marks.get(key(b.card)))) mine.put(array(b.card));
         }
         if (mine.length() > 0) rows.put(new JSONArray().put("My list").put(mine));
+        // Lampa's Favorites screen (components/bookmarks.js): each kind's titles, and its first 20 as a row
+        JSONObject books = new JSONObject();
+        JSONArray bookmarks = new JSONArray();
+        String[][] kinds = {{"book", "Bookmarks"}, {"like", "Like"}, {"wath", "Later"}};
+        for (String[] k : kinds) {
+            List<Entry> l = k[0].equals("book") ? book : k[0].equals("like") ? like : wath;
+            JSONArray keys = new JSONArray(), cards = new JSONArray();
+            for (Entry e : l) {
+                keys.put(key(e.card));
+                if (cards.length() < 20) cards.put(array(e.card));
+            }
+            books.put(k[0], keys);
+            if (cards.length() > 0) bookmarks.put(new JSONArray().put(k[1]).put(cards));
+        }
+        JSONArray seenKeys = new JSONArray(); // Lampa's menu has History among them
+        for (Entry e : history) seenKeys.put(key(e.card));
+        books.put("history", seenKeys);
         JSONArray finish = new JSONArray();
         for (Entry l : later) {
             Pt film = l.card.type().equals("movie") ? newest(key(l.card), false) : null;
@@ -462,7 +512,7 @@ final class LocalMine {
         JSONArray coming = new JSONArray(), news = new JSONArray();
         airing(now, coming, news);
         return new JSONObject().put("rows", rows).put("marks", new JSONObject(marks)).put("grades", new JSONObject())
-            .put("new", new JSONObject()).put("mylist", mylist).put("left", lefts).put("percent", percent).put("seen", seen)
+            .put("new", new JSONObject()).put("mylist", mylist).put("books", books).put("bookmarks", bookmarks).put("left", lefts).put("percent", percent).put("seen", seen)
             .put("next", next).put("coming", coming).put("follows", new JSONArray()).put("news", news)
             .put("because", new JSONObject());
     }
@@ -496,13 +546,6 @@ final class LocalMine {
             }
         }
         return new int[] {ws, we};
-    }
-
-    // Watched up to the last aired episode, by the counts a card read left: the worker's "last aired episode watched".
-    private boolean caughtUp(String key, int id) {
-        int[] w = furthest(key);
-        Show show = shows.get(id);
-        return w[0] > 0 && show != null && show.count(w[0]) > 0 && show.left(w[0], w[1]) == 0;
     }
 
     static String leftText(int seconds) {
@@ -618,7 +661,7 @@ final class LocalMine {
                 for (Ep p : e.getValue()) all.put(new JSONArray().put(p.date).put(p.season).put(p.episode));
                 seasons.put(String.valueOf(e.getKey()), all);
             }
-            return new JSONObject().put("points", pts).put("history", entries(history)).put("book", entries(book))
+            return new JSONObject().put("points", pts).put("history", entries(history)).put("book", entries(book)).put("like", entries(like)).put("wath", entries(wath))
                 .put("marks", new JSONObject(marks)).put("shows", counts).put("air", air).put("eps", seasons).put("voiced", found).toString();
         } catch (JSONException e) {
             throw new AssertionError(e); // numbers and strings only
@@ -653,6 +696,8 @@ final class LocalMine {
         }
         read(o.optJSONArray("history"), s.history, HISTORY_MAX);
         read(o.optJSONArray("book"), s.book, BOOK_MAX);
+        read(o.optJSONArray("like"), s.like, BOOK_MAX);
+        read(o.optJSONArray("wath"), s.wath, BOOK_MAX);
         JSONObject air = o.optJSONObject("air");
         for (Iterator<String> i = air == null ? List.<String>of().iterator() : air.keys(); i.hasNext(); ) {
             String id = i.next();
@@ -736,9 +781,10 @@ final class LocalMine {
         "name", "first_air_date", "origin_country", "status", "number_of_seasons", "number_of_episodes"};
 
     /** The account's lists out of the dump: each title once, newest first, and its marks ("movie_603": viewed). */
-    record Cloud(List<Entry> history, List<Entry> book, List<Entry> scheduled, Map<String, String> marks) {
+    record Cloud(List<Entry> history, List<Entry> book, List<Entry> like, List<Entry> wath, List<Entry> scheduled,
+                 Map<String, String> marks) {
         Cloud map(UnaryOperator<Home.Card> f) {
-            return new Cloud(mapped(history, f), mapped(book, f), mapped(scheduled, f), marks);
+            return new Cloud(mapped(history, f), mapped(book, f), mapped(like, f), mapped(wath, f), mapped(scheduled, f), marks);
         }
 
         private static List<Entry> mapped(List<Entry> l, UnaryOperator<Home.Card> f) {
@@ -761,7 +807,8 @@ final class LocalMine {
             list.add(b);
         }
         list.sort(Comparator.comparingLong((JSONObject b) -> b.optLong("time")).reversed());
-        return new Cloud(titles(list, HISTORY_TITLES, "history"), titles(list, BOOK_MAX, "book", "wath"),
+        return new Cloud(titles(list, HISTORY_TITLES, "history"), titles(list, BOOK_MAX, "book"), titles(list, BOOK_MAX, "like"),
+            titles(list, BOOK_MAX, "wath"),
             titles(list, MY_LIST_ROW, "scheduled"), marks);
     }
 
@@ -796,7 +843,6 @@ final class LocalMine {
     // account's history and books. Nothing of it is kept.
     synchronized LocalMine view(Cloud c) {
         LocalMine v = new LocalMine();
-        v.cloud = true;
         v.filmStartedS = filmStartedS;
         v.triedS = triedS;
         v.points.putAll(points);
@@ -806,8 +852,15 @@ final class LocalMine {
         v.voiced.putAll(voiced);
         v.marks.putAll(c.marks);
         v.marks.putAll(marks);
+        // CUB's and the device's (what Drive brought from the other devices), a title once
         v.history.addAll(c.history);
+        union(v.history, history, HISTORY_TITLES);
         v.book.addAll(c.book);
+        union(v.book, book, BOOK_MAX);
+        v.like.addAll(c.like);
+        union(v.like, like, BOOK_MAX);
+        v.wath.addAll(c.wath);
+        union(v.wath, wath, BOOK_MAX);
         // Finish later: the history's Scheduled ones, then CUB's own, each once (the worker's `later`)
         Set<String> once = new HashSet<>();
         for (Entry e : c.history) if ("scheduled".equals(v.marks.get(key(e.card))) && once.add(key(e.card))) v.later.add(e);
@@ -820,7 +873,7 @@ final class LocalMine {
     // null: the others (marks) stay on the device, as the worker keeps them in its own database.
     static String[] cubWrite(String path) {
         Matcher m = LIST.matcher(path);
-        if (!m.matches() || !List.of("history", "book", "unbook", "unhistory").contains(m.group(1))) return null;
+        if (!m.matches() || !List.of("history", "book", "like", "wath", "unbook", "unlike", "unwath", "unhistory").contains(m.group(1))) return null;
         return new String[] {m.group(1), m.group(2), m.group(3)};
     }
 
@@ -843,7 +896,7 @@ final class LocalMine {
     static List<String[]> sends(JSONObject dump, String list, String type, int id, String card) {
         List<String[]> out = new ArrayList<>();
         JSONArray all = dump.optJSONArray("bookmarks");
-        String removes = list.equals("unbook") ? "book wath" : list.equals("unhistory") ? "history" : null;
+        String removes = list.startsWith("un") ? list.substring(2) : null; // each kind by itself, as Lampa's Favorite.toggle
         String own = "0";
         for (int i = 0; all != null && i < all.length(); i++) {
             JSONObject b = all.optJSONObject(i);

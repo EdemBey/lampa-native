@@ -158,7 +158,7 @@ final class Workerless {
 
     // The worker's bookmark(): the dump, then bookmarks/add or bookmarks/remove for each bookmark of the card.
     private static LocalMine.Result write(Cub.Account a, String[] w, JSONObject tmdb) {
-        boolean add = w[0].equals("history") || w[0].equals("book");
+        boolean add = !w[0].startsWith("un");
         JSONObject dump = dump(a);
         if (dump == null || add && tmdb == null) return new LocalMine.Result(502, "{}");
         try {
@@ -181,7 +181,7 @@ final class Workerless {
 
     private static LocalMine.Cloud english(LocalMine.Cloud c) {
         List<Home.Card> cards = new ArrayList<>();
-        for (List<LocalMine.Entry> l : List.of(c.history(), c.book(), c.scheduled())) {
+        for (List<LocalMine.Entry> l : List.of(c.history(), c.book(), c.like(), c.wath(), c.scheduled())) {
             for (LocalMine.Entry e : l) cards.add(e.card());
         }
         english(cards, ENGLISH_MAX);
@@ -598,8 +598,13 @@ final class Workerless {
         return c == null ? List.of() : mine.view(c).series(SERIES_ASKED);
     }
 
-    // Drive's sync: the device's own data as kept, and the merge taken in
+    // Drive's sync: the device's own data as kept, with CUB's folded in when signed in to CUB (CUB not answering:
+    // what the device has), and the merge taken in
     static String mineJson() {
+        Cub.Account a = account.get();
+        LocalMine.Cloud c = a == null ? null : LocalMine.cloud(dump(a));
+        if (c != null) mine.fold(c);
+        if (mine.takeChanged()) save.run();
         return mine.json();
     }
 

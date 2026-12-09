@@ -1,6 +1,8 @@
 package local.lampanative;
 
 import java.nio.charset.StandardCharsets;
+import java.util.List;
+import java.util.Map;
 import org.json.JSONArray;
 import org.json.JSONObject;
 
@@ -112,11 +114,13 @@ class LocalMineTest {
         assert get(m, "/mine", "").getJSONObject("left").length() == 0 : "unwatched: out of Continue";
         assert post(m, "/mine/unwatch", "{\"hashes\":[]}", null, 1).code() == 400;
         post(m, "/mine/viewed/tv/1399", "", null, 1);
+        post(m, "/mine/thrown/movie/1726", "", null, 1);
         assert get(m, "/mine", "").getJSONArray("rows").length() == 0 : "away";
+        post(m, "/mine/none/movie/1726", "", null, 1);
         post(m, "/mine/book/movie/1726", "", IRON, 1);
         o = get(m, "/mine", "");
-        assert o.getJSONArray("mylist").getString(0).equals("movie_1726") && o.getJSONArray("rows").getJSONArray(0)
-            .getString(0).equals("My list");
+        assert o.getJSONArray("mylist").getString(0).equals("movie_1726") && o.getJSONArray("rows").getJSONArray(1)
+            .getString(0).equals("My list") : "after Continue (Iron Man is in history)";
         assert Cub.Mine.parse(o.toString()).list().contains("movie_1726");
     }
 
@@ -147,7 +151,7 @@ class LocalMineTest {
         JSONObject o = get(m, "/mine", "");
         assert o.getJSONObject("left").getString("tv_1399").equals("1 ep") : o.getJSONObject("left"); // S2 E1 aired
         post(m, "/timeline", point("13", 10, 10, 95, 5002, "tv_1399", 2, 1), null, LATER);
-        assert next(m) == null && get(m, "/mine", "").getJSONArray("rows").length() == 0 : "S2 E2 not aired";
+        assert next(m) == null && get(m, "/mine", "").getJSONArray("rows").length() == 1 : "S2 E2 not aired: in history, no next";
         assert get(m, "/mine", "").getJSONObject("left").length() == 0;
 
         m = counted(SEASONS, 1, 3); // season 2 not begun: the next season's first has not aired
@@ -176,9 +180,11 @@ class LocalMineTest {
         post(m, "/mine/history/movie/1726", "", IRON, 2000);
         post(m, "/timeline", point("1", 100, 7200, 1, 3000, "movie_1726", 0, 0), null, LATER);
         post(m, "/timeline", point("2", 40, 1400, 3, 3001, "tv_1399", 1, 1), null, LATER);
-        assert get(m, "/mine", "").getJSONArray("rows").length() == 0 : "a try: not in Continue";
-        m.shorten(30);
         JSONObject o = get(m, "/mine", "");
+        assert o.getJSONArray("rows").getJSONArray(0).getJSONArray(1).length() == 2 && o.getJSONObject("left").length() == 0
+            && o.getJSONObject("next").length() == 0 : "a try: in Continue (Lampa's history), no time left";
+        m.shorten(30);
+        o = get(m, "/mine", "");
         assert o.getJSONObject("left").has("movie_1726") && o.getJSONObject("next").getString("tv_1399")
             .equals("S1 E1 · 23m left") : o;
         m = counted(SEASONS, 2, 1);
@@ -293,45 +299,48 @@ class LocalMineTest {
             bm(9, "viewed", 1396, "tv", 9000, lampa(1396, "Breaking", "tmdb"))) + "]}");
     }
 
-    // The account's lists out of the dump: newest first, a title once, only TMDB cards, books are book + wath, marks are CUB's.
+    // The account's lists out of the dump: newest first, a title once, only TMDB cards, Lampa's bookmarks by kind (book,
+    // like, wath), marks are CUB's.
     void testCloud() throws Exception {
         LocalMine.Cloud c = LocalMine.cloud(dump());
         assert LocalMine.cloud(new JSONObject("{\"error\":\"x\",\"code\":401}")) == null : "not a dump: the worker's 502";
         assert c.history().size() == 3 && c.history().get(0).card().id() == 1396 && c.history().get(1).t() == 3000
             && c.history().get(2).card().name().equals("Inception") : c.history();
-        assert c.book().size() == 2 && c.book().get(0).card().id() == 604 && c.scheduled().size() == 1;
+        assert c.book().size() == 1 && c.book().get(0).card().id() == 603 && c.wath().size() == 1 && c.wath().get(0).card().id() == 604
+            && c.like().isEmpty() && c.scheduled().size() == 1 : c;
         assert c.marks().get("tv_1396").equals("viewed") && c.marks().get("movie_700").equals("scheduled") && c.marks().size() == 2;
         assert c.history().get(0).card().poster().equals("/p1396.jpg") && c.history().get(0).card().score() == 84;
     }
 
     // Signed in, the worker's /mine and /mine/history: the account's rows, the device's own points, a series with none
-    // still continues until its last aired episode is watched, marks take a title out, Finish later is the Scheduled.
+    // continues as Lampa's history does, marks take a title out, Finish later is the Scheduled.
     void testCloudMine() throws Exception {
         LocalMine local = new LocalMine();
-        post(local, "/mine/history/movie/1726", "", IRON, 5); // the device's own list is not the account's
+        post(local, "/mine/history/movie/1726", "", IRON, 5); // the device's own history shows with the account's (Drive)
         post(local, "/timeline", point("42", 600, 7200, 8, 50_000, "movie_27205", 0, 0), null, 60_000);
         LocalMine v = local.view(LocalMine.cloud(dump()));
         JSONObject o = get(v, "/mine", "");
         JSONArray rows = o.getJSONArray("rows");
         assert rows.length() == 3 && rows.getJSONArray(0).getString(0).equals("Continue browsing")
             && rows.getJSONArray(1).getString(0).equals("My list") && rows.getJSONArray(2).getString(0).equals("Finish later") : rows;
-        JSONArray cont = rows.getJSONArray(0).getJSONArray(1); // Inception (600 s in), Game; Breaking is Viewed
-        assert cont.length() == 2 && cont.getJSONArray(0).getInt(0) == 1399 && cont.getJSONArray(1).getInt(0) == 27205 : cont;
+        JSONArray cont = rows.getJSONArray(0).getJSONArray(1); // Game, Inception (600 s in), the device's Iron Man; Breaking is Viewed
+        assert cont.length() == 3 && cont.getJSONArray(0).getInt(0) == 1399 && cont.getJSONArray(1).getInt(0) == 27205
+            && cont.getJSONArray(2).getInt(0) == 1726 : cont;
         assert o.getJSONObject("left").getInt("movie_27205") == 6600 && !o.getJSONObject("next").has("tv_1399");
         assert o.getJSONArray("mylist").length() == 2 && o.getJSONObject("marks").getString("tv_1396").equals("viewed");
         assert !local.json().contains("1396") : "the account's lists are not kept in the device's store";
 
         JSONObject page = get(v, "/mine/history", "tz=0");
         JSONArray items = page.getJSONArray("items");
-        // a played title's row is at its play's time, the others at CUB's
-        assert items.length() == 3 && items.getJSONArray(1).getLong(0) == 7000 && items.getJSONArray(1).getInt(3) == -1
+        // a played title's row is at its play's time, the others at CUB's, the device's own after them by its time
+        assert items.length() == 4 && items.getJSONArray(3).getJSONArray(1).getInt(0) == 1726 && items.getJSONArray(1).getLong(0) == 7000 && items.getJSONArray(1).getInt(3) == -1
             && items.getJSONArray(2).getLong(0) == 3000 : items;
         assert items.getJSONArray(0).getJSONArray(5).getString(0).equals("42") && items.getJSONArray(0).getInt(3) == 6600 : items;
 
         // a local mark overrides CUB's; the device's own points leave Continue as before
         post(local, "/mine/thrown/tv/1399", "", null, 9);
         JSONArray left = get(local.view(LocalMine.cloud(dump())), "/mine", "").getJSONArray("rows").getJSONArray(0).getJSONArray(1);
-        assert left.length() == 1 && left.getJSONArray(0).getInt(0) == 27205 : left;
+        assert left.length() == 2 && left.getJSONArray(0).getInt(0) == 27205 && left.getJSONArray(1).getInt(0) == 1726 : left;
     }
 
     // What goes to CUB for a play and a removal: the worker's bookmarks/add (over the list's bookmark, else id 0) and
@@ -344,7 +353,9 @@ class LocalMineTest {
         assert LocalMine.sends(dump(), "book", "movie", 1, "{}").get(0)[2].equals("0") : "none yet: a new one";
         java.util.List<String[]> rm = LocalMine.sends(dump(), "unhistory", "tv", 1399, "");
         assert rm.size() == 2 && rm.get(0)[0].equals("remove") && rm.get(0)[1].equals("history") && rm.get(0)[3].contains("\"Game\"") : rm;
-        assert LocalMine.sends(dump(), "unbook", "movie", 604, "").get(0)[1].equals("wath") : "book and wath both";
+        assert LocalMine.sends(dump(), "unwath", "movie", 604, "").get(0)[1].equals("wath") : "its own kind";
+        assert LocalMine.sends(dump(), "unbook", "movie", 604, "").isEmpty() : "Later is not a Bookmark";
+        assert LocalMine.cubWrite("/mine/like/tv/7")[0].equals("like") && LocalMine.cubWrite("/mine/unwath/tv/7")[0].equals("unwath");
         JSONObject tmdb = new JSONObject("{\"id\":603,\"title\":\"The Matrix\",\"poster_path\":\"/m.jpg\",\"vote_average\":8.2,"
             + "\"genres\":[{\"id\":28,\"name\":\"Action\"}],\"tagline\":\"dropped\",\"imdb_id\":null}");
         JSONObject card = LocalMine.lampaCard(tmdb);
@@ -397,6 +408,47 @@ class LocalMineTest {
         assert LocalMine.inVoice(java.util.List.of("LostFilm", "HDrezka Studio"), "LostFilm");
         assert !LocalMine.inVoice(java.util.List.of("HDrezka Studio"), "LostFilm") && !LocalMine.inVoice(java.util.List.of(), "");
         assert LocalMine.inVoice(java.util.List.of("One", "One"), "") && !LocalMine.inVoice(java.util.List.of("One", "Two"), "");
+
+        // CUB's history, My list and marks folded into the device's for Drive (the owner's ask, 2026-12-09): a title
+        // once, at its newer time; a mark the device has stays the device's
+        LocalMine f = new LocalMine();
+        Home.Card fa = new Home.Card(1, "tv", "One", "", "", 0, ""), fb = new Home.Card(2, "movie", "Two", "", "", 0, "");
+        f.handle(true, "/mine/history/tv/1", "", new byte[0], fa, 5000);
+        f.handle(true, "/mine/viewed/tv/1", "", new byte[0], null, 5000);
+        f.fold(new LocalMine.Cloud(List.of(new LocalMine.Entry(9000, fb), new LocalMine.Entry(1000, fa)), List.of(new LocalMine.Entry(7000, fb)),
+            List.of(), List.of(new LocalMine.Entry(6000, fa)), List.of(), Map.of("tv_1", "thrown", "movie_2", "viewed")));
+        JSONObject fo = new JSONObject(f.json());
+        JSONArray fh = fo.getJSONArray("history");
+        assert fh.length() == 2 && fh.getJSONArray(0).getLong(0) == 9000 && fh.getJSONArray(1).getLong(0) == 5000 : fh;
+        assert fo.getJSONArray("book").length() == 1 && fo.getJSONArray("wath").length() == 1 && fo.getJSONArray("like").isEmpty() : fo;
+        assert fo.getJSONObject("marks").getString("tv_1").equals("viewed") && fo.getJSONObject("marks").getString("movie_2").equals("viewed") : fo;
+        assert f.takeChanged();
+        f.fold(new LocalMine.Cloud(List.of(new LocalMine.Entry(9000, fb)), List.of(), List.of(), List.of(), List.of(), Map.of()));
+        assert !f.takeChanged(); // nothing new: the file is not written again
+
+        // Signed in to CUB, the history shown is CUB's and the device's (Drive's titles from the other devices), once
+        LocalMine g = new LocalMine();
+        g.handle(true, "/mine/history/tv/1", "", new byte[0], fa, 8000);
+        JSONArray gh = new JSONObject(g.view(new LocalMine.Cloud(List.of(new LocalMine.Entry(9000, fb), new LocalMine.Entry(1000, fa)),
+            List.of(), List.of(), List.of(), List.of(), Map.of())).json()).getJSONArray("history");
+
+        // Lampa's three bookmarks kept apart (the owner's ask, 2026-12-09): /mine says each one's titles and its row of
+        // cards; My list on Home stays Bookmarks and Later together
+        LocalMine k = new LocalMine();
+        k.handle(true, "/mine/book/tv/1", "", new byte[0], fa, 1000);
+        k.handle(true, "/mine/like/tv/1", "", new byte[0], fa, 2000);
+        k.handle(true, "/mine/wath/movie/2", "", new byte[0], fb, 3000);
+        JSONObject km = get(k, "/mine", "");
+        assert km.getJSONObject("books").getJSONArray("book").getString(0).equals("tv_1")
+            && km.getJSONObject("books").getJSONArray("like").length() == 1 && km.getJSONObject("books").getJSONArray("wath").getString(0).equals("movie_2") : km;
+        assert km.getJSONArray("mylist").length() == 2 : km;
+        JSONArray kb = km.getJSONArray("bookmarks");
+        assert kb.length() == 3 && kb.getJSONArray(0).getString(0).equals("Bookmarks") && kb.getJSONArray(1).getString(0).equals("Like")
+            && kb.getJSONArray(2).getJSONArray(1).getJSONArray(0).getInt(0) == 2 : kb;
+        k.handle(true, "/mine/unlike/tv/1", "", new byte[0], null, 4000);
+        assert get(k, "/mine", "").getJSONObject("books").getJSONArray("like").isEmpty();
+        assert new JSONObject(k.json()).getJSONArray("wath").length() == 1;
+        assert gh.length() == 2 && gh.getJSONArray(0).getLong(0) == 9000 && gh.getJSONArray(1).getLong(0) == 8000 : gh;
 
         // Drive's merge taken in: points, history, My list and marks are the merge's, the rest stays the device's
         LocalMine d = new LocalMine();

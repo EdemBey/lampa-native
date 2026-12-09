@@ -41,6 +41,17 @@ class CubTest {
         assert Cub.Mine.parse("").because().isEmpty();
     }
 
+    // Lampa's bookmarks by kind (Favorite.check): a title in or out of one leaves the others; My list follows Bookmarks
+    // and Later together
+    void testBooks() {
+        Cub.Mine m = Cub.Mine.parse("{\"books\":{\"book\":[\"tv_1\"],\"like\":[\"tv_1\"],\"wath\":[\"movie_2\"]},\"mylist\":[\"tv_1\",\"movie_2\"]}");
+        assert m.in("book", "tv_1") && m.in("like", "tv_1") && !m.in("wath", "tv_1") && m.in("wath", "movie_2");
+        Cub.Mine n = m.withBook("book", "tv_1", false);
+        assert !n.in("book", "tv_1") && n.in("like", "tv_1") && !n.list().contains("tv_1") && n.list().contains("movie_2") : n.list();
+        assert n.withBook("wath", "tv_1", true).list().contains("tv_1");
+        assert !Cub.Mine.parse("").in("book", "tv_1");
+    }
+
     void testMarks() {
         assert Cub.Mine.parse("{\"rows\":[],\"marks\":{\"tv_93740\":\"scheduled\",\"movie_7340\":\"thrown\"}}").marks()
             .equals(java.util.Map.of("tv_93740", "scheduled", "movie_7340", "thrown"));

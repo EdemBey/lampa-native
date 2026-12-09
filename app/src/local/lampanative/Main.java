@@ -1070,8 +1070,10 @@ public class Main extends Activity {
         }));
         if (account() != null) {
             list.addView(ux.divider());
-            list.addView(ux.sheetRow(cub.list().contains(key) ? "Remove from My list" : "Add to My list", null, null,
-                v -> filmPage.toggleList(c)));
+            list.addView(ux.sheetRow("Favorites", null, null, v -> { // Lampa's bookmark menu
+                filmPage.favoritesSheet(c, null);
+                overlayBack = () -> quick(c, card);
+            }));
             String marked = Cub.markName(cub.marks().get(key));
             list.addView(ux.sheetRow("Mark", null, marked == null ? "None" : marked, v -> {
                 filmPage.marksSheet(c, null);

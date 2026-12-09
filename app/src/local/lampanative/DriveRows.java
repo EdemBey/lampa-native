@@ -120,9 +120,49 @@ final class DriveRows {
         JSONObject out = new JSONObject();
         out.put("points", map(three(points(b), points(l), points(r), 3), LocalMine.POINTS_MAX, 3));
         out.put("history", list(three(entries(b, "history"), entries(l, "history"), entries(r, "history"), 0), LocalMine.HISTORY_MAX));
-        out.put("book", list(three(entries(b, "book"), entries(l, "book"), entries(r, "book"), 0), LocalMine.BOOK_MAX));
+        for (String kind : new String[] {"book", "like", "wath"}) { // Lampa's three bookmarks, each by itself
+            out.put(kind, list(three(entries(b, kind), entries(l, kind), entries(r, kind), 0), LocalMine.BOOK_MAX));
+        }
         out.put("marks", marks(three(marks(b), marks(l), marks(r), -1)));
+        out.put("last", map(three(lastOf(b), lastOf(l), lastOf(r), 5), Integer.MAX_VALUE, 5));
         return out.toString();
+    }
+
+    // The title's last choice (Timeline.Last as kept in the "last" preferences: season, episode, the balancer's
+    // "online:<name>" or a torrent's hash, the file, when, the voice) as the file keeps it: [season, episode, hash,
+    // file, voice, when]; one not read is left out
+    static JSONObject lasts(Map<String, ?> kept) throws JSONException {
+        JSONObject out = new JSONObject();
+        for (Map.Entry<String, ?> e : kept.entrySet()) {
+            Timeline.Last l = e.getValue() instanceof String s ? Timeline.Last.of(s) : null;
+            if (l != null) out.put(e.getKey(), new JSONArray().put(l.season()).put(l.episode()).put(l.hash()).put(l.fileIdx()).put(l.name()).put(l.at()));
+        }
+        return out;
+    }
+
+    // ... and back, as the preferences keep it
+    static Map<String, String> lasts(JSONObject file) {
+        Map<String, String> out = new HashMap<>();
+        JSONObject o = file.optJSONObject("last");
+        for (Iterator<String> i = o == null ? List.<String>of().iterator() : o.keys(); i.hasNext(); ) {
+            String k = i.next();
+            JSONArray a = o.optJSONArray(k);
+            if (a != null && a.length() == 6) {
+                out.put(k, new Timeline.Last(a.optInt(0), a.optInt(1), a.optString(2), a.optInt(3), a.optString(4), a.optLong(5)).save());
+            }
+        }
+        return out;
+    }
+
+    private static Map<String, Object> lastOf(JSONObject o) {
+        Map<String, Object> out = new HashMap<>();
+        JSONObject m = o.optJSONObject("last");
+        for (Iterator<String> i = m == null ? List.<String>of().iterator() : m.keys(); i.hasNext(); ) {
+            String k = i.next();
+            JSONArray a = m.optJSONArray(k);
+            if (a != null) out.put(k, a);
+        }
+        return out;
     }
 
     private static JSONObject object(String json) {

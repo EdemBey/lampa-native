@@ -105,16 +105,30 @@ final class MenuScreens extends Main.Part {
             LinearLayout line = m.filmPage.personRow(column, row, pics, rows[0] == 0);
             if (rows[0]++ == 0 && sv.findFocus() == null && line.getChildCount() > 0) line.getChildAt(0).requestFocus();
         };
+        // Lampa's bookmarks by kind, as /mine gives them (Bookmarks, Like, Later: each its first 20)
+        java.util.Map<String, Home.Row> books = new java.util.HashMap<>();
         try {
-            for (Home.Row r : m.mineShown.isEmpty() ? List.<Home.Row>of() : Home.parse(m.mineShown)) {
-                if (r.title().equals("My list") && !r.cards().isEmpty()) add.accept(r);
+            org.json.JSONObject o = new org.json.JSONObject(m.mineShown.isEmpty() ? "{}" : m.mineShown);
+            org.json.JSONArray b = o.optJSONArray("bookmarks");
+            for (Home.Row r : b == null ? List.<Home.Row>of() : Home.parse(new org.json.JSONObject().put("rows", b).toString())) {
+                books.put(r.title(), r);
             }
         } catch (org.json.JSONException e) {
             Log.w(Main.TAG, "favorites mine", e);
         }
         java.util.Map<String, String> marks = new java.util.LinkedHashMap<>(m.cub.marks());
+        // components/bookmarks.js' order (look, scheduled, book, like, wath, viewed, continued, thrown), of the
+        // kinds the app has
+        String[][] order = {Cub.MARKS[0], {"book", "Bookmarks"}, {"like", "Like"}, {"wath", "Later"}, Cub.MARKS[2], Cub.MARKS[1]};
         m.async(() -> {
-            for (String[] kind : Cub.MARKS) {
+            for (String[] kind : order) {
+                Home.Row booked = books.get(kind[1]);
+                if (kind[0].matches("book|like|wath")) {
+                    if (booked != null) m.ui.post(() -> {
+                        if (m.alive(sv)) add.accept(booked);
+                    });
+                    continue;
+                }
                 List<Home.Card> cards = new ArrayList<>();
                 for (String key : MenuLists.keysOf(marks, kind[0], PER_MARK)) {
                     if (!m.alive(sv)) return; // the user left: no more reads

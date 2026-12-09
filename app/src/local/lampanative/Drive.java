@@ -122,10 +122,17 @@ final class Drive {
                 else if (file.code() != 200) throw new IOException("Drive read: HTTP " + file.code());
                 else remote = file.body();
             }
-            String merged = DriveRows.merge(kept(m).getString("base", ""), Workerless.mineJson(), remote);
+            SharedPreferences last = m.kept("last"); // the titles' last choices: balancer, voice, episode
+            String local = new org.json.JSONObject(Workerless.mineJson()).put("last", DriveRows.lasts(last.getAll())).toString();
+            String merged = DriveRows.merge(kept(m).getString("base", ""), local, remote);
             if (!merged.equals(remote)) id = write(m, id, merged);
             kept(m).edit().putString("file", id).putString("base", merged).apply();
             Workerless.take(merged);
+            SharedPreferences.Editor e = last.edit();
+            for (java.util.Map.Entry<String, String> x : DriveRows.lasts(new org.json.JSONObject(merged)).entrySet()) {
+                if (!x.getValue().equals(last.getString(x.getKey(), null))) e.putString(x.getKey(), x.getValue());
+            }
+            e.apply();
             return true;
         }, ok -> {
             m.loadMine();
