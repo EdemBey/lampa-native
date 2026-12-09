@@ -159,4 +159,34 @@ class TurboRowsTest {
         assert TurboRows.ownParts("https://cdn-x.superdupercdn.com/stream/a") == null;
         assert TurboRows.ownParts("") == null;
     }
+
+    // turbo.test.mjs: masterPlaylist, cdnProxyUrl, proxyPlaylist; slim() as /turbo/playlist answers.
+    void testOwnServerPlaylists() throws Exception {
+        String b = "https://lucky.z.superdupercdn.com/tvseries/abc/sig:2026/";
+        java.util.List<TurboRows.Track> tracks = java.util.List.of(new TurboRows.Track(1, "TVShows"), new TurboRows.Track(3, "Original \"x\""));
+        String master = String.join("\n",
+            "#EXTM3U",
+            "#EXT-X-MEDIA:TYPE=AUDIO,GROUP-ID=\"aud\",NAME=\"TVShows\",DEFAULT=NO,AUTOSELECT=YES,URI=\"" + b + "240.mp4:hls:manifest-v1-a1.m3u8\"",
+            "#EXT-X-MEDIA:TYPE=AUDIO,GROUP-ID=\"aud\",NAME=\"Original  x\",DEFAULT=YES,AUTOSELECT=YES,URI=\"" + b + "240.mp4:hls:manifest-v1-a3.m3u8\"",
+            "#EXT-X-STREAM-INF:BANDWIDTH=2892000,RESOLUTION=1280x720,AUDIO=\"aud\"",
+            b + "720.mp4:hls:manifest-v1.m3u8",
+            "#EXT-X-STREAM-INF:BANDWIDTH=5592000,RESOLUTION=1920x1080,AUDIO=\"aud\"",
+            b + "1080.mp4:hls:manifest-v1.m3u8") + "\n";
+        assert TurboRows.masterPlaylist(b, tracks, 3, new int[] {1080, 720}, 240).equals(master);
+        assert TurboRows.masterPlaylist(b, tracks, 3, new int[] {720, 999, 1080}, 240).equals(master) : "unknown quality skipped";
+
+        String pl = "https://lucky.z.superdupercdn.com/t/h/s:1/hls-v1-a3.m3u8";
+        String pb = "https://helper.example";
+        String via = pb + "/turbo/cdn/lucky.z.superdupercdn.com/t/h/s:1/";
+        assert TurboRows.cdnProxyUrl(pl + "?x=1", pb).equals(via + "hls-v1-a3.m3u8?x=1");
+        assert TurboRows.proxyPlaylist("#EXTM3U\n#EXT-X-MAP:URI=\"init.mp4\"\n#EXTINF:4,\n./seg1.ts\nhttps://other.example/x.m3u8\n"
+            + "https://lucky.z.superdupercdn.com/t/h/s:1/seg2.ts\n", pl, pb)
+            .equals("#EXTM3U\n#EXT-X-MAP:URI=\"" + via + "init.mp4\"\n#EXTINF:4,\n" + via + "seg1.ts\nhttps://other.example/x.m3u8\n" + via + "seg2.ts\n");
+        assert TurboRows.proxyPlaylist("1080.mp4:hls:manifest-v1-a3.m3u8?t=1\n", pl, pb).equals(via + "1080.mp4:hls:manifest-v1-a3.m3u8?t=1\n");
+
+        JSONArray slim = TurboRows.slim(new JSONArray("[{\"title\":\"S1\",\"poster\":\"x\",\"folder\":[{\"title\":\"E1\",\"t1\":\"a\",\"file\":\"[720p]u\",\"id\":7}]}]"));
+        assert slim.getJSONObject(0).length() == 2 && slim.getJSONObject(0).getString("title").equals("S1");
+        JSONObject e = slim.getJSONObject(0).getJSONArray("folder").getJSONObject(0);
+        assert e.length() == 3 && e.getString("t1").equals("a") && e.getString("file").equals("[720p]u");
+    }
 }

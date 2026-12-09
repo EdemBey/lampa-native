@@ -214,4 +214,89 @@ final class AllohaApi {
         }
         return out;
     }
+
+    // ---- the plugin's own-server routes (alloha.mjs), served to Lampa itself by LampaX Mobile -----------------------
+
+    static final List<String> QUALITIES = List.of("360", "480", "720", "1080", "1440", "2160"); // alloha-sign.mjs
+
+    // searchQuery(): the query the plugin sent (kinopoisk=… or imdb=…) as Alloha's API takes it; "" for anything else.
+    static String searchQuery(String kinopoisk, String imdb) {
+        if (kinopoisk != null && kinopoisk.matches("\\d+")) return "kp=" + kinopoisk;
+        return imdb != null && imdb.matches("tt\\d+") ? "imdb=" + imdb : "";
+    }
+
+    // searchAnswer(): Alloha's answer in onomovie's shape, {data: [{type: 'Alloha', iframeUrl}]}, or no players.
+    static String searchAnswer(String body) {
+        String iframe = "";
+        try {
+            JSONObject j = new JSONObject(body);
+            JSONObject data = j.optJSONObject("data");
+            if ("success".equals(j.optString("status")) && data != null && data.opt("iframe") instanceof String s) iframe = s;
+        } catch (org.json.JSONException e) {
+            // not JSON: no players
+        }
+        if (!iframe.startsWith("https://")) return "{\"data\":[]}";
+        return "{\"data\":[{\"type\":\"Alloha\",\"iframeUrl\":" + JSONObject.quote(iframe) + "}]}";
+    }
+
+    // One player's iframe out of a players list (kinobox's shape, {data: [{type, iframeUrl}]}); "" when it names none.
+    static String player(String body, String type) {
+        try {
+            JSONArray data = new JSONObject(body).optJSONArray("data");
+            for (int i = 0; data != null && i < data.length(); i++) {
+                JSONObject p = data.optJSONObject(i);
+                if (p != null && type.equals(p.optString("type")) && !p.optString("iframeUrl").isEmpty()) return p.optString("iframeUrl");
+            }
+        } catch (org.json.JSONException e) {
+            // not a list: no players
+        }
+        return "";
+    }
+
+    // What /search answers in LampaX Mobile: the players known, in the same shape (the plugin picks one by its type).
+    static String playersAnswer(String alloha, String turbo) {
+        StringBuilder b = new StringBuilder("{\"data\":[");
+        if (!alloha.isEmpty()) b.append("{\"type\":\"Alloha\",\"iframeUrl\":").append(JSONObject.quote(alloha)).append('}');
+        if (!turbo.isEmpty()) b.append(alloha.isEmpty() ? "" : ",").append("{\"type\":\"Turbo\",\"iframeUrl\":").append(JSONObject.quote(turbo)).append('}');
+        return b.append("]}").toString();
+    }
+
+    // /qualities: each label as this server's /play.m3u8, in QUALITIES' order (written by hand: the order is the answer's).
+    static String qualitiesAnswer(String base, String src, List<String> labels) {
+        StringBuilder b = new StringBuilder("{");
+        for (String label : labels) {
+            if (b.length() > 1) b.append(',');
+            b.append(JSONObject.quote(label + "p")).append(':')
+                .append(JSONObject.quote(base + "/play.m3u8?q=" + label + "&url=" + Url.enc(src)));
+        }
+        return b.append('}').toString();
+    }
+
+    // /qualities?real=1: the labels the chosen track really has.
+    static List<String> real(Map<String, String> qualities) {
+        List<String> out = new ArrayList<>();
+        for (String label : QUALITIES) if (qualities.containsKey(label)) out.add(label);
+        return out;
+    }
+
+    // /audios: info.sources as {label, audioId, default}.
+    static String audiosAnswer(List<AllohaSign.Source> sources) {
+        StringBuilder b = new StringBuilder("[");
+        for (AllohaSign.Source x : sources) {
+            if (b.length() > 1) b.append(',');
+            b.append("{\"label\":").append(JSONObject.quote(x.label())).append(",\"audioId\":")
+                .append(JSONObject.quote(x.audioId())).append(",\"default\":").append(x.isDefault()).append('}');
+        }
+        return b.append(']').toString();
+    }
+
+    // /subs: info.subtitles as {label, default}.
+    static String subsAnswer(List<AllohaSign.Subtitle> subtitles) {
+        StringBuilder b = new StringBuilder("[");
+        for (AllohaSign.Subtitle x : subtitles) {
+            if (b.length() > 1) b.append(',');
+            b.append("{\"label\":").append(JSONObject.quote(x.label())).append(",\"default\":").append(x.isDefault()).append('}');
+        }
+        return b.append(']').toString();
+    }
 }

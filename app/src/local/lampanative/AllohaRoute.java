@@ -1,32 +1,86 @@
 package local.lampanative;
 
 import android.util.Log;
+import java.util.List;
 
 /** /sub.vtt, /skips and /voiceovers of alloha.mjs, the helper routes the app still serves (Alloha hands them to the player). */
 final class AllohaRoute {
     private AllohaRoute() {}
 
     private static final String VTT = "text/vtt; charset=utf-8";
+    private static final String JSON = "application/json; charset=utf-8";
 
     static boolean info(HelperHttp.Req req, HelperHttp.Reply w) throws Exception {
         if ("/voiceovers".equals(req.path())) {
             // alloha.mjs asks by the iframe url; the app's own address names the episode by its key (the item's /hls query).
+            // The plugin's item (LampaX Mobile's AndroidJS hands it to DDD) names the episode by its iframe url and voice.
+            String src = req.get("url");
+            if (src != null && AllohaApi.isAllowedIframe(src)) {
+                w.send(200, JSON, Alloha.voiceovers(Alloha.key(src), AllohaSign.param(src, "audio")));
+                return true;
+            }
             String k = req.get("k");
             if (k == null || !Alloha.known(k)) {
                 w.text(400, "bad url");
                 return true;
             }
-            w.send(200, "application/json; charset=utf-8", Alloha.voiceovers(k, req.get("a")));
+            w.send(200, JSON, Alloha.voiceovers(k, req.get("a")));
             return true;
         }
-        if (!"/sub.vtt".equals(req.path()) && !"/skips".equals(req.path())) return false;
+        if ("/search".equals(req.path())) { // alloha.mjs /search; its ALLOHA_TOKEN is the token kinobox's answers carried
+            String query = AllohaApi.searchQuery(req.get("kinopoisk"), req.get("imdb"));
+            if (query.isEmpty()) {
+                w.text(400, "bad query");
+                return true;
+            }
+            // The plugin comes here when kinobox refused its page or named no player. The app asks kinobox as Chrome on
+            // kinohub does (Alloha.players); what that lacks comes from the user's own keys, as the app's own search takes
+            // them: Alloha's API by the token, Turbo's own obrut link first (Turbo.search).
+            String kp = query.startsWith("kp=") ? query.substring(3) : "";
+            String imdb = query.startsWith("imdb=") ? query.substring(5) : "";
+            String players = Alloha.players(kp.isEmpty() ? query : "kinopoisk=" + kp);
+            String alloha = AllohaApi.player(players, "Alloha");
+            if (alloha.isEmpty()) {
+                String body = Alloha.ownSearch(query);
+                if (body != null) alloha = AllohaApi.player(AllohaApi.searchAnswer(body), "Alloha");
+            }
+            String turbo = Turbo.ownEmbed(kp.length() > 0 && kp.length() < 10 ? Integer.parseInt(kp) : 0, imdb);
+            if (turbo.isEmpty()) turbo = AllohaApi.player(players, "Turbo");
+            if (alloha.isEmpty() && turbo.isEmpty()) w.text(503, "no ALLOHA_TOKEN");
+            else w.send(200, JSON, AllohaApi.playersAnswer(alloha, turbo));
+            return true;
+        }
+        if (!List.of("/sub.vtt", "/skips", "/page", "/tracks", "/qualities", "/audios", "/subs").contains(req.path())) return false;
         String src = req.get("url");
         if (!AllohaApi.isAllowedIframe(src)) {
             w.text(400, "bad url");
             return true;
         }
+        if ("/page".equals(req.path()) || "/tracks".equals(req.path())) {
+            Alloha.Page page = Alloha.playerPage(src);
+            w.send(page.code(), JSON, page.fileList());
+            return true;
+        }
+        if ("/qualities".equals(req.path())) {
+            // Without real=1 answered right away: Lampa asks this for every episode of the season before playback starts.
+            List<String> labels = AllohaApi.QUALITIES;
+            if ("1".equals(req.get("real"))) {
+                AllohaSign.Source chosen = AllohaVoices.chosen(Alloha.iframeInfo(src).sources, AllohaSign.param(src, "audio"));
+                labels = chosen == null ? List.of() : AllohaApi.real(chosen.qualities());
+            }
+            w.send(200, JSON, AllohaApi.qualitiesAnswer(req.base(), src, labels));
+            return true;
+        }
+        if ("/audios".equals(req.path())) {
+            w.send(200, JSON, AllohaApi.audiosAnswer(Alloha.iframeInfo(src).sources));
+            return true;
+        }
+        if ("/subs".equals(req.path())) {
+            w.send(200, JSON, AllohaApi.subsAnswer(Alloha.iframeInfo(src).subtitles));
+            return true;
+        }
         if ("/skips".equals(req.path())) { // alloha.mjs /skips: the episode's marks, from its own resolve
-            w.send(200, "application/json; charset=utf-8", new org.json.JSONObject(Alloha.iframeInfo(src).skips).toString());
+            w.send(200, JSON, new org.json.JSONObject(Alloha.iframeInfo(src).skips).toString());
             return true;
         }
         subtitle(req, w, src);

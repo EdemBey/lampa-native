@@ -61,6 +61,21 @@ final class HelperHttp {
             send(status, TEXT, body);
         }
 
+        // res.writeHead(302, {Location}).
+        void redirect(String location) throws IOException {
+            started = true;
+            HelperHttp.head(out, 302, Map.of("Location", location, "Cache-Control", "no-store", "Content-Length", "0"), List.of(), true);
+            out.flush();
+        }
+
+        // An upstream body passed on as it comes (pipeline(body, res)); it ends with the connection.
+        void stream(int status, Map<String, String> headers, InputStream body) throws IOException {
+            started = true;
+            HelperHttp.head(out, status, headers, List.of(), true);
+            if (body != null) Body.copy(body, out);
+            out.flush();
+        }
+
         // Whether the answer has begun: an error after that can only end the connection.
         boolean started() {
             return started;

@@ -172,18 +172,22 @@ final class PlayProxy {
             String target = request.target();
             String path = target.substring(0, target.indexOf('?') < 0 ? target.length() : target.indexOf('?'));
             Map<String, String> query = query(target);
-            if (PLAYLIST.equals(path) || "/seg".equals(path)) {
+            if ("OPTIONS".equals(request.method())) {
+                // alloha.mjs: Chrome asks before a public page (Lampa in LampaX Mobile's WebView) may call a local address.
+                String asked = request.headers().get("access-control-request-headers");
+                head(out, 204, Map.of("Access-Control-Allow-Methods", "GET, POST, OPTIONS",
+                    "Access-Control-Allow-Headers", asked == null ? "*" : asked.replaceAll("[\\r\\n]", "")));
+                out.flush();
+            } else if (PLAYLIST.equals(path) || "/stream.m3u8".equals(path) || "/seg".equals(path)) {
                 if (!"GET".equals(request.method())) {
                     reply(out, 405, TEXT, Map.of("Allow", "GET"), "only GET".getBytes(StandardCharsets.UTF_8));
-                } else if (PLAYLIST.equals(path)) {
+                } else if (!"/seg".equals(path)) {
                     playlist(out, query);
                 } else {
                     segment(out, query, request.headers().get("range"));
                 }
-            } else if ("/sub.vtt".equals(path) || "/skips".equals(path) || "/voiceovers".equals(path) || path.startsWith("/turbo/")) {
-                helper(client, out, in, request);
             } else {
-                reply(out, 404, TEXT, Map.of(), "not found".getBytes(StandardCharsets.UTF_8));
+                helper(client, out, in, request); // answers 404 itself
             }
         } catch (Exception e) {
             // One bad request must not end the server.
@@ -222,8 +226,20 @@ final class PlayProxy {
     // The playlist: what Alloha signs, its URIs sent back here (a segment carrying the second it starts at).
     private static void playlist(OutputStream out, Map<String, String> query) throws IOException {
         String key = query.getOrDefault("k", "");
+        String audio = query.get("a");
+        // alloha.mjs /play.m3u8 and /stream.m3u8: the plugin in Lampa (LampaX Mobile) names the episode by its iframe
+        // url, the voice in its &audio=; the app's own links name it by key.
+        String src = query.get("url");
+        if (src != null) {
+            if (!AllohaApi.isAllowedIframe(src)) {
+                reply(out, 400, TEXT, Map.of(), "bad url".getBytes(StandardCharsets.UTF_8));
+                return;
+            }
+            key = Alloha.key(src);
+            audio = AllohaSign.param(src, "audio");
+        }
         try {
-            byte[] body = Alloha.playlist(key, query.getOrDefault("q", ""), query.get("a"));
+            byte[] body = Alloha.playlist(key, query.getOrDefault("q", ""), audio);
             reply(out, 200, HLS, Map.of("Content-Length", String.valueOf(body.length)), body);
         } catch (Exception e) {
             // 503: hls.js asks again where a 500 makes it give up.

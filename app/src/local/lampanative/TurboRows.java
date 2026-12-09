@@ -314,4 +314,87 @@ final class TurboRows {
         return path.lastIndexOf('/') < 0 ? null
             : path.substring(0, path.lastIndexOf('/') + 1) + n + ".mp4:hls:manifest" + (m.find() ? m.group(1) : "") + ".m3u8";
     }
+
+    // ---- the plugin's own-server routes (turbo.mjs), served to Lampa itself by LampaX Mobile ------------------------
+
+    // slim(): only what online_mod needs, titles and quality strings, no ads or player options.
+    static JSONArray slim(JSONArray list) throws JSONException {
+        JSONArray out = new JSONArray();
+        for (int i = 0; list != null && i < list.length(); i++) {
+            JSONObject n = list.optJSONObject(i);
+            JSONObject o = new JSONObject();
+            if (n != null && n.has("title")) o.put("title", n.get("title"));
+            if (n != null && !n.optString("t1").isEmpty()) o.put("t1", n.get("t1"));
+            if (n != null && !n.optString("file").isEmpty()) o.put("file", n.get("file"));
+            if (n != null && n.optJSONArray("folder") != null) o.put("folder", slim(n.optJSONArray("folder")));
+            out.put(o);
+        }
+        return out;
+    }
+
+    record Track(int n, String name) {}
+
+    // Bandwidth and resolution from the CDN's own hls.m3u8.
+    private static final Map<Integer, String[]> QUALITY = Map.of(240, new String[] {"406000", "426x240"},
+        360, new String[] {"696000", "640x360"}, 480, new String[] {"1328000", "854x480"},
+        720, new String[] {"2892000", "1280x720"}, 1080, new String[] {"5592000", "1920x1080"});
+
+    static boolean knownQuality(int q) {
+        return QUALITY.containsKey(q);
+    }
+
+    // masterPlaylist(): each voice is an audio rendition of the same file, each quality a video variant.
+    static String masterPlaylist(String base, List<Track> tracks, int def, int[] qualities, int audioQ) {
+        StringBuilder b = new StringBuilder("#EXTM3U\n");
+        for (Track t : tracks) {
+            String name = Web.jsTrim(t.name().replaceAll("[\"\\r\\n,]", " "));
+            if (name.length() > 80) name = name.substring(0, 80);
+            b.append("#EXT-X-MEDIA:TYPE=AUDIO,GROUP-ID=\"aud\",NAME=\"").append(name).append("\",DEFAULT=")
+                .append(t.n() == def ? "YES" : "NO").append(",AUTOSELECT=YES,URI=\"").append(base).append(audioQ)
+                .append(".mp4:hls:manifest-v1-a").append(t.n()).append(".m3u8\"\n");
+        }
+        int[] sorted = qualities.clone();
+        java.util.Arrays.sort(sorted);
+        for (int q : sorted) {
+            String[] known = QUALITY.get(q);
+            if (known == null) continue;
+            b.append("#EXT-X-STREAM-INF:BANDWIDTH=").append(known[0]).append(",RESOLUTION=").append(known[1])
+                .append(",AUDIO=\"aud\"\n").append(base).append(q).append(".mp4:hls:manifest-v1.m3u8\n");
+        }
+        return b.toString();
+    }
+
+    // cdnProxyUrl(): a CDN url as this server's own, so the page's player never asks the CDN itself.
+    static String cdnProxyUrl(String cdnUrl, String base) {
+        Web.Url u = Web.parse(cdnUrl);
+        return u == null ? cdnUrl : base + "/turbo/cdn/" + u.host() + u.path() + u.search();
+    }
+
+    private static String proxied(String resolved, String base) {
+        Web.Url u = Web.parse(resolved);
+        return u != null && cdn(u.host()) ? cdnProxyUrl(resolved, base) : resolved;
+    }
+
+    // proxyPlaylist(): each URI resolved against the playlist's address, the CDN's ones through cdnProxyUrl.
+    static String proxyPlaylist(String text, String playlistUrl, String base) {
+        String[] lines = text.split("\n", -1);
+        for (int i = 0; i < lines.length; i++) {
+            String line = lines[i];
+            if (line.startsWith("#")) {
+                Matcher m = Pattern.compile("URI=\"([^\"]*)\"").matcher(line);
+                StringBuffer b = new StringBuffer();
+                while (m.find()) {
+                    String r = Web.resolve(m.group(1), playlistUrl);
+                    m.appendReplacement(b, Matcher.quoteReplacement(r == null ? m.group() : "URI=\"" + proxied(r, base) + "\""));
+                }
+                m.appendTail(b);
+                lines[i] = b.toString();
+            } else {
+                String t = Web.jsTrim(line);
+                String r = t.isEmpty() ? null : Web.resolve(t, playlistUrl);
+                if (r != null) lines[i] = proxied(r, base);
+            }
+        }
+        return String.join("\n", lines);
+    }
 }

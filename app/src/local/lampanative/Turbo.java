@@ -312,6 +312,53 @@ final class Turbo implements Online.Provider {
         return new Voices(200, TurboRows.voiceovers(rows, u == null ? "" : u, link -> PlayProxy.turbo(link, e, s, ep)));
     }
 
+    // ---- the plugin's own-server routes (turbo.mjs), for Lampa in LampaX Mobile (TurboRoute asks them) --------------------
+
+    // LampaX Mobile: opens the app's own check screen (TurboCheck) on the embed. turbo.mjs proxies obrut's checkbox page
+    // into the browser instead; here the check runs in the app, which keeps the approval the same way (the owner's call).
+    static volatile java.util.function.Consumer<Online.Check> checker;
+    private static volatile String lastEmbed; // state.host of turbo.mjs: the site the stream links take as their referrer
+
+    // /search: the user's own obrut link by the title's ids (Settings → Turbo domain and id, as search() opens it), "" without one.
+    static String ownEmbed(int kp, String imdb) {
+        SharedPreferences p = prefs;
+        String own = p == null ? "" : TurboRows.ownEmbed(p.getString(DOMAIN_KEY, ""), p.getString(ID_KEY, ""), kp, imdb);
+        return TurboRows.trusted(own) ? own : "";
+    }
+
+    // playlist() of turbo.mjs: the embed's playlist, null when obrut asks for its check (or names none).
+    static JSONArray webPlaylist(String embed) throws IOException {
+        lastEmbed = embed;
+        Turbo t = instance;
+        return t == null ? null : t.playlist(embed);
+    }
+
+    // /turbo/verify: asked for a check, so the approval held is dead; /turbo/status waits for a new one.
+    static void verify(String embed) {
+        forget();
+        LISTS.forget(embed);
+        java.util.function.Consumer<Online.Check> c = checker;
+        if (c != null) c.accept(new Online.Check(embed, PARENT));
+    }
+
+    static boolean approved() {
+        return approval != null;
+    }
+
+    // resolveCdn() of turbo.mjs: obrut's stream link to the CDN link, null when it gives none.
+    static String cdn(String u) {
+        Turbo t = instance;
+        return t == null ? null : t.edge(new Online.Row("Turbo", "", "", "", "", u, lastEmbed, Map.of()));
+    }
+
+    // /turbo/cdn/: the CDN asked as the passing browser, the page's Range passed on.
+    static HttpURLConnection cdnOpen(String url, String range) throws IOException {
+        HttpURLConnection c = Net.open(url, 20000);
+        c.setRequestProperty("User-Agent", ua());
+        if (range != null && !range.isEmpty()) c.setRequestProperty("Range", range);
+        return c;
+    }
+
     // /turbo/stream.m3u8 of turbo.mjs: obrut's stream link to the CDN link, its playlist with absolute URIs; null when it fails.
     static String stream(String u, String embed) throws IOException {
         Turbo t = instance;

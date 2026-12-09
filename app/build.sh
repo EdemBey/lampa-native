@@ -10,6 +10,7 @@
 #           build/lampa-native-cronet.apk. Android 14 has Cronet in the platform and takes the plain APK.
 # LEGACY=1: the cronet APK for Android 6 to 8 (minSdk 23): d8 rewrites the Java library calls those lack onto
 #           desugar_jdk_libs (tools/desugar.sh), added as classes2.dex; written to build/lampa-native-legacy.apk.
+# MOBILE=1: LampaX Mobile, the phone app (../mobile): build/lampax-mobile*.apk; goes with CRONET=1 and LEGACY=1.
 # DEBUGGABLE=1: for the emulator (tools/emulator.sh), whose user build has no root: run-as copies the sign-in in.
 set -euo pipefail
 cd "$(dirname "$0")"
@@ -44,6 +45,12 @@ if [ "${CRONET:-}" = 1 ]; then
     OUT=lampa-native-cronet
 fi
 if [ "${LEGACY:-}" = 1 ]; then OUT=lampa-native-legacy; fi
+MANIFEST=AndroidManifest.xml
+if [ "${MOBILE:-}" = 1 ]; then # LampaX Mobile (../mobile): Lampa in a WebView, with this app's classes as its helper
+    MANIFEST=../mobile/AndroidManifest.xml
+    SRC+=(../mobile/src/local/lampanative/*.java)
+    OUT=${OUT/lampa-native/lampax-mobile}
+fi
 UPDATE_REPO=${UPDATE_REPO:-}
 if [ -n "$UPDATE_REPO" ] && [[ ! $UPDATE_REPO =~ ^[A-Za-z0-9._-]+/[A-Za-z0-9._-]+$ ]]; then
     echo "UPDATE_REPO must be owner/name" >&2
@@ -53,7 +60,7 @@ fi
 rm -rf build && mkdir -p build/classes build/gen
 cp -R res build/gen/res
 sed -e "s|android:name=\"update_repo\" android:value=\"\"|android:name=\"update_repo\" android:value=\"$UPDATE_REPO\"|" \
-    -e "s|android:minSdkVersion=\"28\"|android:minSdkVersion=\"$MIN\"|" AndroidManifest.xml > build/gen/AndroidManifest.xml
+    -e "s|android:minSdkVersion=\"28\"|android:minSdkVersion=\"$MIN\"|" "$MANIFEST" > build/gen/AndroidManifest.xml
 # Version: minutes since 2020 at the commit (its committer time: a commit dated before the last release's would
 # not update it), and its tag or hash.
 DEBUG=()

@@ -829,6 +829,31 @@ final class Alloha implements Online.Provider {
         Log.i(Main.TAG, "alloha: episode resolved again");
     }
 
+    // ---- what the plugin's own-server routes ask (AllohaRoute, for Lampa in LampaX Mobile) -------------------------------
+
+    // /search of alloha.mjs: Alloha's own API by the token kinobox's answers carried (the server's ALLOHA_TOKEN there);
+    // null without one.
+    static String ownSearch(String query) throws IOException {
+        SharedPreferences p = settings;
+        String token = p == null ? "" : p.getString(TOKEN_KEY, "");
+        if (token.isEmpty()) return null;
+        Map<String, String> h = browser("cross-site", "empty", "cors");
+        h.put("Accept", "application/json, text/plain, */*");
+        return get(AllohaApi.searchUrl(token, query), h).body(); // never logged: the url holds the token
+    }
+
+    record Page(int code, String fileList) {}
+
+    // playerPage() of alloha.mjs: the player page's fileList as the plugin reads it ({} when the page has none).
+    static Page playerPage(String src) throws IOException {
+        Map<String, String> h = browser("cross-site", "iframe", "navigate");
+        h.put("Accept", HTML);
+        h.put("Referer", PARENT + "/");
+        Answer page = get(src, h);
+        Matcher list = FILE_LIST.matcher(page.body().replace("\n", ""));
+        return new Page(page.code(), list.find() ? list.group(1).replace("\\'", "'") : "{}");
+    }
+
     // ---- what /sub.vtt (AllohaRoute) asks of the episode ---------------------------------------------------------------
 
     // The episode's key; its page is remembered, as the recovery needs it by key alone.
