@@ -9,24 +9,24 @@ import android.widget.TextView;
 import android.widget.Toast;
 import java.io.IOException;
 
-// Simkl's sign-in, online_mod.js trakt.login (23778-23835): the TV shows a code, the phone enters it at the site
-// shown, and the TV asks every few seconds until it is approved. Drawn as the CUB sign-in (SignIn); the plugin's QR
-// is left out as the plugin leaves it out where Lampa has no qrcode. Back stops it (each step checks its level).
-final class SimklSignIn extends Main.Part {
+// Google's sign-in for TVs (DriveRows): the TV shows a code, the phone enters it at the site shown, and the TV asks
+// every few seconds until it is approved. Drawn as Simkl's was, after online_mod.js trakt.login (23778-23835) and the
+// CUB sign-in (SignIn). Back stops it (each step checks its level).
+final class DriveSignIn extends Main.Part {
     final Runnable done;
     final TextView site = m.ux.text("", 30, Color.WHITE), code = m.ux.text("", 64, Color.WHITE);
     View level;
-    SimklRows.Code c;
+    DriveRows.Code c;
     long until;
     int every;
 
-    SimklSignIn(Main m, Runnable done) {
+    DriveSignIn(Main m, Runnable done) {
         super(m);
         this.done = done;
     }
 
     void show() {
-        LinearLayout list = m.pushList("Simkl");
+        LinearLayout list = m.pushList("Google Drive");
         level = m.pageTop;
         list.addView(m.ux.text("Open on your phone and enter the code:", 22, 0xffdddddd));
         list.addView(site);
@@ -37,10 +37,10 @@ final class SimklSignIn extends Main.Part {
         LinearLayout.LayoutParams lp = Ui.wrap();
         lp.setMargins(0, m.dp(16), 0, m.dp(16));
         list.addView(code, lp);
-        m.load(level, "Simkl code", () -> {
-            Answer a = Simkl.form(m, "/oauth2/device", SimklRows.deviceForm());
+        m.load(level, "Drive code", () -> {
+            Answer a = Drive.code(m);
             if (a.code() != 200) throw new IOException("HTTP " + a.code());
-            return SimklRows.code(a.body());
+            return DriveRows.code(a.body());
         }, got -> {
             c = got;
             until = System.currentTimeMillis() + got.expires() * 1000L;
@@ -48,7 +48,7 @@ final class SimklSignIn extends Main.Part {
             site.setText(got.site());
             code.setText(got.user());
             later();
-        }, () -> close("Simkl did not answer"));
+        }, () -> close("Google did not answer"));
     }
 
     void later() {
@@ -61,22 +61,22 @@ final class SimklSignIn extends Main.Part {
             close("The code expired, try again");
             return;
         }
-        m.load(level, "Simkl token", () -> Simkl.form(m, "/oauth2/token", SimklRows.tokenForm(c.device())), a -> {
-            SimklRows.Auth got = a.code() == 200 ? SimklRows.Auth.of(a.body()) : null;
+        m.load(level, "Drive token", () -> Drive.token(m, c.device()), a -> {
+            DriveRows.Auth got = a.code() == 200 ? DriveRows.Auth.of(a.body()) : null;
             if (got != null) {
-                Simkl.save(m, got);
-                close("Simkl connected");
+                Drive.save(m, got);
+                close("Google Drive connected");
                 done.run();
                 return;
             }
-            switch (a.code() == 200 ? SimklRows.Poll.WAIT : SimklRows.poll(a.code(), a.body())) {
+            switch (a.code() == 200 ? DriveRows.Poll.WAIT : DriveRows.poll(a.code(), a.body())) {
                 case WAIT -> later();
                 case SLOW -> {
-                    every += 5; // Simkl's rule: five seconds more, and wait them out
+                    every += 5; // slow_down: five seconds more, and wait them out
                     later();
                 }
                 case EXPIRED -> close("The code expired, try again");
-                case FAILED -> close("Simkl did not answer");
+                case FAILED -> close("Google did not answer");
             }
         }, this::later); // no answer at all: asked again, as the plugin's poll
     }

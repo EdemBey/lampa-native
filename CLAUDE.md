@@ -86,6 +86,10 @@ the services itself and draws one small JSON per screen:
 - `Workerless` builds `/home`, `/card` and `/search` on the device from TMDB, `LocalMine`/`LocalStore` keep your data
   in preferences, and `TorBoxDirect` answers the TorBox routes (`/streams`, `/play`, `/torbox`) with the user's own
   key. `Net` answers those relative paths itself, so screens don't know where an answer came from.
+- Your data on all your devices through your own Google Drive (`Drive`, `DriveRows`, `DriveSignIn`; the owner's call,
+  2026-12-09, in place of Simkl): a code on the TV, one `lampax.json` in the user's Drive (scope `drive.file`: TV sign-in refuses `drive.appdata`), merged
+  three ways with the last sync's copy. The app's Google client comes from the build (`GOOGLE_CLIENT_ID`,
+  `GOOGLE_CLIENT_SECRET` in `app/local.env` or the release's secrets), never from the repository.
 - CUB (Lampa's account: history, bookmarks, marks) through `Cub`, signed in the way Lampa signs in a device
   (`SignIn`). Resume points are keyed and counted as Lampa does (`Timeline`), so Lampa and the app share them.
 

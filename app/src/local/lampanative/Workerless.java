@@ -598,10 +598,14 @@ final class Workerless {
         return c == null ? List.of() : mine.view(c).series(SERIES_ASKED);
     }
 
-    // CUB's history and marks when signed in to CUB (Simkl.sync sends them up); null: not signed in, or no answer
-    static LocalMine.Cloud cloud() {
-        Cub.Account a = account.get();
-        return a == null ? null : LocalMine.cloud(dump(a));
+    // Drive's sync: the device's own data as kept, and the merge taken in
+    static String mineJson() {
+        return mine.json();
+    }
+
+    static void take(String merged) {
+        mine.take(merged);
+        if (mine.takeChanged()) save.run();
     }
 
     private static final int SERIES_ASKED = 30; // one TMDB request each, once a day

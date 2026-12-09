@@ -358,6 +358,21 @@ final class LocalMine {
 
     // POST /mine/<list>/<type>/<id> -> 204. history and book move the card to the front (once each); unhistory and
     // unbook take it out; viewed, scheduled and thrown mark it (one at a time), none clears the mark.
+    // Drive's merge (DriveRows.merge) in place of this device's points, history, My list and marks; the rest
+    // (season counts, air dates, voices found) is the device's own
+    synchronized void take(String json) {
+        LocalMine got = parse(json);
+        points.clear();
+        points.putAll(got.points);
+        history.clear();
+        history.addAll(got.history);
+        book.clear();
+        book.addAll(got.book);
+        marks.clear();
+        marks.putAll(got.marks);
+        changed = true;
+    }
+
     private Result list(String list, String type, int id, Home.Card card, long now) {
         String key = type + "_" + id;
         if (card == null && (list.equals("history") || list.equals("book"))) return new Result(502, "{}"); // no TMDB card

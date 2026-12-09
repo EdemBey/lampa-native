@@ -487,17 +487,24 @@ public class Main extends Activity {
             }
         });
         loadMine();
-        Simkl.home(this);
+        Drive.sync(this, null); // what the other devices played meanwhile
         airDates();
     }
 
     // Coming up and What's new (the owner's ask, 2026-12-09): the watched series' air dates, asked of TMDB once a
     // day at a start (their cards, which note them: Workerless.card); the app has no timers.
     private void airDates() {
+        airDates(false);
+    }
+
+    // fresh: only the series this device knows nothing of yet (Drive's sync brought them: Continue's "up next" needs
+    // their seasons), whatever the day
+    void airDates(boolean fresh) {
         String today = LocalDate.now().toString();
-        if (today.equals(settings().getString("air_day", ""))) return;
+        if (!fresh && today.equals(settings().getString("air_day", ""))) return;
         load(null, "air dates", () -> {
             for (Home.Card c : Workerless.series()) {
+                if (fresh && Workerless.seasonsOf(c.id()) != null) continue;
                 try {
                     Film f = Film.parse(new String(read(Film.url(c)), StandardCharsets.UTF_8));
                     Workerless.airEpisodes(c);
@@ -506,9 +513,9 @@ public class Main extends Activity {
                     Log.w(TAG, "air dates of " + c.id(), e); // the dates it had stay
                 }
             }
-            return today;
+            return fresh ? "" : today;
         }, day -> {
-            settings().edit().putString("air_day", day).apply();
+            if (!day.isEmpty()) settings().edit().putString("air_day", day).apply();
             loadMine();
         }, () -> { });
     }
@@ -1033,7 +1040,6 @@ public class Main extends Activity {
                 closeOverlay();
                 openPage(card);
                 filmPage.loadMarks(film[0]);
-                Simkl.pull(this, film[0], c);
                 new Episodes(this, film[0], c, Cub.episode(next)).show();
             }));
         } else {

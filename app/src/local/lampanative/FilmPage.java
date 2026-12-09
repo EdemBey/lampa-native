@@ -131,7 +131,6 @@ final class FilmPage extends Main.Part {
             Kodik.order(Timeline.card(c), yo == null ? List.of() : yo.urls(), yo == null ? List.of() : yo.shikimori(), YaniScreen::read);
             fill(column, info, f, shown.x(), c, pics, true);
             loadMarks(f);
-            Simkl.pull(m, f, c);
             Log.i(Main.TAG, "film details " + (System.currentTimeMillis() - t) + " ms after OK");
             if (sources != null && m.pageTop == sv) reopen(f, c, sources[0], sources[1], null, false, sources.length > 2);
             else if (m.pageTop == sv) m.playback.nextAfterReopen(f, c); // restored behind DDD after Continue
@@ -753,7 +752,7 @@ final class FilmPage extends Main.Part {
             if (Timeline.replays(last, to) || online) {
                 m.playback.play(f, c, to[0], to[1], last.hash(), last.fileIdx(), last.name(), Ui.levelOf(column));
             } else if (last == null) {
-                // nothing was played on this device (the point came from Simkl, CUB or Lampa): the episode's «Где
+                // nothing was played on this device (the point came from another device, CUB or Lampa): the episode's «Где
                 // смотреть», as the plugin's «Продолжить» opens it with a pin (23453-23455), not TorBox's list
                 reopen(f, c, to[0], to[1], null, false, true);
             } else {

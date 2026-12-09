@@ -32,6 +32,8 @@ jobs:
           KS_PASS: ${{ secrets.KS_PASS }}
           KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
           UPDATE_REPO: ${{ github.repository }} # Settings → Update: these APKs update from here, a fork's from the fork
+          GOOGLE_CLIENT_ID: ${{ secrets.GOOGLE_CLIENT_ID }} # Drive's sync; none: no Drive row
+          GOOGLE_CLIENT_SECRET: ${{ secrets.GOOGLE_CLIENT_SECRET }}
         run: |
           if [ -z "$KEYSTORE_BASE64" ]; then echo "::error::No KEYSTORE_BASE64 secret"; exit 1; fi
           printf %s "$KEYSTORE_BASE64" | base64 -d > "$RUNNER_TEMP/release.jks"

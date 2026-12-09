@@ -5,6 +5,8 @@
 #                           key (release.yml sets it; a rebuild to compare with a release needs the same). Without it the
 #                           app never asks GitHub and has no Update row.
 #   KEYSTORE, KS_PASS, KEY_ALIAS   release signing; else the local debug key (made when missing).
+#   GOOGLE_CLIENT_ID, GOOGLE_CLIENT_SECRET   the app's Google client ("TVs and Limited Input devices") for the sync
+#                           through the user's Google Drive (Drive); without them the app has no Drive row.
 # CRONET=1: the APK for Android 9 to 13, with Cronet inside (tools/cronet.sh), since kinobox and Alloha's CDN cut off
 #           any handshake but Chromium's and those Androids have none of their own; written to
 #           build/lampa-native-cronet.apk. Android 14 has Cronet in the platform and takes the plain APK.
@@ -53,6 +55,8 @@ fi
 rm -rf build && mkdir -p build/classes build/gen
 cp -R res build/gen/res
 sed -e "s|android:name=\"update_repo\" android:value=\"\"|android:name=\"update_repo\" android:value=\"$UPDATE_REPO\"|" \
+    -e "s|android:name=\"google_client_id\" android:value=\"\"|android:name=\"google_client_id\" android:value=\"${GOOGLE_CLIENT_ID:-}\"|" \
+    -e "s|android:name=\"google_client_secret\" android:value=\"\"|android:name=\"google_client_secret\" android:value=\"${GOOGLE_CLIENT_SECRET:-}\"|" \
     -e "s|android:minSdkVersion=\"28\"|android:minSdkVersion=\"$MIN\"|" AndroidManifest.xml > build/gen/AndroidManifest.xml
 # Version: minutes since 2020 at the commit (its committer time: a commit dated before the last release's would
 # not update it), and its tag or hash.

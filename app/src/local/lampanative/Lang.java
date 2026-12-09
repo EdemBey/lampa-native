@@ -581,21 +581,22 @@ final class Lang {
         "DDD Player Plus is installed.", "DDD Player Plus установлен.", // app
         "LampaX is updated. Open it again.", "LampaX обновлён. Откройте его снова.", // app
         "Sign in to CUB", "Вход в CUB", // app
-        // online_mod.js online_mod_trakt_* (21235-21241), Simkl in Trakt's place
+        // online_mod.js online_mod_trakt_* (21235-21241), Google Drive in Trakt's place (the owner's call, 2026-12-09)
         "Sign in: a code on screen, entered on the phone", "Войти: код на экране, ввести на телефоне", // online_mod_trakt_in
         "Connected. Press to sign out", "Подключён. Нажмите, чтобы выйти", // online_mod_trakt_out
         "Open on your phone and enter the code:", "Откройте на телефоне и введите код:", // online_mod_trakt_open
-        "Simkl connected", "Simkl подключён", // online_mod_trakt_signed
-        "Simkl disconnected", "Simkl отключён", // online_mod_trakt_signed_out
+        "Google Drive connected", "Google Диск подключён", // online_mod_trakt_signed
+        "Google Drive disconnected", "Google Диск отключён", // online_mod_trakt_signed_out
         "The code expired, try again", "Код истёк, попробуйте ещё раз", // online_mod_trakt_expired
-        "Simkl did not answer", "Simkl не ответил", // online_mod_trakt_failed
-        "Synchronize Simkl", "Синхронизировать Simkl", // app
-        "Send this device's marks and take Simkl's", "Отправить отметки этого устройства и забрать из Simkl", // app
-        "What was watched on this device while Simkl was not connected or did not answer goes to Simkl, and what was begun on other devices comes to Continue browsing.",
-        "Просмотренное на этом устройстве, пока Simkl не был подключён или не отвечал, уходит в Simkl, а начатое на других устройствах появляется в «Продолжить просмотр».", // app
+        "Google did not answer", "Google не ответил", // online_mod_trakt_failed
+        "Google Drive", "Google Диск", // app
+        "Synchronize", "Синхронизировать", // app
+        "Send this device's marks and take the other devices'", "Отправить отметки этого устройства и забрать с других", // app
+        "Resume points, history, My list and marks go to the file lampax.json in your Google Drive and come from it to your other devices: at a start, when the player comes back, and by this row.",
+        "Точки продолжения, история, «Моё» и отметки уходят в файл lampax.json на вашем Google Диске и приходят из него на другие ваши устройства: при запуске, после плеера и по этой строке.", // app
         "Synchronizing…", "Синхронизация…", // app
-        "Simkl synchronized", "Simkl синхронизирован", // app
-        "Watched episodes and resume points of series through your Simkl account.", "Просмотренные серии и точки продолжения сериалов через ваш аккаунт Simkl.", // app
+        "Synchronized", "Синхронизировано", // app
+        "Resume points, history, My list and marks on all your devices, through your Google Drive.", "Точки продолжения, история, «Моё» и отметки на всех ваших устройствах через ваш Google Диск.", // app
         "On your phone, open", "На телефоне откройте", // app
         "Getting a code…", "Получаем код…", // app
         "and enter this code. Waiting for it…", "и введите этот код. Ждём подтверждения…", // app

@@ -1,0 +1,216 @@
+package local.lampanative;
+
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.HashSet;
+import java.util.Iterator;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import org.json.JSONArray;
+import org.json.JSONException;
+import org.json.JSONObject;
+
+/**
+ * Your data on all your devices through your own Google Drive (the owner's call, 2026-12-09, in place of Simkl,
+ * whose 500 calls a day ran out; no server of ours): one file, lampax.json, in your Drive. The scope is drive.file
+ * (LampaX opens only the files it made): Google's sign-in for TVs refuses drive.appdata, the hidden app folder. What goes in it is LocalMine's own: resume points, history, My list and marks. The pure half:
+ * Google's sign-in for TVs (developers.google.com/identity/protocols/oauth2/limited-input-device) and the merge.
+ */
+final class DriveRows {
+    private DriveRows() {}
+
+    static final String SCOPE = "https://www.googleapis.com/auth/drive.file";
+    static final String FILE = "lampax.json";
+    static final String CODE_URL = "https://oauth2.googleapis.com/device/code";
+    static final String TOKEN_URL = "https://oauth2.googleapis.com/token";
+    static final String REVOKE_URL = "https://oauth2.googleapis.com/revoke";
+    static final String FILES = "https://www.googleapis.com/drive/v3/files";
+    static final String UPLOAD = "https://www.googleapis.com/upload/drive/v3/files";
+
+    static String deviceForm(String client) {
+        return "client_id=" + Url.enc(client) + "&scope=" + Url.enc(SCOPE);
+    }
+
+    static String tokenForm(String client, String secret, String device) {
+        return "client_id=" + Url.enc(client) + "&client_secret=" + Url.enc(secret) + "&device_code=" + Url.enc(device)
+            + "&grant_type=" + Url.enc("urn:ietf:params:oauth:grant-type:device_code");
+    }
+
+    static String refreshForm(String client, String secret, String refresh) {
+        return "client_id=" + Url.enc(client) + "&client_secret=" + Url.enc(secret) + "&refresh_token=" + Url.enc(refresh)
+            + "&grant_type=refresh_token";
+    }
+
+    // The file, found by its name among the ones LampaX made (drive.file sees no other), the newest when there are two
+    static String listUrl() {
+        return FILES + "?orderBy=modifiedTime%20desc&fields=" + Url.enc("files(id)") + "&q=" + Url.enc("name='" + FILE + "' and trashed=false");
+    }
+
+    record Code(String user, String device, String site, int expires, int interval) {}
+
+    // The code to show, where to enter it (Google's verification_url), how long it lives and how often to ask
+    static Code code(String json) throws JSONException {
+        JSONObject o = new JSONObject(json);
+        return new Code(o.getString("user_code"), o.getString("device_code"),
+            o.optString("verification_url", "https://www.google.com/device").replaceFirst("^https?://", ""),
+            o.optInt("expires_in", 1800), Math.max(1, o.optInt("interval", 5)));
+    }
+
+    /** The sign-in as kept on the device: the access token (an hour) and the one that renews it. */
+    record Auth(String access, String refresh) {
+        static Auth of(String json) {
+            try {
+                JSONObject o = new JSONObject(json == null ? "" : json);
+                String a = o.optString("access_token");
+                return a.isEmpty() ? null : new Auth(a, o.optString("refresh_token"));
+            } catch (JSONException e) {
+                return null;
+            }
+        }
+
+        String save() {
+            try {
+                return new JSONObject().put("access_token", access).put("refresh_token", refresh).toString();
+            } catch (JSONException e) {
+                throw new AssertionError(e); // strings only
+            }
+        }
+    }
+
+    enum Poll { WAIT, SLOW, EXPIRED, FAILED }
+
+    // While the code waits: authorization_pending (428) asks again, slow_down (403) five seconds later, an expired
+    // code or a refusal (access_denied, 403) ends it. Anything that is not Google's own answer is asked again.
+    static Poll poll(int http, String body) {
+        String error;
+        try {
+            error = new JSONObject(body).optString("error");
+        } catch (JSONException e) {
+            return Poll.WAIT;
+        }
+        return switch (error) {
+            case "slow_down" -> Poll.SLOW;
+            case "expired_token" -> Poll.EXPIRED;
+            case "authorization_pending", "" -> Poll.WAIT;
+            default -> http == 400 || http == 401 || http == 403 ? Poll.FAILED : Poll.WAIT;
+        };
+    }
+
+    // files.list's answer: the file's id, "" when it is not there yet
+    static String fileId(String json) {
+        try {
+            JSONArray f = new JSONObject(json).optJSONArray("files");
+            JSONObject first = f == null ? null : f.optJSONObject(0);
+            return first == null ? "" : first.optString("id");
+        } catch (JSONException e) {
+            return "";
+        }
+    }
+
+    // ---- the merge ----
+
+    // base: this device's and the file's content at the last sync ("" never synced), local: LocalMine.json() now,
+    // remote: the file now ("" none). Each title, point and mark by itself: changed on one side since base, that
+    // side's (a removal too, so it does not come back); on both, the newer (a point's update, a title's day; a mark
+    // keeps no time: this device's). Drive has no lock on a file, so two devices writing at once can lose one's
+    // change: that device still has it and sends it with its next sync.
+    static String merge(String base, String local, String remote) throws JSONException {
+        JSONObject b = object(base), l = object(local), r = object(remote);
+        JSONObject out = new JSONObject();
+        out.put("points", map(three(points(b), points(l), points(r), 3), LocalMine.POINTS_MAX, 3));
+        out.put("history", list(three(entries(b, "history"), entries(l, "history"), entries(r, "history"), 0), LocalMine.HISTORY_MAX));
+        out.put("book", list(three(entries(b, "book"), entries(l, "book"), entries(r, "book"), 0), LocalMine.BOOK_MAX));
+        out.put("marks", marks(three(marks(b), marks(l), marks(r), -1)));
+        return out.toString();
+    }
+
+    private static JSONObject object(String json) {
+        try {
+            return json == null || !json.trim().startsWith("{") ? new JSONObject() : new JSONObject(json);
+        } catch (JSONException e) {
+            return new JSONObject();
+        }
+    }
+
+    // key -> its JSON (an array, or a mark's name); compared as text
+    private static Map<String, Object> points(JSONObject o) {
+        Map<String, Object> out = new HashMap<>();
+        JSONObject p = o.optJSONObject("points");
+        for (Iterator<String> i = p == null ? List.<String>of().iterator() : p.keys(); i.hasNext(); ) {
+            String k = i.next();
+            JSONArray a = p.optJSONArray(k);
+            if (a != null) out.put(k, a);
+        }
+        return out;
+    }
+
+    private static Map<String, Object> entries(JSONObject o, String name) {
+        Map<String, Object> out = new HashMap<>();
+        JSONArray a = o.optJSONArray(name);
+        for (int i = 0; a != null && i < a.length(); i++) {
+            JSONArray e = a.optJSONArray(i), card = e == null ? null : e.optJSONArray(1);
+            if (card != null) out.putIfAbsent(card.optString(1) + "_" + card.optInt(0), e);
+        }
+        return out;
+    }
+
+    private static Map<String, Object> marks(JSONObject o) {
+        Map<String, Object> out = new HashMap<>();
+        JSONObject m = o.optJSONObject("marks");
+        for (Iterator<String> i = m == null ? List.<String>of().iterator() : m.keys(); i.hasNext(); ) {
+            String k = i.next();
+            out.put(k, m.optString(k));
+        }
+        return out;
+    }
+
+    // time: the place of the time in an entry's array, -1 none (this device's wins)
+    private static Map<String, Object> three(Map<String, Object> base, Map<String, Object> local, Map<String, Object> remote, int time) {
+        Set<String> keys = new HashSet<>(local.keySet());
+        keys.addAll(remote.keySet());
+        keys.addAll(base.keySet());
+        Map<String, Object> out = new HashMap<>();
+        for (String k : keys) {
+            Object b = base.get(k), l = local.get(k), r = remote.get(k);
+            boolean localChanged = !same(l, b), remoteChanged = !same(r, b);
+            Object got;
+            if (!localChanged) got = r;
+            else if (!remoteChanged) got = l;
+            else if (l == null || r == null) got = l == null ? r : l; // removed on one side, changed on the other: kept
+            else got = time < 0 || at(l, time) >= at(r, time) ? l : r;
+            if (got != null) out.put(k, got);
+        }
+        return out;
+    }
+
+    private static boolean same(Object a, Object b) {
+        return a == null ? b == null : b != null && a.toString().equals(b.toString());
+    }
+
+    private static long at(Object entry, int time) {
+        return entry instanceof JSONArray a ? a.optLong(time) : 0;
+    }
+
+    private static JSONObject map(Map<String, Object> all, int max, int time) throws JSONException {
+        List<Map.Entry<String, Object>> list = new ArrayList<>(all.entrySet());
+        list.sort((x, y) -> Long.compare(at(y.getValue(), time), at(x.getValue(), time)));
+        JSONObject out = new JSONObject();
+        for (int i = 0; i < list.size() && i < max; i++) out.put(list.get(i).getKey(), list.get(i).getValue());
+        return out;
+    }
+
+    private static JSONArray list(Map<String, Object> all, int max) {
+        List<Object> list = new ArrayList<>(all.values());
+        list.sort((x, y) -> Long.compare(at(y, 0), at(x, 0)));
+        JSONArray out = new JSONArray();
+        for (int i = 0; i < list.size() && i < max; i++) out.put(list.get(i));
+        return out;
+    }
+
+    private static JSONObject marks(Map<String, Object> all) throws JSONException {
+        JSONObject out = new JSONObject();
+        for (Map.Entry<String, Object> e : all.entrySet()) out.put(e.getKey(), e.getValue());
+        return out;
+    }
+}

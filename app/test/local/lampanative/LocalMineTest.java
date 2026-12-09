@@ -398,6 +398,18 @@ class LocalMineTest {
         assert !LocalMine.inVoice(java.util.List.of("HDrezka Studio"), "LostFilm") && !LocalMine.inVoice(java.util.List.of(), "");
         assert LocalMine.inVoice(java.util.List.of("One", "One"), "") && !LocalMine.inVoice(java.util.List.of("One", "Two"), "");
 
+        // Drive's merge taken in: points, history, My list and marks are the merge's, the rest stays the device's
+        LocalMine d = new LocalMine();
+        d.air(5, new LocalMine.Air("2026-12-10", 1, 2, "", 0, 0));
+        d.handle(true, "/mine/history/tv/9", "", new byte[0], new Home.Card(9, "tv", "Nine", "", "", 0, ""), now);
+        d.take("{\"points\":{\"h\":[60,600,10,5,\"tv_1\",1,1]},\"history\":[[7,[1,\"tv\",\"One\",\"\",\"\",0,\"\"]]],"
+            + "\"book\":[],\"marks\":{\"tv_1\":\"viewed\"}}");
+        JSONObject took = new JSONObject(d.json());
+        assert took.getJSONObject("points").has("h") && took.getJSONArray("history").length() == 1
+            && took.getJSONArray("history").getJSONArray(0).getJSONArray(1).getInt(0) == 1 : took;
+        assert took.getJSONObject("marks").getString("tv_1").equals("viewed") && took.getJSONObject("air").has("5") : took;
+        assert d.takeChanged();
+
         // The month's calendar: with the airing season's dates known, every episode from the month's first day to
         // four weeks ahead, the aired ones too
         m.air(1399, new LocalMine.Air("2024-10-10", 2, 2, "2024-10-03", 2, 1));

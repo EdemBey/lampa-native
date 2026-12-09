@@ -389,11 +389,11 @@ final class Playback extends Main.Part {
         m.marks.put(p.key(), new Timeline.Point((int) t[0], (int) t[1], (int) t[2]));
         m.played.add(p.key());
         m.filmPage.remark(); // the episode's row under the sources
-        Simkl.track(m, p, t[0] * 100.0 / t[1], started.before(at)); // the place itself: Simkl keeps no seconds
         String json = p.body(t, data.getStringExtra("end_by"));
         m.load(null, "timeline", () -> m.ask("/timeline", json.getBytes(StandardCharsets.UTF_8)).code(), code -> {
             if (code != 204) Log.w(Main.TAG, "timeline: HTTP " + code);
             m.loadMine(); // the film just played, in Continue browsing
+            Drive.sync(m, null); // and on your other devices
         }, () -> { }); // ponytail: lost; keep it on the stick and send it later if this shows up
         return ended;
     }
