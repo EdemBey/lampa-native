@@ -487,6 +487,7 @@ public class Main extends Activity {
             }
         });
         loadMine();
+        Simkl.home(this);
     }
 
     // A fresh /mine (CUB's, or the device's own rows when none is signed in), drawn when it differs and kept on the stick for the next start.
@@ -1063,6 +1064,7 @@ public class Main extends Activity {
                 closeOverlay();
                 openPage(card);
                 filmPage.loadMarks(film[0]);
+                Simkl.pull(this, film[0], c);
                 new Episodes(this, film[0], c, Cub.episode(next)).show();
             }));
         } else {

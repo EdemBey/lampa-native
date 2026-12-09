@@ -71,7 +71,7 @@ final class Settings extends Main.Part {
         {"Sources", "HDrezka", "Mirror for HDrezka", "Cookie for HDrezka", "Show Premium voices", "Fix video stream for HDrezka",
             "Proxy video stream (Ukr)", "Proxy server for HDrezka (Ukr)", "Prefer stream over HTTP", "Prefer MP4 stream",
             "Cookie for FanSerials", "Fill cookie for FanSerials", "Filmix", "Alloha token", "Turbo domain", "Turbo id", "TorBox", "TorBox key", "Torrent parsers"},
-        {"Account", "CUB account", "Profile"},
+        {"Account", "CUB account", "Profile", "Simkl", "Synchronize Simkl"},
         {"Other", "Speed test", "About", "Country", "Update"}}; // Update: the sheet shows only its folder's rows
     String sheetPage; // the folder the sheet shows, null: the tab's rows (all of them)
 
@@ -293,6 +293,27 @@ final class Settings extends Main.Part {
                     if (sheet) m.overlayBack = () -> showSettings("Profile");
                 });
         }
+        // online_mod.js initSettings' Trakt row (23662-23687) for Simkl: its line says the state, OK signs in or out
+        setting(list, help, "Simkl", Simkl.auth(m) == null ? "Sign in: a code on screen, entered on the phone"
+            : "Connected. Press to sign out", "Watched episodes and resume points of series through your Simkl account.", v -> {
+                if (Simkl.auth(m) != null) {
+                    Simkl.logout(m);
+                    Toast.makeText(m, Lang.t("Simkl disconnected"), Toast.LENGTH_LONG).show();
+                    if (sheet) showSettings("Simkl");
+                    else settingsAgain();
+                    return;
+                }
+                m.closeOverlay();
+                if (m.page == null) m.openPage(m.homeView().findFocus()); // the code needs the screen: a page over Home
+                new SimklSignIn(m, () -> Simkl.sync(m, ok -> { })).show(); // what was watched before it was connected
+            });
+        // The owner's ask (2026-12-09): marks made while Simkl was not connected or did not answer
+        if (Simkl.auth(m) != null) setting(list, help, "Synchronize Simkl", "Send this device's marks and take Simkl's",
+            "What was watched on this device while Simkl was not connected or did not answer goes to Simkl, and what was "
+            + "begun on other devices comes to Continue browsing.", v -> {
+                Toast.makeText(m, Lang.t("Synchronizing…"), Toast.LENGTH_SHORT).show();
+                Simkl.sync(m, ok -> Toast.makeText(m, Lang.t(ok ? "Simkl synchronized" : "Simkl did not answer"), Toast.LENGTH_LONG).show());
+            });
         LinearLayout torbox = setting(list, help, "TorBox", torboxLine, "The TorBox account: its plan "
             + "and the torrents in it.", v -> { });
         setting(list, help, "TorBox key", TorBoxDirect.hasKey() ? "Set" : "Not specified", "Your own TorBox API key: torrents "

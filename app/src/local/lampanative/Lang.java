@@ -451,7 +451,7 @@ final class Lang {
         "Post Production", "Скоро", // lampa tv_status_post_production
         "Home - TMDB", "Главная - TMDB", // lampa title_main + ' - ' + the source
         "S", "С", // online_mod online_mod_season_short
-        "E", "Е", // online_mod online_mod_episode_short
+        "E", "Э", // online_mod online_mod_episode_short has «Е»; the owner's call (2026-12-09): эпизод is «Э»
         "Interface language", "Язык интерфейса", // lampa settings_interface_lang
         "Interface size", "Размер интерфейса", // lampa settings_interface_size
         "Smaller", "Меньше", // lampa settings_param_interface_size_small
@@ -581,6 +581,21 @@ final class Lang {
         "DDD Player Plus is installed.", "DDD Player Plus установлен.", // app
         "LampaX is updated. Open it again.", "LampaX обновлён. Откройте его снова.", // app
         "Sign in to CUB", "Вход в CUB", // app
+        // online_mod.js online_mod_trakt_* (21235-21241), Simkl in Trakt's place
+        "Sign in: a code on screen, entered on the phone", "Войти: код на экране, ввести на телефоне", // online_mod_trakt_in
+        "Connected. Press to sign out", "Подключён. Нажмите, чтобы выйти", // online_mod_trakt_out
+        "Open on your phone and enter the code:", "Откройте на телефоне и введите код:", // online_mod_trakt_open
+        "Simkl connected", "Simkl подключён", // online_mod_trakt_signed
+        "Simkl disconnected", "Simkl отключён", // online_mod_trakt_signed_out
+        "The code expired, try again", "Код истёк, попробуйте ещё раз", // online_mod_trakt_expired
+        "Simkl did not answer", "Simkl не ответил", // online_mod_trakt_failed
+        "Synchronize Simkl", "Синхронизировать Simkl", // app
+        "Send this device's marks and take Simkl's", "Отправить отметки этого устройства и забрать из Simkl", // app
+        "What was watched on this device while Simkl was not connected or did not answer goes to Simkl, and what was begun on other devices comes to Continue browsing.",
+        "Просмотренное на этом устройстве, пока Simkl не был подключён или не отвечал, уходит в Simkl, а начатое на других устройствах появляется в «Продолжить просмотр».", // app
+        "Synchronizing…", "Синхронизация…", // app
+        "Simkl synchronized", "Simkl синхронизирован", // app
+        "Watched episodes and resume points of series through your Simkl account.", "Просмотренные серии и точки продолжения сериалов через ваш аккаунт Simkl.", // app
         "On your phone, open", "На телефоне откройте", // app
         "Getting a code…", "Получаем код…", // app
         "and enter this code. Waiting for it…", "и введите этот код. Ждём подтверждения…", // app
@@ -736,7 +751,7 @@ final class Lang {
         "Watching", "Смотрю", // lampa title_look
         "all watched", "все серии просмотрены", // lampa watch_history_finished
         "{n} watched", "просмотрено: {n}", // app
-        "watching E{n}", "смотрю Е{n}", // app
+        "watching E{n}", "смотрю Э{n}", // app
         "TorBox is downloading it: {n} %. Try again later.", "TorBox скачивает: {n} %. Попробуйте позже.", // app
         "Can't get the link: {why}", "Не удалось извлечь ссылку: {why}", // online_mod online_mod_nolink
         "Airs tomorrow", "Выходит завтра", // app
