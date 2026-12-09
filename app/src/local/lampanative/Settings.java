@@ -66,7 +66,7 @@ final class Settings extends Main.Part {
     // Reference's .settings: the sheet lists folders; OK opens one in the same sheet (rebuilt: it is built when opened),
     // Back goes up one level, then closes. at: a row (its folder opens, focused on it) or a folder (the list, on it).
     static final String[][] FOLDERS = {
-        {"Interface", "Interface language", "Drawing", "Appearance", "Snow", "Garland", "Stats overlay"},
+        {"Interface", "Interface language", "Interface size", "Drawing", "Appearance", "Snow", "Garland", "Stats overlay"},
         {"Player", "Default video quality", "Play picks", "Playlist size", "Reset default player", "Audio languages"},
         {"Sources", "HDrezka", "Mirror for HDrezka", "Cookie for HDrezka", "Show Premium voices", "Fix video stream for HDrezka",
             "Proxy video stream (Ukr)", "Proxy server for HDrezka (Ukr)", "Prefer stream over HTTP", "Prefer MP4 stream",
@@ -161,6 +161,7 @@ final class Settings extends Main.Part {
         }
         // Lampa's Settings → Interface first row: the language's name; OK opens the choice (services/settings.js init)
         setting(list, help, "Interface language", new SpannableString(Lang.CODES.get(Lang.code)), "", v -> showLanguages()); // its own name: not translated (Ui.text)
+        setting(list, help, "Interface size", SIZES.get(m.settings().getString("interface_size", "normal")), "", v -> showSizes());
         setting(list, help, "Drawing", drawing(), "GPU (default): smoothest scrolling, ~10% of a core on the UI thread. Software: about a third of the "
             + "memory, but ~90% of a core while scrolling. OK switches and restarts the app.", v -> {
                 //noinspection ApplySharedPref: on disk now, this process ends below
@@ -473,6 +474,33 @@ final class Settings extends Main.Part {
             list.addView(row);
             if (p.equals(Theme.preset)) row.requestFocus();
         }
+    }
+
+    // Lampa's Settings → Interface → Interface size (app.min.js select('interface_size'), size()); the app starts again
+    // with it, as Appearance does: every size is read once, when the screen is built (Main.attachBaseContext).
+    static final java.util.Map<String, String> SIZES = new java.util.LinkedHashMap<>();
+    static {
+        SIZES.put("small", "Smaller");
+        SIZES.put("normal", "Normal");
+        SIZES.put("bigger", "Bigger");
+    }
+
+    void showSizes() {
+        String now = m.settings().getString("interface_size", "normal");
+        LinearLayout list = m.ux.sheet("Interface size", null, null);
+        SIZES.forEach((k, label) -> {
+            LinearLayout row = m.ux.sheetRow(label, null, Ui.check(k.equals(now)), v -> {
+                if (k.equals(now)) {
+                    m.closeOverlay();
+                    return;
+                }
+                //noinspection ApplySharedPref: on disk now, this process ends below
+                m.settings().edit().putString("interface_size", k).commit();
+                restart();
+            });
+            list.addView(row);
+            if (k.equals(now)) row.requestFocus();
+        });
     }
 
     @SuppressLint("DiscouragedApi") // by name: build.sh makes no R class

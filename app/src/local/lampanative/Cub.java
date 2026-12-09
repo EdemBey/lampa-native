@@ -349,7 +349,7 @@ final class Cub {
         }
     }
 
-    private static String cap(String s) {
+    static String cap(String s) {
         return s.isEmpty() ? s : s.substring(0, 1).toUpperCase(Lang.locale()) + s.substring(1);
     }
 }

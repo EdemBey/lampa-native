@@ -453,6 +453,10 @@ final class Lang {
         "S", "С", // online_mod online_mod_season_short
         "E", "Е", // online_mod online_mod_episode_short
         "Interface language", "Язык интерфейса", // lampa settings_interface_lang
+        "Interface size", "Размер интерфейса", // lampa settings_interface_size
+        "Smaller", "Меньше", // lampa settings_param_interface_size_small
+        "Normal", "Нормальный", // lampa settings_param_interface_size_normal
+        "Bigger", "Больше", // lampa settings_param_interface_size_bigger (its English 'More' is lampa more: «Еще»)
         "Found in {x} of {n}", "Нашли в {x} из {n}", // online_mod online_mod_variants_found
         "{k} still searching", "ещё ищут {k}", // online_mod online_mod_variants_searching
         "Stopped at {t} of {d}", "Вы остановились на {t} из {d}", // online_mod online_mod_variants_stopped
@@ -695,7 +699,6 @@ final class Lang {
         "Watched it", "Уже смотрел", // app
         "Loved", "Супер", // lampa reactions_fire
         "Good", "Неплохо", // lampa reactions_nice
-        "OK", "Смотрибельно", // lampa reactions_think
         "Didn't watch / not mine", "Не смотрел / не моё", // app
         "Films like it first in For you", "Похожие фильмы первыми в «Для вас»", // app
         "Films like it in For you", "Похожие фильмы в «Для вас»", // app

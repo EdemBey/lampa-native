@@ -266,6 +266,17 @@ public class Main extends Activity {
         return (int) (v * dp);
     }
 
+    // Every dp and sp by the screen's width and Settings → Interface size, as Lampa sizes its page (Layout.density): a box
+    // at density 1.0 drew the stick's picture at half its size.
+    @Override
+    protected void attachBaseContext(Context base) {
+        var screen = base.getResources().getDisplayMetrics();
+        String size = base.getSharedPreferences("settings", MODE_PRIVATE).getString("interface_size", "normal");
+        android.content.res.Configuration c = new android.content.res.Configuration(base.getResources().getConfiguration());
+        c.densityDpi = Math.round(Layout.density(screen.widthPixels, screen.heightPixels, size) * 160);
+        super.attachBaseContext(base.createConfigurationContext(c));
+    }
+
     @Override
     protected void onCreate(Bundle saved) {
         LegacyTls.install(); // before any request: Android 6 needs Let's Encrypt's root

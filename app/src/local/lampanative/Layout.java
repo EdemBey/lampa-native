@@ -4,6 +4,18 @@ package local.lampanative;
 final class Layout {
     private Layout() {}
 
+    // Lampa sizes its page by the screen's width, whatever the box's density (app.min.js size(): body font-size =
+    // innerWidth / 84.17 × interface_size: small 0.9, normal 1, bigger 1.05). Here: the stick's 2.0 at 1920 px, scaled
+    // by the long side, so a box that calls itself 1.0 or 1.5 at 1080p draws what the stick draws.
+    static float density(int w, int h, String size) {
+        float fs = switch (size) {
+            case "small" -> 0.9f;
+            case "bigger" -> 1.05f;
+            default -> 1f;
+        };
+        return Math.max(w, h) / 960f * fs;
+    }
+
     // Pictures dropped without a recycle wait for a GC: how long from now (ms), the last one `since` ms ago. Always 1.5 s
     // after the last drop (never during a scroll: each drop moves it), and 5 s after the previous collect (GPU drawing).
     static long collectDelay(boolean soft, long now, long collectedAt) {

@@ -683,6 +683,13 @@ final class WhereScreen extends Main.Part {
             return true;
         });
         h.setOnFocusChangeListener((v, on) -> dim(s));
+        // Down from an open source: its first voice. Android's nearest-by-geometry pick under a row this wide was the
+        // middle tile, and the remote had to go back left to the first (a user's report, Android 7).
+        h.setOnKeyListener((v, code, e) -> {
+            if (code != android.view.KeyEvent.KEYCODE_DPAD_DOWN || e.getAction() != android.view.KeyEvent.ACTION_DOWN
+                || s.box.getVisibility() != View.VISIBLE || s.box.getChildCount() == 0) return false;
+            return ((android.view.ViewGroup) s.box.getChildAt(0)).getChildAt(0).requestFocus();
+        });
         return h;
     }
 

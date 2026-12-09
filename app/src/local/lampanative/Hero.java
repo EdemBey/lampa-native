@@ -427,7 +427,21 @@ final class Hero extends Main.Part {
 
     // Platform TextClock: updates only on system minute broadcasts (0% idle CPU, no timers).
     private View clockPill() {
-        TextClock clock = new TextClock(m);
+        TextClock clock = new TextClock(m) {
+            // EEEE is named in the system's language: the day as the interface names it (Cub's days, lampa week_*)
+            @Override
+            public void setText(CharSequence text, BufferType type) {
+                java.time.DayOfWeek d = java.time.LocalDate.now().getDayOfWeek();
+                String sys = d.getDisplayName(java.time.format.TextStyle.FULL, java.util.Locale.getDefault());
+                int at = text.toString().indexOf(sys);
+                if (at >= 0) {
+                    SpannableStringBuilder b = new SpannableStringBuilder(text);
+                    b.replace(at, at + sys.length(), Cub.cap(d.getDisplayName(java.time.format.TextStyle.FULL, Lang.locale())));
+                    text = b;
+                }
+                super.setText(text, type);
+            }
+        };
         SpannableStringBuilder fmt = new SpannableStringBuilder("HH:mm  EEEE");
         fmt.setSpan(new StyleSpan(Typeface.BOLD), 0, 5, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
         fmt.setSpan(new RelativeSizeSpan(0.86f), 5, fmt.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);

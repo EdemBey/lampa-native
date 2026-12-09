@@ -100,4 +100,14 @@ class LayoutTest {
         assert Layout.alignedScroll(0, rowW, 8 * stride, 8 * stride + card, stride) == stride : "9th peeks at the edge";
         assert Layout.near(48, top + 490 + 68, card, 300, SW, SH) : "next row below billboard is preloaded";
     }
+
+    // Lampa sizes its page by the screen's width (app.min.js size(): innerWidth / 84.17 × interface_size), not by Android's density
+    void testDensityFollowsTheScreensWidth() {
+        assert Layout.density(1920, 1080, "normal") == 2f; // the stick: as Android's own 2.0
+        assert Layout.density(1280, 720, "normal") == 1920f / 1440; // a 720p box: the same picture, smaller
+        assert Layout.density(1080, 1920, "normal") == 2f; // portrait: the long side
+        assert Layout.density(1920, 1080, "small") == 2f * 0.9f;
+        assert Layout.density(1920, 1080, "bigger") == 2f * 1.05f;
+        assert Layout.density(1920, 1080, "junk") == 2f;
+    }
 }
