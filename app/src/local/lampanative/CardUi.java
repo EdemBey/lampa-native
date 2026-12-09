@@ -381,14 +381,14 @@ final class CardUi {
             LinearLayout one = new LinearLayout(m);
             one.setGravity(Gravity.CENTER_VERTICAL);
             if (row.getChildCount() == 0) {
-                TextView star = m.ux.text("★", 15, Theme.accent());
+                TextView star = Ui.shade(m.ux.text("★", 15, Theme.accent()));
                 star.setPadding(0, 0, m.dp(5), 0);
                 one.addView(star);
             }
-            TextView v = m.ux.text(s.text(), 17, Home.scoreColor(s.score()));
+            TextView v = Ui.shade(m.ux.text(s.text(), 17, Home.scoreColor(s.score())));
             v.setTypeface(Typeface.DEFAULT_BOLD);
             one.addView(v);
-            TextView l = m.ux.text(s.label(), 11, labelColor(s.label()));
+            TextView l = Ui.shade(m.ux.text(s.label(), 11, labelColor(s.label())));
             l.setPadding(m.dp(5), m.dp(2), 0, 0);
             one.addView(l);
             LinearLayout.LayoutParams lp = Ui.wrap();

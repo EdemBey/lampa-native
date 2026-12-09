@@ -66,7 +66,7 @@ final class Settings extends Main.Part {
     // Reference's .settings: the sheet lists folders; OK opens one in the same sheet (rebuilt: it is built when opened),
     // Back goes up one level, then closes. at: a row (its folder opens, focused on it) or a folder (the list, on it).
     static final String[][] FOLDERS = {
-        {"Interface", "Interface language", "Interface size", "Where to watch", "Collections", "Drawing", "Appearance", "Snow", "Garland", "Stats overlay"},
+        {"Interface", "Interface language", "Interface size", "Where to watch", "Collections", "Drawing", "Appearance", "Background", "Cards in a row", "Snow", "Garland", "Stats overlay"},
         {"Player", "Default video quality", "Play picks", "Playlist size", "Reset default player", "Audio languages"},
         {"Sources", "HDrezka", "Mirror for HDrezka", "Cookie for HDrezka", "Show Premium voices", "Fix video stream for HDrezka",
             "Proxy video stream (Ukr)", "Proxy server for HDrezka (Ukr)", "Prefer stream over HTTP", "Prefer MP4 stream",
@@ -188,6 +188,16 @@ final class Settings extends Main.Part {
             + "billboard over Home's rows. Medium: the same without the billboard and its backdrop: the rows start under "
             + "the head bar. Light: flat cards, no edges, no gradients or shadows: the lighter one to scroll. OK picks, "
             + "and the app starts again with it (as Drawing does).", v -> showAppearance());
+        // Lampa's Settings → Interface → Background (settings_interface_background): the film's backdrop behind Home's
+        // billboard and the film page; off, the plain ground. OK switches.
+        setting(list, help, "Background", m.backdrops() ? "On" : "Off", "The film's picture behind Home's billboard and the film page. OK switches.", v -> {
+            m.settings().edit().putBoolean("background", !m.backdrops()).apply();
+            again();
+        });
+        int perRow = m.settings().getInt("cards_per_row", 0);
+        setting(list, help, "Cards in a row", perRow == 0 ? "Auto" : String.valueOf(perRow),
+            "How many posters fit across the screen. Auto: as the appearance sizes them. OK picks, and the app starts again with it.",
+            v -> showPerRow());
         for (Decor d : DECOR) {
             setting(list, help, d.title, d.state(m.settings()), d.about, v -> decorSheet(d, sheet ? () -> showSettings(d.title) : null));
         }
@@ -542,6 +552,25 @@ final class Settings extends Main.Part {
             });
             list.addView(row);
             if (k.equals(now)) row.requestFocus();
+        }
+    }
+
+    // Settings → Cards in a row (the owner's ask, 2026-12-09; not Lampa's): the posters' width is read once, in Main.onCreate.
+    void showPerRow() {
+        int now = m.settings().getInt("cards_per_row", 0);
+        LinearLayout list = m.ux.sheet("Cards in a row", null, null);
+        for (int n : new int[] {0, 5, 6, 7, 8, 9, 10}) {
+            LinearLayout row = m.ux.sheetRow(n == 0 ? "Auto" : String.valueOf(n), null, Ui.check(n == now), v -> {
+                if (n == now) {
+                    m.closeOverlay();
+                    return;
+                }
+                //noinspection ApplySharedPref: on disk now, this process ends below
+                m.settings().edit().putInt("cards_per_row", n).commit();
+                restart();
+            });
+            list.addView(row);
+            if (n == now) row.requestFocus();
         }
     }
 

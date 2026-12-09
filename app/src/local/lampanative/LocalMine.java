@@ -436,6 +436,20 @@ final class LocalMine {
         return c.type() + "_" + c.id();
     }
 
+    // A card kept before TMDB had its backdrop (a new title: score 0, none) takes the one learnt since, in each list,
+    // at its own time; one that has a backdrop keeps it. Drive's merge sees the entry changed and takes it over.
+    synchronized void backdrop(Home.Card c, String path) {
+        if (path.isEmpty()) return;
+        for (List<Entry> l : List.of(history, book, like, wath)) {
+            for (int i = 0; i < l.size(); i++) {
+                Home.Card k = l.get(i).card;
+                if (!key(k).equals(key(c)) || !k.backdrop().isEmpty()) continue;
+                l.set(i, new Entry(l.get(i).t, new Home.Card(k.id(), k.type(), k.name(), k.year(), k.poster(), k.score(), path, k.anime())));
+                changed = true;
+            }
+        }
+    }
+
     private boolean away(String key) {
         String m = marks.get(key);
         return "viewed".equals(m) || "thrown".equals(m) || "scheduled".equals(m);

@@ -30,6 +30,27 @@ class LocalMineTest {
         return new JSONObject(r.body());
     }
 
+    // A card kept before TMDB had its backdrop (a new title: score 0, no backdrop) takes the one learnt since, in every
+    // list, at its own time (Drive's merge sees the entry changed); one that has a backdrop keeps it.
+    void testLearntBackdrop() throws Exception {
+        LocalMine m = new LocalMine();
+        Home.Card bare = new Home.Card(344176, "tv", "Одесса", "2026", "/p.jpg", 0, "");
+        Home.Card full = new Home.Card(603, "movie", "The Matrix", "1999", "/m.jpg", 82, "/old.jpg");
+        post(m, "/mine/history/tv/344176", "", bare, 10);
+        post(m, "/mine/book/tv/344176", "", bare, 11);
+        post(m, "/mine/book/movie/603", "", full, 12);
+        m.takeChanged();
+        m.backdrop(bare, "/b.jpg");
+        assert m.takeChanged();
+        JSONObject o = new JSONObject(m.json());
+        assert o.getJSONArray("history").getJSONArray(0).getJSONArray(1).getString(6).equals("/b.jpg") : o;
+        assert o.getJSONArray("history").getJSONArray(0).getLong(0) == 10 : o;
+        assert o.getJSONArray("book").toString().contains("/b.jpg") && o.getJSONArray("book").toString().contains("/old.jpg") : o;
+        m.backdrop(full, "/new.jpg");
+        m.backdrop(bare, "/b.jpg");
+        assert !m.takeChanged() && !m.json().contains("/new.jpg") : "a kept backdrop stays, the same one changes nothing";
+    }
+
     // The worker's timeline: a bad point refuses the lot, the newer one wins, card and episode stay once sent.
     void testTimeline() throws Exception {
         LocalMine m = new LocalMine();

@@ -108,6 +108,7 @@ final class FilmPage extends Main.Part {
             } catch (IOException | org.json.JSONException e) {
                 Log.w(Main.TAG, "card extra", e);
             }
+            if (c.backdrop().isEmpty()) Workerless.backdrop(c, x.backdrop()); // your lists keep TMDB's from now on
             // plugin wrapFull (l.404): an anime waits for YummyAnime's rows and order, 3 s at most
             return new Shown(f, x, yani.load(c, f, x));
         }, shown -> {
@@ -130,6 +131,11 @@ final class FilmPage extends Main.Part {
             YaniOrder.Data yo = shown.yani(); // Kodik opens the franchise by its order and places it by YummyAnime's parts
             Kodik.order(Timeline.card(c), yo == null ? List.of() : yo.urls(), yo == null ? List.of() : yo.shikimori(), YaniScreen::read);
             fill(column, info, f, shown.x(), c, pics, true);
+            // A card with no backdrop (CUB's rows, an anime's, a bookmark's): TMDB's own, once its details are in
+            if (m.pageTop == sv && m.pageBackdropPath.isEmpty() && !shown.x().backdrop().isEmpty()) {
+                m.pageBackdropPath = shown.x().backdrop();
+                showBackdrop(t);
+            }
             loadMarks(f);
             Log.i(Main.TAG, "film details " + (System.currentTimeMillis() - t) + " ms after OK");
             if (sources != null && m.pageTop == sv) reopen(f, c, sources[0], sources[1], null, false, sources.length > 2);
@@ -144,7 +150,7 @@ final class FilmPage extends Main.Part {
     void showBackdrop(long t) {
         View top = m.pageTop;
         String path = m.pageBackdropPath;
-        if (path.isEmpty()) return;
+        if (path.isEmpty() || !m.backdrops()) return;
         int sw = m.getResources().getDisplayMetrics().widthPixels, sh = m.getResources().getDisplayMetrics().heightPixels;
         m.load(null, "backdrop " + path, () -> {
             // Dimmed, and faded to the ground on the left and at the bottom, in one pass when it loads (a few
@@ -180,7 +186,7 @@ final class FilmPage extends Main.Part {
         info.removeAllViews();
         int textW = m.dp(560);
         // "2008, USA", the title (the year alone before /card), the tagline
-        TextView head = m.ux.text(x.head().isEmpty() ? c.year() : x.head(), 13, 0x8cffffff);
+        TextView head = Ui.shade(m.ux.text(x.head().isEmpty() ? c.year() : x.head(), 13, 0x8cffffff));
         info.addView(head, Ui.wrap());
         TextView name = m.ux.text(f.name(), 48, Color.WHITE);
         name.setTypeface(Typeface.DEFAULT_BOLD);
@@ -193,7 +199,7 @@ final class FilmPage extends Main.Part {
         info.addView(name, nlp); // a max width holds only for a wrapped one
         String tagline = !x.tagline().isEmpty() ? x.tagline() : f.original();
         if (!tagline.isEmpty()) {
-            TextView t = m.ux.text(tagline, 20, 0xa6ffffff);
+            TextView t = Ui.shade(m.ux.text(tagline, 20, 0xa6ffffff));
             if (!x.tagline().isEmpty()) t.setTypeface(Typeface.defaultFromStyle(Typeface.ITALIC));
             t.setMaxWidth(textW);
             t.setMaxLines(2);
@@ -219,13 +225,13 @@ final class FilmPage extends Main.Part {
         }
         String details = Film.heroDetails(f, series);
         if (!details.isEmpty()) {
-            TextView line = m.ux.text(details, 15, 0xc7ffffff);
+            TextView line = Ui.shade(m.ux.text(details, 15, 0xc7ffffff));
             line.setPadding(0, m.dp(5), 0, 0); // theme.js .rate-line margin-bottom .9 em
             line.setMaxWidth(m.dp(640));
             info.addView(line, Ui.wrap());
         }
         if (!f.where().isEmpty()) {
-            TextView where = m.ux.text(f.where(), 15, 0xc7ffffff);
+            TextView where = Ui.shade(m.ux.text(f.where(), 15, 0xc7ffffff));
             where.setPadding(0, m.dp(4), 0, 0);
             where.setMaxWidth(textW);
             where.setMaxLines(1);
@@ -238,7 +244,7 @@ final class FilmPage extends Main.Part {
         // Settings → Play picks: Best cached: a film's ▶ Play starts the release picked
         // for it (pickSource, under the buttons), Sources lists them all
         boolean picks = !series && m.picks();
-        TextView plays = m.ux.text("", 15, 0xffdddddd);
+        TextView plays = Ui.shade(m.ux.text("", 15, 0xffdddddd));
         Runnable sources = () -> { // the film's chooser, as an episode's (Episodes.episodeRow)
             Kodik.openOn(null);
             Alloha.openOn(null);
@@ -463,8 +469,8 @@ final class FilmPage extends Main.Part {
             if (fact[1].isEmpty()) continue;
             LinearLayout one = new LinearLayout(m);
             one.setOrientation(LinearLayout.VERTICAL);
-            one.addView(m.ux.text(fact[0], 13, 0x8cffffff));
-            TextView v = m.ux.text(fact[1], 17, 0xd9ffffff);
+            one.addView(Ui.shade(m.ux.text(fact[0], 13, 0x8cffffff)));
+            TextView v = Ui.shade(m.ux.text(fact[1], 17, 0xd9ffffff));
             v.setPadding(0, m.dp(6), 0, 0);
             one.addView(v);
             LinearLayout.LayoutParams lp = Ui.wrap();

@@ -51,7 +51,7 @@ final class Section extends Main.Part {
 
     static Frame frame(Main m, String tag, String title, List<ImageView> pics) {
         var screen = m.getResources().getDisplayMetrics();
-        int w = screen.widthPixels, h = screen.heightPixels, rowsTop = Layout.rowsTop(h);
+        int w = screen.widthPixels, h = screen.heightPixels, rowsTop = Layout.rowsTop(h, m.rowH());
         Root root = new Root(m);
         root.setTag(tag); // backTo
         root.setBackground(m.hero.ground());

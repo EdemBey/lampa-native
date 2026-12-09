@@ -65,7 +65,7 @@ final class Hero extends Main.Part {
     void add() {
         if (home != null || !Theme.hero()) return;
         var screen = m.getResources().getDisplayMetrics();
-        int w = screen.widthPixels, h = screen.heightPixels, rowsTop = Layout.rowsTop(h), headH = m.dp(48);
+        int w = screen.widthPixels, h = screen.heightPixels, rowsTop = Layout.rowsTop(h, m.rowH()), headH = m.dp(48);
 
         home = new FrameLayout(m) {
             @Override

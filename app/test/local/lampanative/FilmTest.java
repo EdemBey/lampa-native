@@ -209,6 +209,9 @@ class FilmTest {
         assert ex.similar().equals(List.of(new Home.Card(1, "movie", "Holes", "2003", "/h.jpg", 69, ""))) : ex.similar();
         Film.Extra tv = Film.parseExtra("{\"first_air_date\":\"2011-09-20\",\"keywords\":{\"results\":[{\"name\":\"sitcom\"}]}}", "tv");
         assert tv.tags().equals(List.of("sitcom")) && tv.companies().isEmpty() && tv.similar().isEmpty() : tv;
+        // The page's backdrop when the card had none (CUB's, an anime's): TMDB's own; "" when it has none either
+        assert tv.backdrop().isEmpty() : tv.backdrop();
+        assert Film.parseExtra("{\"backdrop_path\":\"/b.jpg\"}", "movie").backdrop().equals("/b.jpg");
     }
 
     // Lampa's split of a single TMDB season (TMDB 105009: 63 episodes, Lampa's 24 + 13 + 13 + 13): a gap of over 90 days

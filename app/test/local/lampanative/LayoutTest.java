@@ -9,6 +9,14 @@ class LayoutTest {
         return Layout.alignedScroll(scrollX, ROW, left, left + CARD, STRIDE);
     }
 
+    // Settings → Cards in a row: n posters across the row (80 px in, a 22 px gap); the billboard gives up height to
+    // a row that needs more than the screen's lower half (7 a row: 360 px posters, 600 px with title and captions)
+    void testCardsInARow() {
+        assert Layout.cardW(SW, 80, 22, 8) == 208 && Layout.cardW(SW, 80, 22, 7) == 240;
+        assert Layout.rowsTop(SH, 450) == 529 : "the usual row: the usual place";
+        assert Layout.rowsTop(SH, 360 + 240) == 480 : "a taller row starts higher";
+    }
+
     void testVisibleCardDoesNotScroll() {
         assert scrollFor(0, 0) == 0;
         assert scrollFor(0, 4) == 0 : scrollFor(0, 4); // card 4 ends at 1628 < 1840
@@ -93,7 +101,7 @@ class LayoutTest {
 
     // Billboard Home (theme.js bbSize on 1920x1080 TV): rows start at 49% height, 8 full 200 px cards + 9th peeking.
     void testBillboardHomeRowsAndCardCount() {
-        int top = Layout.rowsTop(SH);
+        int top = Layout.rowsTop(SH, 300 + 240); // a 300 px poster, its title and captions
         assert top == 529 : top; // Math.round(1080 * 0.49f)
         int card = 200, gap = 22, stride = card + gap, rowW = SW - 48; // 24 dp left indent at density 2
         assert Layout.alignedScroll(0, rowW, 7 * stride, 7 * stride + card, stride) == 0 : "8 full cards fit";

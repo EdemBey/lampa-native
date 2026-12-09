@@ -242,8 +242,9 @@ record Film(String name, String original, String line, String overview, List<Sco
     /** Rich TMDB card metadata (tagline, US cert, status, release date, budget, countries, anime flag, the chips'
      * production companies and tags, TMDB's "similar"). */
     record Extra(String head, String tagline, String cert, String status, String released, String budget,
-                 String countries, boolean anime, List<String> companies, List<String> tags, List<Home.Card> similar) {
-        static final Extra EMPTY = new Extra("", "", "", "", "", "", "", false, List.of(), List.of(), List.of());
+                 String countries, boolean anime, List<String> companies, List<String> tags, List<Home.Card> similar,
+                 String backdrop) {
+        static final Extra EMPTY = new Extra("", "", "", "", "", "", "", false, List.of(), List.of(), List.of(), "");
     }
 
     // One TMDB call for what the page's top and chips draw and /card has none of; a worker's /card has no TMDB key.
@@ -316,7 +317,7 @@ record Film(String name, String original, String line, String overview, List<Sco
         return new Extra(head, m.optString("tagline").trim(), cert, status, released, budget,
             String.join(", ", isoList), anim && jp, names(m.optJSONArray("production_companies")),
             names(m.optJSONObject("keywords") == null ? null : m.optJSONObject("keywords").optJSONArray(tv ? "results" : "keywords")),
-            tmdbCards(m.optJSONObject("similar"), tv ? "tv" : "movie"));
+            tmdbCards(m.optJSONObject("similar"), tv ? "tv" : "movie"), Home.path(m, "backdrop_path"));
     }
 
     private static String shortCountry(String iso) {

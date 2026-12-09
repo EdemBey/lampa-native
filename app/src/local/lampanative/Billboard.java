@@ -49,6 +49,9 @@ final class Billboard extends Main.Part {
     private Bitmap spare;
     private long focusedAt;
     private int cap = 3; // most overview lines the box has room for under the head bar
+    // Big cards (Settings → Cards in a row) start the rows so high that only the name and the ratings fit under the
+    // head bar: no chip, no year and genres, no overview
+    private boolean bare;
 
     private final Runnable settle = () -> show(waiting);
     private final Runnable fetch = () -> { // the card still shown has rested: its overview, genres and extra ratings
@@ -107,14 +110,19 @@ final class Billboard extends Main.Part {
         box.addView(text, below(m.dp(6)));
 
         host.addView(box, new FrameLayout.LayoutParams(w * 64 / 100, rowsTop));
+        bare = rowsTop - m.hero.headH() - m.dp(42) < m.dp(120);
+        if (bare) chip.setVisibility(View.GONE);
 
         box.addOnLayoutChangeListener((v, l, t, r, b, wl, wt, wr, wb) -> {
             int want = Math.min(cap, name.getLineCount() > 1 ? 2 : 3);
-            // the block grows upward: when the chip would reach the head bar's band, the overview gives a line up
-            if (text.getVisibility() == View.VISIBLE && text.getMaxLines() == want && want > 1
-                && chip.getTop() < m.hero.headH() + m.dp(24)) want--;
+            boolean high = chip.getTop() < m.hero.headH() + m.dp(24);
+            // the block grows upward: when the chip would reach the head bar's band, the overview gives a line up, all
+            // of them under big cards (Cards in a row: the rows start higher), then the name its second line
+            if (text.getVisibility() == View.VISIBLE && text.getMaxLines() == want && want > 0 && high) want--;
+            else if (high && text.getVisibility() != View.VISIBLE && name.getMaxLines() > 1) name.setMaxLines(1);
             cap = want;
-            if (text.getMaxLines() != want) text.setMaxLines(want);
+            if (want == 0) text.setVisibility(View.GONE);
+            else if (text.getMaxLines() != want) text.setMaxLines(want);
         });
     }
 
@@ -166,14 +174,18 @@ final class Billboard extends Main.Part {
         name.setText(known != null ? known : c.name());
         text.setMaxLines(3);
         cap = 3;
+        name.setMaxLines(2);
         meta.setText(c.year());
-        meta.setVisibility(c.year().isEmpty() ? View.GONE : View.VISIBLE);
+        meta.setVisibility(c.year().isEmpty() || bare ? View.GONE : View.VISIBLE);
         paintRates(Home.heroRates(c.score(), m.extra.known(c.type(), c.id())));
         text.setText("");
         text.setVisibility(View.GONE);
-        backdrop(c.backdrop());
+        // A card saved before TMDB had its backdrop (a new title in your rows: score 0, no year) keeps none; the one
+        // learnt since is drawn at once, and an unknown one is asked now, not after the rest
+        String learnt = c.backdrop().isEmpty() ? LEARNT.get(Timeline.card(c)) : null;
+        backdrop(learnt != null ? learnt : c.backdrop());
         m.ui.removeCallbacks(fetch);
-        m.ui.postDelayed(fetch, DETAIL_MS); // a card passed in under this rest costs no request
+        m.ui.postDelayed(fetch, c.backdrop().isEmpty() && learnt == null ? 0 : DETAIL_MS); // a card passed in under this rest costs no request
     }
 
     private void paintRates(List<Home.Rate> rates) {
@@ -212,6 +224,7 @@ final class Billboard extends Main.Part {
     }
 
     private void backdrop(String path) {
+        if (!m.backdrops()) path = ""; // Settings → Background off: the ground, as for a film without one
         String url = path.isEmpty() ? null : Main.BACKDROP + path;
         if (url == null ? picture.getTag() == null : url.equals(picture.getTag())) return;
         picture.animate().cancel();
@@ -259,21 +272,32 @@ final class Billboard extends Main.Part {
         m.pix.collectSoon();
     }
 
-    private record Detail(Film film, PrecomputedText overview) {}
+    // The backdrops learnt for cards saved without one, by Timeline.card: a few short strings, for this process
+    private static final java.util.Map<String, String> LEARNT = new java.util.HashMap<>();
+
+    private record Detail(Film film, PrecomputedText overview, String backdrop) {}
 
     private void detail(Home.Card c) {
         // The overview's glyphs are measured here, off the UI thread: setText of it then costs a line break, not 8+ ms on the box.
         PrecomputedText.Params params = Build.VERSION.SDK_INT >= 28 ? text.getTextMetricsParams() : null; // below Android 9: plain text
         m.lookupLoad(null, "hero " + c.id(), () -> {
-            Film parsed = Film.parse(new String(read(Film.url(c)), StandardCharsets.UTF_8));
-            return new Detail(parsed, Build.VERSION.SDK_INT >= 28 ? PrecomputedText.create(parsed.overview(), params) : null);
+            String json = new String(read(Film.url(c)), StandardCharsets.UTF_8);
+            Film parsed = Film.parse(json);
+            String backdrop = new org.json.JSONObject(json).optString("backdrop");
+            if (c.backdrop().isEmpty()) Workerless.backdrop(c, backdrop); // your lists keep it from now on
+            return new Detail(parsed, Build.VERSION.SDK_INT >= 28 ? PrecomputedText.create(parsed.overview(), params) : null, backdrop);
         },
             d -> {
                 Film f = d.film();
                 if (!same(c, card)) return;
+                // A card saved without its backdrop (your rows: Одесса's came so): TMDB's, once the details are in
+                if (c.backdrop().isEmpty() && !d.backdrop().isEmpty()) {
+                    LEARNT.put(Timeline.card(c), d.backdrop());
+                    backdrop(d.backdrop());
+                }
                 if (!f.name().isEmpty()) name.setText(f.name()); // the list's may be in another language (CUB's are Russian)
                 String mLine = Home.heroMeta(c.year(), f.line());
-                if (!mLine.isEmpty()) {
+                if (!mLine.isEmpty() && !bare) {
                     meta.setText(mLine);
                     meta.setVisibility(View.VISIBLE);
                 }
@@ -284,7 +308,7 @@ final class Billboard extends Main.Part {
                         if (same(c, card)) paintRates(Home.heroRates(c.score(), Shikimori.merge(f.scores(), more)));
                     });
                 text.setText(d.overview() == null ? f.overview() : d.overview());
-                text.setVisibility(f.overview().isEmpty() ? View.GONE : View.VISIBLE);
+                text.setVisibility(f.overview().isEmpty() || cap == 0 || bare ? View.GONE : View.VISIBLE);
             }, () -> {});
     }
 

@@ -319,6 +319,12 @@ public class Main extends Activity {
         cardH = dp(Theme.hero() ? 150 : 225);
         gap = dp(Theme.hero() ? 11 : 16);
         halo = dp(Theme.hero() ? 5 : 6);
+        // Settings → Cards in a row: that many posters across, from the rows' left edge (dp 40), each with its gap; 2:3
+        int perRow = settings().getInt("cards_per_row", 0);
+        if (perRow > 0) { // the billboard gives up height when they don't fit under it (Hero, Section: rowsTop)
+            cardW = Layout.cardW(getResources().getDisplayMetrics().widthPixels, dp(40), gap, perRow);
+            cardH = cardW * 3 / 2;
+        }
         pill = 999 * dp;
         empty = new GradientDrawable(); // no color: draws nothing
         empty.setSize(cardW, cardH);
@@ -894,7 +900,7 @@ public class Main extends Activity {
             });
         };
         ui.postDelayed(prefetch, 500);
-        if (!TmdbGuard.has(c.backdrop())) return;
+        if (!TmdbGuard.has(c.backdrop()) || !backdrops()) return;
         prefetchBackdrop = () -> {
             backdropPending = false;
             background.execute(() -> {
@@ -1143,6 +1149,16 @@ public class Main extends Activity {
 
     File cubFile() {
         return new File(getFilesDir(), "cub");
+    }
+
+    // Settings → Background: the film's backdrop behind Home's billboard and the film page (on unless turned off).
+    boolean backdrops() {
+        return settings().getBoolean("background", true);
+    }
+
+    // What a row needs under the billboard: its title, the poster and a two-line name with its line under it (~120 dp)
+    int rowH() {
+        return cardH + dp(120);
     }
 
     boolean software() {

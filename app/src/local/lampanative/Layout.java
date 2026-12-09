@@ -55,9 +55,15 @@ final class Layout {
         return w > 0 && x > -w && x < screenW && y > -h && y < screenH;
     }
 
-    // Where Home's rows start under the billboard on a TV screen (~49% of height, leaving room for 2-line captions).
-    static int rowsTop(int screenH) {
-        return Math.round(screenH * 0.49f);
+    // Where Home's rows start under the billboard on a TV screen (~49% of height, leaving room for 2-line captions);
+    // higher when a row (below: its title, poster and captions) needs more, so bigger cards (Cards in a row) still fit.
+    static int rowsTop(int screenH, int below) {
+        return Math.min(Math.round(screenH * 0.49f), screenH - below);
+    }
+
+    // Settings → Cards in a row: a poster's width for n across a row from `left`, each with its gap.
+    static int cardW(int screenW, int left, int gap, int n) {
+        return (screenW - left) / n - gap;
     }
 
     // A picture (pw × ph) made the size it is shown (w × h), cropped like CENTER_CROP: {scale, dx, dy}.

@@ -509,6 +509,7 @@ final class Workerless {
             .put("original", original.equals(name) ? "" : original)
             .put("line", String.join(" · ", line))
             .put("overview", m.optString("overview"))
+            .put("backdrop", Home.path(m, "backdrop_path")) // Home's billboard, for a saved card that has none (Billboard.detail)
             .put("scores", scores)
             .put("seasons", seasons)
             .put("imdb", imdb(m))
@@ -606,6 +607,12 @@ final class Workerless {
         if (c != null) mine.fold(c);
         if (mine.takeChanged()) save.run();
         return mine.json();
+    }
+
+    // TMDB's backdrop for a card kept without one (Billboard, the film page): into your lists, kept and synced
+    static void backdrop(Home.Card c, String path) {
+        mine.backdrop(c, path);
+        if (mine.takeChanged()) save.run();
     }
 
     static void take(String merged) {

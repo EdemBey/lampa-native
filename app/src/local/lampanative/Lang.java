@@ -491,6 +491,10 @@ final class Lang {
         // Every other on-screen text (the owner, 2026-12-08): the reference's string where it has one, else the app's own Russian (// app)
         "Drawing", "Отрисовка", // app
         "Appearance", "Внешний вид", // app
+        "Background", "Фон", // lampa settings_interface_background
+        "The film's picture behind Home's billboard and the film page. OK switches.", "Картинка фильма за афишей на главной и на странице фильма. OK — переключить.", // app
+        "Cards in a row", "Карточек в ряду", // app
+        "How many posters fit across the screen. Auto: as the appearance sizes them. OK picks, and the app starts again with it.", "Сколько постеров помещается по ширине экрана. Авто — как задаёт внешний вид. OK — выбрать, приложение перезапустится.", // app
         "Stats overlay", "Статистика на экране", // app
         "Play picks", "Что запускать", // app
         "Audio languages", "Языки аудио", // app

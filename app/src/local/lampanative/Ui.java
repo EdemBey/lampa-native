@@ -216,6 +216,14 @@ final class Ui {
 
     // A card: a picture (w × h, corners radius; < 0: a circle) in its focus halo, a name and a gray line under it, up
     // to two lines each. The halo is a ring drawn by the card only while focused; no box is drawn around the caption.
+    // A text over a picture (the film page's info over its backdrop): a dark shadow under it, so it reads on a bright one
+    // (the owner's ask, 2026-12-09). Drawn with the text, nothing per frame.
+    static TextView shade(TextView t) {
+        float dp = t.getResources().getDisplayMetrics().density;
+        t.setShadowLayer(4 * dp, 0, dp, 0xcc000000);
+        return t;
+    }
+
     View tile(View picture, int w, int h, float radius, String name, String sub) {
         if (!Theme.full) radius = 0; // light: square pictures, a square ring (Posters.Pic)
         boolean compact = Theme.hero() && radius >= 0 && w <= m.dp(110);
