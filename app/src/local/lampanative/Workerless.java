@@ -72,7 +72,7 @@ final class Workerless {
     static boolean serves(String url) {
         int q = url.indexOf('?');
         String path = q < 0 ? url : url.substring(0, q);
-        return path.equals("/home") || path.equals("/search") || path.startsWith("/card/") || LocalMine.serves(path)
+        return path.equals("/home") || path.equals("/search") || path.startsWith("/card/") || path.startsWith("/trakt/") || LocalMine.serves(path)
             || torbox.test(path);
     }
 
@@ -286,7 +286,26 @@ final class Workerless {
         String path = q < 0 ? url : url.substring(0, q);
         if (path.startsWith("/card/")) return card(url, path);
         if (path.equals("/search")) return search(Url.dec(param(url, "q")));
+        if (path.startsWith("/trakt/")) return trakt(path, param(url, "page"));
         return home();
+    }
+
+    // English Collections (TraktRows): /trakt/collection/<id>?page=N, the list page's films and series as TMDB's own
+    // answers in the app's language, as a TMDB page (MenuLists.releases reads it).
+    private static String trakt(String path, String page) throws IOException, JSONException {
+        int[] r = TraktRows.route(path, page);
+        if (r[0] <= 0 || r[1] <= 0) throw new Net.Status(404);
+        String body = new String(Net.read(TraktRows.listPage(r[0], r[1])), StandardCharsets.UTF_8);
+        JSONArray results = new JSONArray();
+        // shortcut: one TMDB request per item, one after another (20 a page, HTTP-cached); parallel if it feels slow
+        for (String p : TraktRows.items(body)) {
+            try {
+                results.put(tmdb(p, ""));
+            } catch (Net.Status e) {
+                // gone from TMDB: left out
+            }
+        }
+        return new JSONObject().put("results", results).put("total_pages", TraktRows.pages(body)).toString();
     }
 
     // GET /home -> {"rows": [[title, [card, ...]], ...]}: a row that failed is left out (as the worker's), and no row

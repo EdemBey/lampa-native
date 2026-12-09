@@ -81,8 +81,9 @@ final class MenuLists {
     // list is a grid of Lampa's collection cards (card--collection: the backdrop at w500, the title, no year), 20 a page.
     record Collection(int id, String title, String backdrop) {}
 
-    static String collectionsUrl(int page) {
-        return Cub.API + "collections/list?category=new&page=" + page;
+    // trakt: English, Trakt's popular lists in the same shape (TraktRows).
+    static String collectionsUrl(int page, boolean trakt) {
+        return trakt ? TraktRows.collections(page) : Cub.API + "collections/list?category=new&page=" + page;
     }
 
     static List<Collection> collections(String json) throws JSONException {
@@ -97,9 +98,14 @@ final class MenuLists {
         return out;
     }
 
+    // A card's picture: CUB's TMDB backdrop at w500 (card--collection's getPosterPath), or Trakt's full fanart URL.
+    static String collectionPic(String backdrop) {
+        return backdrop.isEmpty() ? null : backdrop.startsWith("https://") ? backdrop : "https://image.tmdb.org/t/p/w500" + backdrop;
+    }
+
     // One page of a collection's films and series (MenuLists.releases reads it).
-    static String collectionPage(int id, int page) {
-        return Categories.CUB + "collections/" + id + "?page=" + page;
+    static String collectionPage(int id, int page, boolean trakt) {
+        return trakt ? "/trakt/collection/" + id + "?page=" + page : Categories.CUB + "collections/" + id + "?page=" + page;
     }
 
     // ---- Filter (the core's) ----

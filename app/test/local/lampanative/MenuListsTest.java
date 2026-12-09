@@ -83,13 +83,15 @@ class MenuListsTest {
     }
 
     void testCollectionsAreCubsNewListAPageAtATime() throws Exception {
-        assert MenuLists.collectionsUrl(2).equals("https://cub.best/api/collections/list?category=new&page=2");
+        assert MenuLists.collectionsUrl(2, false).equals("https://cub.best/api/collections/list?category=new&page=2");
         List<MenuLists.Collection> c = MenuLists.collections("""
             {"secuses":true,"results":[{"id":5114,"title":"☆ТОП 100☆ 3","backdrop_path":"/b.jpg","items_count":80},
             {"id":7,"title":"лучшие комедии","backdrop_path":null},{"title":"no id"}]}""");
         assert c.size() == 2 : c;
         assert c.get(0).title().equals("☆ТОП 100☆ 3") && c.get(0).backdrop().equals("/b.jpg") : c.get(0);
         assert c.get(1).title().equals("Лучшие комедии") && c.get(1).backdrop().isEmpty() : c.get(1); // capitalizeFirstLetter
-        assert MenuLists.collectionPage(7, 2).equals("https://tmdb.cub.best/collections/7?page=2");
+        assert MenuLists.collectionPage(7, 2, false).equals("https://tmdb.cub.best/collections/7?page=2");
+        assert MenuLists.collectionsUrl(2, true).equals(TraktRows.collections(2));
+        assert MenuLists.collectionPage(7, 2, true).equals("/trakt/collection/7?page=2");
     }
 }

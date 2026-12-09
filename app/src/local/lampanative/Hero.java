@@ -561,7 +561,7 @@ final class Hero extends Main.Part {
         addMenuItem(list, ICON_CARTOON, "Anime", () -> openIn(from, () -> new Section(m, "anime").show()));
         addMenuItem(list, ICON_YANI, "YummyAnime", () -> openIn(from, () -> new YaniScreen(m).show()));
         addMenuItem(list, ICON_RELEASES, "Releases", () -> openIn(from, () -> Discover.releases(m).show()));
-        addMenuItem(list, ICON_CATALOG, "Collections", () -> openIn(from, m.menus::collections)); // the owner's ask: CUB's collections
+        addMenuItem(list, ICON_CATALOG, "Collections", () -> openIn(from, m.menus::collections)); // the owner's ask: CUB's, in English Trakt's
         // rus.js appends «Русское» to the menu's first list (line 192): after the core's entries, before Settings
         addMenuItem(list, ICON_RUS, Rus.TITLE, () -> m.menus.rus(from != null ? from : headFocus));
         arrange(first);
