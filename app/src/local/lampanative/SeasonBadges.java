@@ -16,19 +16,23 @@ import org.json.JSONObject;
  * (Seasons.TTL) on the stick, 500 at most, as the plugin keeps them.
  */
 final class SeasonBadges extends Main.Part {
-    private static final String KEY = "season_badges";
+    // one per interface language: a series' name is kept with its badge (name()), and one kept in English named Home's
+    // cards in English after the switch to Russian
+    private static String key() {
+        return "season_badges_" + Workerless.LANG;
+    }
     private static final int PARALLEL = 4;
     private Map<Integer, Seasons.Rec> cache; // UI thread only; null until first used
     private final Set<Integer> asked = new HashSet<>(); // this run: a failed one is not asked again
     private int active;
-    private final Runnable save = () -> BigCache.write(m, KEY, Seasons.json(cache));
+    private final Runnable save = () -> BigCache.write(m, key(), Seasons.json(cache));
 
     SeasonBadges(Main m) {
         super(m);
     }
 
     private Map<Integer, Seasons.Rec> cache() {
-        if (cache == null) cache = new HashMap<>(Seasons.parse(BigCache.read(m, KEY), System.currentTimeMillis()));
+        if (cache == null) cache = new HashMap<>(Seasons.parse(BigCache.read(m, key()), System.currentTimeMillis()));
         return cache;
     }
 
