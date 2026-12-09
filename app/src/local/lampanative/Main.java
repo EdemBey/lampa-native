@@ -9,10 +9,12 @@ import android.content.Context;
 import android.content.Intent;
 import android.content.SharedPreferences;
 import android.content.pm.PackageManager;
+import android.graphics.Bitmap;
 import android.graphics.Canvas;
 import android.graphics.Color;
 import android.graphics.ColorFilter;
 import android.graphics.LinearGradient;
+import android.graphics.RadialGradient;
 import android.graphics.Paint;
 import android.graphics.Rect;
 import android.graphics.Shader;
@@ -299,7 +301,7 @@ public class Main extends Activity {
         Lang.code = settings().getString("language", Lang.code);
         Workerless.LANG = Lang.ru() ? "ru" : "en-US";
         // The ground is the window's, once: Home's own was a second full-screen fill under the backdrop (GPU drawing).
-        if (!soft) getWindow().setBackgroundDrawable(new ColorDrawable(Theme.bg()));
+        if (!soft) getWindow().setBackgroundDrawable(Theme.hero() ? new Ground() : new ColorDrawable(Theme.bg()));
         TurboCheck.debug(this, getIntent()); // debuggable builds only: the Turbo check screen on a page of our own
         server(this);
         Film.country = country();
@@ -921,7 +923,7 @@ public class Main extends Activity {
     void openPage(View from) {
         pix.trim(posters, false, true);
         page = new FrameLayout(this);
-        page.setBackgroundColor(SURFACE);
+        if (soft || !Theme.hero()) page.setBackgroundColor(SURFACE); // else the window's Ground shows where no backdrop is
         pageBackdrop = new ImageView(this);
         pageBackdrop.setScaleType(ImageView.ScaleType.CENTER_CROP);
         page.addView(pageBackdrop, -1, -1); // dimmed and faded once when it loads (showBackdrop), no overlay
@@ -1539,35 +1541,39 @@ public class Main extends Activity {
         pix.collectSoon(); // the page's bitmaps
     }
 
-    // Home's ground: the theme's vignette over bg(), a cool glow from the left and a dark one from the bottom, so the
-    // billboard's picture meets the rows without an edge. Built at its size: two shaders, three rects a frame, nothing
-    // allocated while drawing.
+    // The ground where no backdrop is (Settings → Background off, a film without one): not a flat black but a dark
+    // gradient (the owner's ask, 2026-12-09): an indigo glow right of the middle, a violet one from the bottom right, bg() on the left and at the bottom, where the backdrops fade to. The window's background, so it costs
+    // no layer of its own: baked once at an eighth of the screen, drawn scaled (smooth gradients stay smooth).
     static final class Ground extends Drawable {
-        private final Paint paint = new Paint(Paint.DITHER_FLAG);
-        private Shader fromLeft, fromBottom;
-
-        Ground() {
-            paint.setColor(Theme.bg());
-        }
+        private final Paint paint = new Paint(Paint.FILTER_BITMAP_FLAG | Paint.DITHER_FLAG);
+        private Bitmap baked;
 
         @Override
         public void onBoundsChange(Rect b) {
-            fromLeft = new LinearGradient(0, 0, b.width() * 0.6f, b.height() * 0.2f, 0x40141c30, 0x00141c30,
-                Shader.TileMode.CLAMP);
-            fromBottom = new LinearGradient(0, b.height(), 0, b.height() * 0.45f, 0x9905070d, Theme.bg() & 0xffffff,
-                Shader.TileMode.CLAMP);
+            int w = Math.max(1, b.width() / 8), h = Math.max(1, b.height() / 8);
+            try {
+                Bitmap g = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888);
+                Canvas c = new Canvas(g);
+                Paint p = new Paint(Paint.DITHER_FLAG);
+                c.drawColor(Theme.bg());
+                // under the head bar's own dark fade, not in it: a glow at the very top drew an edge where the fade ends
+                p.setShader(new RadialGradient(w * 0.75f, h * 0.38f, w * 0.7f, 0xff212b55, Theme.bg() & 0xffffff, Shader.TileMode.CLAMP));
+                c.drawRect(0, 0, w, h, p);
+                p.setShader(new RadialGradient(w * 1.0f, h * 0.85f, w * 0.45f, 0x90341f4f, 0x00341f4f, Shader.TileMode.CLAMP));
+                c.drawRect(0, 0, w, h, p);
+                p.setShader(new LinearGradient(0, h, 0, h * 0.55f, Theme.bg(), Theme.bg() & 0xffffff, Shader.TileMode.CLAMP));
+                c.drawRect(0, 0, w, h, p);
+                if (baked != null) baked.recycle();
+                baked = g;
+            } catch (OutOfMemoryError e) {
+                baked = null; // the flat ground below
+            }
         }
 
         @Override
         public void draw(Canvas c) {
-            if (fromLeft == null) return;
-            Rect b = getBounds();
-            c.drawRect(b, paint);
-            paint.setShader(fromLeft);
-            c.drawRect(b, paint);
-            paint.setShader(fromBottom);
-            c.drawRect(b, paint);
-            paint.setShader(null);
+            if (baked != null) c.drawBitmap(baked, null, getBounds(), paint);
+            else c.drawColor(Theme.bg());
         }
 
         @Override
