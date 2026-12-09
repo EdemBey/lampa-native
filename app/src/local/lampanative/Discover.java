@@ -75,6 +75,7 @@ final class Discover extends Main.Part {
         int pad = m.dp(24); // Home's rows' margin
         column.setPadding(pad - m.halo, m.hero.headH() + m.dp(8), pad, pad); // the posters' halos (strip())
         column.setClipChildren(false); // a focused card grows past its place (Ui.strip does the same)
+        column.setClipToPadding(false); // a padding clips its children even when clipChildren is off
         sv.setClipChildren(false);
         sv.setClipToPadding(false);
         grid.setClipChildren(false);
@@ -262,6 +263,7 @@ final class Discover extends Main.Part {
     private LinearLayout line(Cards held) {
         LinearLayout line = m.ux.line();
         line.setClipChildren(false);
+        line.setClipToPadding(false); // the focused card's grown ring reaches into the padding
         line.setPadding(0, m.dp(8), 0, m.dp(8));
         line.setTag(held);
         return line;

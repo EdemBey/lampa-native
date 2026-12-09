@@ -47,6 +47,8 @@ final class MenuScreens extends Main.Part {
             head.setPadding(m.halo, 0, 0, 0);
             column[0].addView(head);
         }
+        column[0].setClipChildren(false); // a focused card grows past its place, into the padding (Discover)
+        column[0].setClipToPadding(false);
         sv.addView(column[0]);
         return sv;
     }
@@ -207,7 +209,7 @@ final class MenuScreens extends Main.Part {
         grid.setOrientation(LinearLayout.VERTICAL);
         grid.setPadding(m.halo, m.dp(16), 0, 0);
         grid.setClipChildren(false);
-        column.setClipChildren(false);
+        grid.setClipToPadding(false);
         column.addView(grid);
         int[] state = {0, 1, 0}; // page read, pages allowed, loading
         LinearLayout[] last = new LinearLayout[1];
@@ -228,6 +230,7 @@ final class MenuScreens extends Main.Part {
                 for (MenuLists.Collection k : got) {
                     if (last[0] == null || last[0].getChildCount() == COLLECTIONS_PER_LINE) {
                         last[0] = m.ux.line();
+                        last[0].setClipChildren(false); // the focused tile's grown ring
                         LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-2, -2);
                         lp.topMargin = m.dp(10);
                         grid.addView(last[0], lp);
