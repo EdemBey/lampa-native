@@ -450,8 +450,8 @@ final class Lang {
         "Rumored", "По слухам", // lampa tv_status_rumored
         "Post Production", "Скоро", // lampa tv_status_post_production
         "Home - TMDB", "Главная - TMDB", // lampa title_main + ' - ' + the source
-        "S", "С", // online_mod online_mod_season_short
-        "E", "Э", // online_mod online_mod_episode_short has «Е»; the owner's call (2026-12-09): эпизод is «Э»
+        // no rows for "S" and "E" (online_mod_season_short, online_mod_episode_short have «С» and «Е»): the owner's
+        // call (2026-12-09), S and E in Russian too
         "Interface language", "Язык интерфейса", // lampa settings_interface_lang
         "Interface size", "Размер интерфейса", // lampa settings_interface_size
         "Smaller", "Меньше", // lampa settings_param_interface_size_small
@@ -753,7 +753,7 @@ final class Lang {
         "Watching", "Смотрю", // lampa title_look
         "all watched", "все серии просмотрены", // lampa watch_history_finished
         "{n} watched", "просмотрено: {n}", // app
-        "watching E{n}", "смотрю Э{n}", // app
+        "watching E{n}", "смотрю E{n}", // app
         "TorBox is downloading it: {n} %. Try again later.", "TorBox скачивает: {n} %. Попробуйте позже.", // app
         "Can't get the link: {why}", "Не удалось извлечь ссылку: {why}", // online_mod online_mod_nolink
         "Airs tomorrow", "Выходит завтра", // app
