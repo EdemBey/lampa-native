@@ -149,7 +149,9 @@ final class SourcesScreen extends Main.Part {
             } catch (Exception e) {
                 // the preload failed: asked again below
             }
-            return page(imdb, req.season(), req.episode(), req.langs(), from, kitsuOf(req.f(), req.c(), req.season()));
+            // a title with no IMDb id: the parsers by its name and year (TorBoxRows.withTitle)
+            return Sources.parse(new String(read(TorBoxRows.withTitle(TorBoxRows.withKitsu(Sources.url(imdb, req.season(), req.episode(),
+                req.langs(), from), kitsuOf(req.f(), req.c(), req.season())), imdb, req.c().name(), req.c().year())), StandardCharsets.UTF_8));
         }, p -> { // alive: not left
             for (Sources.Source s : p.streams()) { // each release once in all the pages: it plays once
                 if (req.autoplay() && s.hash().equals(req.prefer())) {

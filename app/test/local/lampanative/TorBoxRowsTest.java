@@ -147,4 +147,15 @@ class TorBoxRowsTest {
         assert TorBoxRows.withKitsu("/streams/series/tt1/1/2?lang=", 42426).equals("/streams/series/tt1/1/2?lang=&kitsu=42426");
         assert TorBoxRows.withKitsu("/x?lang=", 0).equals("/x?lang=");
     }
+
+    // A title TMDB knows no IMDb id of (Одесса, 2026): the parsers are asked by its name and year, as the plugin's
+    // searchParsers does; one with an IMDb id asks nothing more.
+    void testTitleSearchWithoutImdb() {
+        assert TorBoxRows.withTitle("/streams/series//1/1?lang=", "", "Одесса", "2026").equals("/streams/series//1/1?lang=&q=%D0%9E%D0%B4%D0%B5%D1%81%D1%81%D0%B0&y=2026");
+        assert TorBoxRows.withTitle("/streams/movie/tt1?lang=", "tt1", "Dune", "2021").equals("/streams/movie/tt1?lang=");
+        assert TorBoxRows.parserQuery("tt1826940", "", "").equals("tt1826940");
+        assert TorBoxRows.parserQuery("", "Одесса", "2026").equals("Одесса 2026");
+        assert TorBoxRows.parserQuery("", "Одесса", "").equals("Одесса");
+        assert TorBoxRows.parserQuery("", "", "").isEmpty();
+    }
 }

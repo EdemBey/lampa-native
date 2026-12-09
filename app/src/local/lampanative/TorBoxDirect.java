@@ -153,9 +153,10 @@ final class TorBoxDirect {
     private static final Map<String, Listed> LISTED = new ConcurrentHashMap<>(); // Torrentio's list per id: the second page's
 
     // kitsu: the same episode by Kitsu's id ("" none), asked too and merged by hash (TorBoxRows.malFor)
-    private static List<Entry> listed(String kind, String id, String kitsu) throws IOException, JSONException {
+    // name, year: the title's, for a title with no IMDb id ("" otherwise): only the parsers are asked, by them
+    private static List<Entry> listed(String kind, String id, String kitsu, String name, String year) throws IOException, JSONException {
         String at = TorBoxRows.torrentioAt(kind, id);
-        String held = kitsu.isEmpty() ? at : at + "|" + kitsu;
+        String held = (kitsu.isEmpty() ? at : at + "|" + kitsu) + (name.isEmpty() ? "" : "|" + name + "|" + year);
         long now = System.currentTimeMillis();
         Listed l = LISTED.get(held);
         if (l != null && now - l.at() < LISTED_FOR) return l.list();
@@ -163,12 +164,17 @@ final class TorBoxDirect {
         // The plugin's searchPublicTrackers: Torrentio and the parsers at once, merged by hash. A Torrentio that fails
         // (a bad key's "TB error" too) leaves the parsers' rows; none from either throws Torrentio's error.
         // the third-party parsers only when Settings turns them on (off by default), and by an IMDb id (not an OVA's Kitsu one)
-        FutureTask<List<Entry>> parsers = new FutureTask<>(() -> !Prefs.flag(PARSERS_KEY, false) || !id.startsWith("tt") ? List.<Entry>of() : parsed(id.split(":")[0], id.contains(":") ? Integer.parseInt(id.split(":")[1]) : 0));
+        boolean byName = !name.isEmpty() && !id.startsWith("tt") && !id.startsWith("kitsu:");
+        int season = id.contains(":") && id.split(":").length > 1 ? Integer.parseInt(id.split(":")[1]) : 0;
+        FutureTask<List<Entry>> parsers = new FutureTask<>(() -> !Prefs.flag(PARSERS_KEY, false) ? List.<Entry>of()
+            : id.startsWith("tt") ? parsed(id.split(":")[0], names(id.split(":")[0]), season)
+            : byName ? parsed(TorBoxRows.parserQuery("", name, year), List.of(name), season) : List.<Entry>of());
         new Thread(parsers, "parsers").start();
         List<Entry> tio = List.of();
         IOException failed = null;
         try {
-            tio = torrentio(at);
+            if (byName) failed = new IOException("no IMDb id: the parsers only"); // Torrentio knows titles by IMDb id alone
+            else tio = torrentio(at);
         } catch (IOException e) {
             failed = e;
         }
@@ -212,15 +218,15 @@ final class TorBoxDirect {
 
     // The plugin's searchParsers: GET https://<host>/api/v2.0/indexers/all/results?Query=<imdb> (it asks by IMDb id when it has
     // one, and we always do); a timeout, 5xx or network error cools that parser down 15 min, a 4xx doesn't. Never throws.
-    private static List<Entry> parsed(String imdb, int season) {
-        List<String> names = names(imdb);
+    // query: an IMDb id, else "<name> <year>"; names: the title's, to keep its rows (TorBoxRows.ofThis)
+    private static List<Entry> parsed(String query, List<String> names, int season) {
         long now = System.currentTimeMillis();
         List<String> active = new ArrayList<>();
         for (String p : PARSERS) if (COOLING.getOrDefault(p, 0L) <= now) active.add(p);
         if (active.isEmpty()) active.addAll(List.of(PARSERS)); // all cooling: the plugin tries them all
         for (String p : active) {
             try {
-                HttpURLConnection c = Net.open("https://" + p + "/api/v2.0/indexers/all/results?Query=" + Url.enc(imdb), (int) PARSER_TIMEOUT);
+                HttpURLConnection c = Net.open("https://" + p + "/api/v2.0/indexers/all/results?Query=" + Url.enc(query), (int) PARSER_TIMEOUT);
                 c.setInstanceFollowRedirects(false);
                 Net.Answer a = Net.send(c, null, "");
                 if (a.code() >= 500) {
@@ -280,7 +286,7 @@ final class TorBoxDirect {
         String k = param(query, "kitsu");
         // Kitsu numbers each entry's episodes from 1: the screens' episode (a film: its one)
         String kitsu = !k.matches("\\d+") ? "" : "series/kitsu:" + k + ":" + (p[2].equals("series") ? p[5] : "1");
-        List<Entry> all = listed(p[2], id, kitsu);
+        List<Entry> all = listed(p[2], id, kitsu, param(query, "q"), param(query, "y"));
         Set<String> wanted = new HashSet<>();
         for (String code : param(query, "lang").split(",")) if (!code.isEmpty()) wanted.add(code);
         int from;

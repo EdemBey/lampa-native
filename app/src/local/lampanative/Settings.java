@@ -66,7 +66,7 @@ final class Settings extends Main.Part {
     // Reference's .settings: the sheet lists folders; OK opens one in the same sheet (rebuilt: it is built when opened),
     // Back goes up one level, then closes. at: a row (its folder opens, focused on it) or a folder (the list, on it).
     static final String[][] FOLDERS = {
-        {"Interface", "Interface language", "Interface size", "Collections", "Drawing", "Appearance", "Snow", "Garland", "Stats overlay"},
+        {"Interface", "Interface language", "Interface size", "Where to watch", "Collections", "Drawing", "Appearance", "Snow", "Garland", "Stats overlay"},
         {"Player", "Default video quality", "Play picks", "Playlist size", "Reset default player", "Audio languages"},
         {"Sources", "HDrezka", "Mirror for HDrezka", "Cookie for HDrezka", "Show Premium voices", "Fix video stream for HDrezka",
             "Proxy video stream (Ukr)", "Proxy server for HDrezka (Ukr)", "Prefer stream over HTTP", "Prefer MP4 stream",
@@ -152,6 +152,13 @@ final class Settings extends Main.Part {
         settingsRows(settingsList, settingsHelp, false); // focus on the row it had (settingsAt)
     }
 
+    // A value OK changed, drawn at once: ≡'s sheet is built when it opens, so it opens again on this row; the tab's rows
+    // are drawn again. settingsAgain alone left the sheet's value as it was until the sheet was opened again.
+    private void again() {
+        if (sheetPage != null && m.overlay != null) showSettings(settingsAt);
+        else settingsAgain();
+    }
+
     // sheet: ≡'s (Back from its sub-sheets opens it again), else the tab's (shown again by settingsAgain()).
     void settingsRows(LinearLayout list, TextView help, boolean sheet) {
         if (!sheet) sheetPage = null;
@@ -166,7 +173,7 @@ final class Settings extends Main.Part {
             "By voice: one row a voice, the best quality's source first; Right lists the other sources. By source: one row a "
             + "source, OK opens its voices. OK switches.", v -> {
                 m.settings().edit().putBoolean("where_by_voice", !m.settings().getBoolean("where_by_voice", true)).apply();
-                settingsAgain();
+                again();
             });
         setting(list, help, "Collections", MenuScreens.traktCollections() ? "Trakt" : "CUB",
             "Where the left menu's Collections come from: CUB, as in Lampa (Russian), or Trakt's popular lists (English titles). OK picks.",
@@ -204,7 +211,7 @@ final class Settings extends Main.Part {
             {"Proxy video stream (Ukr)", "rezka_stream_proxy"}}) {
             setting(list, help, f[0], m.settings().getBoolean(f[1], false) ? "On" : "Off", "", v -> {
                 m.settings().edit().putBoolean(f[1], !m.settings().getBoolean(f[1], false)).apply();
-                settingsAgain();
+                again();
             });
         }
         setting(list, help, "Proxy server for HDrezka (Ukr)", m.settings().getString("rezka_prx_ukr", "prx.ukrtelcdn.net"), "", v -> {
@@ -212,7 +219,7 @@ final class Settings extends Main.Part {
                 "prx4-cogent.ukrtelcdn.net", "prx-ams.ukrtelcdn.net", "prx2-ams.ukrtelcdn.net"};
             new AlertDialog.Builder(m).setTitle(Lang.t("Proxy server for HDrezka (Ukr)")).setItems(hosts, (d, i) -> {
                 m.settings().edit().putString("rezka_prx_ukr", hosts[i]).apply();
-                settingsAgain();
+                again();
             }).show();
         });
         // The plugin's general settings (initSettings): the stream's scheme and container. The others have no counterpart here
@@ -221,7 +228,7 @@ final class Settings extends Main.Part {
             boolean on = m.settings().getBoolean(f[1], f[2].equals("1"));
             setting(list, help, f[0], on ? "On" : "Off", "", v -> {
                 m.settings().edit().putBoolean(f[1], !on).apply();
-                settingsAgain();
+                again();
             });
         }
         // The cookie FanCDN plays with (online_mod_fancdn_cookie) and the plugin's login that fills it: the login and
@@ -330,7 +337,7 @@ final class Settings extends Main.Part {
             + "releases, with dates and voices, but also other titles of the same Russian name). Off: Torrentio only.", v -> {
             m.settings().edit().putBoolean(TorBoxDirect.PARSERS_KEY, !Prefs.flag(TorBoxDirect.PARSERS_KEY, false)).apply();
             TorBoxDirect.forget();
-            settingsAgain();
+            again();
         });
         LinearLayout about = setting(list, help, "About", m.updater.version(), Lang.t("LampaX is unofficial: not made by or affiliated with "
             + "Lampa or CUB. This application uses TMDB and the TMDB APIs but is not endorsed, certified, or otherwise "
@@ -666,7 +673,7 @@ final class Settings extends Main.Part {
         input.setText(current);
         new AlertDialog.Builder(m).setTitle(Lang.t(title)).setView(input).setPositiveButton("OK", (d, w) -> {
             keep.accept(input.getText().toString());
-            settingsAgain();
+            again();
         }).setNegativeButton(Lang.t("Cancel"), null).show();
     }
 
