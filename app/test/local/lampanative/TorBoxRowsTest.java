@@ -43,6 +43,38 @@ class TorBoxRowsTest {
         assert TorBoxRows.hashOf(s.getJSONObject(3)).equals(A) : "infoHash first";
     }
 
+    // Made-up streams, shaped as Comet sends them with a TorBox key: no seeders, the hash in the bingeGroup.
+    void testComet() throws Exception {
+        List<TorBoxRows.Entry> e = TorBoxRows.cometEntries(new JSONArray("""
+            [{"name": "[TB\u26A1] Comet 2160p", "description": "\uD83D\uDCC4 Dune.2160p.REMUX.HDR.mkv\\n\uD83D\uDCF9 hevc \u2022 HDR\\n\uD83D\uDCBE 62.9 GB \uD83D\uDD0E Comet|TorBox|toloka\\n\uD83C\uDF0E/\uD83C\uDDEC\uD83C\uDDE7/\uD83C\uDDF7\uD83C\uDDFA",
+              "behaviorHints": {"bingeGroup": "comet|torbox|9c1cf8aa4f0a00fda70d149238e7d0fe0b352a00", "filename": "Dune.2160p.REMUX.HDR.mkv"},
+              "url": "https://comet.example/CFG/playback/9c1cf8aa4f0a00fda70d149238e7d0fe0b352a00/0/0/n/n"},
+             {"name": "[TB\u2B07\uFE0F] Comet 480p", "description": "\uD83D\uDCC4 Dune.480p.mp4\\n\uD83D\uDCBE 250.0 MB \uD83D\uDD0E Comet|StremThru",
+              "behaviorHints": {"bingeGroup": "comet|torbox|1111111111111111111111111111111111111111", "filename": "Dune.480p.mp4"},
+              "url": "https://comet.example/CFG/playback/1111111111111111111111111111111111111111/0/0/n/n"}]"""));
+        assert e.size() == 2 : e.size();
+        TorBoxRows.Entry first = e.get(0);
+        assert first.hash().equals(A) && first.size().equals("62.9 GB") && first.tracker().equals("Comet|TorBox|toloka") : first;
+        assert first.languages().equals(List.of("EN", "RU")) && first.badges().contains("4K") && first.badges().contains("HDR") : first;
+        assert first.direct().contains("/playback/") : "a cached release plays by Comet's link";
+        assert e.get(1).direct().isEmpty() && e.get(1).languages().equals(List.of("EN")) : "an uncached one goes through TorBox, as a parser's";
+        String cfg = new String(java.util.Base64.getDecoder().decode(TorBoxRows.cometConfig("K-1")), java.nio.charset.StandardCharsets.UTF_8);
+        JSONObject c = new JSONObject(cfg);
+        assert c.getJSONArray("debridServices").getJSONObject(0).getString("apiKey").equals("K-1") : cfg;
+        assert c.getInt("maxResultsPerResolution") > 0 : "unbounded, a film is 1500 releases (2 MB)";
+        assert !c.getBoolean("enableTorrent") : "with a key: TorBox's links";
+        JSONObject none = new JSONObject(new String(java.util.Base64.getDecoder().decode(TorBoxRows.cometConfig("")), java.nio.charset.StandardCharsets.UTF_8));
+        assert none.getBoolean("enableTorrent") && none.getJSONArray("debridServices").length() == 0 : "no key: plain torrents";
+    }
+
+    void testDedupe() {
+        TorBoxRows.Entry a = new TorBoxRows.Entry(A, 0, "Dune", List.of(), "62.93 GB", 9, "x", List.of("EN"), 62.93e9, false, "Dune.mkv", "", "", "");
+        TorBoxRows.Entry b = new TorBoxRows.Entry(B, 0, "Dune", List.of(), "62.9 GB", 0, "y", List.of("EN"), 62.9e9, false, "dune.MKV", "https://x/p", "", "");
+        TorBoxRows.Entry other = new TorBoxRows.Entry("2".repeat(40), 0, "Dune", List.of(), "4 GB", 0, "y", List.of("EN"), 4e9, false, "Dune.mkv", "", "", "");
+        List<TorBoxRows.Entry> d = TorBoxRows.dedupe(List.of(a, b, other));
+        assert d.size() == 2 && d.get(0) == b && d.get(1) == other : "the same file and size once, the playable copy kept: " + d;
+    }
+
     void testEntriesAndMerge() throws Exception {
         List<TorBoxRows.Entry> e = TorBoxRows.entries(streams());
         assert e.size() == 2 : "a stream with no hash is dropped, a duplicate hash is one row: " + e.size();

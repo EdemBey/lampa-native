@@ -339,6 +339,13 @@ final class Settings extends Main.Part {
             TorBoxDirect.forget();
             again();
         });
+        setting(list, help, "Comet", Prefs.flag(TorBoxDirect.COMET_KEY, true) ? "On" : "Off", "Also search Comet, a Stremio "
+            + "addon like Torrentio (cometfortheweebs.midnightignite.me): more releases; your TorBox key goes to it too. "
+            + "Off: Torrentio only.", v -> {
+            m.settings().edit().putBoolean(TorBoxDirect.COMET_KEY, !Prefs.flag(TorBoxDirect.COMET_KEY, true)).apply();
+            TorBoxDirect.forget();
+            again();
+        });
         LinearLayout about = setting(list, help, "About", m.updater.version(), Lang.t("LampaX is unofficial: not made by or affiliated with "
             + "Lampa or CUB. This application uses TMDB and the TMDB APIs but is not endorsed, certified, or otherwise "
             + "approved by TMDB. Where to watch: JustWatch.")

@@ -45,6 +45,7 @@ final class TorBoxDirect {
     private TorBoxDirect() {}
 
     private static final String TORRENTIO = "https://torrentio.strem.fun/";
+    private static final String COMET = "https://cometfortheweebs.midnightignite.me/"; // the owner's own Comet instance
     private static final String API = "https://api.torbox.app/v1/api/";
     // An episode's playlist: the pack's links fetched 8 at a time, for at most 12 s (the plugin's buildPlaylist); the
     // ones not in by then are left out
@@ -170,6 +171,9 @@ final class TorBoxDirect {
             : id.startsWith("tt") ? parsed(id.split(":")[0], names(id.split(":")[0]), season)
             : byName ? parsed(TorBoxRows.parserQuery("", name, year), List.of(name), season) : List.<Entry>of());
         new Thread(parsers, "parsers").start();
+        // Comet beside Torrentio, by the same id (the owner's call, 2026-12-09); one that fails leaves Torrentio's rows
+        FutureTask<List<Entry>> comet = new FutureTask<>(() -> byName || !Prefs.flag(COMET_KEY, true) ? List.<Entry>of() : comet(at));
+        new Thread(comet, "comet").start();
         List<Entry> tio = List.of();
         IOException failed = null;
         try {
@@ -191,7 +195,12 @@ final class TorBoxDirect {
         } catch (InterruptedException | java.util.concurrent.ExecutionException e) {
             found = List.of();
         }
-        List<Entry> list = merge(found, tio);
+        try {
+            tio = merge(tio, comet.get());
+        } catch (InterruptedException | java.util.concurrent.ExecutionException e) {
+            Log.w(Main.TAG, "comet " + at + ": " + redact(String.valueOf(e.getCause())));
+        }
+        List<Entry> list = TorBoxRows.dedupe(merge(found, tio));
         if (list.isEmpty() && failed != null) throw failed;
         LISTED.put(held, new Listed(now, list));
         return list;
@@ -208,6 +217,15 @@ final class TorBoxDirect {
         String bad = tbError(streams);
         if (bad != null) throw new IOException("Torrentio: " + bad); // a bad or expired key: one "TB error" stream
         return entries(streams);
+    }
+
+    private static List<Entry> comet(String at) throws IOException, JSONException {
+        HttpURLConnection c = Net.open(COMET + TorBoxRows.cometConfig(key()) + "/stream/" + at + ".json", 10000);
+        c.setInstanceFollowRedirects(false);
+        Net.Answer a = Net.send(c, null, "");
+        if (a.code() != 200) throw new IOException("Comet HTTP " + a.code()); // not the URL: it holds the key
+        JSONArray streams = new JSONObject(a.body()).optJSONArray("streams");
+        return TorBoxRows.cometEntries(streams == null ? new JSONArray() : streams);
     }
 
     // The plugin's PUBLIC_PARSERS (~70), tried in turn: the first with a valid hash answers. No key goes to them.
@@ -250,6 +268,7 @@ final class TorBoxDirect {
 
     // The title's names from TMDB's find by the IMDb id (original and English), for ofThis; none when TMDB can't say.
     static final String PARSERS_KEY = "torbox_parsers";
+    static final String COMET_KEY = "torbox_comet"; // on by default
 
     // the lists kept: asked again (the parsers setting changed)
     static void forget() {

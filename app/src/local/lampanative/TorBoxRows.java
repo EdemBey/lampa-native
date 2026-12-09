@@ -54,7 +54,7 @@ final class TorBoxRows {
     }
 
     private static final Pattern HEX = Pattern.compile("[0-9a-f]{40}");
-    private static final Pattern BINGE = Pattern.compile("torrentio\\|([a-f0-9]{40})", Pattern.CASE_INSENSITIVE);
+    private static final Pattern BINGE = Pattern.compile("(?:torrentio|comet\\|[a-z]+)\\|([a-f0-9]{40})", Pattern.CASE_INSENSITIVE);
     private static final Pattern RESOLVE = Pattern.compile("/resolve/[^/]+/[^/]*/([a-f0-9]{40})", Pattern.CASE_INSENSITIVE);
 
     // With a TorBox key Torrentio strips infoHash: it is in the bingeGroup, or in the resolve URL. "" when none.
@@ -177,6 +177,51 @@ final class TorBoxRows {
         }
         return new ArrayList<>(out.values());
     }
+
+    // Comet (a Stremio addon like Torrentio; the owner's call, 2026-12-09: the plugin doesn't ask it) takes its settings
+    // as a base64 JSON config in its path: the user's TorBox key, or none ("": plain torrents with infoHash, played as a
+    // magnet, as Torrentio's without a key). As the owner's own Comet link has them, but 50 releases a resolution:
+    // unbounded, a film is ~1500 releases (2 MB of JSON) on a 1.7 GB stick.
+    static String cometConfig(String key) {
+        try {
+            JSONArray debrid = key.isEmpty() ? new JSONArray()
+                : new JSONArray().put(new JSONObject().put("service", "torbox").put("apiKey", key));
+            JSONObject c = new JSONObject().put("maxResultsPerResolution", 50).put("maxSize", 0).put("cachedOnly", false)
+                .put("removeTrash", true).put("deduplicateStreams", true).put("enableTorrent", key.isEmpty())
+                .put("debridServices", debrid)
+                .put("languages", new JSONObject().put("required", new JSONArray()).put("allowed", new JSONArray().put("en").put("ru"))
+                    .put("exclude", new JSONArray()).put("preferred", new JSONArray().put("ru")));
+            return java.util.Base64.getEncoder().encodeToString(c.toString().getBytes(StandardCharsets.UTF_8));
+        } catch (JSONException e) {
+            throw new IllegalStateException(e);
+        }
+    }
+
+    // Comet's streams as Torrentio's for entries(): its description "📄 <file>\n[📹 …\n⭐ …\n]💾 <size> 🔎 <tracker>[\n<flags>]"
+    // becomes "<file>\n👤 0 💾 <size> ⚙️ <tracker>\n<flags>\n<the rest>" (Comet gives no seeders). An uncached release
+    // ([TB⬇️]) loses its link: TorBox's own check and download play it, as a parser's row.
+    static List<Entry> cometEntries(JSONArray streams) throws JSONException {
+        for (int i = 0; i < streams.length(); i++) {
+            JSONObject st = streams.optJSONObject(i);
+            if (st == null) continue;
+            String[] d = text(st, "description").split("\n");
+            String size = "", tracker = "", flags = "", rest = "";
+            for (int j = 1; j < d.length; j++) {
+                Matcher m = COMET_STATS.matcher(d[j]);
+                if (m.find()) {
+                    size = m.group(1);
+                    tracker = m.group(2) == null ? "" : m.group(2).trim();
+                } else if (d[j].startsWith("\uD83D\uDCF9") || d[j].startsWith("\u2B50")) rest += "\n" + d[j];
+                else flags = d[j];
+            }
+            st.put("title", d[0].replaceFirst("^\uD83D\uDCC4\\s*", "")
+                + "\n\uD83D\uDC64 0 \uD83D\uDCBE " + size + " \u2699\uFE0F " + tracker + "\n" + flags + rest);
+            if (text(st, "name").contains("\u2B07")) st.remove("url");
+        }
+        return entries(streams);
+    }
+
+    private static final Pattern COMET_STATS = Pattern.compile("\uD83D\uDCBE\\s*([\\d.]+\\s*[KMGT]B)(?:\\s*\uD83D\uDD0E\\s*(.*))?");
 
     // ---- the parsers (the plugin's searchParsers/normalizeParserResults, ~1003 and ~1200)
 
@@ -318,6 +363,19 @@ final class TorBoxRows {
             out.put(t.hash(), p == null ? t : new Entry(p.hash(), t.fileIdx() >= 0 ? t.fileIdx() : p.fileIdx(), p.title(), p.badges(),
                 p.size(), p.seeders(), p.tracker(), p.languages(), p.bytes(), p.disc(), t.filename().isEmpty() ? p.filename() : t.filename(),
                 t.direct().isEmpty() ? p.direct() : t.direct(), p.raw(), p.extra()));
+        }
+        return new ArrayList<>(out.values());
+    }
+
+    // One row per release (the owner's call, 2026-12-09): the same file and size under another hash (Torrentio's and
+    // Comet's copies of it from other trackers) is a duplicate; the one with a link to play at once is kept, else the first.
+    static List<Entry> dedupe(List<Entry> all) {
+        Map<String, Entry> out = new LinkedHashMap<>();
+        for (Entry e : all) {
+            String name = (e.filename().isEmpty() ? e.title() : e.filename()).toLowerCase(Locale.ROOT);
+            String k = e.bytes() > 0 ? name + "|" + Math.round(e.bytes() / 1e8) : e.hash(); // 0.1 GB: Comet rounds to it
+            Entry had = out.get(k);
+            if (had == null || had.direct().isEmpty() && !e.direct().isEmpty()) out.put(k, e);
         }
         return new ArrayList<>(out.values());
     }
