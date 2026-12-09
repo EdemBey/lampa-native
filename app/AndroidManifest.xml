@@ -55,6 +55,8 @@
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LEANBACK_LAUNCHER" />
+                <!-- Key Mapper, Button Mapper and other "choose an app" lists read only this one (the owner's X5). -->
+                <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
         </activity>
         <!-- Obrut's human check (Turbo), the only WebView of the app: opened from the sources page, closed by Back. -->
