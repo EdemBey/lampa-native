@@ -12,9 +12,9 @@ adb() { "$SDK/platform-tools/adb" "$@"; }
 E=${ANDROID_SERIAL:-$(adb devices | grep -o '^emulator-[0-9]*' | head -1 || true)}
 [[ $E == emulator-* ]] || { echo "no emulator (only emulators: a TV is never written to)" >&2; exit 1; }
 export ANDROID_SERIAL=$E
-P=local.lampax
+P=${PACKAGE:-local.lampax} # PACKAGE=local.lampax.mobile: LampaX Mobile
 DIR=/data/data/$P/shared_prefs
-if adb root 2>/dev/null | grep -qE 'restarting|already running as root'; then
+if grep -qE 'restarting|already running as root' < <(adb root 2>/dev/null); then
     adb wait-for-device
     sh() { adb shell "$1"; }
 else

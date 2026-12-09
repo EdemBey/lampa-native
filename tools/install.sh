@@ -8,7 +8,7 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 : "${ANDROID_SERIAL:?ANDROID_SERIAL=<tv ip>:5555}"
 export ANDROID_SERIAL
-if adb shell dumpsys media_session | grep -q "state=PlaybackState {state=3"; then
+if grep -q "state=PlaybackState {state=3" < <(adb shell dumpsys media_session); then
     echo "Something is playing: not now." >&2
     exit 1
 fi
