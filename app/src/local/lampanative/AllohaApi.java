@@ -198,10 +198,18 @@ final class AllohaApi {
         return out;
     }
 
+    // Not in the plugin (the owner's call, 2026-12-09): Alloha's mirror of its API, the same answers by the same token,
+    // asked when api.alloha.tv is blocked on the user's network (a provider's or an ad filter's block by name).
+    static final String MIRROR = "https://api.apbugall.org/";
+
     // Alloha's own API: kp= for the Kinopoisk id
     static String searchUrl(String token, String query) {
+        return searchUrl(SEARCH, token, query);
+    }
+
+    static String searchUrl(String host, String token, String query) {
         String q = query.startsWith("kinopoisk=") ? "kp=" + query.substring("kinopoisk=".length()) : query;
-        return SEARCH + "?token=" + Url.enc(token) + "&" + q;
+        return host + "?token=" + Url.enc(token) + "&" + q;
     }
 
     // Alloha's own answer: data.translation_iframe, {name, quality, player page} each, in its order; none on an error or junk.

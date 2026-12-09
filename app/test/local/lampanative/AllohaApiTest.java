@@ -106,6 +106,8 @@ class AllohaApiTest {
         // Alloha's own API with the user's token takes kp= where kinobox takes kinopoisk=
         assert AllohaApi.searchUrl("a b", "kinopoisk=1").equals("https://api.alloha.tv/?token=a+b&kp=1");
         assert AllohaApi.searchUrl("t", "imdb=tt1").equals("https://api.alloha.tv/?token=t&imdb=tt1");
+        // the mirror, asked when api.alloha.tv is blocked: the same query
+        assert AllohaApi.searchUrl(AllohaApi.MIRROR, "t", "kinopoisk=1").equals("https://api.apbugall.org/?token=t&kp=1");
         var t = AllohaApi.translations("{\"status\":\"success\",\"data\":{\"translation_iframe\":{\"66\":{\"name\":\"Дублированный\","
             + "\"quality\":\"WEB-DL\",\"iframe\":\"https://x.stravers.live/?token_movie=m&translation=66&token=t\"},"
             + "\"10\":{\"name\":\"No page\",\"iframe\":\"\"}}}}");

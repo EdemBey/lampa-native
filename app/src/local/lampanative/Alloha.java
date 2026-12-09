@@ -387,10 +387,23 @@ final class Alloha implements Online.Provider {
     }
 
     private static List<String[]> own(String token, String query) throws IOException {
+        Answer a = api(token, query);
+        return a.code() == 200 ? AllohaApi.translations(a.body()) : new ArrayList<>();
+    }
+
+    // Alloha's API, then its mirror when api.alloha.tv can't be reached or answers something that isn't its JSON (a
+    // block page): the owner's call, 2026-12-09, not in the plugin. Never logged: the url holds the token.
+    private static Answer api(String token, String query) throws IOException {
         Map<String, String> h = browser("cross-site", "empty", "cors");
         h.put("Accept", "application/json, text/plain, */*");
-        Answer a = get(AllohaApi.searchUrl(token, query), h); // never logged: the url holds the token
-        return a.code() == 200 ? AllohaApi.translations(a.body()) : new ArrayList<>();
+        try {
+            Answer a = get(AllohaApi.searchUrl(token, query), h);
+            if (a.code() == 200 && a.body().startsWith("{")) return a;
+            Log.w(Main.TAG, "alloha: api " + a.code() + ", the mirror");
+        } catch (IOException e) {
+            Log.w(Main.TAG, "alloha: api unreachable, the mirror: " + e.getClass().getSimpleName());
+        }
+        return get(AllohaApi.searchUrl(AllohaApi.MIRROR, token, query), h);
     }
 
     // kinobox's players list for a query ("" when it fails or refuses): Turbo asks it too.
@@ -864,9 +877,7 @@ final class Alloha implements Online.Provider {
         SharedPreferences p = settings;
         String token = p == null ? "" : p.getString(TOKEN_KEY, "");
         if (token.isEmpty()) return null;
-        Map<String, String> h = browser("cross-site", "empty", "cors");
-        h.put("Accept", "application/json, text/plain, */*");
-        return get(AllohaApi.searchUrl(token, query), h).body(); // never logged: the url holds the token
+        return api(token, query).body();
     }
 
     record Page(int code, String fileList) {}
