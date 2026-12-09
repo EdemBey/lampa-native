@@ -15,13 +15,13 @@ for a in cronet-api:127c2e99e6eef43379687c6b080926f7d1c3536ac99b956b92dee5d5db83
          cronet-embedded:deb86f6461464bd0f055284495b511f3f965066c4db334c9897dd6385586ffd8; do
     IFS=: read -r name sha <<<"$a"
     aar="$OUT/aar/$name.aar"
-    curl -sfL --retry 3 -o "$aar" "https://dl.google.com/android/maven2/org/chromium/net/$name/$V/$name-$V.aar"
+    curl -sSfL --retry 3 -o "$aar" "https://dl.google.com/android/maven2/org/chromium/net/$name/$V/$name-$V.aar"
     echo "$sha  $aar" | shasum -a 256 -c --quiet
     unzip -qo "$aar" classes.jar -d "$OUT/aar/$name"
     mv "$OUT/aar/$name/classes.jar" "$OUT/jars/$name.jar"
 done
 proto="$OUT/jars/protobuf-javalite.jar" # the version cronet-embedded 119's pom names
-curl -sfL --retry 3 -o "$proto" https://repo1.maven.org/maven2/com/google/protobuf/protobuf-javalite/3.22.3/protobuf-javalite-3.22.3.jar
+curl -sSfL --retry 3 -o "$proto" https://repo1.maven.org/maven2/com/google/protobuf/protobuf-javalite/3.22.3/protobuf-javalite-3.22.3.jar
 echo "9d26bebd2607fd0553cedbfc3e4a3d3f06c6e7a207d2b74c87fa6181838ed1bf  $proto" | shasum -a 256 -c --quiet
 # The two ABIs Android TV boxes have: 32-bit ARM (the Fire TV Sticks) and 64-bit ARM.
 unzip -qo "$OUT/aar/cronet-embedded.aar" 'jni/armeabi-v7a/*' 'jni/arm64-v8a/*' -d "$OUT"

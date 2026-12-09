@@ -13,7 +13,7 @@ rm -rf "$OUT" && mkdir -p "$OUT"
 for a in desugar_jdk_libs_nio:d8044befae095781b9a80bf1faa92edc30382d75d437476784c1bf991598a976 \
          desugar_jdk_libs_configuration_nio:7db51661cd07d1fd5cf12769a75ba201910624bb3801c09363dd3cb28e31c51b; do
     IFS=: read -r name sha <<<"$a"
-    curl -sfL --retry 3 -o "$OUT/$name.jar" "https://dl.google.com/android/maven2/com/android/tools/$name/$V/$name-$V.jar"
+    curl -sSfL --retry 3 -o "$OUT/$name.jar" "https://dl.google.com/android/maven2/com/android/tools/$name/$V/$name-$V.jar"
     echo "$sha  $OUT/$name.jar" | shasum -a 256 -c --quiet
 done
 unzip -qjo "$OUT/desugar_jdk_libs_configuration_nio.jar" META-INF/desugar/d8/desugar.json -d "$OUT"

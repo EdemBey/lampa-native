@@ -22,7 +22,7 @@ for lib in okhttp/3.12.13/okhttp-3.12.13:com/squareup/okhttp3:508234e024ef7e270a
     jar="tools/lib/${name##*/}.jar"
     if [ ! -f "$jar" ]; then
         mkdir -p tools/lib
-        curl -sfL --retry 3 -o "$jar.part" "https://repo1.maven.org/maven2/$group/$name.jar"
+        curl -sSfL --retry 3 -o "$jar.part" "https://repo1.maven.org/maven2/$group/$name.jar"
         echo "$sha  $jar.part" | shasum -a 256 -c --quiet
         mv "$jar.part" "$jar"
     fi
@@ -48,7 +48,7 @@ done
 if [ ! -f "$JSON" ]; then
     mkdir -p tools/lib
     # to a side file: a cut-off download left at $JSON would fail the checksum on every run, never fetched again
-    curl -sfL --retry 3 -o "$JSON.part" "https://repo1.maven.org/maven2/org/json/json/20260814/json-20260814.jar"
+    curl -sSfL --retry 3 -o "$JSON.part" "https://repo1.maven.org/maven2/org/json/json/20260814/json-20260814.jar"
     echo "$JSON_SHA256  $JSON.part" | shasum -a 256 -c --quiet
     mv "$JSON.part" "$JSON"
 fi
