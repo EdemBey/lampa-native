@@ -211,7 +211,7 @@ final class Hero extends Main.Part {
 
     // The page ground of Home's look for a list level (the film card keeps its backdrop instead).
     Drawable ground() {
-        return new Main.Ground();
+        return m.ground();
     }
 
     // The head bar for a level on m.page (film card, lists, Favorites...): level is the view given to m.pushLevel (before

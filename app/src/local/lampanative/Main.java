@@ -301,7 +301,7 @@ public class Main extends Activity {
         Lang.code = settings().getString("language", Lang.code);
         Workerless.LANG = Lang.ru() ? "ru" : "en-US";
         // The ground is the window's, once: Home's own was a second full-screen fill under the backdrop (GPU drawing).
-        if (!soft) getWindow().setBackgroundDrawable(Theme.hero() ? new Ground() : new ColorDrawable(Theme.bg()));
+        if (!soft) getWindow().setBackgroundDrawable(Theme.hero() ? ground() : new ColorDrawable(Theme.bg()));
         TurboCheck.debug(this, getIntent()); // debuggable builds only: the Turbo check screen on a page of our own
         server(this);
         Film.country = country();
@@ -334,7 +334,7 @@ public class Main extends Activity {
         medium = Typeface.create("sans-serif-medium", Typeface.NORMAL);
 
         scroll = new ScrollView(this);
-        if (Theme.hero()) scroll.setBackground(new Ground()); // the theme's ground, not a flat black
+        if (Theme.hero()) scroll.setBackground(ground()); // the theme's ground, not a flat black
         else scroll.setBackgroundColor(SURFACE);
         scroll.setSmoothScrollingEnabled(false);
         rows = new LinearLayout(this);
@@ -1541,12 +1541,23 @@ public class Main extends Activity {
         pix.collectSoon(); // the page's bitmaps
     }
 
+    // Settings → Background color: the ground picked (Grounds), as a drawable
+    Drawable ground() {
+        return new Ground(Grounds.of(settings().getString("ground", null)));
+    }
+
     // The ground where no backdrop is (Settings → Background off, a film without one): not a flat black but a dark
-    // gradient (the owner's ask, 2026-12-09): an indigo glow right of the middle, a violet one from the bottom right, bg() on the left and at the bottom, where the backdrops fade to. The window's background, so it costs
-    // no layer of its own: baked once at an eighth of the screen, drawn scaled (smooth gradients stay smooth).
+    // gradient (the owner's ask, 2026-12-09): the color's glow right of the middle, its second one from the bottom
+    // right, bg() on the left and at the bottom, where the backdrops fade to. The window's background, so it costs no
+    // layer of its own: baked once at an eighth of the screen, drawn scaled (smooth gradients stay smooth).
     static final class Ground extends Drawable {
         private final Paint paint = new Paint(Paint.FILTER_BITMAP_FLAG | Paint.DITHER_FLAG);
+        private final Grounds.Ground colors;
         private Bitmap baked;
+
+        Ground(Grounds.Ground colors) {
+            this.colors = colors;
+        }
 
         @Override
         public void onBoundsChange(Rect b) {
@@ -1557,10 +1568,15 @@ public class Main extends Activity {
                 Paint p = new Paint(Paint.DITHER_FLAG);
                 c.drawColor(Theme.bg());
                 // under the head bar's own dark fade, not in it: a glow at the very top drew an edge where the fade ends
-                p.setShader(new RadialGradient(w * 0.75f, h * 0.38f, w * 0.7f, 0xff212b55, Theme.bg() & 0xffffff, Shader.TileMode.CLAMP));
-                c.drawRect(0, 0, w, h, p);
-                p.setShader(new RadialGradient(w * 1.0f, h * 0.85f, w * 0.45f, 0x90341f4f, 0x00341f4f, Shader.TileMode.CLAMP));
-                c.drawRect(0, 0, w, h, p);
+                if (colors.glow() != 0) {
+                    p.setShader(new RadialGradient(w * 0.75f, h * 0.38f, w * 0.7f, colors.glow(), Theme.bg() & 0xffffff, Shader.TileMode.CLAMP));
+                    c.drawRect(0, 0, w, h, p);
+                }
+                if (colors.second() != 0) {
+                    p.setShader(new RadialGradient(w * 1.0f, h * 0.85f, w * 0.45f, colors.second(), colors.second() & 0xffffff,
+                        Shader.TileMode.CLAMP));
+                    c.drawRect(0, 0, w, h, p);
+                }
                 p.setShader(new LinearGradient(0, h, 0, h * 0.55f, Theme.bg(), Theme.bg() & 0xffffff, Shader.TileMode.CLAMP));
                 c.drawRect(0, 0, w, h, p);
                 if (baked != null) baked.recycle();

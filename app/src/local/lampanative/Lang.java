@@ -493,6 +493,18 @@ final class Lang {
         "Appearance", "Внешний вид", // app
         "Background", "Фон", // lampa settings_interface_background
         "The film's picture behind Home's billboard and the film page. OK switches.", "Картинка фильма за афишей на главной и на странице фильма. OK — переключить.", // app
+        "Background color", "Цвет фона", // app
+        "The dark gradient where there is no film picture. OK picks.", "Тёмный градиент там, где нет картинки фильма. OK — выбрать.", // app
+        "Graphite", "Графит", // app
+        "Black", "Чёрный", // app
+        "Coal", "Уголь", // app
+        "Midnight", "Полночь", // app
+        "Indigo", "Индиго", // app
+        "Violet", "Фиолетовый", // app
+        "Wine", "Бордо", // app
+        "Forest", "Лес", // app
+        "Teal", "Бирюза", // app
+        "Amber", "Янтарь", // app
         "Cards in a row", "Карточек в ряду", // app
         "How many posters fit across the screen. Auto: as the appearance sizes them. OK picks, and the app starts again with it.", "Сколько постеров помещается по ширине экрана. Авто — как задаёт внешний вид. OK — выбрать, приложение перезапустится.", // app
         "Stats overlay", "Статистика на экране", // app

@@ -66,7 +66,7 @@ final class Settings extends Main.Part {
     // Reference's .settings: the sheet lists folders; OK opens one in the same sheet (rebuilt: it is built when opened),
     // Back goes up one level, then closes. at: a row (its folder opens, focused on it) or a folder (the list, on it).
     static final String[][] FOLDERS = {
-        {"Interface", "Interface language", "Interface size", "Where to watch", "Collections", "Drawing", "Appearance", "Background", "Cards in a row", "Snow", "Garland", "Stats overlay"},
+        {"Interface", "Interface language", "Interface size", "Where to watch", "Collections", "Drawing", "Appearance", "Background", "Background color", "Cards in a row", "Snow", "Garland", "Stats overlay"},
         {"Player", "Default video quality", "Play picks", "Playlist size", "Reset default player", "Audio languages"},
         {"Sources", "HDrezka", "Mirror for HDrezka", "Cookie for HDrezka", "Show Premium voices", "Fix video stream for HDrezka",
             "Proxy video stream (Ukr)", "Proxy server for HDrezka (Ukr)", "Prefer stream over HTTP", "Prefer MP4 stream",
@@ -194,6 +194,10 @@ final class Settings extends Main.Part {
             m.settings().edit().putBoolean("background", !m.backdrops()).apply();
             again();
         });
+        if (Theme.hero() && !m.soft) { // light and software drawing: the flat ground only
+            setting(list, help, "Background color", Grounds.of(m.settings().getString("ground", null)).label(),
+                "The dark gradient where there is no film picture. OK picks.", v -> showGrounds(sheet ? () -> showSettings("Background color") : null));
+        }
         int perRow = m.settings().getInt("cards_per_row", 0);
         setting(list, help, "Cards in a row", perRow == 0 ? "Auto" : String.valueOf(perRow),
             "How many posters fit across the screen. Auto: as the appearance sizes them. OK picks, and the app starts again with it.",
@@ -552,6 +556,23 @@ final class Settings extends Main.Part {
             });
             list.addView(row);
             if (k.equals(now)) row.requestFocus();
+        }
+    }
+
+    // Settings → Background color (the owner's ask, 2026-12-09; not Lampa's): the window's ground at once, no restart
+    void showGrounds(Runnable back) {
+        String now = Grounds.of(m.settings().getString("ground", null)).key();
+        LinearLayout list = m.ux.sheet("Background color", null, null);
+        for (Grounds.Ground g : Grounds.ALL) {
+            LinearLayout row = m.ux.sheetRow(g.label(), null, Ui.check(g.key().equals(now)), v -> {
+                m.settings().edit().putString("ground", g.key()).apply();
+                m.getWindow().setBackgroundDrawable(m.ground());
+                m.closeOverlay();
+                if (back != null) back.run(); // the sheet again, on this row
+                else settingsAgain();
+            });
+            list.addView(row);
+            if (g.key().equals(now)) row.requestFocus();
         }
     }
 
