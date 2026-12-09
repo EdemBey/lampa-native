@@ -299,6 +299,7 @@ final class YaniScreen extends Main.Part {
         if (s.line == null || s.line.getChildCount() == perRow()) {
             s.line = m.ux.line();
             s.line.setClipChildren(false);
+            s.line.setClipToPadding(false); // the focused card's grown ring reaches into the padding (Discover.line)
             s.line.setPadding(0, m.dp(8), 0, m.dp(8));
             column.addView(s.line);
         }
