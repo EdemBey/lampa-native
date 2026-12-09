@@ -458,6 +458,11 @@ final class Lang {
         // call (2026-12-09), S and E in Russian too
         "Interface language", "Язык интерфейса", // lampa settings_interface_lang
         "Interface size", "Размер интерфейса", // lampa settings_interface_size
+        "By voice", "По озвучкам", // Settings → Where to watch
+        "By source", "По балансерам",
+        "By voice: one row a voice, the best quality's source first; Right lists the other sources. By source: one row a "
+            + "source, OK opens its voices. OK switches.", "По озвучкам: строка на озвучку, первым балансер с лучшим качеством; "
+            + "вправо — остальные балансеры. По балансерам: строка на балансер, OK раскрывает его озвучки. OK переключает.",
         "Smaller", "Меньше", // lampa settings_param_interface_size_small
         "Normal", "Нормальный", // lampa settings_param_interface_size_normal
         "Bigger", "Больше", // lampa settings_param_interface_size_bigger (its English 'More' is lampa more: «Еще»)
@@ -465,6 +470,8 @@ final class Lang {
         "Откуда берутся «Подборки» в левом меню: CUB, как в Лампе (на русском), или популярные списки Trakt (названия на английском). OK — выбрать.", // app
         "Found in {x} of {n}", "Нашли в {x} из {n}", // online_mod online_mod_variants_found
         "{k} still searching", "ещё ищут {k}", // online_mod online_mod_variants_searching
+        "{n} more", "Ещё {n}", // online_mod online_mod_variants_more
+        "{b} and {n} more", "{b} и ещё {n}", // online_mod online_mod_variants_also
         "Stopped at {t} of {d}", "Вы остановились на {t} из {d}", // online_mod online_mod_variants_stopped
         "Watch order", "Порядок просмотра", // yummyani
         "Watch order · YummyAnime", "Порядок просмотра · YummyAnime", // yummyani

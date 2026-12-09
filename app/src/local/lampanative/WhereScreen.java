@@ -57,6 +57,9 @@ final class WhereScreen extends Main.Part {
     private List<String> order = List.of();
     private boolean failedOpen;
     private TextView mark; // "Mark as watched / unwatched": an episode's screen only
+    private LinearLayout vlist; // the voices, one row each (voiceList)
+    private boolean vAll;
+    private boolean byVoice; // Settings → Where to watch: voices (voiceList) or the sources with their voices folded under them
 
     // episodeVariants: the 6-hour answers (voices and qualities, never links) and, for this session only, a source's list to pick from.
     private static WhereCache cache;
@@ -107,7 +110,7 @@ final class WhereScreen extends Main.Part {
         String badge() {
             List<String> q = new ArrayList<>();
             for (OnlineList.Group g : groups) q.addAll(quals(g));
-            return Where.badge(q, 0);
+            return Where.sourceBadge(name, Where.badge(q, cap(name)));
         }
     }
 
@@ -197,8 +200,8 @@ final class WhereScreen extends Main.Part {
         relist();
         resume.setVisibility(rec() == null ? View.GONE : View.VISIBLE);
         summary();
-        View first = resume.getVisibility() == View.VISIBLE ? resume : byName(order.get(0)).head;
-        first.requestFocus();
+        if (resume.getVisibility() == View.VISIBLE) resume.requestFocus(); // else the first voice once one is found (voiceList)
+        else if (!byVoice) byName(order.get(0)).head.requestFocus();
         // back from a playback: the mark and the voice played are new
         top.addOnAttachStateChangeListener(new View.OnAttachStateChangeListener() {
             @Override
@@ -424,6 +427,10 @@ final class WhereScreen extends Main.Part {
         col.addView(sv, new LinearLayout.LayoutParams(-1, 0, 1));
         resume = resumeRow();
         list.addView(resume);
+        byVoice = m.settings().getBoolean("where_by_voice", true);
+        vlist = new LinearLayout(m);
+        vlist.setOrientation(LinearLayout.VERTICAL);
+        list.addView(vlist);
         main = new LinearLayout(m);
         main.setOrientation(LinearLayout.VERTICAL);
         list.addView(main);
@@ -594,7 +601,7 @@ final class WhereScreen extends Main.Part {
         List<String> line = new ArrayList<>();
         if (!l.name().isEmpty()) line.add(l.name());
         line.add(s.name);
-        if (g != null) line.add(Where.badge(quals(g), 0));
+        if (g != null) line.add(Where.sourceBadge(s.name, Where.badge(quals(g), cap(s.name))));
         line.removeIf(String::isEmpty);
         resumeLine.setText(String.join(" · ", line));
     }
@@ -803,7 +810,7 @@ final class WhereScreen extends Main.Part {
         name.setSingleLine();
         name.setEllipsize(TextUtils.TruncateAt.END);
         t.addView(name, new LinearLayout.LayoutParams(0, -2, 1));
-        String badge = Where.badge(quals(g), 0);
+        String badge = Where.badge(quals(g), cap(s.name));
         if (!badge.isEmpty()) t.addView(chip(badge, badge), chipGap());
         t.setOnClickListener(v -> play(s, g));
         if (s.p instanceof Alloha a && !g.rows().isEmpty()) {
@@ -838,7 +845,7 @@ final class WhereScreen extends Main.Part {
             Integer max = CHECKED.get(url);
             if (max == null || max <= 0 || !m.alive(root)) return;
             if (t.getChildCount() > 2) t.removeViewAt(2);
-            String badge = Where.badge(quals(g), 0);
+            String badge = Where.badge(quals(g), cap(s.name));
             if (!badge.isEmpty()) t.addView(chip(badge, badge), chipGap());
             if (!s.groups.contains(g)) return;
             s.head.right.removeAllViews();
@@ -916,6 +923,7 @@ final class WhereScreen extends Main.Part {
             } else {
                 main.addView(s.block);
             }
+            shown(s);
         }
         failedWrap.setVisibility(bad.isEmpty() ? View.GONE : View.VISIBLE);
         failedHead.mono.setText(String.valueOf(bad.size()));
@@ -929,12 +937,20 @@ final class WhereScreen extends Main.Part {
             return;
         }
         // the focus was inside a row that is folded away now: the row that is still there
-        View to = main.getChildCount() > 0 ? ((LinearLayout) main.getChildAt(0)).getChildAt(0) : failedHead;
+        View to = vlist.getChildCount() > 0 ? ((LinearLayout) vlist.getChildAt(0)).getChildAt(0)
+            : main.getChildCount() > 0 ? ((LinearLayout) main.getChildAt(0)).getChildAt(0) : failedHead;
         to.requestFocus();
+    }
+
+    // A source that found the episode shows through its voices (voiceList); one still searching shows only in the bar.
+    private void shown(Src s) {
+        Where.State st = s.st();
+        s.block.setVisibility(byVoice && (st == Where.State.OK || st == Where.State.LOADING) ? View.GONE : View.VISIBLE);
     }
 
     // A source whose answer moved it between the list and the folded row.
     private void place(Src s) {
+        shown(s);
         if (s.block.getParent() != (s.bad() ? failedBox : main) || failedBox.getChildCount() + main.getChildCount() != srcs.size()) relist();
         else failedHead.sub.setText(String.join(" · ", failedNames()));
     }
@@ -961,6 +977,108 @@ final class WhereScreen extends Main.Part {
         statBest.setText(Lang.t("best") + (sum.bestSource().isEmpty() ? "" : " · " + sum.bestSource()));
         statVoices.setText(String.valueOf(sum.voices()));
         resume();
+        voiceList();
+    }
+
+    // ---- the voices (online_mod.js variantsScreen voiceList) ----
+    // The owner's call (2026-12-09): a list of voices, not of sources, on the TV too (the plugin does it on phones). A
+    // source that found the episode shows only through its voices; one still searching, one to pick a title in and the
+    // folded row of the others stay as rows.
+
+    private record Pick(Src s, OnlineList.Group g) {}
+
+    private static final int VMAX = 12;
+
+    private void voiceList() {
+        if (vlist == null || !byVoice) return;
+        Timeline.Last l = rec();
+        List<Where.Found<Pick>> found = new ArrayList<>();
+        for (String n : order) {
+            Src s = byName(n);
+            if (s.st() != Where.State.OK) continue;
+            for (OnlineList.Group g : s.groups) found.add(new Where.Found<>(s.name, g.voice(), Where.sourceBadge(s.name, Where.badge(quals(g), cap(s.name))), mine(s, g, l), new Pick(s, g)));
+        }
+        List<Where.Voice<Pick>> list = Where.voices(found);
+        // the focus stays on the same voice (and the same button of its row) when the list is drawn again
+        View f = root == null ? null : root.findFocus();
+        boolean inside = f != null && isIn(f, vlist);
+        String keep = inside && f.getParent() instanceof View p && p.getTag() instanceof String k ? k + "#" + ((LinearLayout) p).indexOfChild(f) : null;
+        vlist.removeAllViews();
+        View again = null;
+        int n = vAll || list.size() <= VMAX + 1 ? list.size() : VMAX;
+        for (int i = 0; i < n; i++) {
+            Where.Voice<Pick> v = list.get(i);
+            Where.Found<Pick> best = v.all().get(0);
+            LinearLayout line = new LinearLayout(m);
+            line.setTag(v.key());
+            Head h = row(v.name(), "");
+            h.mono.setVisibility(View.GONE);
+            h.chev.setVisibility(View.GONE);
+            h.bar = 0;
+            h.sub.setText(v.all().size() > 1 ? Lang.f("{b} and {n} more", "b", best.source(), "n", String.valueOf(v.all().size() - 1)) : best.source());
+            // one line, the sources beside the voice: twice the voices on a TV screen (the owner's call, 2026-12-09)
+            ((LinearLayout) h.sub.getParent()).setOrientation(LinearLayout.HORIZONTAL);
+            ((LinearLayout) h.sub.getParent()).setGravity(Gravity.CENTER_VERTICAL);
+            ((LinearLayout) h.sub.getParent()).getChildAt(0).setLayoutParams(new LinearLayout.LayoutParams(-2, -2)); // the title: a vertical box made it full width
+            h.sub.setPadding(m.dp(EM), 0, 0, 0);
+            h.sub.setLayoutParams(new LinearLayout.LayoutParams(0, -2, 1));
+            h.setPadding(m.dp(EM * 1.1f), m.dp(EM * 0.55f), m.dp(EM * 1.1f), m.dp(EM * 0.55f));
+            if (v.mine()) {
+                TextView tag = m.ux.text(Lang.t("you watched"), 9, 0xff03210f);
+                tag.setTypeface(Typeface.DEFAULT_BOLD);
+                tag.setAllCaps(true);
+                tag.setBackground(op.outline(OK, 0, 0, EM * 0.3f));
+                tag.setPadding(m.dp(EM * 0.4f), m.dp(1), m.dp(EM * 0.4f), m.dp(1));
+                h.right.addView(tag, chipGap());
+            }
+            if (!best.badge().isEmpty()) h.right.addView(chip(best.badge(), best.badge()), chipGap());
+            h.setOnClickListener(x -> play(best.item().s(), best.item().g()));
+            h.setOnLongClickListener(x -> { // hold OK: the best source's own actions, as a source's row has them
+                actions(best.item().s());
+                return true;
+            });
+            line.addView(h, new LinearLayout.LayoutParams(0, -2, 1));
+            if (v.all().size() > 1) { // the plugin's count button; on the TV Right opens it (a button beside the row took no focus)
+                h.right.addView(chip(v.all().size() + " ›", ""), chipGap());
+                h.setOnKeyListener((x, code, e) -> {
+                    if (code != android.view.KeyEvent.KEYCODE_DPAD_RIGHT) return false;
+                    if (e.getAction() == android.view.KeyEvent.ACTION_DOWN && e.getRepeatCount() == 0) {
+                        List<String[]> items = new ArrayList<>();
+                        for (Where.Found<Pick> s : v.all()) items.add(new String[] {s.source(), s.badge().isEmpty() ? null : s.badge()});
+                        op.sheet(v.name(), items, -1, k -> play(v.all().get(k).item().s(), v.all().get(k).item().g()));
+                    }
+                    return true;
+                });
+            }
+            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-1, -2);
+            lp.bottomMargin = m.dp(EM * 0.5f);
+            vlist.addView(line, lp);
+            if (keep != null && keep.startsWith(v.key() + "#")) again = line.getChildAt(Math.min(line.getChildCount() - 1, Integer.parseInt(keep.substring(keep.lastIndexOf('#') + 1))));
+        }
+        if (n < list.size()) {
+            TextView all = util(Lang.f("{n} more", "n", String.valueOf(list.size() - VMAX)));
+            all.setGravity(Gravity.CENTER);
+            all.setOnClickListener(x -> {
+                vAll = true;
+                voiceList();
+                ((LinearLayout) vlist.getChildAt(VMAX)).getChildAt(0).requestFocus();
+            });
+            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-1, -2);
+            lp.bottomMargin = m.dp(EM * 0.5f);
+            vlist.addView(all, lp);
+        }
+        if (again != null) again.requestFocus();
+        else if ((inside || root != null && root.findFocus() == null) && vlist.getChildCount() > 0) ((LinearLayout) vlist.getChildAt(0)).getChildAt(0).requestFocus();
+    }
+
+    // A source's badge cap: HDrezka's plain 1080p is 720p (Where.rezkaCap); the others say what they serve.
+    private static int cap(String source) {
+        return source.equals("HDrezka") ? Where.rezkaCap(Rezka.accountBest()) : 0;
+    }
+
+    private static boolean isIn(View v, View parent) {
+        for (android.view.ViewParent p = v.getParent(); p != null; p = p.getParent()) if (p == parent) return true;
+        return false;
     }
 
     // ---- asking ----

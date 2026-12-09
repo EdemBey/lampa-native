@@ -140,4 +140,12 @@ class AllohaApiTest {
         assert AllohaApi.token(body).equals("48ac5259825fb8f20103dac69a9029");
         assert AllohaApi.token("{\"data\":[]}").isEmpty();
     }
+
+    void testListQualityFromTheUhdMark() {
+        // online_mod.js alloha filtred(): a voice the list marks uhd reads «360p ~ 2160p», so its badge is 4K before it plays
+        assert AllohaApi.listQuality("WEB-DLRip", true).equals("360p ~ 2160p / WEB-DLRip");
+        assert AllohaApi.listQuality("", true).equals("360p ~ 2160p");
+        assert AllohaApi.listQuality("WEB-DLRip", false).equals("WEB-DLRip");
+        assert Where.badge(java.util.List.of(AllohaApi.listQuality("1080p", true)), 0).equals("4K");
+    }
 }

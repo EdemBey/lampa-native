@@ -70,6 +70,20 @@ class AniLibriaRowsTest {
         assert AniLibriaRows.episode(new JSONObject(KIMI_MOVIE), 1, 5).optInt("ordinal") == 1;
     }
 
+    void testALaterSeasonOnlyFromItsOwnRelease() {
+        // AniLibria numbers each season's release from 1: season 2 episode 10 is not the first release's 10th (the owner's
+        // report, 2026-12-09, «О моём перерождении в меч» S2E10 played S1E10)
+        String eps = ",\"type\":{\"value\":\"TV\"},\"episodes\":[{\"ordinal\":10}]}";
+        JSONObject first = new JSONObject("{\"name\":{\"main\":\"О моём перерождении в меч\",\"english\":\"Tensei shitara Ken deshita\",\"alternative\":null}" + eps);
+        JSONObject second = new JSONObject("{\"name\":{\"main\":\"О моём перерождении в меч 2\",\"english\":\"Tensei shitara Ken deshita 2nd Season\",\"alternative\":null}" + eps);
+        JSONObject roman = new JSONObject("{\"name\":{\"main\":\"Сага II\",\"english\":null,\"alternative\":null}" + eps);
+        assert AniLibriaRows.episode(first, 1, 10) != null && AniLibriaRows.episode(first, 2, 10) == null;
+        assert AniLibriaRows.episode(second, 2, 10) != null && AniLibriaRows.episode(second, 3, 10) == null;
+        assert AniLibriaRows.episode(roman, 2, 10) != null;
+        // a release with no names at all says nothing of its season
+        assert AniLibriaRows.episode(new JSONObject(BEBOP), 2, 1) == null;
+    }
+
     void testRowsAQualityOneVoice() {
         List<Online.Row> rows = AniLibriaRows.rows(AniLibriaRows.episode(new JSONObject(BEBOP), 1, 1), "Cowboy Bebop");
         assert rows.size() == 3 && rows.get(0).quality().equals("1080p") && rows.get(0).voice().equals("AniLibria");

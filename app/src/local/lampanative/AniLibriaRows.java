@@ -139,11 +139,25 @@ final class AniLibriaRows {
             }
             return first;
         }
+        // A release numbers its own episodes from 1, one release a season: a later season's episode comes only from a
+        // release whose name says that season (the owner's report, 2026-12-09: S2E10 played the first release's 10th).
+        // WatchPlaceRow.pinRow's rule too: AniLibria is never taken by its own numbers.
+        if (season > 1 && !seasonOf(release, season)) return null;
         for (int i = 0; i < eps.length(); i++) {
             JSONObject e = eps.optJSONObject(i);
             if (e != null && e.optInt("ordinal") == episode) return e;
         }
         return null;
+    }
+
+    private static final String[] ROMAN = {"", "I", "II", "III", "IV", "V", "VI", "VII", "VIII", "IX", "X"};
+
+    // "… 2", "2nd Season", "Season 2", "II": the season's number standing alone (not inside another number) in a name.
+    static boolean seasonOf(JSONObject release, int season) {
+        java.util.regex.Pattern n = java.util.regex.Pattern.compile("(?<!\\d)" + season + "(?!\\d)"
+            + (season < ROMAN.length ? "|(?<![A-Za-z])" + ROMAN[season] + "(?![A-Za-z])" : ""));
+        for (String name : names(release)) if (n.matcher(name).find()) return true;
+        return false;
     }
 
     // One row a quality of the episode (the list's info line gives the range), the link of each its own.
