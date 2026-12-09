@@ -416,7 +416,10 @@ public class Main extends Activity {
         stopped = false;
         ui.removeCallbacks(endBehindPlayer); // back before it (DDD closed, or Home key): stay
         if (settings().getBoolean("stats", false)) settingsScreen.showMeter(true);
-        if (back && playing == null) loadMine(); // Lampa may have played something meanwhile; DDD's: its answer
+        if (back && playing == null) {
+            loadMine(); // Lampa may have played something meanwhile; DDD's: its answer
+            Drive.sync(this, null); // and the other devices
+        }
         pix.updateWindow();
         if (back && page != null) filmPage.showBackdrop(System.currentTimeMillis());
     }
@@ -1253,8 +1256,10 @@ public class Main extends Activity {
         if (popLevel(true)) return;
         closePage();
         setContentView(homeView());
-        if (from != null) from.requestFocus();
-        else loadHome(); // after a restore: Home now (~0.3 s from the disk cache), its first card focused
+        if (from != null) {
+            from.requestFocus();
+            Drive.sync(this, null); // back on Home: what the other devices played meanwhile (loadHome syncs too)
+        } else loadHome(); // after a restore: Home now (~0.3 s from the disk cache), its first card focused
     }
 
     // A side sheet or the grade bar: an opaque panel over the screen shown, which stays as
@@ -1424,6 +1429,7 @@ public class Main extends Activity {
             closePage();
             setContentView(homeView());
             if (restored) loadHome();
+            else Drive.sync(this, null); // back on Home, as back() does
         }
         TextView at = homeTabs.get(name);
         switch (name) {

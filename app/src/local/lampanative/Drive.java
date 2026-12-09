@@ -108,6 +108,15 @@ final class Drive {
     // when it changed, and taken in here. done: whether Google answered (null: none waits).
     static void sync(Main m, Consumer<Boolean> done) {
         if (auth(m) == null) return;
+        // one at a time: two at once would merge with the same base and write over each other; one asked meanwhile
+        // runs once after (the player's point must not wait for the next start)
+        if (running) {
+            again = true;
+            if (done != null) waiting = done; // Settings' row: told when the one after ends
+            return;
+        }
+        running = true;
+        again = false;
         m.load(null, "Drive sync", () -> {
             String id = kept(m).getString("file", "");
             if (id.isEmpty()) {
@@ -135,12 +144,25 @@ final class Drive {
             e.apply();
             return true;
         }, ok -> {
+            running = false;
             m.loadMine();
             m.airDates(true);
             if (done != null) done.accept(true);
+            next(m);
         }, () -> {
+            running = false;
             if (done != null) done.accept(false);
+            next(m);
         });
+    }
+
+    private static boolean running, again; // the UI thread's
+    private static Consumer<Boolean> waiting;
+
+    private static void next(Main m) {
+        Consumer<Boolean> w = waiting;
+        waiting = null;
+        if (again) sync(m, w);
     }
 
     // A new file in the Drive's root (one multipart request: its name and content), or the content of the one there
