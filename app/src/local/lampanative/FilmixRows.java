@@ -200,7 +200,16 @@ final class FilmixRows {
     }
 
     private static Online.Row row(String film, String voice, int best, String url, List<Integer> qs) {
-        return new Online.Row(NAME, film, voice, best + "p", "", url, csv(qs), Map.of());
+        return new Online.Row(NAME, film, voice(voice), best + "p", "", url, csv(qs), Map.of());
+    }
+
+    // Filmix writes the quality into the voice («LostFilm, 4K», «LostFilm (4K)»): the badge says it, the name is the voice
+    // (the owner's call, 2026-12-09), so it merges with the other sources' «LostFilm».
+    private static final Pattern QUALITY = Pattern.compile("\\s*(?:,\\s*(?:4k|uhd|2160p?)|[(\\[]\\s*(?:4k|uhd|2160p?)\\s*[)\\]])\\s*$", Pattern.CASE_INSENSITIVE);
+
+    static String voice(String name) {
+        String v = QUALITY.matcher(name).replaceFirst("");
+        return v.isEmpty() ? name : v;
     }
 
     // The voice's name as the list shows it (Lampa.Utils.shortText, 50).

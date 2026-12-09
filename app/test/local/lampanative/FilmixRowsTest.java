@@ -45,6 +45,13 @@ class FilmixRowsTest {
         assert FilmixRows.siteSearchUrl("a b").equals("https://filmix.gg/api/v2/suggestions?search_word=a%20b");
     }
 
+    void testVoiceWithoutQuality() {
+        for (String v : new String[] {"LostFilm, 4K", "LostFilm (4K)", "LostFilm [4k]", "LostFilm,4K ", "LostFilm, UHD", "LostFilm (2160p)"})
+            assert FilmixRows.voice(v).equals("LostFilm") : v;
+        assert FilmixRows.voice("Дубляж [1080, Rus]").equals("Дубляж [1080, Rus]"); // the rest is Where.voiceKeys' to read
+        assert FilmixRows.voice("4K").equals("4K") && FilmixRows.voice("Studio 4K").equals("Studio 4K");
+    }
+
     void testCleanTitle() {
         assert FilmixRows.cleanTitle(" Фильм: 2012! ", 0).equals("Фильм +2012");
         assert FilmixRows.cleanTitle("Фильм 2012", 2012).equals("Фильм 2012"); // the card's own year stays plain

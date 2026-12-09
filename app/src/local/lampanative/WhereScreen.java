@@ -987,7 +987,7 @@ final class WhereScreen extends Main.Part {
 
     private record Pick(Src s, OnlineList.Group g) {}
 
-    private static final int VMAX = 12;
+    private static final int VMAX = 24, VCOLS = 3;
 
     private void voiceList() {
         if (vlist == null || !byVoice) return;
@@ -1002,73 +1002,82 @@ final class WhereScreen extends Main.Part {
         // the focus stays on the same voice (and the same button of its row) when the list is drawn again
         View f = root == null ? null : root.findFocus();
         boolean inside = f != null && isIn(f, vlist);
-        String keep = inside && f.getParent() instanceof View p && p.getTag() instanceof String k ? k + "#" + ((LinearLayout) p).indexOfChild(f) : null;
+        String keep = inside && f.getTag() instanceof String k ? k : null;
         vlist.removeAllViews();
         View again = null;
         int n = vAll || list.size() <= VMAX + 1 ? list.size() : VMAX;
+        LinearLayout grid = null;
+        // tiles, VCOLS a line (the owner's call, 2026-12-09: a row a voice showed five voices on the TV): the voice and
+        // its best quality; hold OK lists its sources with their own names for it
         for (int i = 0; i < n; i++) {
             Where.Voice<Pick> v = list.get(i);
             Where.Found<Pick> best = v.all().get(0);
-            LinearLayout line = new LinearLayout(m);
-            line.setTag(v.key());
+            if (i % VCOLS == 0) {
+                grid = new LinearLayout(m);
+                LinearLayout.LayoutParams gp = new LinearLayout.LayoutParams(-1, -2);
+                gp.bottomMargin = m.dp(EM * 0.5f);
+                vlist.addView(grid, gp);
+            }
             Head h = row(v.name(), "");
+            h.setTag(v.key());
             h.mono.setVisibility(View.GONE);
             h.chev.setVisibility(View.GONE);
-            h.bar = 0;
-            h.sub.setText(v.all().size() > 1 ? Lang.f("{b} and {n} more", "b", best.source(), "n", String.valueOf(v.all().size() - 1)) : best.source());
-            // one line, the sources beside the voice: twice the voices on a TV screen (the owner's call, 2026-12-09)
-            ((LinearLayout) h.sub.getParent()).setOrientation(LinearLayout.HORIZONTAL);
-            ((LinearLayout) h.sub.getParent()).setGravity(Gravity.CENTER_VERTICAL);
-            ((LinearLayout) h.sub.getParent()).getChildAt(0).setLayoutParams(new LinearLayout.LayoutParams(-2, -2)); // the title: a vertical box made it full width
-            h.sub.setPadding(m.dp(EM), 0, 0, 0);
-            h.sub.setLayoutParams(new LinearLayout.LayoutParams(0, -2, 1));
-            h.setPadding(m.dp(EM * 1.1f), m.dp(EM * 0.55f), m.dp(EM * 1.1f), m.dp(EM * 0.55f));
-            if (v.mine()) {
-                TextView tag = m.ux.text(Lang.t("you watched"), 9, 0xff03210f);
-                tag.setTypeface(Typeface.DEFAULT_BOLD);
-                tag.setAllCaps(true);
-                tag.setBackground(op.outline(OK, 0, 0, EM * 0.3f));
-                tag.setPadding(m.dp(EM * 0.4f), m.dp(1), m.dp(EM * 0.4f), m.dp(1));
-                h.right.addView(tag, chipGap());
-            }
+            h.sub.setVisibility(View.GONE);
+            h.bar = v.mine() ? OK : 0; // the voice you watched: the green bar at its left
+            h.setPadding(m.dp(EM * 0.9f), m.dp(EM * 0.6f), m.dp(EM * 0.7f), m.dp(EM * 0.6f));
+            TextView t = (TextView) ((LinearLayout) h.sub.getParent()).getChildAt(0);
+            t.setTextSize(15);
+            t.setEllipsize(TextUtils.TruncateAt.END);
             if (!best.badge().isEmpty()) h.right.addView(chip(best.badge(), best.badge()), chipGap());
+            if (v.all().size() > 1) h.right.addView(chip(String.valueOf(v.all().size()), ""), chipGap());
             h.setOnClickListener(x -> play(best.item().s(), best.item().g()));
-            h.setOnLongClickListener(x -> { // hold OK: the best source's own actions, as a source's row has them
-                actions(best.item().s());
+            h.setOnLongClickListener(x -> {
+                voiceMenu(v);
                 return true;
             });
-            line.addView(h, new LinearLayout.LayoutParams(0, -2, 1));
-            if (v.all().size() > 1) { // the plugin's count button; on the TV Right opens it (a button beside the row took no focus)
-                h.right.addView(chip(v.all().size() + " ›", ""), chipGap());
-                h.setOnKeyListener((x, code, e) -> {
-                    if (code != android.view.KeyEvent.KEYCODE_DPAD_RIGHT) return false;
-                    if (e.getAction() == android.view.KeyEvent.ACTION_DOWN && e.getRepeatCount() == 0) {
-                        List<String[]> items = new ArrayList<>();
-                        for (Where.Found<Pick> s : v.all()) items.add(new String[] {s.source(), s.badge().isEmpty() ? null : s.badge()});
-                        op.sheet(v.name(), items, -1, k -> play(v.all().get(k).item().s(), v.all().get(k).item().g()));
-                    }
-                    return true;
-                });
-            }
-            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-1, -2);
-            lp.bottomMargin = m.dp(EM * 0.5f);
-            vlist.addView(line, lp);
-            if (keep != null && keep.startsWith(v.key() + "#")) again = line.getChildAt(Math.min(line.getChildCount() - 1, Integer.parseInt(keep.substring(keep.lastIndexOf('#') + 1))));
+            LinearLayout.LayoutParams tp = new LinearLayout.LayoutParams(0, -2, 1);
+            if (i % VCOLS > 0) tp.setMarginStart(m.dp(EM * 0.5f));
+            grid.addView(h, tp);
+            if (v.key().equals(keep)) again = h;
         }
+        for (int i = n; i % VCOLS != 0; i++) grid.addView(new View(m), new LinearLayout.LayoutParams(0, 1, 1)); // the last line's tiles keep their width
         if (n < list.size()) {
             TextView all = util(Lang.f("{n} more", "n", String.valueOf(list.size() - VMAX)));
             all.setGravity(Gravity.CENTER);
             all.setOnClickListener(x -> {
                 vAll = true;
                 voiceList();
-                ((LinearLayout) vlist.getChildAt(VMAX)).getChildAt(0).requestFocus();
+                ((LinearLayout) vlist.getChildAt(VMAX / VCOLS)).getChildAt(0).requestFocus();
             });
             LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-1, -2);
             lp.bottomMargin = m.dp(EM * 0.5f);
             vlist.addView(all, lp);
         }
+        if (n > 0) { // Down from «Continue» lands on the first voice, not the one under the middle
+            View first = ((LinearLayout) vlist.getChildAt(0)).getChildAt(0);
+            first.setId(View.generateViewId());
+            resume.setNextFocusDownId(first.getId());
+        }
         if (again != null) again.requestFocus();
         else if ((inside || root != null && root.findFocus() == null) && vlist.getChildCount() > 0) ((LinearLayout) vlist.getChildAt(0)).getChildAt(0).requestFocus();
+    }
+
+    // Hold OK on a voice: its sources, each with the voice's own name there (merged here: «Дубляж», «Dub», «Полное
+    // дублирование»…), and the best source's actions.
+    private void voiceMenu(Where.Voice<Pick> v) {
+        Src best = v.all().get(0).item().s();
+        List<String[]> items = new ArrayList<>();
+        items.add(new String[] {"Voice's sources", String.valueOf(v.all().size())});
+        items.add(new String[] {"Source's actions", best.name});
+        op.sheet(v.name(), items, -1, k -> {
+            if (k == 1) {
+                actions(best);
+                return;
+            }
+            List<String[]> rows = new ArrayList<>();
+            for (Where.Found<Pick> f : v.all()) rows.add(new String[] {f.source() + " · " + (f.voice().isEmpty() ? f.source() : f.voice()), f.badge().isEmpty() ? null : f.badge()});
+            op.sheet(v.name(), rows, -1, i -> play(v.all().get(i).item().s(), v.all().get(i).item().g()));
+        });
     }
 
     // A source's badge cap: HDrezka's plain 1080p is 720p (Where.rezkaCap); the others say what they serve.

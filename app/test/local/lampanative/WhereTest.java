@@ -140,6 +140,8 @@ class WhereTest {
         assert !same("Jaskier [Eng]", "Red Head Sound [Eng]") && !same("LostFilm [1080]", "Jaskier [1080]");
         // a studio's dub and a second dub are not the plain one
         assert !same("Дубляж Red Head Sound", "Дубляж") && !same("Дубляж 2", "Дубляж");
+        assert same("Дубляж Red Head Sound", "Red Head Sound") && same("RedHeadSound", "Дубляж Red Head Sound") && same("Dubляж", "Дубляж")
+            && same("Яроцкий Михаил | Kyberpunk", "Яроцкий") && same("Яроцкий Михаил", "Яроцкий");
     }
 
     void testAllohaAlwaysFirst() {
@@ -166,6 +168,10 @@ class WhereTest {
         List<Where.Voice<String>> v = Where.voices(f);
         // the voice you watched first, the rest by their best quality, then by how many sources have them, then as found
         assert v.stream().map(Where.Voice::name).toList().equals(List.of("Дубляж", "LostFilm", "Turbo", "Амедиа", "Amedia", "Гоблин")) : v;
+        // a merged alias shows its own Russian name, not the shortest of its sources' («Dub»)
+        List<Where.Voice<String>> dub = Where.voices(List.of(new Where.Found<>("Naruto Based", "Dub", "", false, "n"),
+            new Where.Found<>("Filmix", "Дубляж [1080, Rus]", "SD", false, "f"), new Where.Found<>("Alloha", "Original", "4K", false, "a")));
+        assert dub.size() == 2 && dub.get(0).name().equals("Оригинал") && dub.get(1).name().equals("Дубляж") && dub.get(1).all().size() == 2 : dub;
         // equal quality: the user's order of sources; a better one first
         assert v.get(0).mine() && v.get(0).all().stream().map(Where.Found::item).toList().equals(List.of("a1", "r1"));
         assert v.get(1).all().stream().map(Where.Found::item).toList().equals(List.of("a2", "r2"));

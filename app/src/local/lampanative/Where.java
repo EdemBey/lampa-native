@@ -134,10 +134,15 @@ final class Where {
         Pattern.compile("^(дубляж|дублированный|dub|dubbed|dubbing)$"), Pattern.compile("^кубик в кубе$|\\(kubik"),
         Pattern.compile("^(оригинал|оригинальный|original)(\\s*\\(|$)")};
     private static final String[] ALIAS_KEY = {"dub", "kubik", "orig"};
+    // a merged alias's own name, not the shortest of its sources' («Dub» beside «Дубляж»: the owner's call, 2026-12-09)
+    private static final String[] ALIAS_NAME = {"Дубляж", "Кубик в Кубе", "Оригинал"};
     private static final List<String> SERVICE = List.of("озвучка", "озвучание", "студия", "субтитры", "studio", "subtitles", "subs", "voice");
     // one voice under other names, as keys (the owner's list, 2026-12-09: AniLibria is AniLiberty now)
+    // «Дубляж Red Head Sound» is Red Head Sound's, a source's «Dubляж» (Latin and Cyrillic) is «Дубляж», «Яроцкий Михаил |
+    // Kyberpunk» is «Яроцкий» (the owner's TV, 2026-12-09). Map.of takes 10 pairs: a longer list needs Map.ofEntries.
     private static final java.util.Map<String, String> SAME = java.util.Map.of("aniliberty", "anilibria", "anilibriatv", "anilibria",
-        "anilibriatop", "anilibria", "anilibriya", "anilibria", "aniliberti", "anilibria", "anilibertytv", "anilibria");
+        "anilibriatop", "anilibria", "anilibriya", "anilibria", "aniliberti", "anilibria", "anilibertytv", "anilibria",
+        "dublyazhredheadsound", "redheadsound", "dublyazh", "dub", "yarockiymihailkyberpunk", "yarockiy", "yarockiymihail", "yarockiy");
     private static final String CYR = "абвгдеёжзийклмнопрстуфхцчшщъыьэюя";
     private static final String[] LAT = {"a", "b", "v", "g", "d", "e", "e", "zh", "z", "i", "y", "k", "l", "m", "n", "o", "p", "r", "s", "t", "u", "f", "h", "c", "ch", "sh", "sh", "", "y", "", "e", "yu", "ya"};
 
@@ -155,7 +160,7 @@ final class Where {
         String s = (name == null ? "" : name).toLowerCase(Locale.ROOT);
         String lang = "";
         Matcher b = BRACKET.matcher(s);
-        StringBuilder rest = new StringBuilder();
+        StringBuffer rest = new StringBuffer(); // appendReplacement takes a StringBuilder only from API 34
         while (b.find()) {
             boolean tags = true;
             String said = "";
@@ -222,7 +227,9 @@ final class Where {
                 mine.add(false);
             }
             for (String k : ks) by.putIfAbsent(k, e);
-            if (name.length() < names.get(e).length()) names.set(e, name);
+            int alias = java.util.Arrays.asList(ALIAS_KEY).indexOf(ks.get(0));
+            if (alias >= 0) names.set(e, ALIAS_NAME[alias]);
+            else if (name.length() < names.get(e).length()) names.set(e, name);
             alls.get(e).add(f);
             if (f.mine()) mine.set(e, true);
         }

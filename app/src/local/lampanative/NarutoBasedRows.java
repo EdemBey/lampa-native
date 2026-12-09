@@ -256,6 +256,25 @@ final class NarutoBasedRows {
     }
 
     // toCard() + display(): a series is a line of the list, the slug its key and its handle.
+    // The catalog matches by substring (q=BB finds Orphen), and a card's alternative titles are asked one by one: a found
+    // series or episode counts only when one of its names is one of the card's (Breaking Bad opened an anime, 2026-12-09).
+    static JSONArray named(JSONArray found, List<String> names) {
+        List<String> want = new ArrayList<>();
+        for (String n : names) if (n != null && !AniLibriaRows.norm(n).isEmpty()) want.add(AniLibriaRows.norm(n));
+        JSONArray out = new JSONArray();
+        for (int i = 0; found != null && i < found.length(); i++) {
+            JSONObject x = found.optJSONObject(i);
+            if (x == null) continue;
+            for (String k : List.of("titleRussian", "titleEnglish", "titleRomaji", "title", "showTitleRussian", "showTitleEnglish", "showTitleRomaji", "showTitle")) {
+                if (want.contains(AniLibriaRows.norm(str(x, k)))) {
+                    out.put(x);
+                    break;
+                }
+            }
+        }
+        return out;
+    }
+
     static List<Online.Candidate> seriesCandidates(JSONArray series, String select) {
         List<Online.Candidate> out = new ArrayList<>();
         for (int i = 0; series != null && i < series.length(); i++) {

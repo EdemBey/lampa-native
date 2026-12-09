@@ -93,8 +93,8 @@ final class NarutoBased implements Online.Provider {
                 }
                 for (String q : queries) {
                     JSONObject p = NarutoBasedRows.payload(json(NarutoBasedRows.catalogUrl(q), 15000));
-                    JSONArray series = p == null ? null : p.optJSONArray("series");
-                    JSONArray episodes = p == null ? null : p.optJSONArray("episodes");
+                    JSONArray series = NarutoBasedRows.named(p == null ? null : p.optJSONArray("series"), all);
+                    JSONArray episodes = NarutoBasedRows.named(p == null ? null : p.optJSONArray("episodes"), all);
                     if (series != null && series.length() > 0) {
                         List<Online.Candidate> cards = NarutoBasedRows.seriesCandidates(series, t.shown());
                         if (cards.size() == 1) rows = open(cards.get(0).data(), film, season, episode);

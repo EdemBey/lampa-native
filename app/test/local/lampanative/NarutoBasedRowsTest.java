@@ -53,6 +53,17 @@ class NarutoBasedRowsTest {
         assert NarutoBasedRows.series(new JSONObject("{\"series\":{},\"episodes\":[]}")) == null;
     }
 
+    // The catalog's substring hits for a short alternative title are not the card's: only a name of the card's counts
+    void testNamed() {
+        JSONArray found = new JSONArray("[{\"slug\":\"orphen\",\"titleEnglish\":\"Sorcerous Stabber Orphen\"},"
+            + "{\"slug\":\"jjk\",\"titleRussian\":\"Магическая Битва\",\"titleRomaji\":\"Jujutsu Kaisen\"},{\"slug\":\"e\",\"showTitle\":\"Jujutsu  kaisen!\"}]");
+        assert NarutoBasedRows.named(found, List.of("Breaking Bad", "BB", "Во все тяжкие")).length() == 0;
+        JSONArray jjk = NarutoBasedRows.named(found, java.util.Arrays.asList("магическая битва", null, ""));
+        assert jjk.length() == 1 && jjk.getJSONObject(0).getString("slug").equals("jjk");
+        assert NarutoBasedRows.named(found, List.of("Jujutsu Kaisen")).length() == 2; // the series and an episode of it
+        assert NarutoBasedRows.named(null, List.of("x")).length() == 0;
+    }
+
     void testCandidates() {
         JSONArray series = new JSONArray("[{\"slug\":\"jjk\",\"titleRussian\":\"Магическая битва\",\"titleRomaji\":\"Jujutsu Kaisen\","
             + "\"seasons\":[{\"year\":\"2020\",\"episodesWithPayload\":24},{\"year\":2023,\"episodesWithPayload\":\"23\"}]}]");

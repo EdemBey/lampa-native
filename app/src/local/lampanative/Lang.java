@@ -460,6 +460,8 @@ final class Lang {
         "Interface size", "Размер интерфейса", // lampa settings_interface_size
         "By voice", "По озвучкам", // Settings → Where to watch
         "By source", "По балансерам",
+        "Voice's sources", "Балансеры", // hold OK on a voice of Where to watch
+        "Source's actions", "Действия балансера",
         "By voice: one row a voice, the best quality's source first; Right lists the other sources. By source: one row a "
             + "source, OK opens its voices. OK switches.", "По озвучкам: строка на озвучку, первым балансер с лучшим качеством; "
             + "вправо — остальные балансеры. По балансерам: строка на балансер, OK раскрывает его озвучки. OK переключает.",
