@@ -95,10 +95,11 @@ record Film(String name, String original, String line, String overview, List<Sco
         return season > 0 ? name + " · " + Lang.t("S") + season + " " + Lang.t("E") + episode : name; // online_mod_season_short, _episode_short
     }
 
-    // Whether there is something to watch: an IMDb id for the sources, and for a series an episode out (a series with
-    // none yet has no seasons to open: Episodes needs the first).
+    // Whether there is something to watch: for a series an episode out (a series with none yet has no seasons to
+    // open: Episodes needs the first). No IMDb id doesn't matter: only TorBox asks by it, the balancers find a title
+    // by its Kinopoisk id or its name and year (online_mod.js KP), and the plugin's button is on every card.
     boolean watchable(boolean series) {
-        return !imdb.isEmpty() && (!series || !episodes.isEmpty());
+        return !series || !episodes.isEmpty();
     }
 
     // A trailer's address; null unless the worker's video is a YouTube id (letters, digits, - and _ only: it is

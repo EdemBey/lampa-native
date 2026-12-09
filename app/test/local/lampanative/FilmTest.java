@@ -136,10 +136,13 @@ class FilmTest {
         assert Film.airs("2026-11", today).isEmpty() && Film.airs("soon", today).isEmpty() && Film.airs("", today).isEmpty();
     }
 
-    // Something to watch: an IMDb id, and for a series an episode out (Episodes opens the first season).
+    // Something to watch: for a series an episode out (Episodes opens the first season). No IMDb id is still watchable:
+    // the balancers find a title by its Kinopoisk id or its name and year (online_mod.js KP).
     void testWatchable() {
         Film none = Film.of(new Home.Card(1, "tv", "Soon", "2027", "", 0, ""));
-        assert !none.watchable(true) && !none.watchable(false);
+        assert !none.watchable(true) && none.watchable(false);
+        Film noImdb = new Film("Now", "", "", "", List.of(), List.of(), "", List.of(new Film.Season(1, 8)), "", List.of(), "", List.of());
+        assert noImdb.watchable(true);
         Film noEpisodes = new Film("Soon", "", "", "", List.of(), List.of(), "tt1", List.of(), "", List.of(), "", List.of());
         assert !noEpisodes.watchable(true) && noEpisodes.watchable(false);
         Film out = new Film("Now", "", "", "", List.of(), List.of(), "tt1", List.of(new Film.Season(1, 8)), "", List.of(), "", List.of());

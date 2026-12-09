@@ -270,7 +270,7 @@ final class FilmPage extends Main.Part {
             buttons.addView(watch);
             orderButton(buttons, f, c);
             (cont.getVisibility() == View.VISIBLE ? cont : watch).requestFocus(); // marks known: Continue
-            if (picks && loaded) pickSource(f, best, plays, Ui.levelOf(column));
+            if (picks && loaded && !f.imdb().isEmpty()) pickSource(f, best, plays, Ui.levelOf(column));
             // the reference's round play-in-circle: the seasons and episodes, whatever Continue plays
             if (series) button(buttons, cardUi.iconButton(CardUi.Icon.EPISODES, "Seasons", v -> episodes.run()));
         }
@@ -326,8 +326,7 @@ final class FilmPage extends Main.Part {
             info.addView(plays);
         }
         if (loaded && !watchable) {
-            TextView none = m.ux.text(f.imdb().isEmpty() ? Lang.t("Nothing to watch: TMDB gives this one no IMDb id, so no sources.")
-                + (!series ? " " + Lang.t("Look for it as a series too.") : "") : "No episodes out yet.", 16, 0xffbbbbbb);
+            TextView none = m.ux.text("No episodes out yet.", 16, 0xffbbbbbb);
             none.setPadding(0, m.dp(10), 0, 0);
             info.addView(none);
         }

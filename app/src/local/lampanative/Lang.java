@@ -678,8 +678,6 @@ final class Lang {
         "What's new", "Что нового", // app
         "Nothing since you last looked", "С прошлого раза ничего нового", // app
         "{n} since you last looked", "Новых с прошлого раза: {n}", // app
-        "Nothing to watch: TMDB gives this one no IMDb id, so no sources.", "Нечего смотреть: у TMDB нет IMDb id для этого, значит, нет источников.", // app
-        "Look for it as a series too.", "Поищите его и как сериал.", // app
         "Trailer", "Трейлер", // lampa full_trailers
         "Wiki", "Вики", // app
         "A: the name always · aA: under the focus · a: never", "A: название всегда · aA: под фокусом · a: никогда", // app
