@@ -37,6 +37,8 @@ import android.widget.LinearLayout;
 import android.widget.ScrollView;
 import android.widget.TextClock;
 import android.widget.TextView;
+import java.util.ArrayList;
+import java.util.List;
 
 /**
  * Home's full-preset chrome (theme.js): full-bleed backdrop + vignette, fixed billboard (MOVIES/SERIES chip, title,
@@ -46,7 +48,7 @@ import android.widget.TextView;
 final class Hero extends Main.Part {
     private static final int ICON_HOME = 0, ICON_SEARCH = 1, ICON_BELL = 2, ICON_CALENDAR = 3, ICON_GEAR = 4,
         ICON_FILM = 5, ICON_TV = 6, ICON_CARTOON = 7, ICON_CATALOG = 8, ICON_HISTORY = 9, ICON_EXIT = 10,
-        ICON_PERSONS = 11, ICON_FILTER = 12, ICON_STAR = 13, ICON_RELEASES = 14, ICON_YANI = 15, ICON_INFO = 16, ICON_RUS = 17, ICON_MENU = 18;
+        ICON_PERSONS = 11, ICON_FILTER = 12, ICON_STAR = 13, ICON_RELEASES = 14, ICON_YANI = 15, ICON_INFO = 16, ICON_RUS = 17, ICON_MENU = 18, ICON_EDIT = 19;
 
     FrameLayout home; // Home's root in the full and medium presets; null in the light preset
     Billboard board; // the billboard and its backdrop; null in medium and light
@@ -513,7 +515,13 @@ final class Hero extends Main.Part {
         int pad = m.dp(10);
         list.setPadding(pad, m.dp(8), pad, m.dp(16));
 
-        View homeItem = addMenuItem(list, ICON_HOME, "Home", () -> {
+        // Lampa's menu has two lists: the first is the viewer's to arrange (interaction/menu/editor.js), the rest not
+        LinearLayout first = new LinearLayout(m);
+        first.setOrientation(LinearLayout.VERTICAL);
+        list.addView(first);
+        LinearLayout all = list;
+        list = first;
+        addMenuItem(list, ICON_HOME, "Home", () -> {
             View back = m.page != null ? m.from : null; // over a page: Home again, on the card the page was opened from
             m.closeOverlay();
             fresh();
@@ -542,10 +550,15 @@ final class Hero extends Main.Part {
         addMenuItem(list, ICON_CATALOG, "Collections", () -> openIn(from, m.menus::collections)); // the owner's ask: CUB's collections
         // rus.js appends «Русское» to the menu's first list (line 192): after the core's entries, before Settings
         addMenuItem(list, ICON_RUS, Rus.TITLE, () -> m.menus.rus(from != null ? from : headFocus));
+        arrange(first);
+        list = all;
         list.addView(m.ux.divider());
-        addMenuItem(list, ICON_GEAR, "Settings", () -> m.settingsScreen.showSettings());
+        View settings = addMenuItem(list, ICON_GEAR, "Settings", () -> m.settingsScreen.showSettings());
         addMenuItem(list, ICON_INFO, "Information", () -> m.settingsScreen.showSettings("About")); // Settings' About row
         addMenuItem(list, ICON_EXIT, "Exit", this::exitSheet);
+        // app.min.js menu template: a third list, after a split, with the editor's item alone (action "edit")
+        list.addView(m.ux.divider());
+        View edit = addMenuItem(list, ICON_EDIT, "Edit", () -> editMenu(first, 0, 0));
 
         sv.addView(list);
         shell.addView(sv, -1, -1);
@@ -558,7 +571,90 @@ final class Hero extends Main.Part {
         FrameLayout.LayoutParams lp = new FrameLayout.LayoutParams(w, -1, Gravity.START);
         lp.topMargin = headH;
         m.showOverlay(panel, lp, () -> shiftContent(0));
-        panel.post(homeItem::requestFocus);
+        View focus = editing ? edit : settings; // the first item shown; all hidden: Settings
+        for (int i = first.getChildCount() - 1; i >= 0 && !editing; i--) if (first.getChildAt(i).getVisibility() == View.VISIBLE) focus = first.getChildAt(i);
+        editing = false;
+        View focused = focus;
+        panel.post(focused::requestFocus);
+    }
+
+    // --- the menu editor (app.min.js Editor: order(), hide$4(), save$4(), start$f()), kept as Lampa keeps it: the
+    // items' names, as the menu shows them, under menu_sort and menu_hide ---
+    static final String MENU_SORT = "menu_sort", MENU_HIDE = "menu_hide";
+    private boolean editing; // the editor's Back: the menu again, on its Edit item (Controller.toggle('menu'))
+
+    private List<String> kept(String key) {
+        return ButtonEdit.list(m.settings().getString(key, ""));
+    }
+
+    // order() and hide$4(): the remembered names first, in their order, new ones after them; the hidden ones gone.
+    private void arrange(LinearLayout first) {
+        List<View> items = new ArrayList<>();
+        List<String> names = new ArrayList<>();
+        for (int i = 0; i < first.getChildCount(); i++) {
+            items.add(first.getChildAt(i));
+            names.add(((TextView) first.getChildAt(i)).getText().toString().trim());
+        }
+        List<String> hide = kept(MENU_HIDE);
+        first.removeAllViews();
+        for (int i : ButtonEdit.order(names, kept(MENU_SORT))) {
+            items.get(i).setVisibility(hide.contains(names.get(i)) ? View.GONE : View.VISIBLE);
+            first.addView(items.get(i));
+        }
+    }
+
+    // start$f(): a line an item, with its icon and name, ↑ ↓ and the checkbox (shown). Each press moves or hides the
+    // item in the menu and is kept (save$4()); at, control: where the focus goes (the control pressed, on its line).
+    private void editMenu(LinearLayout first, int at, int control) {
+        LinearLayout list = m.ux.sheet("Edit", null, null);
+        m.overlayBack = () -> {
+            editing = true;
+            openMenu();
+        };
+        List<String> hide = kept(MENU_HIDE);
+        for (int i = 0; i < first.getChildCount(); i++) {
+            int n = i;
+            TextView item = (TextView) first.getChildAt(i);
+            String name = item.getText().toString().trim();
+            LinearLayout line = m.ux.line();
+            line.setGravity(Gravity.CENTER_VERTICAL);
+            line.setPadding(m.dp(12), m.dp(4), 0, m.dp(4));
+            TextView title = m.ux.text(name, 16, Theme.text());
+            title.setSingleLine();
+            title.setEllipsize(TextUtils.TruncateAt.END);
+            IconDrawable icon = new IconDrawable(((IconDrawable) item.getCompoundDrawablesRelative()[0]).kind, m.dp(17));
+            icon.setBounds(0, 0, m.dp(17), m.dp(17));
+            title.setCompoundDrawablesRelative(icon, null, null, null);
+            title.setCompoundDrawablePadding(m.dp(12));
+            line.addView(title, new LinearLayout.LayoutParams(0, -2, 1));
+            for (String label : new String[] {"↑", "↓", hide.contains(name) ? " " : "✓"}) {
+                int mine = line.getChildCount() - 1;
+                TextView b = m.ux.round(m.ux.button(label, v -> {
+                    int to = n;
+                    if (mine == 0 && n > 0) to = n - 1;
+                    else if (mine == 1 && n < first.getChildCount() - 1) to = n + 1;
+                    else if (mine == 2) item.setVisibility(item.getVisibility() == View.VISIBLE ? View.GONE : View.VISIBLE);
+                    first.removeViewAt(n);
+                    first.addView(item, to);
+                    List<String> sort = new ArrayList<>(), hidden = new ArrayList<>();
+                    for (int k = 0; k < first.getChildCount(); k++) {
+                        String s = ((TextView) first.getChildAt(k)).getText().toString().trim();
+                        sort.add(s);
+                        if (first.getChildAt(k).getVisibility() != View.VISIBLE) hidden.add(s);
+                    }
+                    m.settings().edit().putString(MENU_SORT, ButtonEdit.json(sort)).putString(MENU_HIDE, ButtonEdit.json(hidden)).apply();
+                    editMenu(first, to, mine);
+                }));
+                b.setTextSize(16);
+                b.setMinHeight(m.dp(36));
+                b.setMinWidth(m.dp(36));
+                LinearLayout.LayoutParams lp = Ui.wrap();
+                lp.setMarginStart(m.dp(6));
+                line.addView(b, lp);
+            }
+            list.addView(line);
+            if (i == at) line.getChildAt(1 + control).requestFocus();
+        }
     }
 
     private void shiftContent(int dx) {
@@ -855,6 +951,17 @@ final class Hero extends Main.Part {
                     path.quadTo(l + w * 0.75f, t + h * 0.69f, l + w * 0.75f, t + h * 0.59f);
                     path.moveTo(l + w * 0.75f, t + h * 0.44f);
                     path.lineTo(l + w * 0.75f, t + h * 0.69f);
+                    c.drawPath(path, p);
+                }
+                case ICON_EDIT -> { // a pencil (sprite-edit)
+                    path.moveTo(l + w * 0.17f, t + h * 0.83f);
+                    path.lineTo(l + w * 0.17f, t + h * 0.67f);
+                    path.lineTo(l + w * 0.62f, t + h * 0.21f);
+                    path.lineTo(l + w * 0.79f, t + h * 0.38f);
+                    path.lineTo(l + w * 0.33f, t + h * 0.83f);
+                    path.close();
+                    path.moveTo(l + w * 0.52f, t + h * 0.31f);
+                    path.lineTo(l + w * 0.69f, t + h * 0.48f);
                     c.drawPath(path, p);
                 }
                 case ICON_EXIT -> {
