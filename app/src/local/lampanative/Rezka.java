@@ -71,6 +71,10 @@ final class Rezka implements Online.Provider {
     // Why the last find() or link() gave nothing, for the screen to show; null when it wasn't the site's doing.
     private static volatile String problem;
     private static volatile int accountBest; // what this account played at best, once seen (kept in the settings); the rows say it
+
+    static int accountBest() { // WhereScreen's badge cap (Where.rezkaCap)
+        return accountBest;
+    }
     // Anubis' cookies ("a=1; b=2"), kept in the settings apart from the account's: they say "not a bot", not who.
     private static volatile String anubis;
     private static volatile String searchProblem; // what the search's answer said, used only if it named no page

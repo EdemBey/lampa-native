@@ -285,8 +285,11 @@ final class Alloha implements Online.Provider {
                     return rows; // no list to tell an episode 0 by
                 }
             }
+            if (season == 0 && !found.isEmpty()) filmMarks(key, found.get(0)[2]);
             for (String[] t : found) {
-                rows.add(new Online.Row(name(), title, t[0], t[1], "", "", AllohaSign.withEpisode(t[2], season, episode), Map.of()));
+                String page = AllohaSign.withEpisode(t[2], season, episode);
+                // the uhd mark the season list's page carried (markUhd): 4K shows before the voice plays (the owner's ask, 2026-12-09)
+                rows.add(new Online.Row(name(), title, t[0], AllohaApi.listQuality(t[1], uhd(page)), "", "", page, Map.of()));
             }
             Log.i(Main.TAG, "alloha: " + rows.size() + " rows for " + title);
         } catch (Exception e) {
@@ -305,16 +308,40 @@ final class Alloha implements Online.Provider {
         if (held != null) return held.data();
         Map<Integer, Map<Integer, java.util.Set<Integer>>> out = Map.of();
         try {
-            Map<String, String> h = browser("cross-site", "iframe", "navigate");
-            h.put("Accept", HTML);
-            h.put("Referer", PARENT + "/");
-            Matcher list = FILE_LIST.matcher(get(page, h).body().replace("\n", ""));
-            if (list.find()) out = AllohaApi.seasons(new JSONObject(list.group(1).replace("\\'", "'")));
+            JSONObject fileList = fileListOf(page);
+            if (fileList != null) {
+                out = AllohaApi.seasons(fileList);
+                markUhd(fileList, page); // the same page marks each voice and episode uhd: the rows say 2160p from it
+            }
         } catch (Exception e) {
             Log.w(Main.TAG, "alloha: no season list: " + e);
         }
         if (!out.isEmpty()) SEASONS.put(key, new TitleKept.Held<>(out, null, null, false, null), TitleKept.LIFE);
         return out;
+    }
+
+    // The player page's fileList (the plugin's extract.pl), null when the page has none.
+    private static JSONObject fileListOf(String page) throws Exception {
+        Map<String, String> h = browser("cross-site", "iframe", "navigate");
+        h.put("Accept", HTML);
+        h.put("Referer", PARENT + "/");
+        Matcher list = FILE_LIST.matcher(get(page, h).body().replace("\n", ""));
+        return list.find() ? new JSONObject(list.group(1).replace("\\'", "'")) : null;
+    }
+
+    // A film's uhd marks, before any voice plays: its player page asked once a title (the owner's ask, 2026-12-09: 4K on
+    // "Where to watch" for films too). shortcut: kept for the process's life with UHD; a failed read is asked again.
+    private static final java.util.Set<String> FILM_MARKED = ConcurrentHashMap.newKeySet();
+
+    private static void filmMarks(String key, String page) {
+        if (!FILM_MARKED.add(key)) return;
+        try {
+            JSONObject fileList = fileListOf(page);
+            if (fileList != null) markUhd(fileList, page);
+        } catch (Exception e) {
+            FILM_MARKED.remove(key);
+            Log.w(Main.TAG, "alloha: no film marks: " + e);
+        }
     }
 
     // With the user's own token (Settings → Alloha token): Alloha's own API alone, by the Kinopoisk id, again by the IMDb

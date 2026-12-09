@@ -102,4 +102,76 @@ class WhereTest {
         java.util.Map<String, WhereCache.Entry> kept = WhereCache.parse(disk[0], WhereCache.RULES);
         assert disk[0].length() <= WhereCache.ALL_MAX && kept.size() < 40 && kept.containsKey("k39") && !kept.containsKey("k0") : kept.size();
     }
+
+    private static boolean same(String a, String b) {
+        return Where.voiceKeys(a).stream().anyMatch(Where.voiceKeys(b)::contains);
+    }
+
+    void testVoiceKeysJoinOneVoiceNamedApart() {
+        String[][] one = {{"Амедиа (Amedia)", "Amedia"}, {"Амедиа", "Amedia"}, {"лостфильм (LostFilm)", "LostFilm"}, {"Лостфильм", "Lost Film"},
+            {"Дубляж", "Дублированный"}, {"HDrezka в Кубе (Kubik³)", "Кубик в Кубе"}, {"Оригинал (+субтитры)", "Оригинальный"}, {"TVShows", "TV Shows"},
+            {"Кураж-Бамбей", "Kurazh Bambey"}, {"Шёпот", "Шепот"}, {"Pazl Voice", "Pazl"}, {"Студия Пифагор", "Пифагор"}};
+        for (String[] p : one) assert same(p[0], p[1]) : p[0] + " / " + p[1];
+        String[][] two = {{"AniDUB", "AniDUB Online"}, {"Украинский дубляж", "Дубляж"}, {"Кубик в Кубе (украинский)", "Кубик в Кубе"},
+            {"Украинский", "Украинский многоголосый"}, {"Сербин", "Гоблин"}, {"Английский (+субтитры)", "Японский (+субтитры)"}, {"Jaskier (EN)", "Red Head Sound (EN)"}};
+        for (String[] p : two) assert !same(p[0], p[1]) : p[0] + " / " + p[1];
+        assert Where.voiceKeys("Озвучка").equals(List.of("озвучка"));
+        // one studio under its old and new names, in Latin and Cyrillic letters (the owner's list, 2026-12-09)
+        for (String a : new String[] {"AniLiberty", "AniLibria.TV", "Анилибрия", "Анилиберти", "L [AniLibria]", "AniLibria.top"}) assert same(a, "AniLibria") : a;
+    }
+
+    void testVoicesByQualityThenHowManySources() {
+        // the owner's order (2026-12-09): best quality first, among equal ones the voice more sources have
+        List<Where.Found<String>> f = List.of(
+            new Where.Found<>("Kodik", "A", "4K", false, ""), new Where.Found<>("Kodik", "B", "FHD", false, ""), new Where.Found<>("Kodik", "C", "4K", false, ""),
+            new Where.Found<>("Filmix", "B", "FHD", false, ""), new Where.Found<>("Filmix", "C", "HD", false, ""), new Where.Found<>("Filmix", "D", "FHD", false, ""),
+            new Where.Found<>("Alloha", "C", "FHD", false, ""), new Where.Found<>("Alloha", "E", "4K", false, ""), new Where.Found<>("Alloha", "B", "FHD", false, ""));
+        // C: 4K in three sources; A and E: 4K in one (as found); B: FHD in three; D: FHD in one
+        assert Where.voices(f).stream().map(Where.Voice::name).toList().equals(List.of("C", "A", "E", "B", "D"));
+    }
+
+    void testTagsInBracketsSayNothingOfTheVoice() {
+        // quality and Russian in brackets are not the voice (Filmix «Дубляж [1080+, Rus]»: the owner's report, 2026-12-09)
+        for (String a : new String[] {"Дубляж [Rus]", "Дубляж (1080+)", "Дубляж [HDR10+]", "Дубляж [1080+, Rus]", "Дубляж (4K, рус)", "DUB", "Dub", "Dubbing"})
+            assert same(a, "Дубляж") : a;
+        assert same("LostFilm [1080]", "LostFilm") && same("Кубик в Кубе [Rus]", "Кубик в Кубе");
+        // another language keeps a voice of its own
+        assert !same("Дубляж [Ukr]", "Дубляж") && same("Дубляж [Ukr]", "Дублированный (укр)") && !same("Дубляж (Eng)", "Дубляж [Ukr]");
+        assert !same("Jaskier [Eng]", "Red Head Sound [Eng]") && !same("LostFilm [1080]", "Jaskier [1080]");
+        // a studio's dub and a second dub are not the plain one
+        assert !same("Дубляж Red Head Sound", "Дубляж") && !same("Дубляж 2", "Дубляж");
+    }
+
+    void testAllohaAlwaysFirst() {
+        // Alloha plays a voice at FHD or 4K, whatever its list says (the owner's call, 2026-12-09): first, then by quality
+        List<Where.Found<String>> f = List.of(new Where.Found<>("Kodik", "LostFilm", "FHD", false, "k"), new Where.Found<>("HDrezka", "LostFilm", "FHD", false, "r"),
+            new Where.Found<>("Alloha", "LostFilm", "", false, "a"), new Where.Found<>("Filmix", "LostFilm", "4K", false, "f"));
+        assert Where.voices(f).get(0).all().stream().map(Where.Found::item).toList().equals(List.of("a", "f", "k", "r"));
+        assert Where.sourceBadge("Alloha", "").equals("FHD") && Where.sourceBadge("Alloha", "HD").equals("FHD") && Where.sourceBadge("Alloha", "4K").equals("4K");
+        assert Where.sourceBadge("Kodik", "").isEmpty() && Where.sourceBadge("Kodik", "HD").equals("HD");
+    }
+
+    void testRezkaCapOnlyUltraIsFullHd() {
+        // HDrezka's plain 1080p is its 720p: FHD only once the account played "1080p Ultra" (Rezka's accountBest 1080)
+        assert Where.rezkaCap(0) == 720 && Where.rezkaCap(720) == 720 && Where.rezkaCap(1080) == 1080 && Where.rezkaCap(2160) == 2160;
+        assert Where.badge(List.of("360p ~ 1080p"), Where.rezkaCap(0)).equals("HD");
+    }
+
+    void testVoicesMergeAcrossSourcesBestFirst() {
+        List<Where.Found<String>> f = List.of(
+            new Where.Found<>("Alloha", "Дублированный", "FHD", true, "a1"), new Where.Found<>("Alloha", "LostFilm", "4K", false, "a2"),
+            new Where.Found<>("Alloha", "Амедиа", "HD", false, "a3"), new Where.Found<>("Alloha", "Amedia", "HD", false, "a4"),
+            new Where.Found<>("HDrezka", "Гоблин", "HD", false, "r0"), new Where.Found<>("HDrezka", "Дубляж", "FHD", false, "r1"),
+            new Where.Found<>("HDrezka", "лостфильм (LostFilm)", "HD", false, "r2"), new Where.Found<>("Turbo", "", "FHD", false, "t1"));
+        List<Where.Voice<String>> v = Where.voices(f);
+        // the voice you watched first, the rest by their best quality, then by how many sources have them, then as found
+        assert v.stream().map(Where.Voice::name).toList().equals(List.of("Дубляж", "LostFilm", "Turbo", "Амедиа", "Amedia", "Гоблин")) : v;
+        // equal quality: the user's order of sources; a better one first
+        assert v.get(0).mine() && v.get(0).all().stream().map(Where.Found::item).toList().equals(List.of("a1", "r1"));
+        assert v.get(1).all().stream().map(Where.Found::item).toList().equals(List.of("a2", "r2"));
+        // one source never lists a voice twice: its two names on one key stay two voices
+        assert v.get(3).all().size() == 1 && v.get(4).all().size() == 1;
+        // a source's one unnamed voice is the source itself
+        assert v.get(2).all().get(0).item().equals("t1");
+    }
 }

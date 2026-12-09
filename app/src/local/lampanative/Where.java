@@ -125,4 +125,135 @@ final class Where {
         out.add(j, out.remove(i));
         return out;
     }
+
+    // ---- one list of voices (online_mod.js voiceKeys and variantsScreen voiceList) ----
+    // The owner's call (2026-12-09): "Where to watch" lists voices, not sources, on the TV too; the plugin does it on phones.
+
+    // online_mod.js voiceKeys: whole names only for the aliases («Украинский дубляж» is not «Дубляж»)
+    private static final Pattern[] ALIAS = {
+        Pattern.compile("^(дубляж|дублированный|dub|dubbed|dubbing)$"), Pattern.compile("^кубик в кубе$|\\(kubik"),
+        Pattern.compile("^(оригинал|оригинальный|original)(\\s*\\(|$)")};
+    private static final String[] ALIAS_KEY = {"dub", "kubik", "orig"};
+    private static final List<String> SERVICE = List.of("озвучка", "озвучание", "студия", "субтитры", "studio", "subtitles", "subs", "voice");
+    // one voice under other names, as keys (the owner's list, 2026-12-09: AniLibria is AniLiberty now)
+    private static final java.util.Map<String, String> SAME = java.util.Map.of("aniliberty", "anilibria", "anilibriatv", "anilibria",
+        "anilibriatop", "anilibria", "anilibriya", "anilibria", "aniliberti", "anilibria", "anilibertytv", "anilibria");
+    private static final String CYR = "абвгдеёжзийклмнопрстуфхцчшщъыьэюя";
+    private static final String[] LAT = {"a", "b", "v", "g", "d", "e", "e", "zh", "z", "i", "y", "k", "l", "m", "n", "o", "p", "r", "s", "t", "u", "f", "h", "c", "ch", "sh", "sh", "", "y", "", "e", "yu", "ya"};
+
+    // Brackets that tag a release, not a voice (Filmix «Дубляж [1080+, Rus]»: the owner's report, 2026-12-09): quality and
+    // Russian are dropped; another language stays as the voice's language, so «Дубляж [Ukr]» is not «Дубляж».
+    private static final Pattern BRACKET = Pattern.compile("[(\\[]([^()\\[\\]]*)[)\\]]");
+    private static final Pattern RESOLUTION = Pattern.compile("\\d{3,4}p?");
+    private static final List<String> TAGS = List.of("rus", "ru", "рус", "русский", "russian", "uhd", "fhd", "hd", "sd", "hdr", "hdr10", "sdr",
+        "dv", "dolby", "vision", "4k", "2k", "web", "dl", "webdl", "webrip", "bdrip", "hdrip", "remux");
+    private static final java.util.Map<String, String> LANG = java.util.Map.of("ukr", "ukr", "укр", "ukr", "ua", "ukr", "украинский", "ukr",
+        "ukrainian", "ukr", "eng", "eng", "en", "eng", "англ", "eng", "английский", "eng", "english", "eng");
+
+    /** The keys of a voice's name: two names are one voice when they share one (each part, in and out of brackets, in Latin letters). */
+    static List<String> voiceKeys(String name) {
+        String s = (name == null ? "" : name).toLowerCase(Locale.ROOT);
+        String lang = "";
+        Matcher b = BRACKET.matcher(s);
+        StringBuilder rest = new StringBuilder();
+        while (b.find()) {
+            boolean tags = true;
+            String said = "";
+            for (String w : b.group(1).split("[^a-zа-яё0-9]+")) {
+                if (w.isEmpty() || TAGS.contains(w) || RESOLUTION.matcher(w).matches()) continue;
+                if (LANG.containsKey(w)) said = LANG.get(w);
+                else tags = false;
+            }
+            if (tags && !said.isEmpty()) lang = said;
+            b.appendReplacement(rest, tags ? " " : Matcher.quoteReplacement(b.group()));
+        }
+        b.appendTail(rest);
+        s = rest.toString().trim();
+        String in = lang.isEmpty() ? "" : ":" + lang;
+        List<String> out = new ArrayList<>();
+        for (String k : base(s)) out.add(k + in);
+        return out;
+    }
+
+    private static List<String> base(String s) {
+        for (int i = 0; i < ALIAS.length; i++) if (ALIAS[i].matcher(s).find()) return List.of(ALIAS_KEY[i]);
+        List<String> keys = new ArrayList<>();
+        for (String part : s.split("[()\\[\\]]")) {
+            StringBuilder k = new StringBuilder();
+            for (String w : part.split("[^a-zа-яё0-9]+")) {
+                if (SERVICE.contains(w)) continue;
+                for (char c : w.toCharArray()) {
+                    int j = CYR.indexOf(c);
+                    k.append(j < 0 ? String.valueOf(c) : LAT[j]);
+                }
+            }
+            // shorter keys say too little: «(+субтитры)» or «(EN)» would join unrelated voices
+            String key = SAME.getOrDefault(k.toString(), k.toString());
+            if (key.length() >= 3 && !keys.contains(key)) keys.add(key);
+        }
+        return keys.isEmpty() ? List.of(s) : keys;
+    }
+
+    /** A voice one source found: its badge, whether it is the voice played last, and the screen's own item. */
+    record Found<T>(String source, String voice, String badge, boolean mine, T item) {}
+
+    /** A voice of the list: its shortest name, its sources best first. */
+    record Voice<T>(String name, String key, List<Found<T>> all, boolean mine) {}
+
+    // variantsScreen voiceList: sources in the user's order, one row a voice; the voice you watched first; a voice's
+    // sources by quality, the user's order among equal ones.
+    static <T> List<Voice<T>> voices(List<Found<T>> found) {
+        List<String> names = new ArrayList<>(), keys = new ArrayList<>();
+        List<List<Found<T>>> alls = new ArrayList<>();
+        List<Boolean> mine = new ArrayList<>();
+        java.util.Map<String, Integer> by = new java.util.HashMap<>();
+        for (Found<T> f : found) {
+            String name = f.voice().isEmpty() ? f.source() : f.voice();
+            List<String> ks = f.voice().isEmpty() ? List.of("src:" + f.source()) : voiceKeys(f.voice());
+            Integer e = null;
+            for (String k : ks) if (e == null) e = by.get(k);
+            // a source never lists one voice twice: two of its voices on one key are two voices
+            if (e != null && alls.get(e).stream().anyMatch(x -> x.source().equals(f.source()))) e = null;
+            if (e == null) {
+                e = names.size();
+                names.add(name);
+                keys.add(String.join("|", ks));
+                alls.add(new ArrayList<>());
+                mine.add(false);
+            }
+            for (String k : ks) by.putIfAbsent(k, e);
+            if (name.length() < names.get(e).length()) names.set(e, name);
+            alls.get(e).add(f);
+            if (f.mine()) mine.set(e, true);
+        }
+        List<Voice<T>> out = new ArrayList<>();
+        // the owner's order (2026-12-09): the voice you watched, then by the best quality any source has it in, then by how
+        // many sources have it, then as found (List.sort is stable)
+        List<Integer> idx = new ArrayList<>();
+        for (int i = 0; i < names.size(); i++) idx.add(i);
+        java.util.function.ToIntFunction<Integer> best = i -> alls.get(i).stream().mapToInt(x -> rank(x.badge())).max().orElse(0);
+        idx.sort((a, b) -> mine.get(a) != mine.get(b) ? Boolean.compare(mine.get(b), mine.get(a))
+            : best.applyAsInt(a) != best.applyAsInt(b) ? best.applyAsInt(b) - best.applyAsInt(a) : alls.get(b).size() - alls.get(a).size());
+        for (int i : idx) {
+            List<Found<T>> all = new ArrayList<>(alls.get(i));
+            // Alloha always first (the owner's call, 2026-12-09: it plays FHD or 4K whatever its list says), then by
+            // quality, then the user's order (List.sort is stable)
+            all.sort((a, b) -> a.source().equals("Alloha") != b.source().equals("Alloha") ? Boolean.compare(b.source().equals("Alloha"), a.source().equals("Alloha"))
+                : rank(b.badge()) - rank(a.badge()));
+            out.add(new Voice<>(names.get(i), keys.get(i), all, mine.get(i)));
+        }
+        return out;
+    }
+
+    // A source's badge as the list shows it: Alloha's at least FHD (its list often names no quality, it plays FHD or 4K:
+    // the owner's call, 2026-12-09).
+    static String sourceBadge(String source, String badge) {
+        return source.equals("Alloha") && rank(badge) < rank("FHD") ? "FHD" : badge;
+    }
+
+    // HDrezka's badge cap: its plain "1080p" is 720p, only "1080p Ultra" is (the owner's report, 2026-12-09), so FHD only
+    // once the account has played an Ultra tier (Rezka's accountBest, learned by RezkaSite.accountBest), else HD.
+    static int rezkaCap(int accountBest) {
+        return accountBest > 0 ? accountBest : 720;
+    }
 }

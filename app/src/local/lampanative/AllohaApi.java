@@ -61,6 +61,13 @@ final class AllohaApi {
         if (!ids.isEmpty()) eps.put(n, ids);
     }
 
+    // online_mod.js alloha filtred(): (media.uhd ? '360p ~ 2160p' : …) + ' / ' + media.quality. A voice the player page's list
+    // marks uhd says 2160p before it plays; one without the mark keeps the list's own quality text.
+    static String listQuality(String quality, boolean uhd) {
+        String q = quality == null ? "" : quality;
+        return uhd ? "360p ~ 2160p" + (q.isEmpty() ? "" : " / " + q) : q;
+    }
+
     // The translations whose page's translation id is among voices; one without an id stays (nothing to tell it by).
     static List<String[]> voicedIn(List<String[]> found, java.util.Set<Integer> voices) {
         List<String[]> out = new ArrayList<>();

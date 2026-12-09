@@ -162,6 +162,12 @@ final class Settings extends Main.Part {
         // Lampa's Settings → Interface first row: the language's name; OK opens the choice (services/settings.js init)
         setting(list, help, "Interface language", new SpannableString(Lang.CODES.get(Lang.code)), "", v -> showLanguages()); // its own name: not translated (Ui.text)
         setting(list, help, "Interface size", SIZES.get(m.settings().getString("interface_size", "normal")), "", v -> showSizes());
+        setting(list, help, "Where to watch", m.settings().getBoolean("where_by_voice", true) ? "By voice" : "By source",
+            "By voice: one row a voice, the best quality's source first; Right lists the other sources. By source: one row a "
+            + "source, OK opens its voices. OK switches.", v -> {
+                m.settings().edit().putBoolean("where_by_voice", !m.settings().getBoolean("where_by_voice", true)).apply();
+                settingsAgain();
+            });
         setting(list, help, "Collections", MenuScreens.traktCollections() ? "Trakt" : "CUB",
             "Where the left menu's Collections come from: CUB, as in Lampa (Russian), or Trakt's popular lists (English titles). OK picks.",
             v -> showCollectionsSource(sheet ? () -> showSettings("Collections") : null));
