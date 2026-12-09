@@ -297,6 +297,47 @@ final class SimklRows {
         }
     }
 
+    /** What CUB's titles send: a /sync/history body and a /sync/add-to-list body, each null when empty. */
+    record FromCub(String history, String lists) {}
+
+    // CUB's history and marks to Simkl (the owner's ask, 2026-12-09: "send what there is"; the plugin sends Trakt
+    // only its own plays, line ~23866). CUB keeps titles, not episodes: Watched goes up as the whole film or series
+    // watched, a series in the history with no mark goes to Simkl's Watching list (a film's history says nothing of
+    // how far it went). simkl: GET /sync/all-items/shows, /anime, /movies: a title Simkl lists already is not put
+    // on a list again, and one it has completed is not watched again.
+    static FromCub fromCub(LocalMine.Cloud cub, List<String> simkl) throws JSONException {
+        Map<String, String> known = new java.util.HashMap<>(); // "tv_1" -> Simkl's status
+        for (String lists : simkl) {
+            JSONObject o = lists.trim().startsWith("{") ? new JSONObject(lists) : new JSONObject();
+            for (String kind : new String[] {"shows", "anime", "movies"}) {
+                JSONArray a = o.optJSONArray(kind);
+                for (int i = 0; a != null && i < a.length(); i++) {
+                    JSONObject it = a.optJSONObject(i), of = it == null ? null : it.optJSONObject(kind.equals("movies") ? "movie" : "show");
+                    JSONObject ids = of == null ? null : of.optJSONObject("ids");
+                    int id = ids == null ? 0 : ids.optInt("tmdb");
+                    if (id > 0) known.put((kind.equals("movies") ? "movie_" : "tv_") + id, it.optString("status"));
+                }
+            }
+        }
+        JSONArray movies = new JSONArray(), shows = new JSONArray(), watching = new JSONArray();
+        for (Map.Entry<String, String> mark : new java.util.TreeMap<>(cub.marks()).entrySet()) {
+            String[] k = mark.getKey().split("_");
+            if (!mark.getValue().equals("viewed") || "completed".equals(known.get(mark.getKey())) || k.length != 2) continue;
+            JSONObject one = new JSONObject().put("ids", new JSONObject().put("tmdb", Integer.parseInt(k[1])));
+            (k[0].equals("movie") ? movies : shows).put(one);
+        }
+        for (LocalMine.Entry e : cub.history()) {
+            String key = e.card().type() + "_" + e.card().id();
+            if (!e.card().type().equals("tv") || cub.marks().containsKey(key) || known.containsKey(key)) continue;
+            watching.put(new JSONObject().put("to", "watching").put("ids", new JSONObject().put("tmdb", e.card().id())));
+        }
+        JSONObject history = new JSONObject();
+        if (movies.length() > 0) history.put("movies", movies);
+        if (shows.length() > 0) history.put("shows", shows);
+        return new FromCub(history.length() == 0 ? null : history.toString(),
+            watching.length() == 0 ? null : new JSONObject().put("shows", watching).toString());
+    }
+
     // GET /sync/playback (the owner's ask, 2026-12-09; the plugin reads Trakt only when a card opens): the titles
     // begun, each once by its newest point, the newest `max` of them, oldest first (the last one added to the
     // device's history is its first)

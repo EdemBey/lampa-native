@@ -231,4 +231,28 @@ class SimklRowsTest {
             && got.get(2).card().equals("tv_73223") : got;
         assert got.get(2).at() == java.time.Instant.parse("2026-12-09T12:00:56Z").toEpochMilli();
     }
+
+    // CUB's history and marks hold titles, not episodes (the owner's ask, 2026-12-09: "send what there is"): a title
+    // marked Watched goes up watched whole, a series in the history without a mark goes to Simkl's Watching list;
+    // what Simkl already has stays as it is (completed is not watched again, a known title not listed again)
+    void testCubsTitlesGoUpAsWatchedOrWatching() throws Exception {
+        java.util.function.IntFunction<Home.Card> tv = id -> new Home.Card(id, "tv", "", "", "", 0, "");
+        LocalMine.Cloud cub = new LocalMine.Cloud(
+            List.of(new LocalMine.Entry(5, tv.apply(1)), new LocalMine.Entry(4, tv.apply(2)), new LocalMine.Entry(3, tv.apply(3)),
+                new LocalMine.Entry(2, tv.apply(4)), new LocalMine.Entry(1, new Home.Card(9, "movie", "", "", "", 0, ""))),
+            List.of(), List.of(),
+            Map.of("tv_2", "viewed", "tv_3", "thrown", "movie_8", "viewed", "movie_7", "viewed", "tv_6", "viewed"));
+        String simkl = """
+            {"shows":[{"status":"watching","show":{"ids":{"tmdb":"4"}}},{"status":"completed","show":{"ids":{"tmdb":"6"}}}],
+             "movies":[{"status":"completed","movie":{"ids":{"tmdb":7}}}]}""";
+        SimklRows.FromCub up = SimklRows.fromCub(cub, List.of(simkl, "null"));
+        org.json.JSONObject h = new org.json.JSONObject(up.history()), l = new org.json.JSONObject(up.lists());
+        assert h.getJSONArray("movies").length() == 1 && h.getJSONArray("movies").getJSONObject(0).getJSONObject("ids").getInt("tmdb") == 8 : h;
+        assert h.getJSONArray("shows").length() == 1 && h.getJSONArray("shows").getJSONObject(0).getJSONObject("ids").getInt("tmdb") == 2 : h;
+        assert l.getJSONArray("shows").length() == 1 : l; // tv 1 only: 2 viewed, 3 thrown, 4 known; the film 9 is not known watched
+        assert l.getJSONArray("shows").getJSONObject(0).getString("to").equals("watching")
+            && l.getJSONArray("shows").getJSONObject(0).getJSONObject("ids").getInt("tmdb") == 1 : l;
+        SimklRows.FromCub none = SimklRows.fromCub(new LocalMine.Cloud(List.of(), List.of(), List.of(), Map.of()), List.of());
+        assert none.history() == null && none.lists() == null;
+    }
 }

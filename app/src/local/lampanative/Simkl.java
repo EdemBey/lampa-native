@@ -265,6 +265,28 @@ final class Simkl {
     // Synchronize (the owner's ask, 2026-12-09): after the sign-in and by Settings' row, the device's marks made
     // without Simkl (before it was connected, or while it did not answer) go up, then Simkl's begun titles come
     // down. done: whether Simkl answered.
+    // Signed in to CUB: its titles watched and its series begun (SimklRows.fromCub), by Simkl's lists of all titles
+    private static void fromCub(Main m) throws IOException, InterruptedException, org.json.JSONException {
+        LocalMine.Cloud cub = Workerless.cloud();
+        if (cub == null) return;
+        List<String> lists = new ArrayList<>();
+        for (String kind : new String[] {"shows", "anime", "movies"}) {
+            Answer a = request(m, "/sync/all-items/" + kind, null);
+            said("/sync/all-items/" + kind, a);
+            if (a.code() != 200) throw new IOException("Simkl: HTTP " + a.code()); // not knowing them, a list could be lowered
+            lists.add(a.body());
+        }
+        SimklRows.FromCub up = SimklRows.fromCub(cub, lists);
+        if (up.history() != null) {
+            Thread.sleep(1100);
+            said("/sync/history (CUB)", request(m, "/sync/history", up.history()));
+        }
+        if (up.lists() != null) {
+            Thread.sleep(1100);
+            said("/sync/add-to-list (CUB)", request(m, "/sync/add-to-list", up.lists()));
+        }
+    }
+
     static void sync(Main m, java.util.function.Consumer<Boolean> done) {
         if (auth(m) == null) return;
         m.load(null, "Simkl sync", () -> {
@@ -292,6 +314,7 @@ final class Simkl {
                 Thread.sleep(1100); // Simkl takes one write a second from a user
                 said(call.path(), request(m, call.path(), call.body()));
             }
+            fromCub(m);
             return begun(m, true);
         }, any -> {
             if (any) m.loadMine();

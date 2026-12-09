@@ -598,6 +598,12 @@ final class Workerless {
         return c == null ? List.of() : mine.view(c).series(SERIES_ASKED);
     }
 
+    // CUB's history and marks when signed in to CUB (Simkl.sync sends them up); null: not signed in, or no answer
+    static LocalMine.Cloud cloud() {
+        Cub.Account a = account.get();
+        return a == null ? null : LocalMine.cloud(dump(a));
+    }
+
     private static final int SERIES_ASKED = 30; // one TMDB request each, once a day
 
     // The aired episode after (s, e), as Continue's next: null when not known or not out
