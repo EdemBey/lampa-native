@@ -103,8 +103,14 @@ final class WhereScreen extends Main.Part {
             return Where.state(answered, failed, similars != null, groups.size());
         }
 
+        // Folded into "Episode not found". A source that waits on the user (Turbo's human check, FanSerials' sign-in) keeps
+        // its own row, so it reads as asking, not as not found: the owner's call (2026-12-09); the plugin folds every error.
         boolean bad() {
-            return st() == Where.State.ERROR || st() == Where.State.EMPTY;
+            return st() == Where.State.EMPTY || st() == Where.State.ERROR && !asks();
+        }
+
+        boolean asks() {
+            return p.check() != null || message.equals(FanCdnRows.AUTH) || message.equals(Lang.t(FanCdnRows.AUTH));
         }
 
         String badge() {
