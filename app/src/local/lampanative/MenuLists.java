@@ -82,6 +82,11 @@ final class MenuLists {
     record Collection(int id, String title, String backdrop) {}
 
     // trakt: English, Trakt's popular lists in the same shape (TraktRows).
+    // Collections' source: Settings → Collections ("cub", "trakt"); never chosen, CUB in Russian and Trakt otherwise.
+    static boolean trakt(String chosen, boolean ru) {
+        return chosen.equals("trakt") || !chosen.equals("cub") && !ru;
+    }
+
     static String collectionsUrl(int page, boolean trakt) {
         return trakt ? TraktRows.collections(page) : Cub.API + "collections/list?category=new&page=" + page;
     }

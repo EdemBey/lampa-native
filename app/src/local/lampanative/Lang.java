@@ -457,6 +457,8 @@ final class Lang {
         "Smaller", "Меньше", // lampa settings_param_interface_size_small
         "Normal", "Нормальный", // lampa settings_param_interface_size_normal
         "Bigger", "Больше", // lampa settings_param_interface_size_bigger (its English 'More' is lampa more: «Еще»)
+        "Where the left menu's Collections come from: CUB, as in Lampa (Russian), or Trakt's popular lists (English titles). OK picks.",
+        "Откуда берутся «Подборки» в левом меню: CUB, как в Лампе (на русском), или популярные списки Trakt (названия на английском). OK — выбрать.", // app
         "Found in {x} of {n}", "Нашли в {x} из {n}", // online_mod online_mod_variants_found
         "{k} still searching", "ещё ищут {k}", // online_mod online_mod_variants_searching
         "Stopped at {t} of {d}", "Вы остановились на {t} из {d}", // online_mod online_mod_variants_stopped

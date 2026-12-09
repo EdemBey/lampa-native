@@ -94,4 +94,10 @@ class MenuListsTest {
         assert MenuLists.collectionsUrl(2, true).equals(TraktRows.collections(2));
         assert MenuLists.collectionPage(7, 2, true).equals("/trakt/collection/7?page=2");
     }
+
+    // Settings → Collections: CUB or Trakt whatever the language; never chosen, by the language (CUB's are Russian only)
+    void testCollectionsSourceFollowsTheSettingThenTheLanguage() {
+        assert MenuLists.trakt("trakt", true) && !MenuLists.trakt("cub", false);
+        assert !MenuLists.trakt("", true) && MenuLists.trakt("", false);
+    }
 }

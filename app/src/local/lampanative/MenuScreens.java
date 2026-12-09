@@ -260,9 +260,10 @@ final class MenuScreens extends Main.Part {
         more[0].run();
     }
 
-    // CUB's collections are Russian only: in English they are Trakt's (TraktRows, the owner's ask).
+    // CUB's collections are Russian only: in English they are Trakt's (TraktRows, the owner's ask), unless
+    // Settings → Collections chose one (the owner's ask: either source in either language).
     static boolean traktCollections() {
-        return !Lang.ru();
+        return MenuLists.trakt(Prefs.text("collections_source"), Lang.ru());
     }
 
     // ---- Filter ----

@@ -66,7 +66,7 @@ final class Settings extends Main.Part {
     // Reference's .settings: the sheet lists folders; OK opens one in the same sheet (rebuilt: it is built when opened),
     // Back goes up one level, then closes. at: a row (its folder opens, focused on it) or a folder (the list, on it).
     static final String[][] FOLDERS = {
-        {"Interface", "Interface language", "Interface size", "Drawing", "Appearance", "Snow", "Garland", "Stats overlay"},
+        {"Interface", "Interface language", "Interface size", "Collections", "Drawing", "Appearance", "Snow", "Garland", "Stats overlay"},
         {"Player", "Default video quality", "Play picks", "Playlist size", "Reset default player", "Audio languages"},
         {"Sources", "HDrezka", "Mirror for HDrezka", "Cookie for HDrezka", "Show Premium voices", "Fix video stream for HDrezka",
             "Proxy video stream (Ukr)", "Proxy server for HDrezka (Ukr)", "Prefer stream over HTTP", "Prefer MP4 stream",
@@ -162,6 +162,9 @@ final class Settings extends Main.Part {
         // Lampa's Settings → Interface first row: the language's name; OK opens the choice (services/settings.js init)
         setting(list, help, "Interface language", new SpannableString(Lang.CODES.get(Lang.code)), "", v -> showLanguages()); // its own name: not translated (Ui.text)
         setting(list, help, "Interface size", SIZES.get(m.settings().getString("interface_size", "normal")), "", v -> showSizes());
+        setting(list, help, "Collections", MenuScreens.traktCollections() ? "Trakt" : "CUB",
+            "Where the left menu's Collections come from: CUB, as in Lampa (Russian), or Trakt's popular lists (English titles). OK picks.",
+            v -> showCollectionsSource(sheet ? () -> showSettings("Collections") : null));
         setting(list, help, "Drawing", drawing(), "GPU (default): smoothest scrolling, ~10% of a core on the UI thread. Software: about a third of the "
             + "memory, but ~90% of a core while scrolling. OK switches and restarts the app.", v -> {
                 //noinspection ApplySharedPref: on disk now, this process ends below
@@ -483,6 +486,22 @@ final class Settings extends Main.Part {
         SIZES.put("small", "Smaller");
         SIZES.put("normal", "Normal");
         SIZES.put("bigger", "Bigger");
+    }
+
+    // Settings → Collections (the owner's ask, not Lampa's): CUB or Trakt in any interface language.
+    void showCollectionsSource(Runnable back) {
+        String now = MenuScreens.traktCollections() ? "trakt" : "cub";
+        LinearLayout list = m.ux.sheet("Collections", null, null);
+        for (String k : new String[] {"cub", "trakt"}) {
+            LinearLayout row = m.ux.sheetRow(k.equals("cub") ? "CUB" : "Trakt", null, Ui.check(k.equals(now)), v -> {
+                m.settings().edit().putString("collections_source", k).apply();
+                m.closeOverlay();
+                if (back != null) back.run(); // the sheet again, on this row
+                else settingsAgain();
+            });
+            list.addView(row);
+            if (k.equals(now)) row.requestFocus();
+        }
     }
 
     void showSizes() {
