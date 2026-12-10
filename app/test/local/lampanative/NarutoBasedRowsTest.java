@@ -94,5 +94,7 @@ class NarutoBasedRowsTest {
         JSONObject one = new JSONObject("{\"src\":\"//x/y.mp4\",\"quality\":\"480p\",\"provider\":\"vk\"}");
         assert NarutoBasedRows.qualityMap(one).get("480p").equals("https://x/y.mp4") && NarutoBasedRows.options(one).size() == 1;
         assert NarutoBasedRows.best(NarutoBasedRows.qualityMap(new JSONObject("{}"))).isEmpty();
+        // the best height for "Where to watch": 1080 here, 0 when only "auto" or nothing is listed
+        assert NarutoBasedRows.height(map) == 1080 && NarutoBasedRows.height(Map.of("auto", "x")) == 0 && NarutoBasedRows.height(Map.of()) == 0;
     }
 }

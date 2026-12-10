@@ -729,7 +729,7 @@ final class WhereScreen extends Main.Part {
     }
 
     private String voice(OnlineList.Group g) {
-        return g.voice().isEmpty() ? (ova != null ? ova.title() : film.heading(season, episode)) : g.voice();
+        return g.voice().isEmpty() ? (ova != null ? ova.title() : film.heading(season, episode)) : Where.label(g.voice());
     }
 
     // The row for the source's answer so far, and its voices as tiles, 3 to a line.
@@ -829,7 +829,8 @@ final class WhereScreen extends Main.Part {
     }
 
     // Alloha does not list a voice's resolution: it is asked for each voice drawn (variantsScreen.checked keeps the answers).
-    // CDNVideoHub's list names none either: asked the same way (the owner's call, 2026-12-10; the plugin shows 1080p).
+    // CDNVideoHub's and Naruto Based's lists name none either: asked the same way (the owner's call, 2026-12-10; the plugin
+    // shows 1080p for CDNVideoHub, nothing for Naruto Based).
     private static final Map<String, Integer> CHECKED = new HashMap<>();
     private int qBusy; // requests running, Q_AT_ONCE at most
     // Three at a time: one by one, eight Alloha voices took 7 s on the TV before CDNVideoHub's were asked (2026-12-10)
@@ -839,7 +840,7 @@ final class WhereScreen extends Main.Part {
     private final Map<String, LinearLayout> qTile = new HashMap<>(); // the voice's tile drawn last, where the answer goes
 
     private static boolean probes(Src s) {
-        return s.p instanceof Alloha || s.p instanceof CdnVideoHub;
+        return s.p instanceof Alloha || s.p instanceof CdnVideoHub || s.p instanceof NarutoBased;
     }
 
     // CDNVideoHub's rows share the playlist's vt as their page: the video id tells its voices apart.
@@ -1100,7 +1101,7 @@ final class WhereScreen extends Main.Part {
                 return;
             }
             List<String[]> rows = new ArrayList<>();
-            for (Where.Found<Pick> f : v.all()) rows.add(new String[] {f.source() + " · " + (f.voice().isEmpty() ? f.source() : f.voice()), f.badge().isEmpty() ? null : f.badge()});
+            for (Where.Found<Pick> f : v.all()) rows.add(new String[] {f.source() + " · " + (f.voice().isEmpty() ? f.source() : Where.label(f.voice())), f.badge().isEmpty() ? null : f.badge()});
             op.sheet(v.name(), rows, -1, i -> play(v.all().get(i).item().s(), v.all().get(i).item().g()));
         });
     }

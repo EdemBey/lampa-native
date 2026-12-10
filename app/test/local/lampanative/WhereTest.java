@@ -141,6 +141,16 @@ class WhereTest {
         for (String[] p : apart) assert !same(p[0], p[1]) : p[0] + " / " + p[1];
     }
 
+    void testLabelDropsTheLanguageAndKindBeforeTheBar() {
+        // «(RU) MVO | AniMaunt» shows as AniMaunt (the owner's call, 2026-12-10): the tag and the kind say nothing of whose
+        // a language other than Russian stays, after the name (the owner's call, 2026-12-10)
+        for (String[] p : new String[][] {{"(RU) MVO | AniMaunt", "AniMaunt"}, {"(RU) VO | AniLibria", "AniLibria"}, {"(UA) DVO | X Studio", "X Studio (UA)"},
+            {"MVO | AniMaunt", "AniMaunt"}, {"(ru) | AniMaunt", "AniMaunt"}, {"[EN] AVO|Jaskier", "Jaskier (EN)"}, {"(RUS) VO | AniDUB", "AniDUB"}}) assert Where.label(p[0]).equals(p[1]) : p[0] + " -> " + Where.label(p[0]);
+        // a name before the bar is kept, and so is a name with no bar
+        for (String n : new String[] {"Яроцкий Михаил | Kyberpunk", "AniMaunt", "Рус. Дублированный", "(RU) MVO", ""}) assert Where.label(n).equals(n) : n;
+        assert Where.voices(List.of(new Where.Found<>("Kodik", "(RU) MVO | AniMaunt", "", false, ""))).get(0).name().equals("AniMaunt");
+    }
+
     void testVoicesJoinAFullNameAndTheSurnameEitherOrder() {
         for (List<String> order : List.of(List.of("Андрей Гаврилов", "Гаврилов", "Андрей Ярославцев"), List.of("Гаврилов", "Андрей Ярославцев", "Андрей Гаврилов"))) {
             List<Where.Found<String>> f = new java.util.ArrayList<>();
@@ -182,6 +192,8 @@ class WhereTest {
         assert Where.voices(f).get(0).all().stream().map(Where.Found::item).toList().equals(List.of("a", "f", "k", "r"));
         assert Where.sourceBadge("Alloha", "").equals("FHD") && Where.sourceBadge("Alloha", "HD").equals("FHD") && Where.sourceBadge("Alloha", "4K").equals("4K");
         assert Where.sourceBadge("Kodik", "").isEmpty() && Where.sourceBadge("Kodik", "HD").equals("HD");
+        // Naruto Based names no quality: FHD until its player says (the owner's call, 2026-12-10); a height it says stays
+        assert Where.sourceBadge("Naruto Based", "").equals("FHD") && Where.sourceBadge("Naruto Based", "HD").equals("HD");
     }
 
     void testRezkaCapOnlyUltraIsFullHd() {

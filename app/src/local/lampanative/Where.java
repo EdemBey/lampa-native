@@ -253,6 +253,21 @@ final class Where {
         return probes(ka).stream().anyMatch(kb::contains) || probes(kb).stream().anyMatch(ka::contains);
     }
 
+    // A source's «(RU) MVO | AniMaunt»: a language tag and the kind of voice-over before the bar, the voice after it.
+    private static final Pattern KIND = Pattern.compile("^\\s*([(\\[][a-z]{2,3}[)\\]])?\\s*(mvo|dvo|avo|svo|vo)?\\s*\\|\\s*(\\S.*)$",
+        Pattern.CASE_INSENSITIVE);
+
+    /** The voice's name as the screens show it: «(RU) MVO | AniMaunt» is AniMaunt, «(UA) DVO | X» is «X (UA)»: a language
+     *  other than Russian stays after the name (the owner's call, 2026-12-10). Only for showing: the name as the source gives
+     *  it stays the voice's key (the voice you watched, its sync). */
+    static String label(String voice) {
+        String v = voice == null ? "" : voice;
+        Matcher x = KIND.matcher(v);
+        if (!x.matches() || x.group(1) == null && x.group(2) == null) return v;
+        String lang = x.group(1) == null ? "" : x.group(1).substring(1, x.group(1).length() - 1).toUpperCase(Locale.ROOT);
+        return x.group(3).trim() + (lang.isEmpty() || lang.equals("RU") || lang.equals("RUS") ? "" : " (" + lang + ")");
+    }
+
     /** A voice one source found: its badge, whether it is the voice played last, and the screen's own item. */
     record Found<T>(String source, String voice, String badge, boolean mine, T item) {}
 
@@ -267,7 +282,7 @@ final class Where {
         List<Boolean> mine = new ArrayList<>();
         java.util.Map<String, Integer> by = new java.util.HashMap<>();
         for (Found<T> f : found) {
-            String name = f.voice().isEmpty() ? f.source() : f.voice();
+            String name = f.voice().isEmpty() ? f.source() : label(f.voice());
             List<String> ks = f.voice().isEmpty() ? List.of("src:" + f.source()) : voiceKeys(f.voice());
             Integer e = null;
             for (String k : probes(ks)) if (e == null) e = by.get(k);
@@ -309,7 +324,9 @@ final class Where {
 
     // A source's badge as the list shows it: Alloha's at least FHD (its list often names no quality, it plays FHD or 4K:
     // the owner's call, 2026-12-09).
+    // Naruto Based's list names none either: FHD until its player route says (the owner's call, 2026-12-10).
     static String sourceBadge(String source, String badge) {
+        if (source.equals("Naruto Based") && badge.isEmpty()) return "FHD";
         return source.equals("Alloha") && rank(badge) < rank("FHD") ? "FHD" : badge;
     }
 

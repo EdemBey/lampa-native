@@ -310,7 +310,7 @@ final class OnlinePicker extends Main.Part {
         for (OnlineList.Group g : groups) {
             if (!voice.isEmpty() && !g.voice().equals(voice)) continue;
             Online.Row r = OnlineList.pick(g, quality, Build.VERSION.SDK_INT);
-            String title = g.voice().isEmpty() ? film.heading(season, episode) : g.voice();
+            String title = g.voice().isEmpty() ? film.heading(season, episode) : Where.label(g.voice());
             String seen = OnlineViewed.key(Timeline.original(film), season, episode, g.voice());
             made.add(row(title, OnlineList.info(g, r, film.name(), name), new Play(m), this::percent, () -> m.kept(VIEWED).getBoolean(seen, false),
                 v -> link(r, g.rows(), provider, film, card, season, episode, root), () -> actions(seen, r)));
@@ -707,7 +707,7 @@ final class OnlinePicker extends Main.Part {
                 int now = 0;
                 for (OnlineList.Group g : groups) {
                     if (g.voice().equals(voice)) now = v.size();
-                    v.add(new String[] {g.voice().isEmpty() ? film.name() : g.voice(), null});
+                    v.add(new String[] {g.voice().isEmpty() ? film.name() : Where.label(g.voice()), null});
                 }
                 int at = now;
                 sheet("Translation", v, at, i -> {

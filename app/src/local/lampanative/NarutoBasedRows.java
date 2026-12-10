@@ -379,6 +379,14 @@ final class NarutoBasedRows {
     }
 
     // pickBestQuality(): the link of the highest number (a label without one is 0; the first of equals); "" for none.
+    // The best height the map lists (1080 for "1080p"), 0 when only "auto" or none: "Where to watch" shows it (the owner's
+    // call, 2026-12-10; the plugin's list shows no quality for Naruto Based).
+    static int height(Map<String, String> map) {
+        int best = 0;
+        for (String q : map.keySet()) best = Math.max(best, weight(q));
+        return best;
+    }
+
     static String best(Map<String, String> map) {
         String best = "";
         int value = -1;

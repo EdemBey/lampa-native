@@ -176,6 +176,14 @@ final class NarutoBased implements Online.Provider {
         return best.isEmpty() ? row.url() : best;
     }
 
+    // The best height the player route lists for "Where to watch"; the answer is kept for the play (qualityCache).
+    @Override
+    public int best(Online.Row row) {
+        Cached c = CACHE.get(row.url());
+        if (c == null || System.currentTimeMillis() - c.time() >= CACHE_MS) c = resolve(row);
+        return c == null ? 0 : NarutoBasedRows.height(c.map());
+    }
+
     private static Cached resolve(Online.Row row) {
         String based = row.page();
         if (based.isEmpty()) return null;
