@@ -131,12 +131,20 @@ final class Where {
 
     // online_mod.js voiceKeys: whole names only for the aliases («Украинский дубляж» is not «Дубляж»)
     private static final Pattern[] ALIAS = {
-        Pattern.compile("^(дубляж|дублированный|dub|dubbed|dubbing)$"), Pattern.compile("^кубик в кубе$|\\(kubik"),
-        Pattern.compile("^(оригинал|оригинальный|original)(\\s*\\(|$)")};
-    private static final String[] ALIAS_KEY = {"dub", "kubik", "orig"};
+        Pattern.compile("^((рус\\.?|русский)\\s+)?(дубляж|дублированный|dub|dubbed|dubbing)$"), Pattern.compile("^кубик в кубе$|\\(kubik"),
+        // a language tag before it, as a source's own spelling («Eng.Original», «(PT) Original»), is still the original
+        Pattern.compile("^(\\(?[a-z]{2,3}\\)?[.\\s]*)?(оригинал|оригинальный|оригинальная дорожка|original)(\\s*\\(|$)"),
+        // a Ukrainian dub by any spelling, Russian, Ukrainian or English (the owner's call, 2026-12-10)
+        Pattern.compile("^((укр|украинский|украинская|український|українське|ukr|ukrainian|ua)\\.?\\s*)?"
+            + "(дубльований|дубльована|дублювання|((укр|украинский|украинская|український|українське|ukr|ukrainian|ua)\\.?\\s+)"
+            + "(дубляж|дублированный|дублированная|dub|dubbed|dubbing))$"),
+        // a voice named only by the language («Украинский», Alloha's) is the Ukrainian dub too (the owner's call, 2026-12-10)
+        Pattern.compile("^(укр|украинский|украинская|український|українська|ukr|ukrainian|ua)\\.?$")};
+    private static final String[] ALIAS_KEY = {"dub", "kubik", "orig", "ukrdub", "ukrdub"};
     // a merged alias's own name, not the shortest of its sources' («Dub» beside «Дубляж»: the owner's call, 2026-12-09)
-    private static final String[] ALIAS_NAME = {"Дубляж", "Кубик в Кубе", "Оригинал"};
-    private static final List<String> SERVICE = List.of("озвучка", "озвучание", "студия", "субтитры", "studio", "subtitles", "subs", "voice");
+    private static final String[] ALIAS_NAME = {"Дубляж", "Кубик в Кубе", "Оригинал", "Украинский дубляж", "Украинский дубляж"};
+    private static final List<String> SERVICE = List.of("озвучка", "озвучание", "студия", "субтитры", "studio", "subtitles", "subs", "voice",
+        "mvo", "dvo", "avo"); // the kind of voice-over, not whose («(RU) MVO | AniMaunt»: the owner's TV, 2026-12-10)
     // one voice under other names, as keys (the owner's list, 2026-12-09: AniLibria is AniLiberty now)
     // «Дубляж Red Head Sound» is Red Head Sound's, a source's «Dubляж» (Latin and Cyrillic) is «Дубляж», «Яроцкий Михаил |
     // Kyberpunk» is «Яроцкий» (the owner's TV, 2026-12-09). Map.of takes 10 pairs: a longer list needs Map.ofEntries.
@@ -174,29 +182,75 @@ final class Where {
         }
         b.appendTail(rest);
         s = rest.toString().trim();
-        String in = lang.isEmpty() ? "" : ":" + lang;
         List<String> out = new ArrayList<>();
-        for (String k : base(s)) out.add(k + in);
+        for (String k : base(s)) // the original has one language; a dub tagged Ukrainian is the Ukrainian dub
+            out.add(lang.isEmpty() || k.equals("orig") ? k : k.equals("dub") && lang.equals("ukr") ? "ukrdub" : k + ":" + lang);
         return out;
     }
 
     private static List<String> base(String s) {
         for (int i = 0; i < ALIAS.length; i++) if (ALIAS[i].matcher(s).find()) return List.of(ALIAS_KEY[i]);
         List<String> keys = new ArrayList<>();
-        for (String part : s.split("[()\\[\\]]")) {
-            StringBuilder k = new StringBuilder();
+        for (String part : s.split("[()\\[\\]|]")) { // «A | B» names one voice twice, as brackets do
+            List<String> ws = new ArrayList<>();
+            boolean cyr = true; // every word in Cyrillic letters: a person's name, not a studio's («AniDUB Online»)
             for (String w : part.split("[^a-zа-яё0-9]+")) {
-                if (SERVICE.contains(w)) continue;
+                if (w.isEmpty() || SERVICE.contains(w)) continue;
+                cyr &= w.matches("[а-яё]+");
+                StringBuilder k = new StringBuilder();
                 for (char c : w.toCharArray()) {
                     int j = CYR.indexOf(c);
                     k.append(j < 0 ? String.valueOf(c) : LAT[j]);
                 }
+                ws.add(k.toString());
             }
-            // shorter keys say too little: «(+субтитры)» or «(EN)» would join unrelated voices
-            String key = SAME.getOrDefault(k.toString(), k.toString());
-            if (key.length() >= 3 && !keys.contains(key)) keys.add(key);
+            List<String> all = new ArrayList<>(List.of(String.join("", ws)));
+            // one actor by initial and by name, either order (Collaps «А. Гаврилов», «В. Королев» beside «Андрей Гаврилов»,
+            // «Королев», «Назаров Вадим»: the owner's call, 2026-12-10): an initial's name also stands by the surname alone.
+            // shortcut: initials can't tell А. Гаврилов from В. Гаврилов, nor Андрей from Алексей; a list naming both is rare.
+            if (ws.size() == 2 && ws.get(0).matches("[a-z]+") && ws.get(1).matches("[a-z]+")) {
+                String a = ws.get(0), b = ws.get(1);
+                if (a.length() == 1) all.add(b);
+                else if (b.length() == 1) all.add(a);
+                else {
+                    all.add(a.charAt(0) + b);
+                    all.add(b.charAt(0) + a);
+                    // each word as a part key («~gavrilov»): it joins the surname alone, never another full name (see probes)
+                    if (cyr) {
+                        all.add("~" + a);
+                        all.add("~" + b);
+                    }
+                }
+            }
+            for (String k : all) {
+                String tilde = k.startsWith("~") ? "~" : "", w = k.substring(tilde.length());
+                // shorter keys say too little: «(+субтитры)» or «(EN)» would join unrelated voices
+                String key = SAME.getOrDefault(w, w);
+                if (key.length() >= 3 && !keys.contains(tilde + key)) keys.add(tilde + key);
+            }
         }
         return keys.isEmpty() ? List.of(s) : keys;
+    }
+
+    // The keys a voice is looked up by: its own, and for a part key of a full name («~gavrilov») the surname alone; a plain
+    // key also finds a full name's part («Гаврилов» finds «Андрей Гаврилов»: the owner's call, 2026-12-10). Two part keys
+    // never meet: two full names sharing a word (two Andreys) are two voices.
+    private static List<String> probes(List<String> ks) {
+        List<String> out = new ArrayList<>();
+        for (String k : ks) {
+            if (k.startsWith("~")) out.add(k.substring(1));
+            else {
+                out.add(k);
+                out.add("~" + k);
+            }
+        }
+        return out;
+    }
+
+    /** Whether two names are one voice, as the list joins them. */
+    static boolean same(String a, String b) {
+        List<String> ka = voiceKeys(a), kb = voiceKeys(b);
+        return probes(ka).stream().anyMatch(kb::contains) || probes(kb).stream().anyMatch(ka::contains);
     }
 
     /** A voice one source found: its badge, whether it is the voice played last, and the screen's own item. */
@@ -216,19 +270,20 @@ final class Where {
             String name = f.voice().isEmpty() ? f.source() : f.voice();
             List<String> ks = f.voice().isEmpty() ? List.of("src:" + f.source()) : voiceKeys(f.voice());
             Integer e = null;
-            for (String k : ks) if (e == null) e = by.get(k);
-            // a source never lists one voice twice: two of its voices on one key are two voices
-            if (e != null && alls.get(e).stream().anyMatch(x -> x.source().equals(f.source()))) e = null;
+            for (String k : probes(ks)) if (e == null) e = by.get(k);
+            // a source never lists one voice twice: two of its voices on one key are two voices; but every dub is «Дубляж»
+            // and every original «Оригинал», one source's two included (the owner's call, 2026-12-10)
+            boolean alias = java.util.Arrays.asList(ALIAS_KEY).contains(ks.get(0));
+            if (e != null && !alias && alls.get(e).stream().anyMatch(x -> x.source().equals(f.source()))) e = null;
             if (e == null) {
                 e = names.size();
                 names.add(name);
-                keys.add(String.join("|", ks));
+                keys.add(ks.stream().filter(k -> !k.startsWith("~")).collect(java.util.stream.Collectors.joining("|")));
                 alls.add(new ArrayList<>());
                 mine.add(false);
             }
             for (String k : ks) by.putIfAbsent(k, e);
-            int alias = java.util.Arrays.asList(ALIAS_KEY).indexOf(ks.get(0));
-            if (alias >= 0) names.set(e, ALIAS_NAME[alias]);
+            if (alias) names.set(e, ALIAS_NAME[java.util.Arrays.asList(ALIAS_KEY).indexOf(ks.get(0))]);
             else if (name.length() < names.get(e).length()) names.set(e, name);
             alls.get(e).add(f);
             if (f.mine()) mine.set(e, true);

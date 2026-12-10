@@ -25,8 +25,17 @@ class CdnVideoHubRowsTest {
          "mpegTinyUrl":"https://vd742.okcdn.ru/?type=4"}}""";
 
     void testUrls() {
-        assert CdnVideoHubRows.playlistUrl("61237").equals("https://plapi.cdnvideohub.com/api/v1/player/sv/playlist?pub=12&aggr=kp&id=61237");
-        assert CdnVideoHubRows.videoUrl("19095060830942").equals("https://plapi.cdnvideohub.com/api/v1/player/sv/video/19095060830942");
+        assert CdnVideoHubRows.playlistUrl("61237").equals("https://plapi.cdnvideohub.com/api/v1/player/sv/playlist?pub=2058&aggr=kp&id=61237&inct=true");
+        assert CdnVideoHubRows.videoUrl("19095060830942", "").equals("https://plapi.cdnvideohub.com/api/v1/player/sv/video/19095060830942");
+    }
+
+    // nb557 getStream(): the playlist's vt goes with the video id.
+    void testVideoUrlWithVt() {
+        String vt = "tpu24b.8M-8WFABLhMQ-HK0njob1w";
+        assert CdnVideoHubRows.videoUrl("19267664960222", vt).equals(
+            "https://plapi.cdnvideohub.com/api/v1/player/sv/video/19267664960222?vt=" + vt);
+        List<Online.Row> rows = CdnVideoHubRows.rows(new JSONObject(FILM).put("vt", vt), 0, 0, "Iron Man");
+        assert rows.get(0).page().equals(vt) : rows;
     }
 
     void testFilmRowsAVoiceEach() {
@@ -80,5 +89,13 @@ class CdnVideoHubRowsTest {
         assert failed;
         assert CdnVideoHubRows.rows(CdnVideoHubRows.playlist(200, "{\"title_name\":\"T\",\"items\":[{\"vkId\":\"5\"}]}"), 0, 0, "x")
             .get(0).voice().equals("T") : "title_name when titleName is absent";
+    }
+
+    // The voice's best height for "Where to watch" (the owner's call, 2026-12-10): the plugin's 4K key is 2160 here.
+    void testBestHeight() throws Exception {
+        assert CdnVideoHubRows.best(new org.json.JSONObject("{\"sources\":{\"mpeg2kUrl\":\"https://v/4k\",\"mpegFullHdUrl\":\"https://v/fhd\"}}")) == 2160;
+        assert CdnVideoHubRows.best(new org.json.JSONObject("{\"sources\":{\"mpegFullHdUrl\":\"https://v/fhd\",\"mpegHighUrl\":\"https://v/hd\"}}")) == 1080;
+        assert CdnVideoHubRows.best(new org.json.JSONObject("{\"sources\":{\"hlsUrl\":\"https://v/x.m3u8\"}}")) == 0;
+        assert CdnVideoHubRows.best(null) == 0;
     }
 }

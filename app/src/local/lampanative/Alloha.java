@@ -494,6 +494,7 @@ final class Alloha implements Online.Provider {
 
     // qWatch's /qualities?real=1 of the plugin: the best resolution the voice really lists (the resolve is kept for the
     // play), 0 when it cannot be had; allohaBest drops 1440 and 2160 without the uhd mark.
+    @Override
     public int best(Online.Row row) {
         String src = row == null ? "" : row.page().isEmpty() ? row.url() : row.page();
         if (!src.startsWith("http") || !AllohaApi.isAllowedIframe(src)) return 0;

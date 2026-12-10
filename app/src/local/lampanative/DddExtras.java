@@ -57,6 +57,17 @@ final class DddExtras {
         return a.toString();
     }
 
+    // DDD sends its X-DDD-* headers through okhttp, which refuses a non-ASCII value and fails the stream ("Рус. Дублированный"
+    // in X-DDD-Audio, seen on the TV 2026-12-10): JSON's \\uXXXX escape keeps the same text in ASCII.
+    static String ascii(String json) {
+        StringBuilder b = new StringBuilder(json.length());
+        for (char c : json.toCharArray()) {
+            if (c < 0x80) b.append(c);
+            else b.append(String.format("\\u%04x", (int) c));
+        }
+        return b.toString();
+    }
+
     private static String url(String u) {
         if (u == null) return "";
         u = u.trim();
@@ -71,11 +82,12 @@ final class DddExtras {
         return h;
     }
 
-    /** One item of what DDD plays: its link, quality menu, resume ms (0 none), player key ("" none), skip entry ("" none). */
-    record Item(String url, List<Online.Track> qualities, long positionMs, String key, String segments) {}
+    /** One item of what DDD plays: its link, quality menu, resume ms (0 none), player key ("" none), skip entry ("" none),
+     *  X-DDD-Audio entry ("" none). */
+    record Item(String url, List<Online.Track> qualities, long positionMs, String key, String segments, String audio) {}
 
     static final String SOURCES = "X-DDD-Quality-Sources", KEYS = "X-DDD-Item-Keys", POSITIONS = "X-DDD-Positions",
-        SEGMENTS = "X-DDD-Segments", VOICEOVER = "X-DDD-Voiceover-Path";
+        SEGMENTS = "X-DDD-Segments", AUDIO = "X-DDD-Audio", VOICEOVER = "X-DDD-Voiceover-Path";
 
     // The headers startPlayer builds, in the plugin's order: the link's own (the first's), then X-DDD-Quality of the item that
     // starts, X-DDD-Voiceover-Path, X-DDD-Segments by index, and for a playlist (more than one) X-DDD-Quality-Sources, then
@@ -86,7 +98,7 @@ final class DddExtras {
         if (menu != null) h.put(QUALITY, menu);
         if (voiceover != null && !voiceover.isEmpty()) h.put(VOICEOVER, voiceover);
         try {
-            JSONObject seg = new JSONObject(), src = new JSONObject(), keys = new JSONObject(), pos = new JSONObject();
+            JSONObject seg = new JSONObject(), aud = new JSONObject(), src = new JSONObject(), keys = new JSONObject(), pos = new JSONObject();
             for (int i = 0; i < items.size(); i++) {
                 Item it = items.get(i);
                 if (!it.segments().isEmpty()) {
@@ -97,12 +109,20 @@ final class DddExtras {
                         // skipped
                     }
                 }
+                if (!it.audio().isEmpty()) { // {names, pick}: the audio track to select (not in the plugin)
+                    try {
+                        if (new JSONTokener(it.audio()).nextValue() instanceof JSONObject v) aud.put(String.valueOf(i), v);
+                    } catch (JSONException e) {
+                        // skipped
+                    }
+                }
                 String q = items.size() > 1 ? qualityJson(it.qualities(), it.url()) : null;
                 if (q != null) src.put(String.valueOf(i), new JSONArray(q));
                 if (!it.key().isEmpty()) keys.put(String.valueOf(i), it.key());
                 if (it.positionMs() > 0) pos.put(String.valueOf(i), it.positionMs());
             }
             if (seg.length() > 0) h.put(SEGMENTS, seg.toString());
+            if (aud.length() > 0) h.put(AUDIO, ascii(aud.toString()));
             if (src.length() > 0) h.put(SOURCES, src.toString());
             if (keys.length() > 0) h.put(KEYS, keys.toString());
             if (pos.length() > 0) h.put(POSITIONS, pos.toString());

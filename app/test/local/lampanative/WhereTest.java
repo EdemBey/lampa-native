@@ -104,7 +104,7 @@ class WhereTest {
     }
 
     private static boolean same(String a, String b) {
-        return Where.voiceKeys(a).stream().anyMatch(Where.voiceKeys(b)::contains);
+        return Where.same(a, b);
     }
 
     void testVoiceKeysJoinOneVoiceNamedApart() {
@@ -118,6 +118,37 @@ class WhereTest {
         assert Where.voiceKeys("Озвучка").equals(List.of("озвучка"));
         // one studio under its old and new names, in Latin and Cyrillic letters (the owner's list, 2026-12-09)
         for (String a : new String[] {"AniLiberty", "AniLibria.TV", "Анилибрия", "Анилиберти", "L [AniLibria]", "AniLibria.top"}) assert same(a, "AniLibria") : a;
+        // a voice actor by initial and by full name, Collaps's «Рус. Дублированный» (the owner's call, 2026-12-10)
+        String[][] named = {{"А. Гаврилов", "Андрей Гаврилов"}, {"В. Королев", "Королев"}, {"Рус. Дублированный", "Дубляж"},
+            {"Назаров Вадим", "В. Назаров"}, {"Ю. Сербин", "Юрий Сербин"},
+            // a full name and the surname alone (the owner's call, 2026-12-10), either way round
+            {"Андрей Гаврилов", "Гаврилов"}, {"Гаврилов", "Андрей Гаврилов"}, {"Назаров Вадим", "Назаров"}};
+        for (String[] p : named) assert same(p[0], p[1]) : p[0] + " / " + p[1];
+        // a source's «(RU) MVO | AniMaunt» is AniMaunt (the owner's TV, 2026-12-10); the kind of voice-over says nothing
+        // every original track is one voice, whatever language tag a source gives it (the owner's call, 2026-12-10)
+        for (String a : new String[] {"Eng.Original", "(PT) Original", "Original [Eng]", "Оригинальная дорожка", "Original (EN)"}) assert same(a, "Оригинал") : a;
+        assert !same("Original Sound", "Оригинал");
+        // every Ukrainian dub is one voice, apart from the Russian «Дубляж» (the owner's call, 2026-12-10)
+        for (String a : new String[] {"Украинский дублированный", "Укр. Дубльований", "Украинский дубляж", "Укр. дубляж", "Український дубляж",
+            "Дубльований", "Дубляж [Ukr]", "Украинский", "Укр.", "Українська", "Ukrainian", "(UA) Дубляж", "Ukr Dub", "Ukrainian dubbed", "Українське дублювання"}) {
+            assert same(a, "Украинский дубляж") : a;
+            assert !same(a, "Дубляж") : a;
+        }
+        assert !same("Укр. Субтитры", "Украинский") && !same("Украинский многоголосый", "Украинский");
+        assert same("(RU) MVO | AniMaunt", "AniMaunt") && !same("(RU) MVO | AniMaunt", "(RU) MVO | AniLibria") && !same("MVO", "DVO");
+        // one shared word of two full names is a first name: two Andreys are two voices
+        String[][] apart = {{"Андрей Гаврилов", "Королев"}, {"Укр. Дубльований", "Дубляж"}, {"Андрей Гаврилов", "Андрей Ярославцев"}};
+        for (String[] p : apart) assert !same(p[0], p[1]) : p[0] + " / " + p[1];
+    }
+
+    void testVoicesJoinAFullNameAndTheSurnameEitherOrder() {
+        for (List<String> order : List.of(List.of("Андрей Гаврилов", "Гаврилов", "Андрей Ярославцев"), List.of("Гаврилов", "Андрей Ярославцев", "Андрей Гаврилов"))) {
+            List<Where.Found<String>> f = new java.util.ArrayList<>();
+            for (int i = 0; i < order.size(); i++) f.add(new Where.Found<>("S" + i, order.get(i), "", false, ""));
+            List<Where.Voice<String>> v = Where.voices(f);
+            assert v.size() == 2 : v;
+            assert v.stream().anyMatch(x -> x.name().equals("Гаврилов") && x.all().size() == 2) : v;
+        }
     }
 
     void testVoicesByQualityThenHowManySources() {
@@ -172,6 +203,11 @@ class WhereTest {
         List<Where.Voice<String>> dub = Where.voices(List.of(new Where.Found<>("Naruto Based", "Dub", "", false, "n"),
             new Where.Found<>("Filmix", "Дубляж [1080, Rus]", "SD", false, "f"), new Where.Found<>("Alloha", "Original", "4K", false, "a")));
         assert dub.size() == 2 && dub.get(0).name().equals("Оригинал") && dub.get(1).name().equals("Дубляж") && dub.get(1).all().size() == 2 : dub;
+        // one source's two dubs (Collaps «Дубляж» and «Рус. Дублированный») are one «Дубляж» too (the owner's call, 2026-12-10)
+        List<Where.Voice<String>> two = Where.voices(List.of(new Where.Found<>("Collaps", "Дубляж", "FHD", false, "c1"),
+            new Where.Found<>("Collaps", "Рус. Дублированный", "FHD", false, "c2"), new Where.Found<>("Alloha", "Eng.Original", "4K", false, "a"),
+            new Where.Found<>("Alloha", "Original", "4K", false, "a2")));
+        assert two.size() == 2 && two.stream().allMatch(x -> x.all().size() == 2) : two;
         // equal quality: the user's order of sources; a better one first
         assert v.get(0).mine() && v.get(0).all().stream().map(Where.Found::item).toList().equals(List.of("a1", "r1"));
         assert v.get(1).all().stream().map(Where.Found::item).toList().equals(List.of("a2", "r2"));

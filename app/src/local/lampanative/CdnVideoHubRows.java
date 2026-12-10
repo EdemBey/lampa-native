@@ -42,16 +42,19 @@ final class CdnVideoHubRows {
         return bare ? new JSONObject() : new JSONObject(body);
     }
 
-    // The video request's Origin: the plugin names none, but the API answers 403 {"error":"forbidden"} to a request with
-    // neither Origin nor Referer (and to Lampa's own), so the app names the API's own site; the playlist needs none.
-    static final String VIDEO_ORIGIN = "https://cdnvideohub.com";
+    // nb557 online_mod.js cdnvideohub(), headers (the owner's call, 2026-12-10, in place of our plugin's empty ones): the
+    // API answers 403 to a video asked with no Origin or with its own site's, and the player's site, as nb557 names it.
+    static final String ORIGIN = "https://b1.loftfilm3.link";
 
+    // nb557 online_mod.js cdnvideohub() this.search: pub=2058, aggr=kp, inct=true.
     static String playlistUrl(String kp) {
-        return BASE + "playlist?pub=12&aggr=kp&id=" + kp;
+        return BASE + "playlist?pub=2058&aggr=kp&id=" + kp + "&inct=true";
     }
 
-    static String videoUrl(String vkId) {
-        return BASE + "video/" + vkId;
+    // nb557 online_mod.js cdnvideohub() getStream(): the playlist's vt, when it gave one.
+    static String videoUrl(String vkId, String vt) {
+        String u = BASE + "video/" + vkId;
+        return vt == null || vt.isBlank() ? u : u + "?vt=" + vt.trim();
     }
 
     // line 13232: the studio, else the kind of voice-over.
@@ -86,7 +89,7 @@ final class CdnVideoHubRows {
         if (!series) {
             for (JSONObject x : items) {
                 String v = voice(x);
-                addRow(rows, x, v.isEmpty() ? titleName(playlist, film) : v, film);
+                addRow(rows, x, v.isEmpty() ? titleName(playlist, film) : v, film, text(playlist, "vt"));
             }
             return rows;
         }
@@ -103,7 +106,7 @@ final class CdnVideoHubRows {
         for (JSONObject x : items) {
             if (x.isNull("season") || x.optInt("season") != sid || x.optInt("episode") != ep || seen.contains(voice(x))) continue;
             seen.add(voice(x));
-            addRow(rows, x, voice(x), film);
+            addRow(rows, x, voice(x), film, text(playlist, "vt"));
         }
         return rows;
     }
@@ -115,10 +118,11 @@ final class CdnVideoHubRows {
         return t.isEmpty() ? film : t;
     }
 
-    // An item without a video id has nothing to ask for: the plugin says "no link" on it, the app leaves it out.
-    private static void addRow(List<Online.Row> rows, JSONObject x, String voice, String film) {
+    // An item without a video id has nothing to ask for: the plugin says "no link" on it, the app leaves it out. The
+    // row's page carries the playlist's vt for videoUrl.
+    private static void addRow(List<Online.Row> rows, JSONObject x, String voice, String film, String vt) {
         String id = x.isNull("vkId") ? "" : x.optString("vkId", "");
-        if (id.matches("\\d+")) rows.add(new Online.Row(NAME, film, voice, QUALITY, "", id, "", Map.of()));
+        if (id.matches("\\d+")) rows.add(new Online.Row(NAME, film, voice, QUALITY, "", id, vt, Map.of()));
     }
 
     private static final String[][] KEYS = { // extractItems, line 13296: the plugin's labels (its 4K and 2K keys are swapped)
@@ -137,6 +141,13 @@ final class CdnVideoHubRows {
         String hls = https(text(s, "hlsUrl"));
         if (out.isEmpty() && !hls.isEmpty()) out.add(new Online.Track("HLS", hls));
         return out;
+    }
+
+    // The best height the video lists ("4K" 2160, "2K" 1440), 0 when it lists none or only HLS: "Where to watch" asks it
+    // for every voice it draws, as it asks Alloha's (the owner's call, 2026-12-10; not in online_mod.js).
+    static int best(JSONObject video) {
+        List<Online.Track> q = qualities(video);
+        return q.isEmpty() ? 0 : Math.max(0, OnlineList.number(q.get(0).label()));
     }
 
     // fixLinkProtocol(link, prefer_http, true).

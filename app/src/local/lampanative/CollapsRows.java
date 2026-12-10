@@ -13,7 +13,7 @@ import org.json.JSONObject;
 /**
  * The pure part of Collaps (online_mod.js collaps, lines 7033-7400): the two embed requests' urls and headers, the
  * makePlayer({...}) object of the answer, and the episodes (or the film) as rows with their stream and subtitle links.
- * Collaps (DASH) is the same balancer with prefer_dash (line 19300).
+ * Collaps (DASH) is the same balancer with prefer_dash (line 19300). Deviating from the plugin on purpose (the owner's call, 2026-12-10): each audio name is a voice row of its own.
  */
 final class CollapsRows {
     private CollapsRows() {}
@@ -172,6 +172,43 @@ final class CollapsRows {
 
     private static void add(List<Online.Row> rows, JSONObject o, String title, String quality, boolean dash) {
         String file = file(o, dash);
-        if (!file.isEmpty()) rows.add(new Online.Row(dash ? NAME_DASH : NAME, title, "", quality, "", file, "", headers()));
+        if (file.isEmpty()) return;
+        String provider = dash ? NAME_DASH : NAME;
+        List<String> names = audio(o), seen = new ArrayList<>();
+        if (names.isEmpty()) {
+            rows.add(new Online.Row(provider, title, "", quality, "", file, "", headers()));
+            return;
+        }
+        JSONArray raw = o.optJSONObject("audio").optJSONArray("names"); // audio() found it
+        for (String n : names) {
+            if (seen.contains(n)) continue; // a name twice: the first track
+            seen.add(n);
+            int pick = 0;
+            while (!n.equals(raw.optString(pick, null))) pick++;
+            String entry;
+            try {
+                entry = new JSONObject().put("names", raw).put("pick", pick).toString();
+            } catch (JSONException e) {
+                throw new AssertionError(e); // an array and a number only
+            }
+            rows.add(new Online.Row(provider, title, n, quality, "", file, "", headers(), entry));
+        }
+    }
+
+    // audio_infos (lines 7273-7287): audio.names sorted by audio.order (a name without one: 1000), "delete" and empty
+    // dropped. The plugin reads audio.names unguarded; an answer without it gives no names here.
+    static List<String> audio(JSONObject o) {
+        JSONObject a = o.optJSONObject("audio");
+        JSONArray names = a == null ? null : a.optJSONArray("names");
+        JSONArray order = a == null ? null : a.optJSONArray("order");
+        List<Integer> idx = new ArrayList<>();
+        for (int i = 0; names != null && i < names.length(); i++) idx.add(i);
+        idx.sort(Comparator.comparingDouble(i -> order != null && i < order.length() && !order.isNull(i) ? order.optDouble(i, 1000) : 1000));
+        List<String> out = new ArrayList<>();
+        for (int i : idx) {
+            String n = names.isNull(i) ? "" : names.optString(i, "");
+            if (!n.isEmpty() && !n.equals("delete")) out.add(n);
+        }
+        return out;
     }
 }

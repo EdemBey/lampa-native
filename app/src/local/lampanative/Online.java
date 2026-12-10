@@ -14,9 +14,15 @@ public final class Online {
     private Online() {}
 
     // One row of a balancer's list: the film, the voice and the quality the balancer names, and where its link comes
-    // from (page, or the list's own API url). headers: what the link's requests need, once link(row) has asked.
+    // from (page, or the list's own API url). headers: what the link's requests need, once link(row) has asked. audio: the
+    // row's X-DDD-Audio entry as JSON text ({names, pick}: the stream's audio tracks and the one to select), "" none.
     public record Row(String provider, String title, String voice, String quality, String size,
-                      String url, String page, Map<String, String> headers) {
+                      String url, String page, Map<String, String> headers, String audio) {
+        public Row(String provider, String title, String voice, String quality, String size, String url, String page,
+                   Map<String, String> headers) {
+            this(provider, title, voice, quality, size, url, page, headers, "");
+        }
+
         // The release's own name, when a balancer has one apart from the film's; Alloha names one thing.
         public String name() {
             return title;
@@ -156,10 +162,22 @@ public final class Online {
             return "";
         }
 
+        // The audio track to select in the row's stream, as one X-DDD-Audio entry as JSON text ({names, pick}); "": none
+        // (the voice is the stream's own, or the balancer's voiceoverPath switches it).
+        default String audio(Row row) {
+            return row.audio();
+        }
+
         // The balancer's own skip marks for the row, valid right after link(row): one X-DDD-Segments entry as JSON text
         // (the plugin's {url} / {segments}); "": none, OnlineSkips then asks the public sources.
         default String skips(Row row) {
             return "";
+        }
+
+        // The best height the row's voice really has (1080, 2160), asked for each voice "Where to watch" draws: the
+        // plugin's qWatch for Alloha, the owner's call for CDNVideoHub (2026-12-10). 0: the provider can't say.
+        default int best(Row row) {
+            return 0;
         }
 
         // The row's direct link, null when it can't be had (the picker says so and stays where it was).

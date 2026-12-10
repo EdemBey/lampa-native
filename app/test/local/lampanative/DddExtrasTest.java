@@ -33,7 +33,7 @@ class DddExtrasTest {
     }
 
     private static DddExtras.Item item(String url, long pos, String key, String seg, Online.Track... q) {
-        return new DddExtras.Item(url, List.of(q), pos, key, seg);
+        return new DddExtras.Item(url, List.of(q), pos, key, seg, "");
     }
 
     void testHeadersOfAPlaylist() {
@@ -56,5 +56,19 @@ class DddExtrasTest {
         assert h.containsKey("X-DDD-Quality") && h.containsKey("X-DDD-Item-Keys") && h.containsKey("X-DDD-Positions");
         assert !h.containsKey("X-DDD-Quality-Sources") && !h.containsKey("X-DDD-Voiceover-Path") && !h.containsKey("X-DDD-Segments");
         assert DddExtras.headers(Map.of(), List.of(item("https://a/1", 0, "", "not json")), 0, null).isEmpty();
+    }
+
+    void testAudioByIndex() {
+        List<DddExtras.Item> items = List.of(
+            new DddExtras.Item("https://a/1", List.of(), 0, "", "", "{\"names\":[\"A\",\"B\"],\"pick\":1}"),
+            new DddExtras.Item("https://a/2", List.of(), 0, "", "", ""),
+            new DddExtras.Item("https://a/3", List.of(), 0, "", "", "not json"));
+        Map<String, String> h = DddExtras.headers(Map.of(), items, 0, "");
+        assert h.get("X-DDD-Audio").equals("{\"0\":{\"names\":[\"A\",\"B\"],\"pick\":1}}") : h;
+        assert !DddExtras.headers(Map.of(), items.subList(1, 3), 0, "").containsKey("X-DDD-Audio");
+        // Header values must be ASCII: DDD's okhttp refuses "Рус." and the stream fails to open.
+        Map<String, String> ru = DddExtras.headers(Map.of(), List.of(
+            new DddExtras.Item("https://a/1", List.of(), 0, "", "", "{\"names\":[\"Рус.\"],\"pick\":0}")), 0, "");
+        assert ru.get("X-DDD-Audio").equals("{\"0\":{\"names\":[\"\\u0420\\u0443\\u0441.\"],\"pick\":0}}") : ru;
     }
 }

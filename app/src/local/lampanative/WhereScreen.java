@@ -18,12 +18,15 @@ import android.widget.ScrollView;
 import android.widget.TextView;
 import android.widget.Toast;
 import java.nio.charset.StandardCharsets;
+import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.stream.Collectors;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Set;
 
 /**
  * "Where to watch", Online Mod's variantsScreen: an episode (or a film, season 0) asked of every source at once. At the left the episode (still,
@@ -819,23 +822,29 @@ final class WhereScreen extends Main.Part {
         String badge = Where.badge(quals(g), cap(s.name));
         if (!badge.isEmpty()) t.addView(chip(badge, badge), chipGap());
         t.setOnClickListener(v -> play(s, g));
-        if (s.p instanceof Alloha a && !g.rows().isEmpty()) {
-            Runnable ask = () -> qWatch(s, a, g, t);
-            t.setOnFocusChangeListener((v, has) -> { // qWatch: the remote stays on the voice for a second
-                if (has) v.postDelayed(ask, 1000);
-                else v.removeCallbacks(ask);
-            });
-        }
+        // Asked as soon as the voice is drawn, not after the remote stays on it for a second as the plugin's qWatch does
+        // (the owner's call, 2026-12-10: 4K shows without waiting on each voice)
+        if (probes(s) && !g.rows().isEmpty()) qWatch(s, g, t);
         return t;
     }
 
-    // Alloha does not list a voice's resolution: it is asked once the remote stays on the voice (variantsScreen.checked).
+    // Alloha does not list a voice's resolution: it is asked for each voice drawn (variantsScreen.checked keeps the answers).
+    // CDNVideoHub's list names none either: asked the same way (the owner's call, 2026-12-10; the plugin shows 1080p).
     private static final Map<String, Integer> CHECKED = new HashMap<>();
-    private boolean qBusy;
-    private Runnable qNext;
+    private int qBusy; // requests running, Q_AT_ONCE at most
+    // Three at a time: one by one, eight Alloha voices took 7 s on the TV before CDNVideoHub's were asked (2026-12-10)
+    private static final int Q_AT_ONCE = 3;
+    private final ArrayDeque<Runnable> qNext = new ArrayDeque<>();
+    private final Set<String> qWaiting = new HashSet<>(); // asked or waiting: a voice drawn again isn't asked twice
+    private final Map<String, LinearLayout> qTile = new HashMap<>(); // the voice's tile drawn last, where the answer goes
 
+    private static boolean probes(Src s) {
+        return s.p instanceof Alloha || s.p instanceof CdnVideoHub;
+    }
+
+    // CDNVideoHub's rows share the playlist's vt as their page: the video id tells its voices apart.
     private static String page(Online.Row r) {
-        return r.page().isEmpty() ? r.url() : r.page();
+        return r.url() + "\n" + r.page();
     }
 
     private static List<String> quals(OnlineList.Group g) {
@@ -843,16 +852,20 @@ final class WhereScreen extends Main.Part {
         return max != null && max > 0 ? List.of(max + "p") : OnlineList.qualities(g.rows());
     }
 
-    // One request at a time, the newest waiting in qNext (qRun); an answer of 0 changes nothing (qApply).
-    private void qWatch(Src s, Alloha a, OnlineList.Group g, LinearLayout t) {
+    // Q_AT_ONCE requests at a time, the rest waiting in qNext in turn (qRun); an answer of 0 changes nothing (qApply).
+    // t: the source's own tile, null for a tile of the voice list (drawn again with the new badge).
+    private void qWatch(Src s, OnlineList.Group g, LinearLayout t) {
         Online.Row r = g.rows().get(0);
         String url = page(r);
+        if (t != null) qTile.put(url, t);
         Runnable apply = () -> {
             Integer max = CHECKED.get(url);
             if (max == null || max <= 0 || !m.alive(root)) return;
-            if (t.getChildCount() > 2) t.removeViewAt(2);
+            LinearLayout tile = qTile.get(url);
+            if (tile != null && tile.getChildCount() > 2) tile.removeViewAt(2);
             String badge = Where.badge(quals(g), cap(s.name));
-            if (!badge.isEmpty()) t.addView(chip(badge, badge), chipGap());
+            if (tile != null && !badge.isEmpty()) tile.addView(chip(badge, badge), chipGap());
+            voiceList(); // the voice list, when it is shown, is drawn again with the new badge
             if (!s.groups.contains(g)) return;
             s.head.right.removeAllViews();
             if (!s.badge().isEmpty()) s.head.right.addView(chip(s.badge(), s.badge()), chipGap());
@@ -863,24 +876,24 @@ final class WhereScreen extends Main.Part {
             apply.run();
             return;
         }
+        if (!qWaiting.add(url)) return;
         Runnable run = new Runnable() {
             @Override
             public void run() {
-                qBusy = true;
+                qBusy++;
                 Main.thread("qualities", () -> {
-                    int max = a.best(r);
+                    int max = s.p.best(r);
                     m.ui.post(() -> {
                         CHECKED.put(url, max);
                         apply.run();
-                        qBusy = false;
-                        Runnable n = qNext;
-                        qNext = null;
+                        qBusy--;
+                        Runnable n = qNext.poll();
                         if (n != null && m.alive(root)) n.run();
                     });
                 });
             }
         };
-        if (qBusy) qNext = run;
+        if (qBusy >= Q_AT_ONCE) qNext.add(run);
         else run.run();
     }
 
@@ -1037,6 +1050,12 @@ final class WhereScreen extends Main.Part {
             if (!best.badge().isEmpty()) h.right.addView(chip(best.badge(), best.badge()), chipGap());
             if (v.all().size() > 1) h.right.addView(chip(String.valueOf(v.all().size()), ""), chipGap());
             h.setOnClickListener(x -> play(best.item().s(), best.item().g()));
+            List<Where.Found<Pick>> ask = new ArrayList<>(); // its sources' voices whose height is asked (qWatch)
+            for (Where.Found<Pick> x : v.all()) {
+                Pick p = x.item();
+                if (probes(p.s()) && !p.g().rows().isEmpty() && !CHECKED.containsKey(page(p.g().rows().get(0)))) ask.add(x);
+            }
+            for (Where.Found<Pick> x : ask) qWatch(x.item().s(), x.item().g(), null); // at once, as the tiles (the owner's call)
             h.setOnLongClickListener(x -> {
                 voiceMenu(v);
                 return true;

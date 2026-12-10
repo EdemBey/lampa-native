@@ -59,19 +59,19 @@ final class CdnVideoHub implements Online.Provider {
         int kp = KpId.resolve(card.type(), card.id(), film.name(), film.original(), CdnVideoHubRows.year(card.year()), film.imdb());
         if (kp <= 0) return new Title(null, null); // no sure Kinopoisk id: the balancer is asked by nothing else
         try {
-            Net.Answer a = get(CdnVideoHubRows.playlistUrl("" + kp), false);
+            Net.Answer a = get(CdnVideoHubRows.playlistUrl("" + kp));
             return new Title(CdnVideoHubRows.playlist(a.code(), a.body()), null);
         } catch (IOException | JSONException e) {
             return new Title(null, CdnVideoHubRows.DOWN);
         }
     }
 
-    private static Net.Answer get(String url, boolean video) throws IOException {
+    private static Net.Answer get(String url) throws IOException {
         HttpURLConnection c = Net.open(url, 10000);
         c.setRequestProperty("User-Agent", CdnVideoHubRows.UA);
-        // line 13120: the plugin sends both empty; the video answers 403 to that, see VIDEO_ORIGIN
-        c.setRequestProperty("Origin", video ? CdnVideoHubRows.VIDEO_ORIGIN : "");
-        c.setRequestProperty("Referer", video ? CdnVideoHubRows.VIDEO_ORIGIN + "/" : "");
+        // nb557 online_mod.js cdnvideohub(): both requests carry the player's site, see ORIGIN
+        c.setRequestProperty("Origin", CdnVideoHubRows.ORIGIN);
+        c.setRequestProperty("Referer", CdnVideoHubRows.ORIGIN + "/");
         return Net.send(c, null, null);
     }
 
@@ -92,12 +92,27 @@ final class CdnVideoHub implements Online.Provider {
         return Map.of("User-Agent", CdnVideoHubRows.UA);
     }
 
+    // The voice's best height for "Where to watch" (CdnVideoHubRows.best); the links are asked again on OK (they're signed).
+    @Override
+    public int best(Online.Row row) {
+        try {
+            Net.Answer a = get(CdnVideoHubRows.videoUrl(row.url(), row.page()));
+            if (a.code() >= 400) throw new IOException("HTTP " + a.code());
+            int best = CdnVideoHubRows.best(new JSONObject(a.body()));
+            SearchTitles.log("cdnvideohub: " + row.voice() + " up to " + best + "p");
+            return best;
+        } catch (IOException | JSONException e) {
+            SearchTitles.log("cdnvideohub: qualities " + e.getMessage());
+            return 0;
+        }
+    }
+
     // getStream(): the video's links, the best first; the VK CDN asks for nothing else.
     @Override
     public String link(Online.Row row) {
         problem = null;
         try {
-            Net.Answer a = get(CdnVideoHubRows.videoUrl(row.url()), true);
+            Net.Answer a = get(CdnVideoHubRows.videoUrl(row.url(), row.page()));
             if (a.code() >= 400) throw new IOException("HTTP " + a.code());
             List<Online.Track> q = CdnVideoHubRows.qualities(new JSONObject(a.body()));
             if (q.isEmpty()) {
