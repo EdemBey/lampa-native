@@ -123,21 +123,7 @@ final class KodikRows {
     // display(): the results grouped by title and id, narrowed by the card's ids, its original names, its shown title and
     // its year; one sure card is the title, else the cards left before the year narrowing are the list (left).
     static Pick pick(JSONArray results, String imdb, int kpId, List<String> originals, String title, int year) {
-        Map<String, List<JSONObject>> elements = new LinkedHashMap<>();
-        for (int i = 0; results != null && i < results.length(); i++) {
-            JSONObject c = results.optJSONObject(i);
-            if (c == null) continue;
-            String id;
-            if (has(c, "shikimori_id")) id = "sm_" + c.optString("shikimori_id");
-            else if (has(c, "worldart_link")) id = "wa_" + c.optString("worldart_link");
-            else if (has(c, "kinopoisk_id")) id = "kp_" + c.optString("kinopoisk_id");
-            else if (has(c, "imdb_id")) id = "im_" + c.optString("imdb_id");
-            else if (has(c, "id")) id = "k_" + c.optString("id");
-            else continue;
-            elements.computeIfAbsent(id + c.optString("title"), k -> new ArrayList<>()).add(c);
-        }
-        List<JSONObject> items = new ArrayList<>();
-        for (List<JSONObject> l : elements.values()) items.add(l.get(0));
+        List<JSONObject> items = titles(results);
         if (items.isEmpty()) return new Pick(null, List.of());
         boolean sure = false, byId = false;
         if ((imdb != null && !imdb.isEmpty()) || kpId > 0) {
@@ -184,6 +170,32 @@ final class KodikRows {
         }
         if (cards.size() == 1 && sure) return new Pick(cards.get(0), List.of());
         return new Pick(null, items);
+    }
+
+    // The owner's call (2026-12-10), not in online_mod.js (display() empties the list when no title is sure): when the last
+    // search, by the full title, matched nothing for sure, every title it found is the list to choose from.
+    static Pick orAll(Pick got, JSONArray results) {
+        return got.media() != null || got.similars() ? got : new Pick(null, titles(results));
+    }
+
+    // display()'s grouping: one result per id and title, in the answer's order.
+    private static List<JSONObject> titles(JSONArray results) {
+        Map<String, List<JSONObject>> elements = new LinkedHashMap<>();
+        for (int i = 0; results != null && i < results.length(); i++) {
+            JSONObject c = results.optJSONObject(i);
+            if (c == null) continue;
+            String id;
+            if (has(c, "shikimori_id")) id = "sm_" + c.optString("shikimori_id");
+            else if (has(c, "worldart_link")) id = "wa_" + c.optString("worldart_link");
+            else if (has(c, "kinopoisk_id")) id = "kp_" + c.optString("kinopoisk_id");
+            else if (has(c, "imdb_id")) id = "im_" + c.optString("imdb_id");
+            else if (has(c, "id")) id = "k_" + c.optString("id");
+            else continue;
+            elements.computeIfAbsent(id + c.optString("title"), k -> new ArrayList<>()).add(c);
+        }
+        List<JSONObject> items = new ArrayList<>();
+        for (List<JSONObject> l : elements.values()) items.add(l.get(0));
+        return items;
     }
 
     // extractData(): the answer's rows of the picked title (every row has the title the pick had).

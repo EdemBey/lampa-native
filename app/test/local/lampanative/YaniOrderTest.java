@@ -53,6 +53,22 @@ class YaniOrderTest {
         assert !YaniOrder.insideShow(b, "tv46260") && YaniOrder.insideShow(b, "tv5");
     }
 
+    void testSameShow() {
+        YaniOrder.Entry s1 = e(TV), s2 = e(TV.replace("\"anime_id\":10", "\"anime_id\":16")),
+            film = e(OVA.replace("\"anime_id\":11", "\"anime_id\":15").replace("\"ova\"", "\"movie\""));
+        s1.tmdb = new Yani.Hit(46260, "tv", "", "", false);
+        s2.tmdb = new Yani.Hit(46260, "tv", "", "", false); // a season YummyAnime names apart
+        film.tmdb = new Yani.Hit(9, "movie", "", "", false); // a film of its own on TMDB
+        List<YaniOrder.Line> l = YaniOrder.orderItems(List.of(s1, film, s2), 10, "tv46260");
+        assert YaniOrder.sameShow(new YaniOrder.Data(l, List.of(), List.of(), List.of(), List.of(), "tv46260"))
+            .equals(List.of(s1.item.url(), s2.item.url()));
+        YaniOrder.Data tvPage = new YaniOrder.Data(l, List.of(), List.of(), List.of(), List.of(), "tv46260");
+        assert YaniOrder.around(tvPage, s2.item.url()).equals(List.of(s1.item.url(), s2.item.url()));
+        assert YaniOrder.around(tvPage, film.item.url()).equals(List.of(film.item.url())); // a film stands alone
+        // on the film's page only the film itself
+        assert YaniOrder.sameShow(new YaniOrder.Data(l, List.of(), List.of(), List.of(), List.of(), "movie9")).equals(List.of(film.item.url()));
+    }
+
     void testOvas() {
         YaniOrder.Entry tv = e(TV), ova = e(OVA), other = e(OVA.replace("\"anime_id\":11", "\"anime_id\":13")),
             unknown = e(OVA.replace("\"anime_id\":11", "\"anime_id\":14")),

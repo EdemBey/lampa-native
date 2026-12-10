@@ -77,6 +77,11 @@ class KodikRowsTest {
         // nothing fits
         p = KodikRows.pick(all, "tt9", 0, List.of("Nope"), "Нет", 2020);
         assert p.media() == null && !p.similars();
+        // the full-title search with nothing sure: every title it found to choose from
+        KodikRows.Pick any = KodikRows.orAll(p, all);
+        assert any.media() == null && any.left().size() == 2 : any.left().size(); // "Тест" and its other id
+        assert KodikRows.orAll(KodikRows.pick(all, "tt0000001", 0, List.of(), "x", 2020), all).media() != null; // a sure pick stays
+        assert !KodikRows.orAll(p, new JSONArray()).similars();
         assert KodikRows.pick(new JSONArray(), "tt1", 0, List.of(), "a", 0).media() == null;
     }
 

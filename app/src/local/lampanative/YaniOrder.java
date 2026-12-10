@@ -471,6 +471,21 @@ final class YaniOrder {
             ids != null && ids.optInt("shikimori_id") != 0 ? List.of(String.valueOf(ids.optInt("shikimori_id"))) : List.of(), pageKey);
     }
 
+    // The owner's call (2026-12-10), not in online_mod.js (mergeParts glues the whole order): Kodik joins only the parts with
+    // this page's TMDB key into one show's seasons; a part that is a film or a show of its own on TMDB stays apart.
+    static List<String> sameShow(Data d) {
+        List<String> out = new ArrayList<>();
+        for (Line l : d.order()) if (keyOf(l.card()).equals(d.pageKey())) out.add(l.card().item.url());
+        return out;
+    }
+
+    // The parts Kodik may open in place of a picked one it lacks (its neighbours in the order): this show's parts when the pick
+    // is one of them, else the pick alone (a film or another show has no neighbour to stand in for it).
+    static List<String> around(Data d, String url) {
+        List<String> same = sameShow(d);
+        return same.contains(url) ? same : List.of(url);
+    }
+
     // ---- the Shikimori ids of the order for Kodik (shikimoriIds, l.620-663) ----
 
     /** The ids by position in the order (0: unknown), the parts' records read 4 at a time for at most waitMs; no urls: the page's own ids. */

@@ -176,7 +176,8 @@ final class YaniFilm extends Main.Part {
             Online.Provider kodik = Online.all().stream().filter(x -> x.name().equals(KodikRows.NAME)).findFirst().orElse(null);
             if (kodik == null) return;
             Alloha.openOn(null);
-            Kodik.openOn(new Kodik.Only(Timeline.card(c), p.shikimori(), y.urls().indexOf(e.item.url()), y.urls(), y.shikimori(), YaniScreen::read));
+            List<String> parts = YaniOrder.around(y, e.item.url());
+            Kodik.openOn(new Kodik.Only(Timeline.card(c), p.shikimori(), parts.indexOf(e.item.url()), parts, y.shikimori(), YaniScreen::read));
             new OnlinePicker(m).show(f, c, 0, 0, OnlinePicker.label(kodik), kodik);
         }, () -> Toast.makeText(m, Lang.t("YummyAnime: failed to load data"), Toast.LENGTH_LONG).show());
     }
@@ -212,7 +213,8 @@ final class YaniFilm extends Main.Part {
                 kodik(f, c, y, e);
                 return;
             }
-            Kodik.openOn(new Kodik.Only(Timeline.card(c), p.shikimori(), y.urls().indexOf(e.item.url()), y.urls(), y.shikimori(), YaniScreen::read));
+            List<String> parts = YaniOrder.around(y, e.item.url());
+            Kodik.openOn(new Kodik.Only(Timeline.card(c), p.shikimori(), parts.indexOf(e.item.url()), parts, y.shikimori(), YaniScreen::read));
             Alloha.openOn(new Alloha.Only(Timeline.card(c), e.id, p.kp(), p.title(), p.original(), p.year()));
             new WhereScreen(m).show(f, c, new WhereScreen.Ova(e.id, p.title(), e.poster, p.year(), e.item.score(), p.overview(), p.kitsu()));
         }, () -> Toast.makeText(m, Lang.t("YummyAnime: failed to load data"), Toast.LENGTH_LONG).show());

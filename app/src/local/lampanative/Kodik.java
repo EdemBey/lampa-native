@@ -162,7 +162,9 @@ final class Kodik implements Online.Provider {
             if (order != null && !order.urls().isEmpty()) { // l.15529: the franchise's parts as seasons (mergeParts)
                 long[] ids = YaniOrder.shikimoriIds(order.urls(), order.own(), yani, 3000);
                 long own = order.own().isEmpty() || !order.own().get(0).matches("\\d+") ? 0 : Long.parseLong(order.own().get(0));
-                KodikParts.Merged mg = KodikParts.merge(fetchParts(token, ids), -1, KodikParts.preselectId(0, own), film.name());
+                List<KodikParts.Fetched> parts = fetchParts(token, ids);
+                SearchTitles.log("kodik: franchise " + java.util.Arrays.toString(ids) + ", own " + own);
+                KodikParts.Merged mg = KodikParts.merge(parts, -1, KodikParts.preselectId(0, own), film.name());
                 if (mg != null) {
                     MERGED.put(TitleKept.key(card), mg);
                     LAST.set(mg.items());
@@ -202,7 +204,8 @@ final class Kodik implements Online.Provider {
                     if (!word.isEmpty()) got = search(token, KodikRows.byTitlePartUrl(token, word), kp, imdb, originals, t.shown(), year);
                 }
                 if (got.media() == null && !got.similars()) {
-                    got = search(token, KodikRows.byTitleUrl(token, t.shown()), kp, imdb, originals, t.shown(), year);
+                    JSONArray byTitle = results(KodikRows.byTitleUrl(token, t.shown()));
+                    got = KodikRows.orAll(KodikRows.pick(byTitle, imdb, kp, originals, t.shown(), year), byTitle);
                 }
                 SearchTitles.log("kodik: searched \"" + t.shown() + "\" (kp " + kp + ", imdb " + imdb + "), " + (got.media() == null ? "none: " + (got.similars() ? "several candidates" : "no candidates")
                     : "picked \"" + got.media().optString("title") + "\" " + got.media().optInt("year") + " id " + got.media().optString("id")));

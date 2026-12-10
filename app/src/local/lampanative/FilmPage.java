@@ -129,7 +129,7 @@ final class FilmPage extends Main.Part {
             if (shown.yani() != null) yanis.put(Timeline.card(c), shown.yani());
             else yanis.remove(Timeline.card(c));
             YaniOrder.Data yo = shown.yani(); // Kodik opens the franchise by its order and places it by YummyAnime's parts
-            Kodik.order(Timeline.card(c), yo == null ? List.of() : yo.urls(), yo == null ? List.of() : yo.shikimori(), YaniScreen::read);
+            Kodik.order(Timeline.card(c), yo == null ? List.of() : YaniOrder.sameShow(yo), yo == null ? List.of() : yo.shikimori(), YaniScreen::read);
             fill(column, info, f, shown.x(), c, pics, true);
             // A card with no backdrop (CUB's rows, an anime's, a bookmark's): TMDB's own, once its details are in
             if (m.pageTop == sv && m.pageBackdropPath.isEmpty() && !shown.x().backdrop().isEmpty()) {
