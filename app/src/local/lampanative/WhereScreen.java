@@ -62,8 +62,10 @@ final class WhereScreen extends Main.Part {
     private boolean failedOpen;
     private TextView mark; // "Mark as watched / unwatched": an episode's screen only
     private LinearLayout vlist; // the voices, one row each (voiceList)
-    private LinearLayout chips; // the sources as chips above the list: "All" and one per source with its count (chips())
-    private String filter; // the chip picked: only its source shows, its voices under its row; null: as the mode says
+    private LinearLayout chips; // the sources as chips above the list, drawn once (buildChips) and only their numbers change
+    private final Map<String, TextView> chipViews = new HashMap<>(); // a chip by source ("" is "All")
+    private Head filterRow; // "Sources: All" — the row the remote works: it opens the list of sources (showFilter)
+    private String filter; // the source asked for: only it shows, its voices open under its row; null: as the mode says
     private boolean vAll;
     private boolean byVoice; // Settings → Where to watch: voices (voiceList) or the sources with their voices folded under them
 
@@ -210,6 +212,7 @@ final class WhereScreen extends Main.Part {
         order = Where.order(names, m.kept("online").getString("order", ""));
         for (Src s : srcs) fill(s);
         relist();
+        buildChips();
         resume.setVisibility(rec() == null ? View.GONE : View.VISIBLE);
         summary();
         if (resume.getVisibility() == View.VISIBLE) resume.requestFocus(); // else the first voice once one is found (voiceList)
@@ -429,11 +432,13 @@ final class WhereScreen extends Main.Part {
         head.addView(prog, new LinearLayout.LayoutParams(m.dp(EM * 16), -2));
         col.addView(head);
         HorizontalScrollView chipRow = new HorizontalScrollView(m);
+        chipRow.setFocusable(false);
         chipRow.setHorizontalScrollBarEnabled(false);
         chipRow.setClipToPadding(false);
         chipRow.setPadding(0, 0, m.dp(EM), m.dp(EM * 0.5f));
         chips = new LinearLayout(m);
         chips.setOrientation(LinearLayout.HORIZONTAL);
+        chips.setFocusable(false);
         chipRow.addView(chips);
         col.addView(chipRow, new LinearLayout.LayoutParams(-1, -2));
         ScrollView sv = new ScrollView(m);
@@ -447,6 +452,10 @@ final class WhereScreen extends Main.Part {
         col.addView(sv, new LinearLayout.LayoutParams(-1, 0, 1));
         resume = resumeRow();
         list.addView(resume);
+        filterRow = row("", "");
+        filterRow.mono.setVisibility(View.GONE);
+        filterRow.setOnClickListener(v -> showFilter());
+        list.addView(filterRow);
         byVoice = m.settings().getBoolean("where_by_voice", true);
         vlist = new LinearLayout(m);
         vlist.setOrientation(LinearLayout.VERTICAL);
@@ -1013,35 +1022,57 @@ final class WhereScreen extends Main.Part {
         statVoices.setText(String.valueOf(sum.voices()));
         resume();
         voiceList();
-        chips();
+        counts();
+        filterName();
     }
 
-    // The sources as chips above the list, as the phone shows them (the plugin's variantsScreen): "All" and each source
-    // with what it found. A chip shows that source alone with its voices open under its row; "All" puts the list back.
-    private void chips() {
+    // The sources as chips above the list, as the phone shows them: "All" and each source with what it found. They are
+    // only a picture — the remote's stop is the filter row below; A TV's focus does not walk a row inside a scroll view.
+    private void buildChips() {
         if (chips == null) return;
-        View f = root == null ? null : root.findFocus();
-        boolean inside = f != null && isIn(f, chips);
-        String keep = inside && f.getTag() instanceof String k ? k : null;
         chips.removeAllViews();
-        TextView all = chip(null, Lang.t("All"), "");
-        all.setAlpha(filter == null ? 1f : 0.4f);
+        chipViews.clear();
+        TextView all = chip("", Lang.t("All"), "");
+        chipViews.put("", all);
         chips.addView(all, chipParams());
         for (String n : order) {
+            TextView c = chip(n, byName(n).name, "");
+            chipViews.put(n, c);
+            chips.addView(c, chipParams());
+        }
+        counts();
+    }
+
+    private void counts() {
+        if (chipViews.isEmpty()) return;
+        TextView all = chipViews.get("");
+        if (all != null) all.setSelected(filter == null);
+        for (String n : order) {
+            TextView c = chipViews.get(n);
+            if (c == null) continue;
             Src s = byName(n);
             Where.State st = s.st();
             boolean ok = st == Where.State.OK;
-            String count = ok ? String.valueOf(s.groups.size())
-                : st == Where.State.CHOOSE ? "?" : st == Where.State.LOADING ? "\u2026" : "\u2014";
-            TextView c = chip(n, s.name, count);
+            c.setText(s.name + "  " + (ok ? String.valueOf(s.groups.size())
+                : st == Where.State.CHOOSE ? "?" : st == Where.State.LOADING ? "\u2026" : "\u2014"));
             c.setAlpha(ok ? 1f : 0.4f);
-            c.setFocusable(ok); // nothing found: nothing to show
-            chips.addView(c, chipParams());
+            c.setSelected(filter != null && filter.equals(n));
         }
-        if (keep != null) for (int i = 0; i < chips.getChildCount(); i++) {
-            View c = chips.getChildAt(i);
-            if (keep.equals(c.getTag()) && c.isFocusable()) { c.requestFocus(); return; }
+    }
+
+    private void filterName() {
+        if (filterRow == null) return;
+        TextView title = (TextView) ((LinearLayout) filterRow.sub.getParent()).getChildAt(0);
+        title.setText(Lang.t("Sources"));
+        filterRow.sub.setText(filter == null ? Lang.t("All") : byName(filter).name);
+        filterRow.right.removeAllViews();
+        if (filter != null) {
+            TextView x = m.ux.text(byName(filter).badge(), 13, 0xe6ffffff);
+            x.setBackground(op.outline(0x1affffff, 0, 0, EM * 0.4f));
+            x.setPadding(m.dp(EM * 0.6f), m.dp(EM * 0.2f), m.dp(EM * 0.6f), m.dp(EM * 0.2f));
+            filterRow.right.addView(x);
         }
+        filterRow.chev.setVisibility(View.VISIBLE);
     }
 
     private LinearLayout.LayoutParams chipParams() {
@@ -1051,18 +1082,34 @@ final class WhereScreen extends Main.Part {
     }
 
     private TextView chip(String src, String title, String count) {
-        TextView c = ink(m.ux.text(count.isEmpty() ? title : title + "  " + count, 14, 0xe6ffffff), 0xff111111, 0xe6ffffff);
+        TextView c = m.ux.text(count.isEmpty() ? title : title + "  " + count, 14, 0xe6ffffff);
         c.setTag(src == null ? "all" : src);
-        c.setFocusable(true);
+        c.setFocusable(false);
         c.setGravity(Gravity.CENTER);
         c.setSingleLine();
         c.setPadding(m.dp(EM * 1.1f), m.dp(EM * 0.7f), m.dp(EM * 1.1f), m.dp(EM * 0.7f));
         StateListDrawable bg = new StateListDrawable();
-        bg.addState(Main.FOCUSED, op.outline(Color.WHITE, 0, 0, EM * 0.9f));
-        bg.addState(new int[0], op.outline(src != null && src.equals(filter) ? 0xfff0a020 : 0x0fffffff, 0, 0, EM * 0.9f));
+        bg.addState(new int[] {android.R.attr.state_selected}, op.outline(0xfff0a020, 0, 0, EM * 0.9f));
+        bg.addState(new int[0], op.outline(0x0fffffff, 0, 0, EM * 0.9f));
         c.setBackground(bg);
-        c.setOnClickListener(v -> pick(src));
         return c;
+    }
+
+    // The list of sources the filter row opens: the same tokens the chips carry, with their numbers.
+    private void showFilter() {
+        List<String[]> items = new ArrayList<>();
+        List<String> names = new ArrayList<>();
+        names.add(null);
+        items.add(new String[] {Lang.t("All"), String.valueOf(srcs.size())});
+        for (String n : order) {
+            Src s = byName(n);
+            String count = s.st() == Where.State.OK ? String.valueOf(s.groups.size())
+                : s.st() == Where.State.CHOOSE ? "?" : s.st() == Where.State.LOADING ? "\u2026" : "\u2014";
+            items.add(new String[] {s.name, count});
+            names.add(n);
+        }
+        int checked = filter == null ? 0 : names.indexOf(filter);
+        op.sheet(Lang.t("Sources:"), items, checked, i -> pick(i == 0 ? null : names.get(i)));
     }
 
     private void pick(String src) {
@@ -1075,8 +1122,7 @@ final class WhereScreen extends Main.Part {
         relist();
         voiceList();
         summary();
-        Src only = filter == null ? null : byName(filter);
-        if (only != null && only.block.getVisibility() == View.VISIBLE) only.head.requestFocus();
+        if (filterRow != null) filterRow.requestFocus();
     }
 
     // ---- the voices (online_mod.js variantsScreen voiceList) ----
