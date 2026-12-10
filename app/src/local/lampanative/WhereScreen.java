@@ -12,6 +12,7 @@ import android.text.TextUtils;
 import android.view.Gravity;
 import android.view.View;
 import android.widget.FrameLayout;
+import android.widget.HorizontalScrollView;
 import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
@@ -61,6 +62,8 @@ final class WhereScreen extends Main.Part {
     private boolean failedOpen;
     private TextView mark; // "Mark as watched / unwatched": an episode's screen only
     private LinearLayout vlist; // the voices, one row each (voiceList)
+    private LinearLayout chips; // the sources as chips above the list: "All" and one per source with its count (chips())
+    private String filter; // the chip picked: only its source shows, its voices under its row; null: as the mode says
     private boolean vAll;
     private boolean byVoice; // Settings → Where to watch: voices (voiceList) or the sources with their voices folded under them
 
@@ -425,6 +428,14 @@ final class WhereScreen extends Main.Part {
         prog.addView(bar, new LinearLayout.LayoutParams(-1, Math.max(3, m.dp(EM * 0.25f))));
         head.addView(prog, new LinearLayout.LayoutParams(m.dp(EM * 16), -2));
         col.addView(head);
+        HorizontalScrollView chipRow = new HorizontalScrollView(m);
+        chipRow.setHorizontalScrollBarEnabled(false);
+        chipRow.setClipToPadding(false);
+        chipRow.setPadding(0, 0, m.dp(EM), m.dp(EM * 0.5f));
+        chips = new LinearLayout(m);
+        chips.setOrientation(LinearLayout.HORIZONTAL);
+        chipRow.addView(chips);
+        col.addView(chipRow, new LinearLayout.LayoutParams(-1, -2));
         ScrollView sv = new ScrollView(m);
         sv.setSmoothScrollingEnabled(false);
         sv.setVerticalScrollBarEnabled(false);
@@ -945,7 +956,7 @@ final class WhereScreen extends Main.Part {
             }
             shown(s);
         }
-        failedWrap.setVisibility(bad.isEmpty() ? View.GONE : View.VISIBLE);
+        failedWrap.setVisibility(filter != null || bad.isEmpty() ? View.GONE : View.VISIBLE);
         failedHead.mono.setText(String.valueOf(bad.size()));
         failedHead.sub.setText(String.join(" · ", bad));
         failedHead.chev.setVisibility(View.VISIBLE);
@@ -965,6 +976,10 @@ final class WhereScreen extends Main.Part {
     // A source that found the episode shows through its voices (voiceList); one still searching shows only in the bar.
     private void shown(Src s) {
         Where.State st = s.st();
+        if (filter != null) { // a chip picked: its own source, voices open under its row (pick)
+            s.block.setVisibility(filter.equals(s.name) && !s.bad() ? View.VISIBLE : View.GONE);
+            return;
+        }
         s.block.setVisibility(byVoice && (st == Where.State.OK || st == Where.State.LOADING) ? View.GONE : View.VISIBLE);
     }
 
@@ -998,6 +1013,70 @@ final class WhereScreen extends Main.Part {
         statVoices.setText(String.valueOf(sum.voices()));
         resume();
         voiceList();
+        chips();
+    }
+
+    // The sources as chips above the list, as the phone shows them (the plugin's variantsScreen): "All" and each source
+    // with what it found. A chip shows that source alone with its voices open under its row; "All" puts the list back.
+    private void chips() {
+        if (chips == null) return;
+        View f = root == null ? null : root.findFocus();
+        boolean inside = f != null && isIn(f, chips);
+        String keep = inside && f.getTag() instanceof String k ? k : null;
+        chips.removeAllViews();
+        TextView all = chip(null, Lang.t("All"), "");
+        all.setAlpha(filter == null ? 1f : 0.4f);
+        chips.addView(all, chipParams());
+        for (String n : order) {
+            Src s = byName(n);
+            Where.State st = s.st();
+            boolean ok = st == Where.State.OK;
+            String count = ok ? String.valueOf(s.groups.size())
+                : st == Where.State.CHOOSE ? "?" : st == Where.State.LOADING ? "\u2026" : "\u2014";
+            TextView c = chip(n, s.name, count);
+            c.setAlpha(ok ? 1f : 0.4f);
+            c.setFocusable(ok); // nothing found: nothing to show
+            chips.addView(c, chipParams());
+        }
+        if (keep != null) for (int i = 0; i < chips.getChildCount(); i++) {
+            View c = chips.getChildAt(i);
+            if (keep.equals(c.getTag()) && c.isFocusable()) { c.requestFocus(); return; }
+        }
+    }
+
+    private LinearLayout.LayoutParams chipParams() {
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-2, -2);
+        lp.setMarginEnd(m.dp(EM * 0.5f));
+        return lp;
+    }
+
+    private TextView chip(String src, String title, String count) {
+        TextView c = ink(m.ux.text(count.isEmpty() ? title : title + "  " + count, 14, 0xe6ffffff), 0xff111111, 0xe6ffffff);
+        c.setTag(src == null ? "all" : src);
+        c.setFocusable(true);
+        c.setGravity(Gravity.CENTER);
+        c.setSingleLine();
+        c.setPadding(m.dp(EM * 1.1f), m.dp(EM * 0.7f), m.dp(EM * 1.1f), m.dp(EM * 0.7f));
+        StateListDrawable bg = new StateListDrawable();
+        bg.addState(Main.FOCUSED, op.outline(Color.WHITE, 0, 0, EM * 0.9f));
+        bg.addState(new int[0], op.outline(src != null && src.equals(filter) ? 0xfff0a020 : 0x0fffffff, 0, 0, EM * 0.9f));
+        c.setBackground(bg);
+        c.setOnClickListener(v -> pick(src));
+        return c;
+    }
+
+    private void pick(String src) {
+        filter = src != null && src.equals(filter) ? null : src;
+        for (Src s : srcs) {
+            s.open = filter != null && s.name.equals(filter);
+            shown(s);
+            fold(s);
+        }
+        relist();
+        voiceList();
+        summary();
+        Src only = filter == null ? null : byName(filter);
+        if (only != null && only.block.getVisibility() == View.VISIBLE) only.head.requestFocus();
     }
 
     // ---- the voices (online_mod.js variantsScreen voiceList) ----
@@ -1011,6 +1090,11 @@ final class WhereScreen extends Main.Part {
 
     private void voiceList() {
         if (vlist == null || !byVoice) return;
+        if (filter != null) { // the chip shows its source's voices under its row instead
+            vlist.setVisibility(View.GONE);
+            return;
+        }
+        vlist.setVisibility(View.VISIBLE);
         Timeline.Last l = rec();
         List<Where.Found<Pick>> found = new ArrayList<>();
         for (String n : order) {
