@@ -690,6 +690,7 @@ final class Lang {
         "Turbo asks to confirm you are human. Choose Pass the check.", "Turbo просит подтвердить, что вы человек. Выберите «Пройти проверку».", // app
         "Move the cursor with the remote and press OK on the checkbox. Back closes.", "Наведите курсор пультом и нажмите OK на флажке. «Назад» закрывает.", // app
         "Turbo: done", "Turbo: готово", // app
+        "No address or id", "Отсутствует адрес и/или ID балансера", // app
         "to", "до", // lampa filter_rating_to
         "Coming up", "Скоро", // app
         "Searching", "Идет поиск", // lampa search_searching

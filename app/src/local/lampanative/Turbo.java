@@ -124,8 +124,15 @@ final class Turbo implements Online.Provider {
             String key = TitleKept.key(card);
             String embed = kept(EMBEDS, key);
             if (embed == null) embed = search(film, card);
-            if (embed.isEmpty()) return rows;
+            if (embed.isEmpty()) { // kinobox named no Turbo player: a refusal or the check, never "this source has no such episode"
+                problem = "No address or id";
+                return rows;
+            }
             JSONArray file = playlist(embed);
+            if (file == null && problem == null) { // the playlist never opened (a refusal, a dead embed): not "no such episode"
+                problem = "No address or id";
+                return rows;
+            }
             if (file != null) {
                 keep(EMBEDS, key, embed);
                 if (season > 0 && TurboRows.series(file)) {
