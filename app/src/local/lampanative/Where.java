@@ -284,6 +284,11 @@ final class Where {
         for (Found<T> f : found) {
             String name = f.voice().isEmpty() ? f.source() : label(f.voice());
             List<String> ks = f.voice().isEmpty() ? List.of("src:" + f.source()) : voiceKeys(f.voice());
+            // Naruto Based names its own voice-over «Dub» (languageLabel): its own voice, not the dub (the owner's call, 2026-12-10)
+            if (f.source().equals(NarutoBasedRows.NAME) && ks.equals(List.of("dub"))) {
+                ks = List.of("src:" + f.source());
+                name = f.source();
+            }
             Integer e = null;
             for (String k : probes(ks)) if (e == null) e = by.get(k);
             // a source never lists one voice twice: two of its voices on one key are two voices; but every dub is «Дубляж»

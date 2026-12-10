@@ -151,6 +151,15 @@ class WhereTest {
         assert Where.voices(List.of(new Where.Found<>("Kodik", "(RU) MVO | AniMaunt", "", false, ""))).get(0).name().equals("AniMaunt");
     }
 
+    void testNarutoBasedDubIsItsOwnVoice() {
+        // Naruto Based calls its own voice-over «Dub»: it is not the dub (the owner's call, 2026-12-10)
+        List<Where.Voice<String>> v = Where.voices(List.of(new Where.Found<>("Kodik", "Дубляж", "HD", false, "k"),
+            new Where.Found<>("Naruto Based", "Дубляж", "FHD", false, "n"), new Where.Found<>("Naruto Based", "Subtitles", "FHD", false, "s")));
+        assert v.size() == 3 : v;
+        assert v.stream().anyMatch(x -> x.name().equals("Naruto Based") && x.all().size() == 1 && x.all().get(0).item().equals("n")) : v;
+        assert v.stream().anyMatch(x -> x.name().equals("Дубляж") && x.all().get(0).item().equals("k")) : v;
+    }
+
     void testVoicesJoinAFullNameAndTheSurnameEitherOrder() {
         for (List<String> order : List.of(List.of("Андрей Гаврилов", "Гаврилов", "Андрей Ярославцев"), List.of("Гаврилов", "Андрей Ярославцев", "Андрей Гаврилов"))) {
             List<Where.Found<String>> f = new java.util.ArrayList<>();
@@ -212,7 +221,7 @@ class WhereTest {
         // the voice you watched first, the rest by their best quality, then by how many sources have them, then as found
         assert v.stream().map(Where.Voice::name).toList().equals(List.of("Дубляж", "LostFilm", "Turbo", "Амедиа", "Amedia", "Гоблин")) : v;
         // a merged alias shows its own Russian name, not the shortest of its sources' («Dub»)
-        List<Where.Voice<String>> dub = Where.voices(List.of(new Where.Found<>("Naruto Based", "Dub", "", false, "n"),
+        List<Where.Voice<String>> dub = Where.voices(List.of(new Where.Found<>("Kodik", "Dub", "", false, "k"),
             new Where.Found<>("Filmix", "Дубляж [1080, Rus]", "SD", false, "f"), new Where.Found<>("Alloha", "Original", "4K", false, "a")));
         assert dub.size() == 2 && dub.get(0).name().equals("Оригинал") && dub.get(1).name().equals("Дубляж") && dub.get(1).all().size() == 2 : dub;
         // one source's two dubs (Collaps «Дубляж» and «Рус. Дублированный») are one «Дубляж» too (the owner's call, 2026-12-10)
