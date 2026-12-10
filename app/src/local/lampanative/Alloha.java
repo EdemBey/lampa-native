@@ -872,6 +872,14 @@ final class Alloha implements Online.Provider {
 
     // ---- what the plugin's own-server routes ask (AllohaRoute, for Lampa in LampaX Mobile) -------------------------------
 
+    // The plugin's own field (online_mod_alloha_token, next to its server address): kept as Settings → Alloha token, so
+    // the app's own search uses it too. Empty or null: nothing is written.
+    static void setToken(String token) {
+        SharedPreferences p = settings;
+        String t = token == null ? "" : token.trim();
+        if (p != null && !t.isEmpty()) p.edit().putString(TOKEN_KEY, t).apply();
+    }
+
     // /search of alloha.mjs: Alloha's own API by the token kinobox's answers carried (the server's ALLOHA_TOKEN there);
     // null without one.
     static String ownSearch(String query) throws IOException {
