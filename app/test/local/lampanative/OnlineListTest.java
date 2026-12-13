@@ -85,6 +85,7 @@ class OnlineListTest {
         assert OnlineList.playlist(200, 199, 5).equals(List.of(196, 197, 198, 199, 200)) : "at the end: more before";
         assert OnlineList.playlist(200, 7, 1).equals(List.of(7));
         assert OnlineList.playlist(3, 5, 25).equals(List.of(1, 2, 3, 5)) : "a pressed one past the count";
+        assert OnlineList.playlist(5, 0, 25).equals(List.of(0, 1, 2, 3, 4, 5)) : "episode 0 comes before 1";
         assert OnlineList.playlist(1, 1, 25).equals(List.of(1));
     }
 }

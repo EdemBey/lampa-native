@@ -148,8 +148,9 @@ final class Filmix implements Online.Provider {
             }
             Net.Answer a = ask(FilmixRows.postUrl(dev, token, id), FilmixRows.APP_UA, false);
             if (a.code() >= 400) throw new IOException("HTTP " + a.code());
+            JSONObject post = new JSONObject(a.body());
             SearchTitles.log("filmix: id " + id + " post kept");
-            return new Held(token, new JSONObject(a.body()), null, null);
+            return new Held(token, post, null, FilmixRows.blocked(post) ? FilmixRows.BLOCKED : null);
         } catch (IOException | JSONException e) {
             return new Held(token, null, null, FilmixRows.DOWN); // the page says so, no log here: nothing of the answer is worth keeping
         }

@@ -210,6 +210,24 @@ class KodikRowsTest {
         assert KodikRows.pick(all, "", 0, List.of("Nope", "Made Up"), "Нет", 2010).media() != null;
     }
 
+    // The owner's call (2026-12-13): when the card has an id and no candidate matched it, never auto-pick by title alone —
+    // list the candidates so the user picks (e.g. Phony 2026 vs Korean "Подмена" / Daerisuneung 2026).
+    void testMissedIdListsCandidatesInsteadOfAutoPicking() {
+        JSONArray all = new JSONArray("""
+            [{"id":"serial-1","title":"Подмена","title_orig":"Switched","year":2018,"kinopoisk_id":"1179565","imdb_id":"tt8747882"},
+             {"id":"serial-2","title":"Подмена","title_orig":"Daerisuneung","year":2026,"kinopoisk_id":"9825647","imdb_id":"tt50164002"}]""");
+        KodikRows.Pick byKp = KodikRows.pick(all, "tt21952924", 14655108, List.of("Самозванка", "Phony"), "Подмена", 2026);
+        assert byKp.media() == null && byKp.similars() && byKp.left().size() == 2 : byKp;
+        KodikRows.Pick byImdbOnly = KodikRows.pick(all, "tt21952924", 0, List.of("Phony"), "Подмена", 2026);
+        assert byImdbOnly.media() == null && byImdbOnly.similars() : byImdbOnly;
+        // even a candidate with no ids of its own is offered to choose from when the card's id missed
+        JSONArray noIds = new JSONArray("[{\"id\":\"serial-3\",\"title\":\"Подмена\",\"title_orig\":\"Phony\",\"year\":2026}]");
+        KodikRows.Pick missed = KodikRows.pick(noIds, "tt21952924", 14655108, List.of("Phony"), "Подмена", 2026);
+        assert missed.media() == null && missed.similars() && missed.left().size() == 1 : missed;
+        // matching id still auto-picks
+        assert KodikRows.pick(all, "tt50164002", 9825647, List.of("Daerisuneung"), "Подмена", 2026).media() != null;
+    }
+
     void testSkipIds() {
         List<JSONObject> its = new java.util.ArrayList<>();
         JSONArray all = new JSONArray(SERIES);

@@ -121,12 +121,14 @@ final class KodikRows {
     }
 
     // display(): the results grouped by title and id, narrowed by the card's ids, its original names, its shown title and
-    // its year; one sure card is the title, else the cards left before the year narrowing are the list (left).
+    // its year; one sure card is the title (never by title alone when the card has a Kinopoisk or IMDb id that missed),
+    // else the cards left before the year narrowing are the list (left).
     static Pick pick(JSONArray results, String imdb, int kpId, List<String> originals, String title, int year) {
         List<JSONObject> items = titles(results);
         if (items.isEmpty()) return new Pick(null, List.of());
+        boolean hasId = (imdb != null && !imdb.isEmpty()) || kpId > 0;
         boolean sure = false, byId = false;
-        if ((imdb != null && !imdb.isEmpty()) || kpId > 0) {
+        if (hasId) {
             List<JSONObject> tmp = new ArrayList<>();
             for (JSONObject c : items) {
                 boolean imdbHit = imdb != null && !imdb.isEmpty() && imdb.equals(c.optString("imdb_id"));
@@ -164,9 +166,16 @@ final class KodikRows {
             if (!tmp.isEmpty()) cards = tmp;
         }
         if (cards.size() == 1 && sure && !byId) {
-            JSONObject c = cards.get(0);
-            if (year > 0 && c.optInt("year") > 0) sure = c.optInt("year") > year - 2 && c.optInt("year") < year + 2;
-            if (sure) sure = any(c, originals, true) || any(c, title == null || title.isEmpty() ? List.of() : List.of(title), true);
+            // The owner's call (2026-12-13), not in online_mod.js: when the card has a Kinopoisk or IMDb id and none of
+            // the search results matched it, never auto-pick by title alone — list the candidates so the user chooses
+            // (stops a same-year namesake like Korean "Подмена" / Daerisuneung 2026 from playing for Phony 2026).
+            if (hasId) {
+                sure = false;
+            } else {
+                JSONObject c = cards.get(0);
+                if (year > 0 && c.optInt("year") > 0) sure = c.optInt("year") > year - 2 && c.optInt("year") < year + 2;
+                if (sure) sure = any(c, originals, true) || any(c, title == null || title.isEmpty() ? List.of() : List.of(title), true);
+            }
         }
         if (cards.size() == 1 && sure) return new Pick(cards.get(0), List.of());
         return new Pick(null, items);

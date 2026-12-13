@@ -92,7 +92,7 @@ final class OnlineList {
         int from = Math.max(1, Math.min(pressed - (n - 1) / 2, count - n + 1));
         List<Integer> out = new ArrayList<>();
         for (int e = from; e < from + n; e++) out.add(e);
-        if (!out.contains(pressed)) out.add(pressed); // a pressed episode past the list's count still plays
+        if (!out.contains(pressed)) out.add(pressed < from ? 0 : out.size(), pressed); // episode 0 before 1, past count at the end: stays ascending
         return out;
     }
 

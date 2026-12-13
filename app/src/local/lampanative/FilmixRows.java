@@ -28,6 +28,7 @@ final class FilmixRows {
     static final int FREE = 480; // the plugin's quality ceiling until a profile says more (line 8099)
     static final String DOWN = "Filmix doesn't answer";
     static final String NO_MATCH = "Filmix: no title there is the same as this one";
+    static final String BLOCKED = "Filmix: not available at the copyright holders' request";
     static final String DEVICE_TEXT = "Enter it at " + SITE + "/consoles in your authorized account!";
     static final String NO_DEVICE = "Device not authorized";
     static final String REFUSED = "Authorization failed"; // network_401
@@ -217,6 +218,28 @@ final class FilmixRows {
         return voice.length() > 50 ? voice.substring(0, 50) + "..." : voice;
     }
 
+    // online_mod.js checkAbuse() (line 8406): the copyright-block placeholder Filmix serves in player_links.movie when a
+    // title is taken down. The owner's call (2026-12-13, not in online_mod.js, which lists the stub when its abuse proxy
+    // is empty): drop the stub instead of offering it as a playable voice, and report the post as blocked.
+    static boolean isAbuse(JSONObject file) {
+        return file != null && "Заблокировано правообладателем!".equals(str(file, "translation"))
+            && str(file, "link").contains("/abuse_");
+    }
+
+    static boolean blocked(JSONObject post) {
+        JSONObject links = post == null ? null : post.optJSONObject("player_links");
+        if (links == null || !keys(links.opt("playlist")).isEmpty()) return false;
+        Object movie = links.opt("movie");
+        boolean abuse = false;
+        for (String id : keys(movie)) {
+            Object f = child(movie, id);
+            if (!(f instanceof JSONObject file)) continue;
+            if (isAbuse(file)) abuse = true;
+            else return false;
+        }
+        return abuse;
+    }
+
     // The post's rows for the asked episode (season 0 or none: a film; a series asked for a film gets its first
     // season's first episode). A film: a row per translation. A series: a row per voice of the season that has the
     // episode. cap: the account's ceiling (extractData's filmix_max_qualitie); a row's quality is the best at or under it.
@@ -279,7 +302,7 @@ final class FilmixRows {
         Object movie = links.opt("movie");
         for (String id : keys(movie)) {
             Object f = child(movie, id);
-            if (!(f instanceof JSONObject file)) continue;
+            if (!(f instanceof JSONObject file) || isAbuse(file)) continue;
             String url = https(str(file, "link"));
             int best = cap;
             List<Integer> qs = new ArrayList<>();
@@ -292,7 +315,6 @@ final class FilmixRows {
                 best = qs.get(0);
             }
             String voice = str(file, "translation");
-            // checkAbuse() runs only with an abuse token and its proxy is empty (line 2416): the stub row is listed like any voice
             out.add(row(film, voice.isEmpty() ? film : voice, best, BRACKETED.matcher(url).replaceFirst("%s$1"), qs));
         }
         return out;

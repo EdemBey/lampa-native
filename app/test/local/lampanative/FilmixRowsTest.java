@@ -152,12 +152,20 @@ class FilmixRowsTest {
         assert FilmixRows.status(new JSONObject("{\"login\":\"b\"}")).equals("b - NO PRO");
     }
 
-    // checkAbuse() never runs (its proxy is empty): the stub is a row like any voice, titled by its translation.
-    void testBlockedTitleIsListedLikeAnyVoice() {
-        JSONObject post = new JSONObject("{\"player_links\":{\"movie\":[{\"link\":\"https://x.example/s/HASH/abuse_1/a_[720,480].mp4\",\"translation\":\"Заблокировано правообладателем!\"}]}}");
-        List<Online.Row> rows = FilmixRows.rows(post, 720, 0, 0, "x");
-        assert rows.size() == 1 && rows.get(0).voice().equals("Заблокировано правообладателем!") && rows.get(0).quality().equals("720p");
-        assert FilmixRows.link(rows.get(0)).endsWith("a_720.mp4");
+    // The owner's call (2026-12-13): Filmix's copyright-block placeholder (checkAbuse's marker) is dropped from rows and
+    // reported as blocked, never offered as a playable voice.
+    void testBlockedTitleIsDroppedAndReported() {
+        JSONObject post = new JSONObject("{\"player_links\":{\"movie\":[{\"link\":\"https://x.example/s/HASH/abuse_[,,,,480,].mp4\",\"translation\":\"Заблокировано правообладателем!\"}],\"playlist\":[]}}");
+        assert FilmixRows.blocked(post);
+        assert FilmixRows.rows(post, 720, 1, 1, "Phony").isEmpty();
+        assert !FilmixRows.blocked(new JSONObject(FILM));
+        assert !FilmixRows.blocked(new JSONObject(SERIES));
+        // a real voice alongside a stub stays playable and the post is not marked blocked
+        JSONObject mixed = new JSONObject("{\"player_links\":{\"movie\":[{\"link\":\"https://x.example/s/HASH/abuse_[480].mp4\",\"translation\":\"Заблокировано правообладателем!\"},"
+            + "{\"link\":\"https://x.example/s/HASH/ok_[720,480].mp4\",\"translation\":\"LostFilm\"}]}}");
+        assert !FilmixRows.blocked(mixed);
+        List<Online.Row> rows = FilmixRows.rows(mixed, 720, 0, 0, "x");
+        assert rows.size() == 1 && rows.get(0).voice().equals("LostFilm");
     }
 
     // The plugin matches every alternative title: a name equal to one of them, not to the single original, is the card.
