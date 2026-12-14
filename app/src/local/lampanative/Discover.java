@@ -36,6 +36,7 @@ final class Discover extends Main.Part {
     IntFunction<String> urls; // the Filter screen's page: its own TMDB request, no pills (the filter is its sheet)
     boolean urlsTv;
     boolean mixed; // films and series in one answer (Releases)
+    boolean plain; // without animation (Settings' "Hide anime and cartoons…", from Movies and Series)
 
     Discover(Main m, String genre) {
         this(m, genre, genre, genre.equals("Kids") ? new Person.Filters(true, "", "", "", "best") : Person.Filters.START);
@@ -212,6 +213,7 @@ final class Discover extends Main.Part {
         m.async(() -> {
             try {
                 String body = new String(read(url), StandardCharsets.UTF_8);
+                if (plain) body = Categories.noAnimation(body);
                 Person.Found read = mixed ? MenuLists.releases(body) : Person.Found.parseTmdb(body, tv);
                 Person.Found found = mixed ? new Person.Found(Workerless.inLanguage(read.cards()), read.pages()) : read; // CUB's are Russian
                 m.ui.post(() -> {

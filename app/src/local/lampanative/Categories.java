@@ -39,7 +39,7 @@ final class Categories {
 
     // The sections of the side menu that are category pages: kind → what it is.
     static boolean isKind(String kind) {
-        return kind.equals("movie") || kind.equals("tv") || kind.equals("cartoons") || kind.equals("anime");
+        return kind.equals("movie") || kind.equals("tv") || kind.equals("cartoons") || kind.equals("anime") || kind.equals("shows");
     }
 
     static String title(String kind) {
@@ -47,29 +47,40 @@ final class Categories {
             case "movie" -> "Movies";
             case "tv" -> "Series";
             case "cartoons" -> "Cartoons";
+            case "shows" -> "TV shows";
             default -> "Anime";
         };
     }
 
     // Movies and Series: [Watching now (films)], Popular, New, [This week (series)], then a row per genre. Persons,
     // Continue, upcoming-episodes and recommendation rows come from the viewer's own data and are not here.
-    static List<Cat> rows(String kind, int year) {
+    // Series and TV shows (the owner's call, 2026-12-14: talk shows, reality and news are not series, and get their own
+    // section): the same rows, TMDB's discover asked with or without SHOWS. Popular and This week are discover's
+    // spelling of tv/popular and tv/airing_today, which take no genre.
+    static List<Cat> rows(String kind, LocalDate today) {
+        int year = today.getYear();
         if (kind.equals("anime")) return anime(year);
         if (kind.equals("cartoons")) return cartoons(year);
-        boolean tv = kind.equals("tv");
-        String type = tv ? "tv" : "movie";
+        boolean shows = kind.equals("shows"), tv = shows || kind.equals("tv");
+        String type = tv ? "tv" : "movie", only = !tv ? "" : shows ? "&with_genres=" + SHOWS : "&without_genres=" + SHOWS;
         List<Cat> out = new ArrayList<>();
         if (!tv) out.add(new Cat("Watching now", "movie/now_playing", "", false, false));
-        out.add(new Cat("Popular", type + "/popular", "", tv, false));
+        out.add(tv ? new Cat("Popular", "discover/tv", "&sort_by=popularity.desc" + only, true, false)
+            : new Cat("Popular", "movie/popular", "", false, false));
         // l.254-262: a quality list of this year, newest first
         out.add(new Cat("New", "discover/" + type, "&sort_by=release_date.desc&year=" + year + "&first_air_date_year=" + year
-            + "&vote_average.gte=7", tv, false));
-        if (tv) out.add(new Cat("This week", "tv/airing_today", "", true, false));
+            + "&vote_average.gte=7" + only, tv, false));
+        if (tv) out.add(new Cat("This week", "discover/tv", "&sort_by=popularity.desc&air_date.gte=" + today + "&air_date.lte=" + today + only, true, false));
         for (String[] g : tv ? MenuLists.GENRES_TV : MenuLists.GENRES_MOVIE) {
-            out.add(new Cat(g[1], "discover/" + type, "&with_genres=" + g[0], tv, false));
+            if (tv && SHOWS.contains(g[0]) != shows) continue; // a show genre's row is in TV shows only
+            out.add(new Cat(g[1], "discover/" + type, "&with_genres=" + g[0] + (shows ? "" : only), tv, false));
         }
         return out;
     }
+
+    // TMDB's TV genres that are shows, not series: News, Reality, Talk ("|" is "any of" to discover, escaped: the URL
+    // parser refuses a bare one)
+    static final String SHOWS = "10763%7C10764%7C10767";
 
     // Cartoons: tmdb.js category() with params.url 'movie' and genres 16 (menu.js 286-291), the rows that call really asks
     // (its trending Popular row asks discover/trending/..., which TMDB has no such path for, so it is not here; no
@@ -122,7 +133,37 @@ final class Categories {
     }
 
     static List<Cat> rows(String kind) {
-        return rows(kind, LocalDate.now().getYear());
+        return rows(kind, LocalDate.now(), Prefs.flag(PLAIN, false));
+    }
+
+    // Settings → "Hide anime and cartoons in Movies and Series" (the owner's call, 2026-12-14): there TMDB's Animation
+    // (16; anime is animation too) is dropped from every row, and Animation's own row is not shown.
+    static final String PLAIN = "no_animation";
+
+    static boolean plain(String kind, boolean on) {
+        return on && (kind.equals("movie") || kind.equals("tv"));
+    }
+
+    static List<Cat> rows(String kind, LocalDate today, boolean on) {
+        List<Cat> out = rows(kind, today);
+        if (plain(kind, on)) out.removeIf(c -> (c.query() + "&").startsWith("&with_genres=16&"));
+        return out;
+    }
+
+    // A TMDB list answer without its animated results. The list endpoints (popular, now_playing) take no genre filter, so
+    // it is done on the answer: the row may hold fewer than 20.
+    static String noAnimation(String body) throws org.json.JSONException {
+        org.json.JSONObject o = new org.json.JSONObject(body);
+        org.json.JSONArray a = o.optJSONArray("results"), kept = new org.json.JSONArray();
+        for (int i = 0; a != null && i < a.length(); i++) {
+            org.json.JSONObject r = a.optJSONObject(i);
+            org.json.JSONArray g = r == null ? null : r.optJSONArray("genre_ids");
+            boolean drawn = false;
+            for (int j = 0; g != null && j < g.length(); j++) drawn |= g.optInt(j) == 16;
+            if (r != null && !drawn) kept.put(r);
+        }
+        if (a != null) o.put("results", kept);
+        return o.toString();
     }
 
     // Home's rows that are one TMDB list (Workerless.HOME_ROWS) have a More; the others (Netflix, For you...) have none.

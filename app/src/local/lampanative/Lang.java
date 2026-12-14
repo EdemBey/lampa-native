@@ -390,6 +390,8 @@ final class Lang {
         "Tags", "Теги", // lampa full_keywords
         "Tajik", "Таджикский", // lampa filter_lang_tg
         "Talk show", "Ток-шоу", // lampa filter_genre_tc
+        "Hide anime and cartoons in Movies and Series", "Не показывать аниме и мультфильмы в категориях Фильмы и Сериалы", // the owner's text
+        "TV shows", "Шоу", // app
         "Tamil", "Тамильский", // lampa filter_lang_ta
         "Tatar", "Татарский", // lampa filter_lang_tt
         "TB", "ТБ", // lampa size_tb
