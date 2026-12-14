@@ -405,7 +405,27 @@ final class WhereScreen extends Main.Part {
     // ---- the right column ----
 
     private View column() {
-        LinearLayout col = Ui.trapped(m); // Left and Right never leave it
+        // Left and Right never leave it (Ui.trapped); Up and Down go to the next line and its first item, whatever
+        // column the focus is in (the owner's call, 2026-12-14: Android's pick by geometry skipped lines)
+        LinearLayout col = new LinearLayout(m) {
+            @Override
+            public View focusSearch(View focused, int direction) {
+                View next = super.focusSearch(focused, direction);
+                return next != null && Ui.inside(next, this) ? next : focused;
+            }
+
+            @Override
+            public boolean dispatchKeyEvent(android.view.KeyEvent e) {
+                int code = e.getKeyCode();
+                if (e.getAction() == android.view.KeyEvent.ACTION_DOWN
+                    && (code == android.view.KeyEvent.KEYCODE_DPAD_DOWN || code == android.view.KeyEvent.KEYCODE_DPAD_UP)) {
+                    View f = findFocus();
+                    View to = f == null ? null : lineStart(this, f, code == android.view.KeyEvent.KEYCODE_DPAD_DOWN);
+                    if (to != null) return to.requestFocus();
+                }
+                return super.dispatchKeyEvent(e);
+            }
+        };
         col.setOrientation(LinearLayout.VERTICAL);
         LinearLayout head = new LinearLayout(m);
         head.setGravity(Gravity.BOTTOM);
@@ -1141,6 +1161,30 @@ final class WhereScreen extends Main.Part {
         relist();
         voiceList();
         summary();
+    }
+
+    // The first (leftmost) item of the nearest line below (or above) the focused view, or null when there is none.
+    private View lineStart(android.view.ViewGroup in, View f, boolean down) {
+        android.graphics.Rect at = new android.graphics.Rect(), r = new android.graphics.Rect();
+        f.getDrawingRect(at);
+        in.offsetDescendantRectToMyCoords(f, at);
+        int slack = m.dp(8);
+        View best = null;
+        int bestTop = 0, bestLeft = 0;
+        for (View v : in.getFocusables(View.FOCUS_DOWN)) {
+            if (v == f || !v.isShown()) continue;
+            v.getDrawingRect(r);
+            in.offsetDescendantRectToMyCoords(v, r);
+            if (down ? r.top < at.bottom - slack : r.top > at.top - slack) continue;
+            boolean nearer = best == null || (down ? r.top < bestTop - slack : r.top > bestTop + slack);
+            boolean sameLine = best != null && Math.abs(r.top - bestTop) <= slack;
+            if (nearer || sameLine && r.left < bestLeft) {
+                best = v;
+                bestTop = r.top;
+                bestLeft = r.left;
+            }
+        }
+        return best;
     }
 
     private void focusList() {
