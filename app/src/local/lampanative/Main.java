@@ -1249,7 +1249,9 @@ public class Main extends Activity {
         sv.setSmoothScrollingEnabled(false);
         LinearLayout list = new LinearLayout(this);
         list.setOrientation(LinearLayout.VERTICAL);
-        list.setPadding(dp(60), dp(36), dp(60), dp(36));
+        // a TV's overscan margin; a phone's narrow screen (LampaX Mobile's source list) keeps its width for the rows
+        int side = getResources().getConfiguration().screenWidthDp < 600 ? dp(12) : dp(60);
+        list.setPadding(side, dp(36), side, dp(36));
         TextView head = ux.text(title, 24, Color.WHITE);
         head.setTypeface(medium);
         head.setPadding(0, 0, 0, dp(12));
