@@ -137,6 +137,7 @@ public class Main extends Activity {
     final Paint gray = new Paint(Paint.ANTI_ALIAS_FLAG);
     Typeface medium; // titles, buttons: the system's sans-serif-medium, no font file
     FrameLayout page; // the open film page, null on Home
+    private boolean sourcesOnly; // started by LampaX Mobile for one source list (sourcesFromIntent)
     View pageTop, from; // the page's current level and the card it was opened from
     ImageView pageBackdrop;
     String pageBackdropPath;
@@ -406,7 +407,31 @@ public class Main extends Activity {
         // waits for the Back that closes the page: nothing built under it while DDD hands back.
         Home.Card film = saved == null ? null : Home.Card.of(saved.getStringArray("film"));
         if (film != null) filmPage.openFilm(film, null, saved.getIntArray("sources"));
-        else loadHome();
+        else if (getIntent() == null || !getIntent().hasExtra("sources")) loadHome();
+        // LampaX Mobile's Torrents button: the same list the TV's WhereScreen opens, asked once the page is laid out
+        getWindow().getDecorView().post(this::sourcesFromIntent);
+    }
+
+    // The WebView (Mobile.java's openSources) hands a card and an episode: the source list of exactly what the TV's
+    // "Torrents" button opens — TorBox picked as the balancer, so the torrents come up, not the balancers' chooser.
+    private void sourcesFromIntent() {
+        String raw = getIntent() == null ? null : getIntent().getStringExtra("sources");
+        if (raw == null) return;
+        getIntent().removeExtra("sources");
+        try {
+            org.json.JSONObject j = new org.json.JSONObject(raw);
+            String name = j.optString("name");
+            Home.Card c = new Home.Card(j.optInt("id"), j.optString("type", "movie"), name, j.optString("year"),
+                j.optString("poster"), 0, j.optString("backdrop"));
+            Film f = new Film(name, j.optString("original"), "", "", java.util.List.of(), java.util.List.of(),
+                j.optString("imdb"), java.util.List.of(), "", java.util.List.of(), "", java.util.List.of());
+            kept("online").edit().putString("balancer", OnlinePicker.TORBOX).apply();
+            sourcesOnly = true;
+            openPage(null); // the list is a level of a page: without one show() had no page to add it to (NPE)
+            sourcesScreen.showSources(f, c, j.optInt("season"), j.optInt("episode"), null, false);
+        } catch (org.json.JSONException e) {
+            Log.w(TAG, "sources: bad json", e);
+        }
     }
 
     // Fallback for a player that went without a result. Not during the launch: Playback.startPlayer runs while this
@@ -1272,6 +1297,10 @@ public class Main extends Activity {
     // Back: the level below, else Home.
     void back() {
         if (popLevel(true)) return;
+        if (sourcesOnly) { // opened by LampaX Mobile's Torrents button: Back goes back to Lampa, no Home here
+            finish();
+            return;
+        }
         closePage();
         setContentView(homeView());
         if (from != null) {

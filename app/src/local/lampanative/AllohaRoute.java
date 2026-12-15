@@ -29,6 +29,7 @@ final class AllohaRoute {
         }
         if ("/search".equals(req.path())) { // alloha.mjs /search; its ALLOHA_TOKEN is the token kinobox's answers carried
             Alloha.setToken(req.get("token")); // the plugin's own field (online_mod_alloha_token), next to its server address
+            Turbo.setKeys(req.get("domain"), req.get("id")); // the plugin's Turbo fields, as its Settings → Turbo does
             String query = AllohaApi.searchQuery(req.get("kinopoisk"), req.get("imdb"));
             if (query.isEmpty()) {
                 w.text(400, "bad query");
