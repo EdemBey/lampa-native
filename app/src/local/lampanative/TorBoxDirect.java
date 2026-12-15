@@ -92,6 +92,16 @@ final class TorBoxDirect {
         return null;
     }
 
+    // The TorBox plugin's own key (LampaX Mobile: its Lampa.Storage field, handed over as the Torrents button opens
+    // this list), kept where Settings → TorBox key keeps it. Empty: nothing is written. Not checked with TorBox: the
+    // plugin's settings did, and a refused key says so in the list.
+    static void pluginKey(String k) {
+        Filmix.Store p = prefs;
+        if (p == null || k == null || k.isEmpty() || k.equals(key())) return;
+        p.put("torbox_key", k);
+        LISTED.clear();
+    }
+
     // The paths it answers. Without a key Torrentio still lists the releases and /play hands the player a magnet (the
     // owner's call, 2026-12-04); the account (/torbox) needs the key.
     static boolean serves(String path) {
