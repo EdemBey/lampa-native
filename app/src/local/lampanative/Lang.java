@@ -390,6 +390,8 @@ final class Lang {
         "Tags", "Теги", // lampa full_keywords
         "Tajik", "Таджикский", // lampa filter_lang_tg
         "Talk show", "Ток-шоу", // lampa filter_genre_tc
+        "Hide anime and cartoons in Movies and Series", "Не показывать аниме и мультфильмы в категориях Фильмы и Сериалы", // the owner's text
+        "TV shows", "Шоу", // app
         "Tamil", "Тамильский", // lampa filter_lang_ta
         "Tatar", "Татарский", // lampa filter_lang_tt
         "TB", "ТБ", // lampa size_tb
@@ -667,6 +669,7 @@ final class Lang {
         "Collaps: no link for this one", "Collaps: не удалось извлечь ссылку", // online_mod online_mod_nolink
         "Filmix doesn't answer", "Filmix не отвечает", // app
         "Filmix: no title there is the same as this one", "Filmix: нет подходящего названия", // app
+        "Filmix: not available at the copyright holders' request", "Filmix: недоступно по запросу правообладателей", // online_mod online_mod_blockedlink_copyright
         "FanCDN doesn't answer", "FanCDN не отвечает", // app
         "FanSerials doesn't answer", "FanSerials не отвечает", // app
         "FanSerials: no link for this one", "FanSerials: не удалось извлечь ссылку", // online_mod online_mod_nolink

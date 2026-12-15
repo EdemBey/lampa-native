@@ -39,11 +39,13 @@ final class Section extends Main.Part {
     private Billboard board;
     private int next, rows, rowFocus;
     private boolean busy;
+    private final boolean plain; // Settings' "Hide anime and cartoons…"
 
     Section(Main m, String kind) {
         super(m);
         this.kind = kind;
         cats = Categories.rows(kind);
+        plain = Categories.plain(kind, Prefs.flag(Categories.PLAIN, false));
     }
 
     // A full page's frame: the billboard over the backdrop, the rows' scroll under it, the head bar. Pushed as a level.
@@ -117,7 +119,8 @@ final class Section extends Main.Part {
         record Loaded(int raw, List<Home.Card> cards) {}
         m.load(level, "section " + cat.title(), () -> {
             String body = new String(read(TmdbGuard.clean(cat.keyed(1))), StandardCharsets.UTF_8);
-            org.json.JSONArray all = new org.json.JSONObject(body).optJSONArray("results");
+            org.json.JSONArray all = new org.json.JSONObject(body).optJSONArray("results"); // counted before the animation goes: More stays
+            if (plain) body = Categories.noAnimation(body);
             return new Loaded(all == null ? 0 : all.length(), Person.Found.parseTmdb(body, cat.tv()).cards());
         }, got -> {
             busy = false;
@@ -199,7 +202,7 @@ final class Section extends Main.Part {
             h.line.addView(card);
         }
         if (h.more) {
-            View tile = m.ux.moreTile(v -> m.menus.more(h.cat, h.cat.title(), Categories.title(kind) + ", " + h.cat.title(), v));
+            View tile = m.ux.moreTile(v -> m.menus.more(h.cat, h.cat.title(), Categories.title(kind) + ", " + h.cat.title(), v, plain));
             tile.setOnFocusChangeListener(row);
             h.line.addView(tile);
         }

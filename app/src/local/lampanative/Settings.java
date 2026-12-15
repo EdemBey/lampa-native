@@ -66,7 +66,7 @@ final class Settings extends Main.Part {
     // Reference's .settings: the sheet lists folders; OK opens one in the same sheet (rebuilt: it is built when opened),
     // Back goes up one level, then closes. at: a row (its folder opens, focused on it) or a folder (the list, on it).
     static final String[][] FOLDERS = {
-        {"Interface", "Interface language", "Interface size", "Where to watch", "Collections", "Drawing", "Appearance", "Background", "Background color", "Cards in a row", "Snow", "Garland", "Stats overlay"},
+        {"Interface", "Interface language", "Interface size", "Where to watch", "Hide anime and cartoons in Movies and Series", "Collections", "Drawing", "Appearance", "Background", "Background color", "Cards in a row", "Snow", "Garland", "Stats overlay"},
         {"Player", "Default video quality", "Play picks", "Playlist size", "Reset default player", "Audio languages"},
         {"Sources", "HDrezka", "Mirror for HDrezka", "Cookie for HDrezka", "Show Premium voices", "Fix video stream for HDrezka",
             "Proxy video stream (Ukr)", "Proxy server for HDrezka (Ukr)", "Prefer stream over HTTP", "Prefer MP4 stream",
@@ -173,6 +173,11 @@ final class Settings extends Main.Part {
             "By voice: one row a voice, the best quality's source first; Right lists the other sources. By source: one row a "
             + "source, OK opens its voices. OK switches.", v -> {
                 m.settings().edit().putBoolean("where_by_voice", !m.settings().getBoolean("where_by_voice", true)).apply();
+                again();
+            });
+        setting(list, help, "Hide anime and cartoons in Movies and Series", m.settings().getBoolean(Categories.PLAIN, false) ? "On" : "Off",
+            "", v -> { // the owner's call, 2026-12-14
+                m.settings().edit().putBoolean(Categories.PLAIN, !m.settings().getBoolean(Categories.PLAIN, false)).apply();
                 again();
             });
         setting(list, help, "Collections", MenuScreens.traktCollections() ? "Trakt" : "CUB",

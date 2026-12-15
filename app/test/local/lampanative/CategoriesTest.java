@@ -4,27 +4,42 @@ import java.util.List;
 
 class CategoriesTest {
     void testMoviesRowsFollowTheReferenceOrder() {
-        List<Categories.Cat> r = Categories.rows("movie", 2026);
+        List<Categories.Cat> r = Categories.rows("movie", java.time.LocalDate.of(2026, 12, 14));
         assert r.get(0).title().equals("Watching now") && r.get(0).path().equals("movie/now_playing");
         assert r.get(1).title().equals("Popular") && r.get(2).title().equals("New");
         assert r.get(3).title().equals("Action") && r.get(3).query().equals("&with_genres=28");
         assert r.size() == 3 + MenuLists.GENRES_MOVIE.length : r.size();
     }
 
+    void testPlainDropsAnimation() throws Exception {
+        java.time.LocalDate day = java.time.LocalDate.of(2026, 12, 14);
+        assert Categories.rows("movie", day, true).stream().noneMatch(c -> c.query().equals("&with_genres=16"));
+        assert Categories.rows("tv", day, true).stream().noneMatch(c -> c.query().startsWith("&with_genres=16&"));
+        assert Categories.rows("cartoons", day, true).size() == Categories.rows("cartoons", day).size();
+        assert !Categories.plain("anime", true) && Categories.plain("tv", true) && !Categories.plain("tv", false);
+        String kept = Categories.noAnimation("{\"page\":1,\"results\":[{\"id\":1,\"genre_ids\":[16,35]},{\"id\":2,\"genre_ids\":[18]},{\"id\":3}]}");
+        org.json.JSONArray r = new org.json.JSONObject(kept).getJSONArray("results");
+        assert r.length() == 2 && r.getJSONObject(0).getInt("id") == 2 : kept;
+    }
+
     void testSeriesHaveThisWeekAndNoNowPlaying() {
-        List<Categories.Cat> r = Categories.rows("tv", 2026);
+        List<Categories.Cat> r = Categories.rows("tv", java.time.LocalDate.of(2026, 12, 14));
         assert r.get(0).title().equals("Popular") && r.get(0).tv();
-        assert r.get(2).title().equals("This week") && r.get(2).path().equals("tv/airing_today");
-        assert r.size() == 3 + MenuLists.GENRES_TV.length : r.size();
+        assert r.get(2).title().equals("This week") && r.get(2).query().contains("air_date.lte=2026-12-14&without_genres=" + Categories.SHOWS);
+        assert r.stream().allMatch(c -> c.query().contains("without_genres=") && !c.title().equals("Talk show")) : r;
+        List<Categories.Cat> s = Categories.rows("shows", java.time.LocalDate.of(2026, 12, 14));
+        assert s.get(0).query().contains("with_genres=" + Categories.SHOWS) && s.get(0).tv();
+        assert s.stream().map(Categories.Cat::title).toList().equals(List.of("Popular", "New", "This week", "News", "Reality show", "Talk show")) : s;
+        assert r.size() == 3 + MenuLists.GENRES_TV.length - 3 : r.size(); // News, Reality, Talk went to TV shows
     }
 
     void testNewIsThisYearsGoodOnesNewestFirst() {
-        String q = Categories.rows("movie", 2026).get(2).query();
+        String q = Categories.rows("movie", java.time.LocalDate.of(2026, 12, 14)).get(2).query();
         assert q.contains("sort_by=release_date.desc") && q.contains("&year=2026") && q.contains("vote_average.gte=7") : q;
     }
 
     void testAnimeIsCubsCategoryNotTmdbLists() {
-        List<Categories.Cat> a = Categories.rows("anime", 2026);
+        List<Categories.Cat> a = Categories.rows("anime", java.time.LocalDate.of(2026, 12, 14));
         String[] titles = {"Watching now", "Top", "Ongoings", "Popular", "New this year", "Last year", "Worth a rewatch", "Highly rated"};
         for (int i = 0; i < titles.length; i++) assert a.get(i).title().equals(titles[i]) && a.get(i).cub() && a.get(i).tv() : a.get(i);
         assert a.get(0).url(1).equals("https://tmdb.cub.best/?cat=anime&sort=now_playing&airdate=2026&page=1") : a.get(0).url(1);
@@ -40,7 +55,7 @@ class CategoriesTest {
     }
 
     void testCartoonsAskOnlyWhatLampaAsksAndAllFiltered() {
-        List<Categories.Cat> c = Categories.rows("cartoons", 2026);
+        List<Categories.Cat> c = Categories.rows("cartoons", java.time.LocalDate.of(2026, 12, 14));
         assert c.size() == 7 && c.get(0).title().equals("Watching now") && c.get(6).title().equals("Modern Classics") : c.size();
         for (Categories.Cat x : c) assert x.path().equals("discover/movie") && x.query().contains("&with_genres=16") && !x.tv() : x;
         assert c.get(1).query().contains("primary_release_year=2025");
@@ -49,7 +64,7 @@ class CategoriesTest {
     }
 
     void testUrlHasThePage() {
-        String u = Categories.rows("movie", 2026).get(1).url(3);
+        String u = Categories.rows("movie", java.time.LocalDate.of(2026, 12, 14)).get(1).url(3);
         assert u.startsWith(Workerless.API + "movie/popular?language=") && u.endsWith("&page=3") : u;
     }
 

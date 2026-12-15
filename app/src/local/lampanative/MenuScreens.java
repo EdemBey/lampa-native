@@ -57,9 +57,14 @@ final class MenuScreens extends Main.Part {
 
     // A row's More tile (Lampa's category_full): the whole list as a grid of posters, a page at a time. Back returns to `from`.
     void more(Categories.Cat c, String title, String line, View from) {
+        more(c, title, line, from, false);
+    }
+
+    void more(Categories.Cat c, String title, String line, View from, boolean plain) {
         if (m.page == null) m.openPage(from); // from Home; over a section page it is one more level
         Discover d = new Discover(m, title, line, c::keyed, c.tv());
         d.mixed = c.mixed();
+        d.plain = plain;
         d.show();
     }
 

@@ -544,6 +544,7 @@ final class Hero extends Main.Part {
         addMenuItem(list, ICON_FILM, "Movies", () -> openIn(from, () -> new Section(m, "movie").show()));
         addMenuItem(list, ICON_CARTOON, "Cartoons", () -> openIn(from, () -> new Section(m, "cartoons").show()));
         addMenuItem(list, ICON_TV, "Series", () -> openIn(from, () -> new Section(m, "tv").show()));
+        addMenuItem(list, ICON_TV, "TV shows", () -> openIn(from, () -> new Section(m, "shows").show())); // the owner's call, 2026-12-14
         addMenuItem(list, ICON_PERSONS, "Persons", () -> openIn(from, m.menus::persons));
         addMenuItem(list, ICON_CATALOG, "Catalog", () -> openCatalog("Catalog", "", Person.Filters.START, from));
         addMenuItem(list, ICON_FILTER, "Filter", () -> m.menus.filter(from != null ? from : headFocus));

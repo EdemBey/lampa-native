@@ -924,7 +924,7 @@ final class OnlinePicker extends Main.Part {
             });
             List<Resolved> out = new ArrayList<>();
             List<Integer> numbers = new ArrayList<>();
-            if (first != null && plan.size() < 2) {
+            if (first != null && plan.isEmpty()) {
                 out.add(first);
                 numbers.add(episode);
             }
@@ -937,7 +937,10 @@ final class OnlinePicker extends Main.Part {
                     continue;
                 }
                 if (gone && n > episode) break; // the voice has no later episode: the list ends there
-                if (cancelled.get()) break; // next(): cancelled, finish with what is resolved
+                if (cancelled.get()) { // next(): cancelled, finish with what is resolved; the pressed one is already, so walk on to it
+                    if (n > episode) break;
+                    continue;
+                }
                 int d = done;
                 m.ui.post(() -> { // update(): "Preparing playlist: 3 / 120"
                     if (say[0] != null) say[0].setText(Lang.t("Preparing playlist: ") + d + " / " + limit);
