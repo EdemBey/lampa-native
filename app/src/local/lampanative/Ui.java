@@ -4,6 +4,7 @@ import static local.lampanative.Net.*;
 
 import android.content.Context;
 import android.content.res.ColorStateList;
+import android.graphics.Bitmap;
 import android.graphics.Canvas;
 import android.graphics.Color;
 import android.graphics.Paint;
@@ -557,6 +558,42 @@ final class Ui {
         SpannableStringBuilder s = new SpannableStringBuilder("✓");
         s.setSpan(new Tint(Home.GREEN, 0xff0a7d3e), 0, 1, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
         return s;
+    }
+
+    // 40 % of the panel's height, never wider than the page (a phone held upright)
+    int qrPx() {
+        var screen = m.getResources().getDisplayMetrics();
+        return Math.min(screen.heightPixels * 2 / 5, screen.widthPixels - m.dp(120));
+    }
+
+    LinearLayout.LayoutParams qrBox() {
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(qrPx(), qrPx());
+        lp.setMargins(0, m.dp(8), 0, m.dp(8));
+        return lp;
+    }
+
+    // text as a QR code in v, black on white with the four-module quiet zone the standard asks for, at most 40 % of the height wide:
+    // a whole number of pixels a module, so no edge is blurred. Hidden when text doesn't fit (Qr.MAX_BYTES).
+    void qr(ImageView v, String text) {
+        int px = qrPx();
+        boolean[][] q;
+        try {
+            q = Qr.encode(text);
+        } catch (IllegalArgumentException e) {
+            v.setVisibility(View.GONE);
+            return;
+        }
+        int n = q.length + 8, k = Math.max(1, px / n), side = n * k;
+        int[] pixels = new int[side * side];
+        java.util.Arrays.fill(pixels, Color.WHITE);
+        for (int y = 0; y < q.length; y++) {
+            for (int x = 0; x < q.length; x++) {
+                if (!q[y][x]) continue;
+                for (int j = 0; j < k; j++) java.util.Arrays.fill(pixels, (y + 4) * k * side + j * side + (x + 4) * k, (y + 4) * k * side + j * side + (x + 5) * k, Color.BLACK);
+            }
+        }
+        v.setImageBitmap(Bitmap.createBitmap(pixels, side, side, Bitmap.Config.ARGB_8888));
+        v.setVisibility(View.VISIBLE);
     }
 
     static LinearLayout.LayoutParams wrap() {

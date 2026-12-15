@@ -63,6 +63,7 @@ class DriveRowsTest {
             {"device_code":"D","user_code":"ABC-DEF","verification_url":"https://www.google.com/device","expires_in":1800,"interval":5}""");
         assert c.user().equals("ABC-DEF") && c.device().equals("D") && c.site().equals("www.google.com/device")
             && c.expires() == 1800 && c.interval() == 5 : c;
+        assert c.url().equals("https://www.google.com/device?user_code=ABC-DEF") : "the QR carries the code: " + c.url();
         assert DriveRows.deviceForm("id").equals("client_id=id&scope=https%3A%2F%2Fwww.googleapis.com%2Fauth%2Fdrive.file");
         assert DriveRows.tokenForm("id", "s", "D").contains("client_secret=s") && DriveRows.tokenForm("id", "s", "D").contains("device_code=D");
         assert DriveRows.poll(428, "{\"error\":\"authorization_pending\"}") == DriveRows.Poll.WAIT;

@@ -9,7 +9,10 @@ class CubTest {
             + "\"https://cub.red/activate\",\"verification_uri_complete\":\"https://cub.red/activate?code=QNA3-79JM\","
             + "\"expires_in\":600,\"interval\":5}");
         assert c.user().equals("QNA3-79JM") && c.device().equals("d1") && c.site().equals("cub.red/activate") : c;
+        assert c.url().equals("https://cub.red/activate?code=QNA3-79JM") : c.url();
         assert c.expires() == 600 && c.interval() == 5;
+        assert Cub.code("{\"device_code\":\"d\",\"user_code\":\"A B\",\"verification_uri\":\"https://cub.red/activate\"}").url()
+            .equals("https://cub.red/activate?code=A+B") : "built when the answer has no _complete";
         assert Cub.code("{\"device_code\":\"d\",\"user_code\":\"u\",\"interval\":0}").interval() == 2 : "never a busy loop";
     }
 

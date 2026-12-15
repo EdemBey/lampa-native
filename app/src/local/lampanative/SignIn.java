@@ -5,6 +5,7 @@ import static local.lampanative.Net.*;
 import android.graphics.Color;
 import android.util.Log;
 import android.view.View;
+import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.TextView;
 import android.widget.Toast;
@@ -20,6 +21,7 @@ final class SignIn extends Main.Part {
     final TextView site = m.ux.text("", 30, Color.WHITE), code = m.ux.text("", 64, Color.WHITE),
         status = m.ux.text("Getting a code…", 18, 0xff9a9a9a);
     LinearLayout list;
+    final ImageView qr;
     View level;
     Cub.Code c;
     long until;
@@ -28,6 +30,8 @@ final class SignIn extends Main.Part {
     SignIn(Main m, Runnable done) {
         super(m);
         this.done = done;
+        qr = new ImageView(m);
+        qr.setVisibility(View.GONE);
     }
 
     void show() {
@@ -42,6 +46,7 @@ final class SignIn extends Main.Part {
         LinearLayout.LayoutParams lp = Ui.wrap();
         lp.setMargins(0, m.dp(16), 0, m.dp(16));
         list.addView(code, lp); // the code on a glass tile, as the query
+        list.addView(qr, m.ux.qrBox()); // the same code as a link, for a phone's camera (Lampa's QR on a TV)
         list.addView(status);
         newCode();
     }
@@ -56,6 +61,7 @@ final class SignIn extends Main.Part {
             until = System.currentTimeMillis() + got.expires() * 1000L;
             site.setText(got.site());
             code.setText(got.user());
+            m.ux.qr(qr, got.url());
             status.setText(Lang.t("and enter this code. Waiting for it…"));
             later(got.interval());
         }, () -> {

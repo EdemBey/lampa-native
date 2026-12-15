@@ -47,13 +47,15 @@ final class DriveRows {
         return FILES + "?orderBy=modifiedTime%20desc&fields=" + Url.enc("files(id)") + "&q=" + Url.enc("name='" + FILE + "' and trashed=false");
     }
 
-    record Code(String user, String device, String site, int expires, int interval) {}
+    /** url: the QR's link, with the code in it when Google allows (verification_url_complete, else ?user_code=, which google.com/device passes on). */
+    record Code(String user, String device, String site, String url, int expires, int interval) {}
 
     // The code to show, where to enter it (Google's verification_url), how long it lives and how often to ask
     static Code code(String json) throws JSONException {
         JSONObject o = new JSONObject(json);
         return new Code(o.getString("user_code"), o.getString("device_code"),
             o.optString("verification_url", "https://www.google.com/device").replaceFirst("^https?://", ""),
+            o.optString("verification_url_complete", o.optString("verification_url", "https://www.google.com/device") + "?user_code=" + Url.enc(o.getString("user_code"))),
             o.optInt("expires_in", 1800), Math.max(1, o.optInt("interval", 5)));
     }
 
