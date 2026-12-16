@@ -559,6 +559,8 @@ final class TorBoxDirect {
     // title's IMDb id; the other episodes' lists are asked at once. Each side runs out from the chosen episode while each
     // has the release, TorBox has it cached (an uncached one would start a download in the account) and its link comes
     // within the playlist's time. Just the chosen one: no playlist.
+    // The other episodes are asked of Torrentio alone: with Comet and the parsers (jacred, 5 s and more) a list took
+    // over the 8 s and the playlist came short (the owner, 2026-12-16: «очень долго»).
     // imdb: the title's, for a play whose list isn't kept (Continue, after a restart): this episode's list asked again
     private static JSONArray following(String hash, String series, int season, int episode, Got got, String asked) {
         JSONArray out = new JSONArray();
@@ -577,7 +579,7 @@ final class TorBoxDirect {
         }
         if (from == null && asked.matches("tt\\d+")) {
             try {
-                for (Entry e : listed("series", asked + ":" + season + ":" + episode, "", "", "", "")) {
+                for (Entry e : torrentio("series/" + asked + ":" + season + ":" + episode)) {
                     if (e.hash().equalsIgnoreCase(hash)) {
                         imdb = asked;
                         from = e;
@@ -592,12 +594,12 @@ final class TorBoxDirect {
         List<Integer> back = new ArrayList<>(), ahead = new ArrayList<>(); // each in the order it runs out
         for (int n = episode - 1; n >= 1; n--) back.add(n);
         for (int n = episode + 1; n <= episode + AHEAD; n++) ahead.add(n);
-        long until = System.currentTimeMillis() + LISTS_MS;
+        long t0 = System.currentTimeMillis(), until = t0 + LISTS_MS;
         ExecutorService pool = Executors.newFixedThreadPool(PLAYLIST_THREADS);
         try {
             Map<Integer, Future<List<Entry>>> lists = new HashMap<>();
             for (List<Integer> side : List.of(ahead, back)) { // the next ones asked first: the ones most watched
-                for (int n : side) lists.put(n, pool.submit(() -> listed("series", id + ":" + season + ":" + n, "", "", "", "")));
+                for (int n : side) lists.put(n, pool.submit(() -> torrentio("series/" + id + ":" + season + ":" + n)));
             }
             List<Found> before = run(back, lists, title, hash, until), after = run(ahead, lists, title, hash, until);
             List<String> hashes = new ArrayList<>();
@@ -612,13 +614,16 @@ final class TorBoxDirect {
                     links.put(f.episode(), pool.submit(() -> link(e.hash().toLowerCase(Locale.ROOT), e.fileIdx(), e.filename(), season, f.episode())));
                 }
             }
-            until = System.currentTimeMillis() + PLAYLIST_MS; // the links' own time, from when they are asked
+            long t1 = System.currentTimeMillis();
+            until = t1 + PLAYLIST_MS; // the links' own time, from when they are asked
             int[] done = {0};
             Runnable step = () -> tell(++done[0], links.size());
             List<JSONArray> earlier = items(before, links, series, season, until, step);
             for (int i = earlier.size() - 1; i >= 0; i--) out.put(earlier.get(i));
             out.put(item(series, season, episode, got.file().leaf(), got.link(), ""));
             for (JSONArray a : items(after, links, series, season, until, step)) out.put(a);
+            Log.i(Main.TAG, "torbox release: " + before.size() + " before, " + after.size() + " after, " + links.size()
+                + " cached, lists " + (t1 - t0) + " ms, links " + (System.currentTimeMillis() - t1) + " ms, " + out.length() + " in the playlist");
         } finally {
             pool.shutdownNow();
         }
