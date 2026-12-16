@@ -197,7 +197,8 @@ final class PlayProxy {
         }
     }
 
-    // Of the Node helper's routes the app serves /sub.vtt, /skips, /voiceovers (Alloha) and /turbo/stream.m3u8, /turbo/voiceovers.
+    // Of the Node helper's routes the app serves /sub.vtt, /skips, /voiceovers (Alloha) and /turbo/stream.m3u8, /turbo/voiceovers;
+    // and its own /torbox/<hash>/<file> (TorBoxRoute: a release playlist's lazy TorBox links).
     private static void helper(Socket client, OutputStream out, InputStream in, Request request) throws IOException {
         HelperHttp.Reply w = new HelperHttp.Reply(out);
         String target = request.target();
@@ -210,7 +211,7 @@ final class PlayProxy {
         HelperHttp.Req req = new HelperHttp.Req(request.method(), target, path, search, Web.params(search),
             request.headers(), HelperHttp.base(request.headers().get("host"), client.getLocalPort()), in);
         try {
-            if (!AllohaRoute.info(req, w) && !TurboRoute.info(req, w)) w.text(404, "not found");
+            if (!AllohaRoute.info(req, w) && !TurboRoute.info(req, w) && !TorBoxRoute.info(req, w)) w.text(404, "not found");
         } catch (Exception e) {
             // The query string carries the iframe token: only the path is logged, and the caller gets no message.
             Log.w(Main.TAG, "playproxy: " + path + " " + e.getClass().getSimpleName());

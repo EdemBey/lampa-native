@@ -1,6 +1,7 @@
 package local.lampanative;
 
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 import org.json.JSONArray;
 import org.json.JSONObject;
@@ -229,5 +230,58 @@ class TorBoxRowsTest {
         assert TorBoxRows.sameRelease(e10, e9).hash().startsWith("3333") : "same release, the most seeded, on any tracker";
         assert TorBoxRows.sameRelease(e10.subList(0, 1), e9) == null;
         assert TorBoxRows.sameRelease(e10, "Show S01 1080p") == null;
+    }
+
+    static TorBoxRows.Known k(int n) {
+        return new TorBoxRows.Known(n, String.format("%040x", n + 100), 0, "Show S03E0" + n + ".mkv");
+    }
+
+    void testSideEndsAtFirstMissingOrChosen() {
+        // E5 is the chosen one: before it E4, E3 have the release, E2 has not; after it E6 has, E7 is its own torrent again
+        java.util.function.IntFunction<TorBoxRows.Known> at = n -> n == 2 || n == 8 ? null : n == 7 ? new TorBoxRows.Known(7, A, 0, "x") : k(n);
+        List<TorBoxRows.Known> back = TorBoxRows.side(TorBoxRows.before(5), at, A);
+        assert back.stream().map(TorBoxRows.Known::episode).toList().equals(List.of(4, 3)) : back;
+        List<TorBoxRows.Known> ahead = TorBoxRows.side(TorBoxRows.after(5, 9), at, A);
+        assert ahead.stream().map(TorBoxRows.Known::episode).toList().equals(List.of(6)) : "the chosen hash ends the side: " + ahead;
+        assert TorBoxRows.after(9, 9).isEmpty() : "nothing aired after the last";
+        assert TorBoxRows.before(1).isEmpty();
+    }
+
+    void testLastAired() {
+        // aired: E1-E9 of season 3, then season 4 begins
+        java.util.function.Function<Integer, int[]> next = e -> e < 9 ? new int[] {3, e + 1} : new int[] {4, 1};
+        assert TorBoxRows.lastAired(3, 4, next) == 9;
+        assert TorBoxRows.lastAired(3, 9, next) == 9 : "the season's end, not the next season's";
+        assert TorBoxRows.lastAired(3, 9, e -> null) == 9 : "nothing known after it";
+    }
+
+    void testMemoryAsksOnlyWhatIsNotFound() {
+        String title = "[Cytox] The Apothecary Diaries S03E09 1080p x265";
+        String key = TorBoxRows.memoryKey("tt26743760", 3, title);
+        assert key.equals(TorBoxRows.memoryKey("tt26743760", 3, title.replace("S03E09", "S03E04"))) : "one key for the release";
+        assert !key.equals(TorBoxRows.memoryKey("tt26743760", 3, title.replace("Cytox", "AnoZu")));
+        Map<Integer, TorBoxRows.Known> kept = Map.of(4, k(4), 6, k(6));
+        assert TorBoxRows.unknown(List.of(8, 7, 6, 5, 4, 3), kept).equals(List.of(8, 7, 5, 3));
+        assert TorBoxRows.unknown(List.of(1, 2), null).equals(List.of(1, 2));
+        TorBoxRows.Entry e = ep(A.toUpperCase(), title, "NyaaSi", 1);
+        assert TorBoxRows.known(9, e).hash().equals(A) : "hashes kept lower case";
+    }
+
+    void testCachedRunStopsAtFirstUncached() {
+        List<TorBoxRows.Known> side = List.of(k(4), k(3), k(2));
+        assert TorBoxRows.cachedRun(side, Set.of(k(4).hash(), k(2).hash())).equals(List.of(k(4))) : "E3 uncached ends it before E2";
+        assert TorBoxRows.cachedRun(side, null).isEmpty() : "TorBox did not say: no list";
+    }
+
+    void testLazyUrlKeepsNoKeyAndRoundTrips() {
+        String name = "[Cytox] The Apothecary Diaries S03E09 1080p/x.mkv";
+        String u = TorBoxRows.lazyUrl("http://127.0.0.1:5000", A, name, 3, 9);
+        assert u.startsWith("http://127.0.0.1:5000/torbox/" + A + "/") && u.endsWith("?s=3&e=9") : u;
+        assert !u.contains(" ") && !u.substring(30).contains("[") : u;
+        String path = u.substring("http://127.0.0.1:5000".length(), u.indexOf('?'));
+        String[] back = TorBoxRows.lazyPath(path);
+        assert back != null && back[0].equals(A) && back[1].equals(name) : "name with a slash and brackets back";
+        assert TorBoxRows.lazyPath("/torbox/zz/a.mkv") == null && TorBoxRows.lazyPath("/turbo/stream.m3u8") == null;
+        assert TorBoxRows.lazyUrl("http://h", A, "", 3, 9).contains("/S3E9?") : "no name: the episode's";
     }
 }

@@ -86,7 +86,8 @@ final class Playback extends Main.Part {
         // imdb: the release's next and earlier episodes are looked for in their lists when this one's isn't kept (Continue)
         String path = Timeline.playPath(hash, fileIdx, name, key, season > 0 ? Timeline.original(f) : null)
             + Timeline.playLog(Timeline.card(c), f.name(), season, episode)
-            + (season > 0 && f.imdb() != null && f.imdb().startsWith("tt") ? "&imdb=" + f.imdb() : "");
+            + (season > 0 && f.imdb() != null && f.imdb().startsWith("tt") ? "&imdb=" + f.imdb() : "")
+            + (season > 0 ? "&last=" + lastAired(f, c, season, episode) : "");
 
         Toast.makeText(m, Lang.t("Getting the link…"), Toast.LENGTH_SHORT).show();
         TorBoxDirect.progress = (done, total) -> m.ui.post(() -> gathering(total == 0 ? Lang.t("Preparing the episode list…")
@@ -140,6 +141,16 @@ final class Playback extends Main.Part {
                 Toast.makeText(m, Lang.t(told), Toast.LENGTH_LONG).show();
             });
         });
+    }
+
+    // The season's last aired episode: where a one-episode release's playlist ends (TorBoxDirect.find). The aired
+    // episodes as the card noted them; a series not noted yet: the season's whole count.
+    private static int lastAired(Film f, Home.Card c, int season, int episode) {
+        if (Workerless.seasonsOf(c.id()) == null) {
+            for (Film.Season s : f.episodes()) if (s.number() == season) return Math.max(episode, s.episodes());
+            return episode;
+        }
+        return TorBoxRows.lastAired(season, episode, e -> Workerless.nextAired(c.id(), season, e));
     }
 
     // titles: the playlist's (an episode and the ones after it in its torrent): DDD goes on to the next by itself.
@@ -277,7 +288,7 @@ final class Playback extends Main.Part {
             i.putExtra("video_list", p.playlist().stream().map(e -> Uri.parse(e.url())).toArray(Uri[]::new));
             i.putExtra("video_list.name", titles);
             i.putExtra("video_list.filename", p.playlist().stream().map(e -> {
-                String f = Uri.parse(e.url()).getLastPathSegment();
+                String f = e.url().startsWith("magnet:") ? e.name() : Uri.parse(e.url()).getLastPathSegment(); // a magnet has no path
                 return f == null ? "" : f;
             }).toArray(String[]::new));
             i.putExtra("video_list.thumbnail", stills); // our DDD fork's next episode card ("" for none)
@@ -329,7 +340,8 @@ final class Playback extends Main.Part {
             .putString("now", p.toJson()).putString("url", url);
         now.apply();
         // Before the launch, while we are on screen (a foreground service may only start then); stopped in result().
-        boolean proxied = PlayProxy.owns(url);
+        // a playlist's lazy TorBox items too: DDD asks the proxy for each when it opens it, and the app must live behind DDD
+        boolean proxied = PlayProxy.owns(url) || p.playlist().stream().anyMatch(e -> PlayProxy.owns(e.url()));
         if (proxied) PlayService.start(m);
         try {
             try {
