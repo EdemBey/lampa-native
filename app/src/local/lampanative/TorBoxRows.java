@@ -217,6 +217,10 @@ final class TorBoxRows {
             st.put("title", d[0].replaceFirst("^\uD83D\uDCC4\\s*", "")
                 + "\n\uD83D\uDC64 0 \uD83D\uDCBE " + size + " \u2699\uFE0F " + tracker + "\n" + flags + rest);
             if (text(st, "name").contains("\u2B07")) st.remove("url");
+            // without a key its "filename" is the release's title: no file's name, and over Torrentio's real one it made
+            // DDD's start address match nothing, so a pack began at its first episode
+            JSONObject hints = st.optJSONObject("behaviorHints");
+            if (hints != null && !VIDEO.matcher(text(hints, "filename")).find()) hints.remove("filename");
         }
         return entries(streams);
     }
