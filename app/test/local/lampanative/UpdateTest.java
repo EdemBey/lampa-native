@@ -29,6 +29,11 @@ class UpdateTest {
             + "\",\"browser_download_url\":\"" + base + "lampax-mobile-v0.1.0.apk\"}]}";
         assert Update.parse(two, 34).url().endsWith("lampax-mobile-v0.1.0.apk");
         assert Update.parse(two, 30).url().endsWith("-cronet.apk");
+        String three = two.replace("]}", ",{\"name\":\"lampax-mobile-v0.1.0-legacy.apk\",\"size\":7000000,\"digest\":\"sha256:" + SHA
+            + "\",\"browser_download_url\":\"" + base + "lampax-mobile-v0.1.0-legacy.apk\"}]}");
+        assert Update.parse(three, 26).url().endsWith("-legacy.apk");
+        assert Update.parse(three, 30).url().endsWith("-cronet.apk");
+        assert Update.parse(two, 26) == null;
     }
 
     // A release with both APKs, the cronet one first (as gh lists them by name): each build takes its own.
