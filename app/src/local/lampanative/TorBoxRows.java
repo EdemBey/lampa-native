@@ -11,6 +11,7 @@ import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.function.Function;
+import java.util.function.IntFunction;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import org.json.JSONArray;
@@ -535,6 +536,94 @@ final class TorBoxRows {
             if (release(e.title()).equals(want) && (best == null || e.seeders() > best.seeders())) best = e;
         }
         return best;
+    }
+
+    // ---- one release's other episodes (the owner's call, 2026-12-16): found, remembered, played as a playlist
+
+    // An episode of the release found: its torrent, Torrentio's file in it and the file's name.
+    record Known(int episode, String hash, int fileIdx, String name) {}
+
+    static Known known(int episode, Entry e) {
+        return new Known(episode, e.hash().toLowerCase(Locale.ROOT), e.fileIdx(), e.filename());
+    }
+
+    // Found releases kept for the run: a repeat play asks only the episodes not found yet. Key: memoryKey.
+    static final Map<String, Map<Integer, Known>> MEMORY = new ConcurrentHashMap<>();
+
+    static String memoryKey(String imdb, int season, String title) {
+        return imdb + "|" + season + "|" + release(title);
+    }
+
+    // One side's episodes from the chosen one out, in the order of `order`: while `at` finds the release (null: it has none,
+    // or did not answer in time). The chosen torrent's own hash ends a side too (a two-episode release listed under its
+    // second).
+    static List<Known> side(List<Integer> order, IntFunction<Known> at, String chosenHash) {
+        List<Known> out = new ArrayList<>();
+        for (int n : order) {
+            Known k = at.apply(n);
+            if (k == null || k.hash().equalsIgnoreCase(chosenHash)) break;
+            out.add(k);
+        }
+        return out;
+    }
+
+    // The episodes of `order` not in memory yet: the only ones Torrentio is asked about
+    static List<Integer> unknown(List<Integer> order, Map<Integer, Known> memory) {
+        List<Integer> out = new ArrayList<>();
+        for (int n : order) if (memory == null || !memory.containsKey(n)) out.add(n);
+        return out;
+    }
+
+    // The episodes before this one, nearest first
+    static List<Integer> before(int episode) {
+        List<Integer> out = new ArrayList<>();
+        for (int n = episode - 1; n >= 1; n--) out.add(n);
+        return out;
+    }
+
+    // The episodes after this one up to the last aired
+    static List<Integer> after(int episode, int lastAired) {
+        List<Integer> out = new ArrayList<>();
+        for (int n = episode + 1; n <= lastAired; n++) out.add(n);
+        return out;
+    }
+
+    // The season's last aired episode from `episode` on; next(e) is the aired episode after e as {season, episode} or null.
+    static int lastAired(int season, int episode, Function<Integer, int[]> next) {
+        int e = episode;
+        for (int guard = 0; guard < 1000; guard++) {
+            int[] n = next.apply(e);
+            if (n == null || n[0] != season) break;
+            e = n[1];
+        }
+        return e;
+    }
+
+    // A side from the chosen one out while TorBox has each cached: the first it lacks ends the side (a start would begin
+    // a download in the account). has null (it could not say): none.
+    static List<Known> cachedRun(List<Known> side, Set<String> has) {
+        List<Known> out = new ArrayList<>();
+        for (Known k : side) {
+            if (has == null || !has.contains(k.hash())) break;
+            out.add(k);
+        }
+        return out;
+    }
+
+    // The player's address for an item of the playlist, served by the app's own proxy and resolved only when asked (the
+    // TorBox key never goes in it): <base>/torbox/<hash>/<file name>?s=&e=
+    static String lazyUrl(String base, String hash, String name, int season, int episode) {
+        return base + "/torbox/" + hash + "/" + Web.encodeURIComponent(name.isEmpty() ? "S" + season + "E" + episode : name)
+            + "?s=" + season + "&e=" + episode;
+    }
+
+    // lazyUrl's path back: {hash, file name}; null for another path or a hash that isn't one.
+    static String[] lazyPath(String path) {
+        if (path == null || !path.startsWith("/torbox/")) return null;
+        String rest = path.substring("/torbox/".length());
+        if (rest.length() < 42 || rest.charAt(40) != '/' || !HEX.matcher(rest.substring(0, 40)).matches()) return null;
+        String name = Web.decodeComponent(rest.substring(41));
+        return name == null ? null : new String[] {rest.substring(0, 40), name};
     }
 
     // ---- an OVA's torrents by Kitsu (the owner's call, 2026-12-07: torbox-lampa-plugin.js asks by IMDb id only, and an OVA
