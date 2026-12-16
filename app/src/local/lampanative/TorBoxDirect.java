@@ -91,6 +91,7 @@ final class TorBoxDirect {
         if (k.isEmpty()) {
             p.put("torbox_key", null);
             LISTED.clear();
+        KEPT_TIO.clear();
             return null;
         }
         try {
@@ -109,7 +110,15 @@ final class TorBoxDirect {
     // plugin's settings did, and a refused key says so in the list.
     static void pluginKey(String k) {
         Filmix.Store p = prefs;
-        if (p == null || k == null || k.isEmpty() || k.equals(key())) return;
+        if (p == null) return;
+        // junk an earlier LampaX Mobile kept from an empty plugin field (Torrentio then answered "Invalid TorBox ApiKey"
+        // and its releases went): gone, so Torrentio lists them without a key again
+        String have = key();
+        if (!have.isEmpty() && !have.matches("[A-Za-z0-9._-]+")) {
+            p.put("torbox_key", null);
+            LISTED.clear();
+        }
+        if (k == null || k.isEmpty() || k.equals(key())) return;
         p.put("torbox_key", k);
         LISTED.clear();
     }
@@ -173,38 +182,68 @@ final class TorBoxDirect {
 
     private record Listed(long at, List<Entry> list) {}
 
+    private static final Map<String, Listed> KEPT_TIO = new ConcurrentHashMap<>(); // Torrentio's and Comet's part, kept to re-ask the parsers alone
+
     private static final Map<String, Listed> LISTED = new ConcurrentHashMap<>(); // Torrentio's list per id: the second page's
 
     // kitsu: the same episode by Kitsu's id ("" none), asked too and merged by hash (TorBoxRows.malFor)
     // name, year: the title's, for a title with no IMDb id ("" otherwise): only the parsers are asked, by them
-    private static List<Entry> listed(String kind, String id, String kitsu, String name, String year) throws IOException, JSONException {
+    // asked: the query the Sources screen's "Search" sheet chose ("" none): the parsers are asked by it alone, with no title
+    // match, even when Settings has them off; Torrentio's part of an earlier list is kept
+    private static List<Entry> listed(String kind, String id, String kitsu, String name, String year, String asked) throws IOException, JSONException {
         String at = TorBoxRows.torrentioAt(kind, id);
         String held = (kitsu.isEmpty() ? at : at + "|" + kitsu) + (name.isEmpty() ? "" : "|" + name + "|" + year);
         long now = System.currentTimeMillis();
-        Listed l = LISTED.get(held);
+        Listed l = LISTED.get(held + "|asked|" + asked);
         if (l != null && now - l.at() < LISTED_FOR) return l.list();
         LISTED.values().removeIf(x -> now - x.at() >= LISTED_FOR);
+        KEPT_TIO.values().removeIf(x -> now - x.at() >= LISTED_FOR);
+        Listed kept = asked.isEmpty() ? null : KEPT_TIO.get(held);
         // The plugin's searchPublicTrackers: Torrentio and the parsers at once, merged by hash. A Torrentio that fails
         // (a bad key's "TB error" too) leaves the parsers' rows; none from either throws Torrentio's error.
         // the third-party parsers only when Settings turns them on (off by default), and by an IMDb id (not an OVA's Kitsu one)
         boolean byName = !name.isEmpty() && !id.startsWith("tt") && !id.startsWith("kitsu:");
         int season = id.contains(":") && id.split(":").length > 1 ? Integer.parseInt(id.split(":")[1]) : 0;
-        FutureTask<List<Entry>> parsers = new FutureTask<>(() -> !Prefs.flag(PARSERS_KEY, false) ? List.<Entry>of()
-            : id.startsWith("tt") ? parsed(id.split(":")[0], names(id.split(":")[0]), season)
-            : byName ? parsed(TorBoxRows.parserQuery("", name, year), List.of(name), season) : List.<Entry>of());
+        FutureTask<List<Entry>> parsers = new FutureTask<>(() -> {
+            if (!asked.isEmpty() && !asked.startsWith("?")) return parsed(asked, List.of(), season);
+            if (!Prefs.flag(PARSERS_KEY, false)) return List.<Entry>of();
+            if (asked.startsWith("?")) { // Auto for a CIS title: kp<id> first, the rest as without it when it finds nothing
+                List<Entry> first = parsed(asked.substring(1), List.of(), season);
+                if (!first.isEmpty()) return first;
+            }
+            if (byName) return parsed(TorBoxRows.parserQuery("", name, year), List.of(name), season);
+            if (!id.startsWith("tt")) return List.<Entry>of();
+            List<String> names = names(id.split(":")[0]);
+            List<Entry> rows = parsed(id.split(":")[0], names, season);
+            // the indexers don't know a new title's IMDb id yet (Тяжёлый люкс, tt52720249: 0 by id, 25 by name): by its
+            // names then (TMDB's for that id, the card's own when given), each once, until one answers
+            List<String> tried = new ArrayList<>();
+            List<String> by = new ArrayList<>(names);
+            if (!name.isEmpty()) by.add(0, name);
+            for (String n : by) {
+                if (!rows.isEmpty() || tried.size() >= 2) break;
+                if (n.isEmpty() || tried.contains(n)) continue;
+                tried.add(n);
+                List<String> also = new ArrayList<>(names);
+                if (!also.contains(n)) also.add(n);
+                rows = parsed(TorBoxRows.parserQuery("", n, year), also, season);
+            }
+            return rows;
+        });
         new Thread(parsers, "parsers").start();
         // Comet beside Torrentio, by the same id (the owner's call, 2026-12-09); one that fails leaves Torrentio's rows
-        FutureTask<List<Entry>> comet = new FutureTask<>(() -> byName || !Prefs.flag(COMET_KEY, true) ? List.<Entry>of() : comet(at));
+        FutureTask<List<Entry>> comet = new FutureTask<>(() -> kept != null || byName || !Prefs.flag(COMET_KEY, true) ? List.<Entry>of() : comet(at));
         new Thread(comet, "comet").start();
         List<Entry> tio = List.of();
         IOException failed = null;
         try {
-            if (byName) failed = new IOException("no IMDb id: the parsers only"); // Torrentio knows titles by IMDb id alone
+            if (kept != null) tio = kept.list();
+            else if (byName) failed = new IOException("no IMDb id: the parsers only"); // Torrentio knows titles by IMDb id alone
             else tio = torrentio(at);
         } catch (IOException e) {
             failed = e;
         }
-        if (!kitsu.isEmpty()) {
+        if (!kitsu.isEmpty() && kept == null) {
             try {
                 tio = merge(tio, torrentio(kitsu));
             } catch (IOException e) {
@@ -222,9 +261,10 @@ final class TorBoxDirect {
         } catch (InterruptedException | java.util.concurrent.ExecutionException e) {
             Log.w(Main.TAG, "comet " + at + ": " + redact(String.valueOf(e.getCause())));
         }
+        if (kept == null && failed == null) KEPT_TIO.put(held, new Listed(now, tio));
         List<Entry> list = TorBoxRows.dedupe(merge(found, tio));
         if (list.isEmpty() && failed != null) throw failed;
-        LISTED.put(held, new Listed(now, list));
+        LISTED.put(held + "|asked|" + asked, new Listed(now, list));
         return list;
     }
 
@@ -327,7 +367,7 @@ final class TorBoxDirect {
         String k = param(query, "kitsu");
         // Kitsu numbers each entry's episodes from 1: the screens' episode (a film: its one)
         String kitsu = !k.matches("\\d+") ? "" : "series/kitsu:" + k + ":" + (p[2].equals("series") ? p[5] : "1");
-        List<Entry> all = listed(p[2], id, kitsu, param(query, "q"), param(query, "y"));
+        List<Entry> all = listed(p[2], id, kitsu, param(query, "q"), param(query, "y"), param(query, "pq"));
         Set<String> wanted = new HashSet<>();
         for (String code : param(query, "lang").split(",")) if (!code.isEmpty()) wanted.add(code);
         int from;

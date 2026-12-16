@@ -67,6 +67,18 @@ class TorBoxRowsTest {
         assert none.getBoolean("enableTorrent") && none.getJSONArray("debridServices").length() == 0 : "no key: plain torrents";
     }
 
+    // Comet without a key, as it answered for tt52720249:1:2 (2026-12-16): "filename" is the release's title, not the file's.
+    void testCometTitleIsNoFileName() throws Exception {
+        String title = "Lux [01x01-05 of 08] (2026) WEBRip 1080p", file = "Lux.S01.E02.2026.WEB-DL.1080p.mkv";
+        List<TorBoxRows.Entry> comet = TorBoxRows.cometEntries(new JSONArray("[{\"name\": \"Comet 1080p\", \"description\": \"\uD83D\uDCC4 "
+            + title + "\\n\uD83D\uDCBE 1.0 GB \uD83D\uDD0E Comet|Rutor\", \"behaviorHints\": {\"filename\": \"" + title
+            + "\"}, \"infoHash\": \"" + A + "\", \"fileIdx\": 4}]"));
+        assert comet.get(0).filename().isEmpty() && comet.get(0).title().equals(title) && comet.get(0).fileIdx() == 4 : comet;
+        TorBoxRows.Entry tio = new TorBoxRows.Entry(A, 4, title, List.of(), "1.03 GB", 9, "Rutor", List.of("RU"), 1.03e9, false, file, "", "", "");
+        assert TorBoxRows.merge(List.of(tio), comet).get(0).filename().equals(file)
+            : "Torrentio's file name stays: DDD starts a pack at torrent://<hash>/<index>/<that name>, else at its first file";
+    }
+
     void testDedupe() {
         TorBoxRows.Entry a = new TorBoxRows.Entry(A, 0, "Dune", List.of(), "62.93 GB", 9, "x", List.of("EN"), 62.93e9, false, "Dune.mkv", "", "", "");
         TorBoxRows.Entry b = new TorBoxRows.Entry(B, 0, "Dune", List.of(), "62.9 GB", 0, "y", List.of("EN"), 62.9e9, false, "dune.MKV", "https://x/p", "", "");

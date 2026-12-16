@@ -2,6 +2,7 @@ package local.lampanative;
 
 import static local.lampanative.Net.*;
 
+import android.app.AlertDialog;
 import android.content.SharedPreferences;
 import android.graphics.Color;
 import android.text.SpannableStringBuilder;
@@ -9,12 +10,14 @@ import android.text.Spanned;
 import android.text.TextUtils;
 import android.util.Log;
 import android.view.View;
+import android.widget.EditText;
 import android.widget.LinearLayout;
 import android.widget.TextView;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayDeque;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.IdentityHashMap;
 import java.util.Locale;
 import java.util.Map;
@@ -69,13 +72,15 @@ final class SourcesScreen extends Main.Part {
         LinearLayout bar = new LinearLayout(m);
         TextView filter = m.ux.button("Filter", null);
         TextView sort = m.ux.button("Sort", null);
-        for (TextView b : new TextView[] {filter, sort}) {
+        TextView search = m.ux.button("Search", null);
+        for (TextView b : new TextView[] {filter, sort, search}) {
             b.setTextSize(18);
             b.setMinHeight(m.dp(44));
             b.setPadding(m.dp(20), 0, m.dp(20), 0);
         }
         bar.addView(filter);
         bar.addView(sort, m.ux.spaced());
+        bar.addView(search, m.ux.spaced());
         // the way back to the online balancers (OnlinePicker's Balancer sheet came here); an OVA's (Kitsu) list has none to go to
         if (!Online.all().isEmpty() && !f.imdb().startsWith("kitsu:")) {
             TextView balancer = m.ux.button("Balancer", v -> balancerSheet(f, c, season, episode));
@@ -102,6 +107,7 @@ final class SourcesScreen extends Main.Part {
             filter, new ArrayDeque<>(), t, prefer, autoplay, new ArrayList<>(), new IdentityHashMap<>(), new String[1]);
         filter.setOnClickListener(v -> filterSheet(req));
         sort.setOnClickListener(v -> sortSheet(req));
+        search.setOnClickListener(v -> openSearch(req));
         Ui.levelOf(list).setTag(req); // onSaveInstanceState: the list to open again after process death
         loadSources(req, 0, before);
     }
@@ -119,6 +125,88 @@ final class SourcesScreen extends Main.Part {
             }));
         }
         list.addView(m.ux.sheetRow(OnlinePicker.TORBOX, null, Ui.check(true), r -> m.closeOverlay()));
+    }
+
+    // What the parsers are asked by on each film page ("" or none: Auto), chosen in the Search sheet; kept until the app closes
+    private final Map<String, String> asked = new HashMap<>();
+
+    private String asked(SourceList req) {
+        return asked.getOrDefault(req.c().type() + req.c().id(), "");
+    }
+
+    // The Search sheet: Auto (IMDb, then the names) and a row per query the film has, each the text sent; ✓ on the chosen.
+    // The Kinopoisk id is the one already known (KpId.cached): resolving it asks the network, and this runs on the UI thread.
+    // A choice asks the parsers by it even when Settings has them off: the user asked for that search.
+    // The Search button: the Kinopoisk id asked first when not known yet (off the UI thread, once a card), then the sheet
+    private final java.util.Set<String> kpAsked = new java.util.HashSet<>();
+
+    private void openSearch(SourceList req) {
+        Home.Card c = req.c();
+        if (KpId.cached(c.type(), c.id()) > 0 || !kpAsked.add(c.type() + c.id())) {
+            searchSheet(req);
+            return;
+        }
+        Film f = req.f();
+        m.load(null, "kp id", () -> KpId.resolve(c.type(), c.id(), f.name(), f.original(), CdnVideoHubRows.year(c.year()), f.imdb()),
+            kp -> searchSheet(req), () -> searchSheet(req));
+    }
+
+    // Auto for a CIS title with a known Kinopoisk id and the parsers on: kp<id> first, the usual order after it ("?" in TorBoxDirect.listed)
+    private String autoKp(SourceList req) {
+        Home.Card c = req.c();
+        int kp = KpId.cached(c.type(), c.id());
+        boolean first = ParserQuery.autoOrder(req.f().imdb(), kp, KpId.cis(c.type(), c.id())).get(0).equals("kp");
+        return first && Prefs.flag(TorBoxDirect.PARSERS_KEY, false) ? "&pq=" + Url.enc("?kp" + kp) : "";
+    }
+
+    private void searchSheet(SourceList req) {
+        Film f = req.f();
+        String now = asked(req);
+        List<ParserQuery.Option> offered = ParserQuery.offered(f.imdb(), KpId.cached(req.c().type(), req.c().id()), f.name(), f.original(), req.c().year());
+        LinearLayout sheet = m.ux.sheet("Search the parsers by", null, null);
+        boolean parsers = Prefs.flag(TorBoxDirect.PARSERS_KEY, false);
+        sheet.addView(m.ux.sheetRow("Open parsers (MaxVol, Jacred)", "More releases with dates and voices, sometimes other titles of the same name",
+            Ui.check(parsers), r -> {
+                m.settings().edit().putBoolean(TorBoxDirect.PARSERS_KEY, !parsers).apply();
+                TorBoxDirect.forget();
+                ask(req, asked(req));
+            }));
+        boolean kpFirst = ParserQuery.autoOrder(f.imdb(), KpId.cached(req.c().type(), req.c().id()), KpId.cis(req.c().type(), req.c().id())).get(0).equals("kp");
+        sheet.addView(m.ux.sheetRow("Auto", kpFirst ? "default: Kinopoisk first" : "default", Ui.check(now.isEmpty()), r -> ask(req, "")));
+        boolean custom = !now.isEmpty();
+        for (ParserQuery.Option o : offered) {
+            custom &= !o.query().equals(now);
+            String label = switch (o.kind()) {
+                case "imdb" -> "IMDb";
+                case "kp" -> Lang.t("Kinopoisk");
+                default -> Lang.t("Title");
+            };
+            sheet.addView(m.ux.sheetRow(label + ": " + o.query(), null, Ui.check(o.query().equals(now)), r -> ask(req, o.query())));
+        }
+        sheet.addView(m.ux.sheetRow("Custom query…", custom ? now : null, Ui.check(custom), r -> {
+            EditText input = new EditText(m);
+            input.setSingleLine();
+            input.setText(now);
+            LinearLayout box = new LinearLayout(m);
+            box.setPadding(m.dp(24), m.dp(8), m.dp(24), 0);
+            box.addView(input, new LinearLayout.LayoutParams(-1, -2));
+            new AlertDialog.Builder(m).setTitle(Lang.t("Custom query")).setView(box).setPositiveButton(Lang.t("OK"), (d, w) -> {
+                String q = input.getText().toString().trim();
+                if (!q.isEmpty()) ask(req, q);
+            }).setNegativeButton(Lang.t("Cancel"), null).show();
+        }));
+        sheet.post(() -> sheet.getChildAt(0).requestFocus());
+    }
+
+    // The query chosen: the list is asked again (the Torrentio part comes from TorBoxDirect's kept one) and its count updates.
+    private void ask(SourceList req, String query) {
+        m.closeOverlay();
+        if (m.pageTop != req.level()) return;
+        String key = req.c().type() + req.c().id();
+        if (query.isEmpty()) asked.remove(key);
+        else asked.put(key, query);
+        m.popLevel(false);
+        showSources(req.f(), req.c(), req.season(), req.episode(), null, false);
     }
 
     // One source list being filled: what it lists, where, every row read so far (all), the rows not built yet, the ones
@@ -151,7 +239,8 @@ final class SourcesScreen extends Main.Part {
             }
             // a title with no IMDb id: the parsers by its name and year (TorBoxRows.withTitle)
             return Sources.parse(new String(read(TorBoxRows.withTitle(TorBoxRows.withKitsu(Sources.url(imdb, req.season(), req.episode(),
-                req.langs(), from), kitsuOf(req.f(), req.c(), req.season())), imdb, req.c().name(), req.c().year())), StandardCharsets.UTF_8));
+                req.langs(), from), kitsuOf(req.f(), req.c(), req.season())), imdb, req.c().name(), req.c().year())
+                + (asked(req).isEmpty() ? autoKp(req) : "&pq=" + Url.enc(asked(req)))), StandardCharsets.UTF_8));
         }, p -> { // alive: not left
             for (Sources.Source s : p.streams()) { // each release once in all the pages: it plays once
                 if (req.autoplay() && s.hash().equals(req.prefer())) {

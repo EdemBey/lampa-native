@@ -366,6 +366,12 @@ final class Timeline {
 
     /** What DDD is playing and where it started (ms): kept across process death (DDD playing 4K may get us killed). */
     // playlist: DDD's episodes, this one first (empty: one file). DDD answers with the address it stopped on.
+    // A series episode (season, episode > 0) whose link is a torrent: a magnet, or a torbox:/torrent: one
+    static boolean episodeInTorrent(String url, Timeline.Playing p) {
+        return p != null && p.season() > 0 && p.episode() > 0 && url != null
+            && (url.startsWith("magnet:") || url.startsWith("torbox:") || url.startsWith("torrent:"));
+    }
+
     record Playing(String key, String card, int season, int episode, long startMs, List<Episode> playlist) {
         Playing(String key, String card, int season, int episode, long startMs) {
             this(key, card, season, episode, startMs, List.of());

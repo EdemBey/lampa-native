@@ -259,6 +259,10 @@ final class Playback extends Main.Part {
             i.putExtra("top.rootu.dddplayer.start_uri", new Uri.Builder().scheme("torrent").authority(at[0])
                 .appendPath(at[1]).appendPath(at[2]).build().toString());
         }
+        if (Timeline.episodeInTorrent(url, p)) { // a pack row with no file index (Comet, parsers): DDD finds the episode by its name
+            i.putExtra("top.rootu.dddplayer.start_season", p.season());
+            i.putExtra("top.rootu.dddplayer.start_episode", p.episode());
+        }
         i.setPackage(pkg);
         if (!headers.isEmpty()) {
             ArrayList<String> h = new ArrayList<>(headers.size() * 2);

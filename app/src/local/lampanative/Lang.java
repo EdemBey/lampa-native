@@ -802,6 +802,14 @@ final class Lang {
         "then", "потом", // app
         "up next", "дальше", // app
         "Name", "Имя", // app
+        "Search the parsers by", "Искать в парсерах по", // app
+        "Custom query", "Свой запрос", // app
+        "Open parsers (MaxVol, Jacred)", "Открытые парсеры (MaxVol, Jacred)", // app
+        "More releases with dates and voices, sometimes other titles of the same name", "Больше раздач с датами и озвучками, иногда другие фильмы с тем же названием", // app
+        "default: Kinopoisk first", "по умолчанию: сначала Кинопоиск", // app
+        "Kinopoisk", "Кинопоиск", // app
+        "Title", "Название", // app
+        "default", "по умолчанию", // app
         "Change", "Изменить", // app
         "Space", "Пробел", // app
         "On-screen keyboard", "Экранная клавиатура", // app

@@ -19,8 +19,29 @@ final class KpId {
 
     static volatile Source source; // set by ExtraScores at start
 
+    // Ids handed over with the card (LampaX Mobile: the plugin's balancers found it), taken before any asking
+    private static final java.util.Map<String, Integer> GIVEN = new java.util.concurrent.ConcurrentHashMap<>();
+
+    static void given(String type, int id, int kp) {
+        if (kp > 0) GIVEN.put(type + id, kp);
+    }
+
+    // Titles of Russian/Ukrainian/CIS origin handed over with the card (ParserQuery.cis): Auto asks the parsers by kp<id> first
+    private static final java.util.Set<String> CIS = java.util.concurrent.ConcurrentHashMap.newKeySet();
+
+    static void cis(String type, int id, boolean cis) {
+        if (cis) CIS.add(type + id);
+        else CIS.remove(type + id);
+    }
+
+    static boolean cis(String type, int id) {
+        return CIS.contains(type + id);
+    }
+
     // What is known now, without asking.
     static int cached(String type, int id) {
+        Integer g = GIVEN.get(type + id);
+        if (g != null) return g;
         Source s = source;
         return s == null ? 0 : s.cached(type, id);
     }
