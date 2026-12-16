@@ -544,8 +544,10 @@ final class TorBoxDirect {
         // gets it); an episode goes through TorBox, as that link is tied to one file of a pack.
         String lower = hash.toLowerCase(Locale.ROOT), name = param(query, "name");
         // An episode that is a torrent of its own: its release's other episodes are looked for at once, beside the link
+        // by: one deadline for the finder's own work (the chosen row, the lists) and for whoever waits on it
+        long by = System.currentTimeMillis() + LISTS_MS;
         FutureTask<Release> finding = series.isEmpty() || season < 1 ? null
-            : new FutureTask<>(() -> find(lower, season, episode, number(param(query, "last")), param(query, "imdb")));
+            : new FutureTask<>(() -> find(lower, season, episode, number(param(query, "last")), param(query, "imdb"), by));
         if (finding != null) {
             tell(0, 0);
             new Thread(finding, "release").start();
@@ -553,7 +555,7 @@ final class TorBoxDirect {
         if (!hasKey()) { // no TorBox: the release itself, the player (DDD) fetches it; a list of magnets when the finder has more
             String magnet = TorBoxRows.magnet(lower, idx, name);
             JSONObject out = new JSONObject().put("url", magnet).put("time", time).put("percent", percent);
-            Release r = await(finding);
+            Release r = await(finding, by);
             if (r != null) {
                 JSONArray list = playlist(series, season, episode, item(series, season, episode, leaf(name), magnet, ""), r.before(), r.after(),
                     k -> TorBoxRows.magnet(k.hash(), k.fileIdx(), leaf(k.name())));
@@ -568,7 +570,13 @@ final class TorBoxDirect {
             return new LocalMine.Result(200, new JSONObject().put("url", direct).put("time", time).put("percent", percent).toString());
         }
         long t0 = System.currentTimeMillis();
-        Got got = link(lower, idx, name, season, episode, false);
+        Got got;
+        try {
+            got = link(lower, idx, name, season, episode, false);
+        } catch (IOException | JSONException e) {
+            if (finding != null) finding.cancel(true); // up to 24 lists in flight for nothing
+            throw e;
+        }
         if (got.stop() != null) {
             if (finding != null) finding.cancel(true);
             return got.stop();
@@ -577,6 +585,8 @@ final class TorBoxDirect {
         JSONObject out = new JSONObject().put("url", got.link()).put("time", time).put("percent", percent);
         List<Ep> eps = series.isEmpty() ? List.of() : episodes(got.files(), got.file());
         if (eps.size() > 1) { // a pack of episodes; a torrent of one goes on to the same release's next ones
+            // only the link tells it is a pack (the finder's title check can't: a pack's title may name an episode)
+            if (finding != null) finding.cancel(true);
             // shortcut: links fetched up front expire in hours; a long binge past them needs a lazy fetch
             ExecutorService pool = Executors.newFixedThreadPool(PLAYLIST_THREADS);
             List<Future<String>> links = new ArrayList<>();
@@ -602,7 +612,7 @@ final class TorBoxDirect {
             pool.shutdownNow(); // the late ones: no use any more
             if (playlist.length() > 1) out.put("playlist", playlist); // url stays the chosen episode's: DDD starts there
         } else if (finding != null) {
-            Release r = await(finding);
+            Release r = await(finding, by);
             String base = PlayProxy.address();
             if (r != null && base != null) {
                 // one checkcached for all: an uncached episode ends its side (opening it would start a download)
@@ -649,10 +659,10 @@ final class TorBoxDirect {
     }
 
     // The finder's answer, waited for; null: none (not a one-episode release, nothing listed, or too late)
-    private static Release await(FutureTask<Release> finding) {
+    private static Release await(FutureTask<Release> finding, long by) {
         if (finding == null) return null;
         try {
-            return finding.get(LISTS_MS + 2_000, TimeUnit.MILLISECONDS);
+            return finding.get(Math.max(0, by - System.currentTimeMillis()) + 1_500, TimeUnit.MILLISECONDS); // it returns what it has at by
         } catch (Exception e) { // NOPMD: a playlist that fails is no playlist; the chosen episode plays
             finding.cancel(true);
             Log.w(Main.TAG, "torbox release: " + redact(String.valueOf(e)));
@@ -685,7 +695,7 @@ final class TorBoxDirect {
     // before (TorBoxRows.MEMORY: a repeat play asks only what is missing). Each side ends at the first episode without
     // the release, or at one that is the chosen torrent. Torrentio alone: with Comet and the parsers (jacred, 5 s and
     // more) a list took over the time (the owner, 2026-12-16: «очень долго»). null: not a one-episode release, or no list.
-    private static Release find(String hash, int season, int episode, int last, String asked) {
+    private static Release find(String hash, int season, int episode, int last, String asked, long by) {
         Object[] row = chosenRow(hash, season, episode, asked);
         if (row == null) return null;
         String imdb = (String) row[0];
@@ -694,7 +704,7 @@ final class TorBoxDirect {
         Map<Integer, Known> kept = TorBoxRows.MEMORY.computeIfAbsent(TorBoxRows.memoryKey(imdb, season, from.title()), k -> new ConcurrentHashMap<>());
         kept.put(episode, TorBoxRows.known(episode, from));
         List<Integer> back = TorBoxRows.before(episode), ahead = TorBoxRows.after(episode, last);
-        long t0 = System.currentTimeMillis(), until = t0 + LISTS_MS;
+        long t0 = System.currentTimeMillis(), until = by;
         List<Integer> todo = new ArrayList<>(TorBoxRows.unknown(ahead, kept)); // the next ones first: the most watched
         todo.addAll(TorBoxRows.unknown(back, kept));
         ExecutorService pool = Executors.newFixedThreadPool(Math.max(1, Math.min(todo.size(), LISTS_AT_ONCE)));
