@@ -26,6 +26,18 @@ final class KpId {
         if (kp > 0) GIVEN.put(type + id, kp);
     }
 
+    // Titles of Russian/Ukrainian/CIS origin handed over with the card (ParserQuery.cis): Auto asks the parsers by kp<id> first
+    private static final java.util.Set<String> CIS = java.util.concurrent.ConcurrentHashMap.newKeySet();
+
+    static void cis(String type, int id, boolean cis) {
+        if (cis) CIS.add(type + id);
+        else CIS.remove(type + id);
+    }
+
+    static boolean cis(String type, int id) {
+        return CIS.contains(type + id);
+    }
+
     // What is known now, without asking.
     static int cached(String type, int id) {
         Integer g = GIVEN.get(type + id);

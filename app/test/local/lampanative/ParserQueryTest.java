@@ -23,4 +23,14 @@ class ParserQueryTest {
         assert queries("", 0, "Dune", "Dune", "").equals(List.of("Dune"));
         assert queries(null, 0, null, null, null).isEmpty();
     }
+
+    void testAutoOrder() {
+        assert ParserQuery.autoOrder("tt1", 4540126, ParserQuery.cis(List.of("RU"), "ru")).equals(List.of("kp", "imdb", "names")) : "RU series with kp";
+        assert ParserQuery.autoOrder("tt1", 301, ParserQuery.cis(List.of("US"), "en")).equals(List.of("imdb", "names")) : "US film";
+        assert ParserQuery.autoOrder("tt1", 0, true).equals(List.of("imdb", "names")) : "RU without kp";
+        assert ParserQuery.autoOrder("", 5, true).equals(List.of("kp", "names"));
+        assert ParserQuery.cis(List.of(), "uk") && !ParserQuery.cis(List.of(), "en") && !ParserQuery.cis(null, null);
+        assert !ParserQuery.cis(List.of("US", "FR"), "ru") : "countries win over the language";
+        assert ParserQuery.cis(List.of("US", "kz"), "en");
+    }
 }

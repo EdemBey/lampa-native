@@ -193,8 +193,12 @@ final class TorBoxDirect {
         boolean byName = !name.isEmpty() && !id.startsWith("tt") && !id.startsWith("kitsu:");
         int season = id.contains(":") && id.split(":").length > 1 ? Integer.parseInt(id.split(":")[1]) : 0;
         FutureTask<List<Entry>> parsers = new FutureTask<>(() -> {
-            if (!asked.isEmpty()) return parsed(asked, List.of(), season);
+            if (!asked.isEmpty() && !asked.startsWith("?")) return parsed(asked, List.of(), season);
             if (!Prefs.flag(PARSERS_KEY, false)) return List.<Entry>of();
+            if (asked.startsWith("?")) { // Auto for a CIS title: kp<id> first, the rest as without it when it finds nothing
+                List<Entry> first = parsed(asked.substring(1), List.of(), season);
+                if (!first.isEmpty()) return first;
+            }
             if (byName) return parsed(TorBoxRows.parserQuery("", name, year), List.of(name), season);
             if (!id.startsWith("tt")) return List.<Entry>of();
             List<String> names = names(id.split(":")[0]);

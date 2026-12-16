@@ -24,4 +24,26 @@ final class ParserQuery {
         if (!o.isEmpty() && !o.equalsIgnoreCase(n)) out.add(new Option("original", (o + " " + y).trim()));
         return out;
     }
+
+    private static final List<String> CIS = List.of("RU", "UA", "BY", "KZ", "UZ", "KG", "TJ", "AM", "AZ", "GE", "MD");
+    private static final List<String> CIS_LANG = List.of("ru", "uk", "be", "kk");
+
+    // A Russian/Ukrainian/CIS title: its origin countries (TMDB's origin_country), or with none its original language
+    static boolean cis(List<String> countries, String lang) {
+        if (countries != null && !countries.isEmpty()) {
+            for (String c : countries) if (CIS.contains(c.toUpperCase(java.util.Locale.ROOT))) return true;
+            return false;
+        }
+        return lang != null && CIS_LANG.contains(lang.toLowerCase(java.util.Locale.ROOT));
+    }
+
+    // What Auto asks the parsers by, in order: "kp" first for a CIS title with a known Kinopoisk id (MaxVol answers
+    // kp<id>, measured: kp4540126 167 results, the bare id 0), then "imdb" (when there is one), then "names".
+    static List<String> autoOrder(String imdb, int kp, boolean cis) {
+        List<String> out = new ArrayList<>();
+        if (cis && kp > 0) out.add("kp");
+        if (imdb != null && imdb.matches("tt\\d+")) out.add("imdb");
+        out.add("names");
+        return out;
+    }
 }

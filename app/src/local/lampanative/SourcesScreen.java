@@ -151,12 +151,28 @@ final class SourcesScreen extends Main.Part {
             kp -> searchSheet(req), () -> searchSheet(req));
     }
 
+    // Auto for a CIS title with a known Kinopoisk id and the parsers on: kp<id> first, the usual order after it ("?" in TorBoxDirect.listed)
+    private String autoKp(SourceList req) {
+        Home.Card c = req.c();
+        int kp = KpId.cached(c.type(), c.id());
+        boolean first = ParserQuery.autoOrder(req.f().imdb(), kp, KpId.cis(c.type(), c.id())).get(0).equals("kp");
+        return first && Prefs.flag(TorBoxDirect.PARSERS_KEY, false) ? "&pq=" + Url.enc("?kp" + kp) : "";
+    }
+
     private void searchSheet(SourceList req) {
         Film f = req.f();
         String now = asked(req);
         List<ParserQuery.Option> offered = ParserQuery.offered(f.imdb(), KpId.cached(req.c().type(), req.c().id()), f.name(), f.original(), req.c().year());
         LinearLayout sheet = m.ux.sheet("Search the parsers by", null, null);
-        sheet.addView(m.ux.sheetRow("Auto", "default", Ui.check(now.isEmpty()), r -> ask(req, "")));
+        boolean parsers = Prefs.flag(TorBoxDirect.PARSERS_KEY, false);
+        sheet.addView(m.ux.sheetRow("Open parsers (MaxVol, Jacred)", "More releases with dates and voices, sometimes other titles of the same name",
+            Ui.check(parsers), r -> {
+                m.settings().edit().putBoolean(TorBoxDirect.PARSERS_KEY, !parsers).apply();
+                TorBoxDirect.forget();
+                ask(req, asked(req));
+            }));
+        boolean kpFirst = ParserQuery.autoOrder(f.imdb(), KpId.cached(req.c().type(), req.c().id()), KpId.cis(req.c().type(), req.c().id())).get(0).equals("kp");
+        sheet.addView(m.ux.sheetRow("Auto", kpFirst ? "default: Kinopoisk first" : "default", Ui.check(now.isEmpty()), r -> ask(req, "")));
         boolean custom = !now.isEmpty();
         for (ParserQuery.Option o : offered) {
             custom &= !o.query().equals(now);
@@ -224,7 +240,7 @@ final class SourcesScreen extends Main.Part {
             // a title with no IMDb id: the parsers by its name and year (TorBoxRows.withTitle)
             return Sources.parse(new String(read(TorBoxRows.withTitle(TorBoxRows.withKitsu(Sources.url(imdb, req.season(), req.episode(),
                 req.langs(), from), kitsuOf(req.f(), req.c(), req.season())), imdb, req.c().name(), req.c().year())
-                + (asked(req).isEmpty() ? "" : "&pq=" + Url.enc(asked(req)))), StandardCharsets.UTF_8));
+                + (asked(req).isEmpty() ? autoKp(req) : "&pq=" + Url.enc(asked(req)))), StandardCharsets.UTF_8));
         }, p -> { // alive: not left
             for (Sources.Source s : p.streams()) { // each release once in all the pages: it plays once
                 if (req.autoplay() && s.hash().equals(req.prefer())) {
