@@ -416,7 +416,14 @@ final class Alloha implements Online.Provider {
         }
     }
 
+    // kinobox's answer to what it takes for a bot (4 MB of zeros: Body's "body too large") or a refusal: not asked again for
+    // this long, kept across starts, so the app doesn't keep an address banned by asking on every film
+    static final long QUIET_MS = 6 * 3_600_000L;
+    static final String QUIET_KEY = "kinobox_quiet_until";
+
     private static String askPlayers(String query) {
+        SharedPreferences sp = settings;
+        if (sp != null && System.currentTimeMillis() < sp.getLong(QUIET_KEY, 0)) return "";
         return AllohaApi.players(query, AllohaApi.KEPT, url -> {
             try {
                 Map<String, String> h = browser("cross-site", "empty", "cors");
@@ -425,12 +432,19 @@ final class Alloha implements Online.Provider {
                 h.put("Referer", PARENT + "/");
                 Answer a = get(url, h);
                 if (a.code() != 200) Log.w(Main.TAG, "players: HTTP " + a.code());
+                if (a.code() == 403 || a.code() == 429) quiet(sp);
                 return a.code() == 200 ? a.body() : "";
             } catch (IOException e) {
                 Log.w(Main.TAG, "players: " + e.getMessage());
+                if ("body too large".equals(e.getMessage())) quiet(sp);
                 return "";
             }
         });
+    }
+
+    private static void quiet(SharedPreferences sp) {
+        if (sp != null) sp.edit().putLong(QUIET_KEY, System.currentTimeMillis() + QUIET_MS).apply();
+        Log.w(Main.TAG, "players: kinobox takes this app for a bot, not asked for " + QUIET_MS / 3_600_000L + " h");
     }
 
     // The row's link: the episode signed once and handed to the app's own proxy, which signs each segment as it asks
