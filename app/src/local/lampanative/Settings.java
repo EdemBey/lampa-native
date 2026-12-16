@@ -368,7 +368,8 @@ final class Settings extends Main.Part {
         LinearLayout about = setting(list, help, "About", m.updater.version(), Lang.t("LampaX is unofficial: not made by or affiliated with "
             + "Lampa or CUB. This application uses TMDB and the TMDB APIs but is not endorsed, certified, or otherwise "
             + "approved by TMDB. Where to watch: JustWatch.")
-            + (m.updater.byHand() ? Lang.t(" Made by hand: it isn't updated from here (README, Updating).") : ""), v -> { });
+            + (m.updater.byHand() ? Lang.t(" Made by hand: it isn't updated from here (README, Updating).")
+            : Lang.t(" OK checks for an update now.")), v -> m.updater.check(true));
 
         if (sheetPage != null) { // its own line between the version and the notice: beside the text it read as a bar
             View logo = new View(m);

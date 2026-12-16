@@ -118,13 +118,22 @@ final class Updater extends Main.Part {
     // The Settings tab opens: GitHub asked when the kept answer is old; the row comes (or goes) with its answer. A failed
     // one keeps the last and isn't asked again at once.
     void check() {
-        if (byHand()) return;
+        check(false);
+    }
+
+    // now: OK on About asks GitHub at once, not waiting out EVERY_MS (the owner's call, 2026-12-16), and says what it found.
+    void check(boolean asked) {
+        if (byHand()) { // a build of one's own: GitHub's releases are signed with another key and can't go over it
+            if (asked) Toast.makeText(m, Lang.t("Made by hand: it isn't updated from here (README, Updating)."), Toast.LENGTH_LONG).show();
+            return;
+        }
         //noinspection ResultOfMethodCallIgnored: mostly not there; left when the process ended in a download
         if (!loading && !FETCHING.get()) apk().delete();
         SharedPreferences p = m.settings();
         long now = System.currentTimeMillis();
-        if (!Update.due(now, p.getLong("update_at", 0))) return;
+        if (!asked && !Update.due(now, p.getLong("update_at", 0))) return;
         p.edit().putLong("update_at", now).apply();
+        if (asked) Toast.makeText(m, Lang.t("Checking for updates…"), Toast.LENGTH_SHORT).show();
         m.load(null, "update check", () -> {
             Net.Answer a = Net.send(Net.open(Update.api(m.updateRepo), 15000), null, null);
             if (a.code() != 200) throw new Net.Status(a.code());
@@ -134,7 +143,11 @@ final class Updater extends Main.Part {
             Update.Release before = latest();
             p.edit().putString("update", got == null ? "" : got.json()).apply();
             if (!Objects.equals(before, latest())) redraw();
-        }, () -> { });
+            if (asked && !m.stopped) Toast.makeText(m, latest() == null ? Lang.t("You have the latest version.")
+                : Lang.f("Update {v} found: it is at the top of Settings.", "v", latest().tag()), Toast.LENGTH_LONG).show();
+        }, () -> {
+            if (asked && !m.stopped) Toast.makeText(m, Lang.t("Couldn't check for updates. Try again later."), Toast.LENGTH_LONG).show();
+        });
     }
 
     // The tab's rows again, only while the focus is on them (drawing them takes it): on the tabs, or on a sheet over
