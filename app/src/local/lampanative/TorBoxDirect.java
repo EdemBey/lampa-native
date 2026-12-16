@@ -577,7 +577,7 @@ final class TorBoxDirect {
         }
         if (from == null && asked.matches("tt\\d+")) {
             try {
-                for (Entry e : listed("series", asked + ":" + season + ":" + episode, "", "", "")) {
+                for (Entry e : listed("series", asked + ":" + season + ":" + episode, "", "", "", "")) {
                     if (e.hash().equalsIgnoreCase(hash)) {
                         imdb = asked;
                         from = e;
@@ -597,7 +597,7 @@ final class TorBoxDirect {
         try {
             Map<Integer, Future<List<Entry>>> lists = new HashMap<>();
             for (List<Integer> side : List.of(ahead, back)) { // the next ones asked first: the ones most watched
-                for (int n : side) lists.put(n, pool.submit(() -> listed("series", id + ":" + season + ":" + n, "", "", "")));
+                for (int n : side) lists.put(n, pool.submit(() -> listed("series", id + ":" + season + ":" + n, "", "", "", "")));
             }
             List<Found> before = run(back, lists, title, hash, until), after = run(ahead, lists, title, hash, until);
             List<String> hashes = new ArrayList<>();
