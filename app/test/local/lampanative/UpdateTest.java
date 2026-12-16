@@ -19,6 +19,18 @@ class UpdateTest {
             + ",\"browser_download_url\":\"" + url + "\"}]}";
     }
 
+    // LampaX Mobile's own release assets (lampax-mobile-*.apk) are picked by the same rule.
+    void testMobileApk() {
+        String base = "https://github.com/o/r/releases/download/v0.1.0/";
+        String two = "{\"tag_name\":\"v0.1.0\",\"body\":\"\",\"assets\":["
+            + "{\"name\":\"lampax-mobile-v0.1.0-cronet.apk\",\"size\":6000000,\"digest\":\"sha256:" + "1".repeat(64)
+            + "\",\"browser_download_url\":\"" + base + "lampax-mobile-v0.1.0-cronet.apk\"},"
+            + "{\"name\":\"lampax-mobile-v0.1.0.apk\",\"size\":900000,\"digest\":\"sha256:" + SHA
+            + "\",\"browser_download_url\":\"" + base + "lampax-mobile-v0.1.0.apk\"}]}";
+        assert Update.parse(two, 34).url().endsWith("lampax-mobile-v0.1.0.apk");
+        assert Update.parse(two, 30).url().endsWith("-cronet.apk");
+    }
+
     // A release with both APKs, the cronet one first (as gh lists them by name): each build takes its own.
     void testCronetApk() {
         String base = "https://github.com/o/r/releases/download/v1.2/";
@@ -112,6 +124,8 @@ class UpdateTest {
         assert Update.newer("v0.2.1", "v0.2.0-5-gabc1234");
         assert !Update.newer("v0.2.1", "dev") && !Update.newer("v0.2.1", "c1e6410") && !Update.newer("v0.2.1", "1234567")
             : "not a tag: nothing to compare";
+        assert Update.newerOrUnknown("v0.1.0", "c1e6410") && Update.newerOrUnknown("v0.1.0", "dev") && !Update.newerOrUnknown("v0.1.0", "v0.1.0")
+            && Update.newerOrUnknown("v0.2.0", "v0.1.0") && !Update.newerOrUnknown("dev", "c1e6410") : "an untagged build is older than a release";
         assert Update.newer("v0.2.0.1", "v0.2.0") && !Update.newer("v0.2", "v0.2.0") : "a missing part is 0";
         assert !Update.newer("v99999999999.0", "v0.2.0") : "a part too big for an int";
         assert Update.shown("v0.2.0").equals("0.2.0") && Update.shown("dev").equals("dev");

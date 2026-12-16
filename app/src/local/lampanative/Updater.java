@@ -45,21 +45,24 @@ final class Updater extends Main.Part {
         super(m);
     }
 
-    private record Own(String version, long code, Set<Signature> certs) {}
+    record Own(String version, long code, Set<Signature> certs) {}
 
     private Own own; // read once
     private boolean loading; // the row says "Downloading…" (no second at once)
 
     private Own own() {
-        if (own == null) {
-            try {
-                PackageInfo p = m.getPackageManager().getPackageInfo(m.getPackageName(), signFlag());
-                own = new Own(p.versionName, code(p), certs(p));
-            } catch (PackageManager.NameNotFoundException e) {
-                throw new IllegalStateException(e); // our own package
-            }
-        }
+        if (own == null) own = own(m);
         return own;
+    }
+
+    // What this build is (LampaX Mobile's auto-update asks it too).
+    static Own own(Context c) {
+        try {
+            PackageInfo p = c.getPackageManager().getPackageInfo(c.getPackageName(), signFlag());
+            return new Own(p.versionName, code(p), certs(p));
+        } catch (PackageManager.NameNotFoundException e) {
+            throw new IllegalStateException(e); // our own package
+        }
     }
 
     // The certificates this package is signed with.
@@ -80,8 +83,12 @@ final class Updater extends Main.Part {
     }
 
     // Below Android 8 "unknown sources" is one global switch with no per-app question: treated as allowed.
+    static boolean canInstall(Context c) {
+        return Build.VERSION.SDK_INT < 26 || c.getPackageManager().canRequestPackageInstalls();
+    }
+
     private boolean canInstall() {
-        return Build.VERSION.SDK_INT < 26 || m.getPackageManager().canRequestPackageInstalls();
+        return canInstall(m);
     }
 
     // About's value.
@@ -100,8 +107,12 @@ final class Updater extends Main.Part {
         return r != null && Update.newer(r.tag(), own().version()) ? r : null;
     }
 
+    private static File apk(Context c) {
+        return new File(c.getCacheDir(), "update.apk");
+    }
+
     private File apk() {
-        return new File(m.getCacheDir(), "update.apk");
+        return apk(m);
     }
 
     // The Settings tab opens: GitHub asked when the kept answer is old; the row comes (or goes) with its answer. A failed
@@ -207,11 +218,15 @@ final class Updater extends Main.Part {
     // Android's screen for letting this app install apps. Fire OS may have none, or leave this app off its list: the
     // Toast says where the switch is either way.
     private void allow() {
-        Toast.makeText(m, Lang.t(Update.ALLOW), Toast.LENGTH_LONG).show();
+        allow(m);
+    }
+
+    static void allow(Context c) {
+        Toast.makeText(c, Lang.t(Update.ALLOW), Toast.LENGTH_LONG).show();
         if (Build.VERSION.SDK_INT < 26) return; // no per-app screen there
         try {
-            m.startActivity(new Intent(android.provider.Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,
-                Uri.parse("package:" + m.getPackageName())));
+            c.startActivity(new Intent(android.provider.Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,
+                Uri.parse("package:" + c.getPackageName())));
         } catch (ActivityNotFoundException | SecurityException e) {
             Log.w(TAG, "no screen for installs", e);
         }
@@ -220,8 +235,13 @@ final class Updater extends Main.Part {
     // On the pool: download, check, then the installer's session; null when Android has the APK (it asks the user next)
     // or nobody is looking any more, else why not, in plain words. The file is in cacheDir only for that long.
     private String fetch(Update.Release r, Own o) {
+        return fetch(m, r, o, () -> m.stopped || m.isDestroyed());
+    }
+
+    // gone: nobody is looking any more (a film plays, or Home: Android lets no one ask from there).
+    static String fetch(Context m, Update.Release r, Own o, java.util.function.BooleanSupplier gone) {
         if (!FETCHING.compareAndSet(false, true)) return Lang.t("Already downloading.");
-        File apk = apk();
+        File apk = apk(m);
         try {
             if (!Net.download(r.url(), apk, r.size(), Update::github).equals(r.sha256())) {
                 return Lang.t("The download doesn't match GitHub's checksum, so it wasn't installed.");
@@ -232,8 +252,8 @@ final class Updater extends Main.Part {
             String why = o == null ? (DddExtras.PLUS.equals(p.packageName) ? null : Lang.t("That isn't DDD Player Plus, so it wasn't installed."))
                 : Update.refusal(p.packageName, code(p), certs(p), m.getPackageName(), o.code(), o.certs());
             if (why != null) return why;
-            if (m.stopped || m.isDestroyed()) return null; // a film plays, or Home: Android lets no one ask from there
-            commit(apk, r.size(), p.packageName);
+            if (gone.getAsBoolean()) return null;
+            commit(m, apk, r.size(), p.packageName);
             return null;
         } catch (IOException e) {
             Log.w(TAG, "update", e);
@@ -246,7 +266,7 @@ final class Updater extends Main.Part {
     }
 
     // The APK copied into an install session; Android answers Status below.
-    private void commit(File apk, long size, String pkg) throws IOException {
+    private static void commit(Context m, File apk, long size, String pkg) throws IOException {
         PackageInstaller installer = m.getPackageManager().getPackageInstaller();
         // one left unanswered (Home pressed on Android's question, the process ended) keeps its copy of the APK for days
         for (PackageInstaller.SessionInfo left : installer.getMySessions()) installer.abandonSession(left.getSessionId());

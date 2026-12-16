@@ -83,7 +83,7 @@ final class Update {
     }
 
     private static Release pick(String json, boolean cronet) {
-        return pick(json, n -> n.matches("lampa-native-.*\\.apk") && !n.endsWith("-legacy.apk") && n.endsWith("-cronet.apk") == cronet, MAX_BYTES);
+        return pick(json, n -> n.matches("(lampa-native|lampax-mobile)-.*\\.apk") && !n.endsWith("-legacy.apk") && n.endsWith("-cronet.apk") == cronet, MAX_BYTES);
     }
 
     private static Release pick(String json, java.util.function.Predicate<String> named, long max) {
@@ -146,6 +146,11 @@ final class Update {
             if (x != y) return x > y;
         }
         return false;
+    }
+
+    // newer(), and a build whose own version isn't one (a bare commit hash, "dev") is older than any release: LampaX Mobile's first tagged release.
+    static boolean newerOrUnknown(String tag, String have) {
+        return version(have) == null ? version(tag) != null : newer(tag, have);
     }
 
     static String shown(String v) {
