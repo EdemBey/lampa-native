@@ -441,7 +441,7 @@ final class SourcesScreen extends Main.Part {
             else u.chip(b, t.source(), 0x29ffffff, WHITE, 0x40000000);
         }
         SpannableStringBuilder audio = new SpannableStringBuilder(), subs = new SpannableStringBuilder();
-        for (String l : t.audio()) u.chip(audio, langLabel(l), 0xfff8fafc, DARK, 0);
+        for (String l : t.audio()) u.chip(audio, langLabel(l), 0xfff8fafc, DARK, 0, 0x59000000); // focus: box-shadow 0 0 0 1px rgba(0,0,0,.35)
         for (String v : t.voice()) u.chip(audio, Lang.t(v), 0xffdb2777, WHITE, 0);
         for (String x : t.sound()) u.chip(audio, x, 0xffea580c, WHITE, 0);
         for (String l : t.subs()) u.chip(subs, langLabel(l), 0xff0d9488, WHITE, 0);
