@@ -29,6 +29,7 @@ final class AllohaRoute {
         }
         if ("/search".equals(req.path())) { // alloha.mjs /search; its ALLOHA_TOKEN is the token kinobox's answers carried
             Alloha.setToken(req.get("token")); // the plugin's own field (online_mod_alloha_token), next to its server address
+            Turbo.setKeys(req.get("domain"), req.get("id")); // the plugin's Turbo fields, as its Settings → Turbo does
             String query = AllohaApi.searchQuery(req.get("kinopoisk"), req.get("imdb"));
             if (query.isEmpty()) {
                 w.text(400, "bad query");
@@ -39,14 +40,21 @@ final class AllohaRoute {
             // them: Alloha's API by the token, Turbo's own obrut link first (Turbo.search).
             String kp = query.startsWith("kp=") ? query.substring(3) : "";
             String imdb = query.startsWith("imdb=") ? query.substring(5) : "";
-            String players = Alloha.players(kp.isEmpty() ? query : "kinopoisk=" + kp);
-            String alloha = AllohaApi.player(players, "Alloha");
-            if (alloha.isEmpty()) {
-                String body = Alloha.ownSearch(query);
-                if (body != null) alloha = AllohaApi.player(AllohaApi.searchAnswer(body), "Alloha");
-            }
+            // As the app's own search: with the keys kinobox is not asked (it bans what asks too often); without them it is
+            // asked once, and the keys its answer carries are kept (Alloha.rememberToken, Turbo.rememberOwn)
+            String body = Alloha.ownSearch(query); // null: no Alloha token
+            String alloha = body == null ? "" : AllohaApi.player(AllohaApi.searchAnswer(body), "Alloha");
             String turbo = Turbo.ownEmbed(kp.length() > 0 && kp.length() < 10 ? Integer.parseInt(kp) : 0, imdb);
-            if (turbo.isEmpty()) turbo = AllohaApi.player(players, "Turbo");
+            String players = body == null || turbo.isEmpty() ? Alloha.players(kp.isEmpty() ? query : "kinopoisk=" + kp) : "";
+            if (body == null) {
+                alloha = AllohaApi.player(players, "Alloha");
+                Alloha.setToken(AllohaApi.token(players));
+            }
+            if (turbo.isEmpty()) {
+                turbo = AllohaApi.player(players, "Turbo");
+                String[] own = TurboRows.ownParts(turbo);
+                if (own != null) Turbo.setKeys(own[0], own[1]);
+            }
             if (alloha.isEmpty() && turbo.isEmpty()) w.text(503, "no ALLOHA_TOKEN");
             else w.send(200, JSON, AllohaApi.playersAnswer(alloha, turbo));
             return true;

@@ -78,6 +78,16 @@ final class Turbo implements Online.Provider {
         Online.register(instance);
     }
 
+    // The plugin's own fields (online_mod_turbo_domain / online_mod_turbo_id, sent to the helper's /search): kept where
+    // Settings → Turbo keeps them, so the app's own search uses them too. Empty: nothing is written.
+    static void setKeys(String domain, String id) {
+        if (prefs == null) return;
+        String d = domain == null ? "" : domain.trim();
+        String i = id == null ? "" : id.trim();
+        if (!d.isEmpty()) prefs.edit().putString(DOMAIN_KEY, d).apply();
+        if (!i.isEmpty()) prefs.edit().putString(ID_KEY, i).apply();
+    }
+
     static void approve(TurboApproval.Approval a) {
         approval = a;
         if (prefs != null) prefs.edit().putString("approval", TurboApproval.encode(a)).apply();

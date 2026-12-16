@@ -4,6 +4,7 @@ import static local.lampanative.Net.*;
 
 import android.graphics.Color;
 import android.view.View;
+import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.TextView;
 import android.widget.Toast;
@@ -15,6 +16,7 @@ import java.io.IOException;
 final class DriveSignIn extends Main.Part {
     final Runnable done;
     final TextView site = m.ux.text("", 30, Color.WHITE), code = m.ux.text("", 64, Color.WHITE);
+    final ImageView qr;
     View level;
     DriveRows.Code c;
     long until;
@@ -23,6 +25,8 @@ final class DriveSignIn extends Main.Part {
     DriveSignIn(Main m, Runnable done) {
         super(m);
         this.done = done;
+        qr = new ImageView(m);
+        qr.setVisibility(View.GONE);
     }
 
     void show() {
@@ -37,6 +41,7 @@ final class DriveSignIn extends Main.Part {
         LinearLayout.LayoutParams lp = Ui.wrap();
         lp.setMargins(0, m.dp(16), 0, m.dp(16));
         list.addView(code, lp);
+        list.addView(qr, m.ux.qrBox()); // the same code as a link, for a phone's camera
         m.load(level, "Drive code", () -> {
             Answer a = Drive.code(m);
             if (a.code() != 200) throw new IOException("HTTP " + a.code());
@@ -47,6 +52,7 @@ final class DriveSignIn extends Main.Part {
             every = got.interval();
             site.setText(got.site());
             code.setText(got.user());
+            m.ux.qr(qr, got.url());
             later();
         }, () -> close("Google did not answer"));
     }

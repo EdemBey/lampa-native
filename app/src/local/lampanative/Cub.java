@@ -27,14 +27,16 @@ final class Cub {
 
     static final String API = "https://cub.best/api/"; // Lampa's first mirror (its Manifest.cub_mirrors)
 
-    /** A sign-in code: what the user types, what the app asks with, where to type it, seconds it lives and between asks. */
-    record Code(String user, String device, String site, int expires, int interval) {}
+    /** A sign-in code: what the user types, what the app asks with, where to type it, the link with the code in it (the QR), seconds it lives and between asks. */
+    record Code(String user, String device, String site, String url, int expires, int interval) {}
 
     // device/code's answer
     static Code code(String json) throws JSONException {
         JSONObject o = new JSONObject(json);
         return new Code(o.getString("user_code"), o.getString("device_code"),
             o.optString("verification_uri", "https://cub.red/activate").replaceFirst("^https?://", ""),
+            // device.js: the QR is {site}/activate?code={code}, which device/code also sends as verification_uri_complete
+            o.optString("verification_uri_complete", o.optString("verification_uri", "https://cub.red/activate") + "?code=" + Url.enc(o.getString("user_code"))),
             o.optInt("expires_in", 600), Math.max(2, o.optInt("interval", 5)));
     }
 
