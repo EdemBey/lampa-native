@@ -107,7 +107,7 @@ final class SourcesScreen extends Main.Part {
             filter, new ArrayDeque<>(), t, prefer, autoplay, new ArrayList<>(), new IdentityHashMap<>(), new String[1]);
         filter.setOnClickListener(v -> filterSheet(req));
         sort.setOnClickListener(v -> sortSheet(req));
-        search.setOnClickListener(v -> searchSheet(req));
+        search.setOnClickListener(v -> openSearch(req));
         Ui.levelOf(list).setTag(req); // onSaveInstanceState: the list to open again after process death
         loadSources(req, 0, before);
     }
@@ -137,6 +137,20 @@ final class SourcesScreen extends Main.Part {
     // The Search sheet: Auto (IMDb, then the names) and a row per query the film has, each the text sent; ✓ on the chosen.
     // The Kinopoisk id is the one already known (KpId.cached): resolving it asks the network, and this runs on the UI thread.
     // A choice asks the parsers by it even when Settings has them off: the user asked for that search.
+    // The Search button: the Kinopoisk id asked first when not known yet (off the UI thread, once a card), then the sheet
+    private final java.util.Set<String> kpAsked = new java.util.HashSet<>();
+
+    private void openSearch(SourceList req) {
+        Home.Card c = req.c();
+        if (KpId.cached(c.type(), c.id()) > 0 || !kpAsked.add(c.type() + c.id())) {
+            searchSheet(req);
+            return;
+        }
+        Film f = req.f();
+        m.load(null, "kp id", () -> KpId.resolve(c.type(), c.id(), f.name(), f.original(), CdnVideoHubRows.year(c.year()), f.imdb()),
+            kp -> searchSheet(req), () -> searchSheet(req));
+    }
+
     private void searchSheet(SourceList req) {
         Film f = req.f();
         String now = asked(req);
