@@ -423,6 +423,7 @@ public class Main extends Activity {
             String name = j.optString("name");
             Home.Card c = new Home.Card(j.optInt("id"), j.optString("type", "movie"), name, j.optString("year"),
                 j.optString("poster"), 0, j.optString("backdrop"));
+            KpId.given(c.type(), c.id(), j.optInt("kp")); // the plugin's balancers found it: the Search picker's Kinopoisk row
             Film f = new Film(name, j.optString("original"), "", "", java.util.List.of(), java.util.List.of(),
                 j.optString("imdb"), java.util.List.of(), "", java.util.List.of(), "", java.util.List.of());
             kept("online").edit().putString("balancer", OnlinePicker.TORBOX).apply();
