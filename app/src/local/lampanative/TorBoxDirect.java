@@ -97,7 +97,15 @@ final class TorBoxDirect {
     // plugin's settings did, and a refused key says so in the list.
     static void pluginKey(String k) {
         Filmix.Store p = prefs;
-        if (p == null || k == null || k.isEmpty() || k.equals(key())) return;
+        if (p == null) return;
+        // junk an earlier LampaX Mobile kept from an empty plugin field (Torrentio then answered "Invalid TorBox ApiKey"
+        // and its releases went): gone, so Torrentio lists them without a key again
+        String have = key();
+        if (!have.isEmpty() && !have.matches("[A-Za-z0-9._-]+")) {
+            p.put("torbox_key", null);
+            LISTED.clear();
+        }
+        if (k == null || k.isEmpty() || k.equals(key())) return;
         p.put("torbox_key", k);
         LISTED.clear();
     }
@@ -177,9 +185,27 @@ final class TorBoxDirect {
         // the third-party parsers only when Settings turns them on (off by default), and by an IMDb id (not an OVA's Kitsu one)
         boolean byName = !name.isEmpty() && !id.startsWith("tt") && !id.startsWith("kitsu:");
         int season = id.contains(":") && id.split(":").length > 1 ? Integer.parseInt(id.split(":")[1]) : 0;
-        FutureTask<List<Entry>> parsers = new FutureTask<>(() -> !Prefs.flag(PARSERS_KEY, false) ? List.<Entry>of()
-            : id.startsWith("tt") ? parsed(id.split(":")[0], names(id.split(":")[0]), season)
-            : byName ? parsed(TorBoxRows.parserQuery("", name, year), List.of(name), season) : List.<Entry>of());
+        FutureTask<List<Entry>> parsers = new FutureTask<>(() -> {
+            if (!Prefs.flag(PARSERS_KEY, false)) return List.<Entry>of();
+            if (byName) return parsed(TorBoxRows.parserQuery("", name, year), List.of(name), season);
+            if (!id.startsWith("tt")) return List.<Entry>of();
+            List<String> names = names(id.split(":")[0]);
+            List<Entry> rows = parsed(id.split(":")[0], names, season);
+            // the indexers don't know a new title's IMDb id yet (Тяжёлый люкс, tt52720249: 0 by id, 25 by name): by its
+            // names then (TMDB's for that id, the card's own when given), each once, until one answers
+            List<String> tried = new ArrayList<>();
+            List<String> by = new ArrayList<>(names);
+            if (!name.isEmpty()) by.add(0, name);
+            for (String n : by) {
+                if (!rows.isEmpty() || tried.size() >= 2) break;
+                if (n.isEmpty() || tried.contains(n)) continue;
+                tried.add(n);
+                List<String> also = new ArrayList<>(names);
+                if (!also.contains(n)) also.add(n);
+                rows = parsed(TorBoxRows.parserQuery("", n, year), also, season);
+            }
+            return rows;
+        });
         new Thread(parsers, "parsers").start();
         // Comet beside Torrentio, by the same id (the owner's call, 2026-12-09); one that fails leaves Torrentio's rows
         FutureTask<List<Entry>> comet = new FutureTask<>(() -> byName || !Prefs.flag(COMET_KEY, true) ? List.<Entry>of() : comet(at));
