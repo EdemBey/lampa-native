@@ -175,9 +175,9 @@ final class Settings extends Main.Part {
                 m.settings().edit().putBoolean("where_by_voice", !m.settings().getBoolean("where_by_voice", true)).apply();
                 again();
             });
-        setting(list, help, "Hide anime and cartoons in Movies and Series", m.settings().getBoolean(Categories.PLAIN, false) ? "On" : "Off",
+        setting(list, help, "Hide anime and cartoons in Movies and Series", m.settings().getBoolean(Categories.PLAIN, Categories.plainByDefault) ? "On" : "Off",
             "", v -> { // the owner's call, 2026-12-14
-                m.settings().edit().putBoolean(Categories.PLAIN, !m.settings().getBoolean(Categories.PLAIN, false)).apply();
+                m.settings().edit().putBoolean(Categories.PLAIN, !m.settings().getBoolean(Categories.PLAIN, Categories.plainByDefault)).apply();
                 again();
             });
         setting(list, help, "Collections", MenuScreens.traktCollections() ? "Trakt" : "CUB",

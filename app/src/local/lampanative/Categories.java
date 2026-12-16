@@ -133,12 +133,14 @@ final class Categories {
     }
 
     static List<Cat> rows(String kind) {
-        return rows(kind, LocalDate.now(), Prefs.flag(PLAIN, false));
+        return rows(kind, LocalDate.now(), Prefs.flag(PLAIN, plainByDefault));
     }
 
     // Settings → "Hide anime and cartoons in Movies and Series" (the owner's call, 2026-12-14): there TMDB's Animation
     // (16; anime is animation too) is dropped from every row, and Animation's own row is not shown.
     static final String PLAIN = "no_animation";
+    // Its value before the user sets it: on (the owner's call, 2026-12-16; lampax-mobile has it on on phones since 2026-12-15)
+    static final boolean plainByDefault = true;
 
     static boolean plain(String kind, boolean on) {
         return on && (kind.equals("movie") || kind.equals("tv"));

@@ -45,7 +45,7 @@ final class Section extends Main.Part {
         super(m);
         this.kind = kind;
         cats = Categories.rows(kind);
-        plain = Categories.plain(kind, Prefs.flag(Categories.PLAIN, false));
+        plain = Categories.plain(kind, Prefs.flag(Categories.PLAIN, Categories.plainByDefault));
     }
 
     // A full page's frame: the billboard over the backdrop, the rows' scroll under it, the head bar. Pushed as a level.
