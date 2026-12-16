@@ -148,6 +148,7 @@ final class Lang {
         "Dots", "Точки", // snow style_dots
         "Drama", "Драма", // lampa filter_genre_dr
         "Dub", "Озвучка", // online_mod online_mod_dub
+        "Dubbed", "Дубляж", // torbox-lampa-plugin.js voice tag 'Дубляж' (~476)
         "Dutch (Nederlands)", "Нидерландский", // lampa filter_lang_nl
         "Edit", "Редактировать", // lampa extensions_edit
         "Effect quality", "Качество эффекта", // garland quality_name
@@ -774,6 +775,8 @@ final class Lang {
         "Can't get the link. Try again.", "Не удалось извлечь ссылку. Попробуйте ещё раз.", // online_mod online_mod_nolink
         "Nothing found on {name}.", "На {name} ничего не найдено.", // app
         "Getting the link…", "Получаю ссылку…", // app
+        "Preparing the episode list…", "Готовим список серий…", // torbox-lampa-plugin torbox_playlist_preparing
+        "Preparing the episode list: {done} of {total}", "Готовим список серий: {done} из {total}", // torbox_playlist_progress
         "Still getting the link…", "Работаем над извлечением ссылки, подождите…", // online_mod online_mod_waitlink
         "{n} episodes", "серий: {n}", // lampa friends_feed_episodes
         "Couldn't save the mark. Try again.", "Не удалось сохранить отметку. Попробуйте ещё раз.", // app

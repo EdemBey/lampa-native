@@ -23,7 +23,8 @@ the order of steps come from the reference sources, ported line by line into Jav
 Rules that follow from it:
 
 1. Port what the reference shows and does. Add nothing it doesn't have: no menu items, pauses, caches, messages or
-   "improvements" of your own.
+   "improvements" of your own. The exception is a feature the owner asks for himself (the owner's call, 2026-12-16):
+   build it even if the reference doesn't have it.
 2. Where the app's logic differs from the plugin (search, title match, episode mapping, what goes to the player), the
    app is wrong. Fix it the plugin's way; don't list it as an option.
 3. If something can't be ported one to one, stop and say what is missing. Don't invent a substitute.
@@ -176,5 +177,5 @@ ANDROID_SERIAL=<tv>:5555 tools/measure.sh local.lampax   # memory, CPU, frames o
   git-ignored for that reason.
 - Add a dependency, an animation, a background timer or a second service.
 - Call an API newer than 28 without a fallback (newer than 23 for Android's own APIs: the legacy APK).
-- Ship a feature the reference doesn't have, or drop one it has.
+- Ship a feature the reference doesn't have unless the owner asked for it, or drop one it has.
 - Drive someone's TV over adb without asking: it takes over their screen.

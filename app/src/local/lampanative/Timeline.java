@@ -332,8 +332,13 @@ final class Timeline {
         }
     }
 
-    /** An episode of DDD's playlist: the address of its file in the torrent played. */
-    record Episode(int season, int episode, String key, String name, String url) {}
+    /** An episode of DDD's playlist: the address of its file in the torrent played. hash: its own torrent when it is
+     *  another than the one played (the same release's next episode, TorBoxDirect.following); "" the same. */
+    record Episode(int season, int episode, String key, String name, String url, String hash) {
+        Episode(int season, int episode, String key, String name, String url) {
+            this(season, episode, key, name, url, "");
+        }
+    }
 
     static Link link(int code, String body) {
         try {
@@ -343,7 +348,7 @@ final class Timeline {
                 List<Episode> list = new ArrayList<>();
                 for (int i = 0; a != null && i < a.length(); i++) {
                     JSONArray e = a.getJSONArray(i);
-                    list.add(new Episode(e.getInt(0), e.getInt(1), e.getString(2), e.getString(3), e.getString(4)));
+                    list.add(new Episode(e.getInt(0), e.getInt(1), e.getString(2), e.getString(3), e.getString(4), e.optString(5, "")));
                 }
                 return new Link(o.getString("url"), startMs(o.getLong("time"), o.getInt("percent")), null, list);
             }
@@ -370,7 +375,7 @@ final class Timeline {
             List<String> a = new ArrayList<>(List.of(key, card, String.valueOf(season), String.valueOf(episode),
                 String.valueOf(startMs)));
             for (Episode e : playlist) a.addAll(List.of(String.valueOf(e.season()), String.valueOf(e.episode()), e.key(),
-                e.name(), e.url()));
+                e.name(), e.url(), e.hash()));
             return a.toArray(new String[0]);
         }
 
@@ -380,8 +385,8 @@ final class Timeline {
             if (a == null || a.length < 5) return null;
             try {
                 List<Episode> list = new ArrayList<>();
-                for (int i = 5; i + 4 < a.length; i += 5) {
-                    list.add(new Episode(Integer.parseInt(a[i]), Integer.parseInt(a[i + 1]), a[i + 2], a[i + 3], a[i + 4]));
+                for (int i = 5; i + 5 < a.length; i += 6) {
+                    list.add(new Episode(Integer.parseInt(a[i]), Integer.parseInt(a[i + 1]), a[i + 2], a[i + 3], a[i + 4], a[i + 5]));
                 }
                 return new Playing(a[0], a[1], Integer.parseInt(a[2]), Integer.parseInt(a[3]), Long.parseLong(a[4]), list);
             } catch (NumberFormatException e) {

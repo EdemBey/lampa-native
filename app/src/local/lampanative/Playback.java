@@ -47,6 +47,28 @@ final class Playback extends Main.Part {
     // Timeline.Last's hash for an online play: "online:" + the balancer's name, its name field the voice ("" the film's own).
     static final String ONLINE = "online:";
 
+    private TextView gather; // the playlist's progress over the screen while /play gathers it (TorBoxDirect.progress)
+
+    // Shows the line at the bottom of the screen, or takes it away (null): the plugin's Lampa.Loading with its text.
+    private void gathering(String text) {
+        android.view.ViewGroup decor = (android.view.ViewGroup) m.getWindow().getDecorView();
+        if (text == null) {
+            if (gather != null) decor.removeView(gather);
+            gather = null;
+            return;
+        }
+        if (gather == null) {
+            gather = m.ux.text("", 18, 0xffffffff);
+            gather.setBackground(m.ux.shape(m.pill, 0xd105060a, 0x29ffffff));
+            gather.setPadding(m.dp(24), m.dp(12), m.dp(24), m.dp(12));
+            android.widget.FrameLayout.LayoutParams lp = new android.widget.FrameLayout.LayoutParams(-2, -2,
+                android.view.Gravity.BOTTOM | android.view.Gravity.CENTER_HORIZONTAL);
+            lp.bottomMargin = m.dp(48);
+            decor.addView(gather, lp);
+        }
+        gather.setText(text);
+    }
+
     // OK on a source: TorBox's link (~1 s) with the resume point (Lampa's key), then DDD from there. DDD hands back where it stopped: onActivityResult.
     // level: the source list (or the film page, Continue) it was asked from: gone meanwhile, no DDD.
     void play(Film f, Home.Card c, int season, int episode, String hash, int fileIdx, String name,
@@ -61,14 +83,24 @@ final class Playback extends Main.Part {
         }
         m.asking = true;
         String key = Timeline.key(f, season, episode);
+        // imdb: the release's next and earlier episodes are looked for in their lists when this one's isn't kept (Continue)
         String path = Timeline.playPath(hash, fileIdx, name, key, season > 0 ? Timeline.original(f) : null)
-            + Timeline.playLog(Timeline.card(c), f.name(), season, episode);
+            + Timeline.playLog(Timeline.card(c), f.name(), season, episode)
+            + (season > 0 && f.imdb() != null && f.imdb().startsWith("tt") ? "&imdb=" + f.imdb() : "");
 
         Toast.makeText(m, Lang.t("Getting the link…"), Toast.LENGTH_SHORT).show();
+        TorBoxDirect.progress = (done, total) -> m.ui.post(() -> gathering(total == 0 ? Lang.t("Preparing the episode list…")
+            : Lang.f("Preparing the episode list: {done} of {total}", "done", String.valueOf(done), "total", String.valueOf(total))));
         m.async(() -> {
             String message;
             try {
-                Answer a = m.ask(path, null);
+                Answer a;
+                try {
+                    a = m.ask(path, null);
+                } finally {
+                    TorBoxDirect.progress = null;
+                    m.ui.post(() -> gathering(null));
+                }
                 Timeline.Link l = Timeline.link(a.code(), a.body());
                 if (l.url() != null) {
                     String[] stills = l.playlist().stream().map(e -> "").toArray(String[]::new);
@@ -368,7 +400,8 @@ final class Playback extends Main.Part {
             SharedPreferences last = m.kept("last");
             Timeline.Last was = Timeline.Last.of(last.getString(p.card(), null));
             Timeline.Episode e = started.playlist().stream().filter(x -> x.key().equals(p.key())).findFirst().orElseThrow(java.util.NoSuchElementException::new);
-            if (was != null) last.edit().putString(p.card(), new Timeline.Last(e.season(), e.episode(), was.hash(), -1,
+            // an episode of another torrent of the same release (TorBoxDirect.following) goes on in that torrent
+            if (was != null) last.edit().putString(p.card(), new Timeline.Last(e.season(), e.episode(), e.hash().isEmpty() ? was.hash() : e.hash(), -1,
                 e.name()).save()).apply();
         }
         // The tracks and speed it played with, for the next time (startPlayer). No speed: DDD's default.

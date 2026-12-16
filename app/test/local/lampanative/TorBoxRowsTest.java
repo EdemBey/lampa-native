@@ -190,4 +190,32 @@ class TorBoxRowsTest {
         assert TorBoxRows.parserQuery("", "Одесса", "").equals("Одесса");
         assert TorBoxRows.parserQuery("", "", "").isEmpty();
     }
+
+    static TorBoxRows.Entry ep(String hash, String title, String tracker, int seeders) {
+        return new TorBoxRows.Entry(hash, 0, title, List.of(), "", seeders, tracker, List.of(), 0, false, "", "", "", "");
+    }
+
+    void testSameRelease() {
+        String e9 = "[Cytox] The Apothecary Diaries S03E09 1080p CR WEBRip Dual-Audio DDP 2.0 x265 | Kusuriya no Hitorigoto 3rd Season";
+        assert TorBoxRows.release(e9).equals(TorBoxRows.release(e9.replace("S03E09", "S03E10")));
+        assert !TorBoxRows.release(e9).equals(TorBoxRows.release(e9.replace("S03E09", "S04E10"))) : "another season";
+        assert !TorBoxRows.release(e9).equals(TorBoxRows.release(e9.replace("Cytox", "AnoZu"))) : "another group";
+        assert !TorBoxRows.release(e9).equals(TorBoxRows.release(e9.replace("x265", "H.264"))) : "another encode";
+        assert TorBoxRows.release("Show S01 1080p").isEmpty() : "no episode named: nothing to follow";
+        String t = "The.Apothecary.Diaries.S03E09.Problems.Accumulate.1080p.CR.WEB-DL.JPN.AAC2.0.H.264.MSubs-ToonsHub";
+        assert TorBoxRows.release(t).equals(TorBoxRows.release("The.Apothecary.Diaries.S03E10.A.New.Name.1080p.CR.WEB-DL.JPN.AAC2.0.H.264.MSubs-ToonsHub"))
+            : "an episode's own title between the number and the resolution is not the release";
+    }
+
+    void testNextOfRelease() {
+        String e9 = "[Cytox] The Apothecary Diaries S03E09 1080p x265";
+        List<TorBoxRows.Entry> e10 = List.of(
+            ep(B, "[AnoZu] The Apothecary Diaries S03E10 1080p x265", "NyaaSi", 900),
+            ep(A, "[Cytox] The Apothecary Diaries S03E10 1080p x265", "NyaaSi", 300),
+            ep("2222222222222222222222222222222222222222", "[Cytox] The Apothecary Diaries S03E10 1080p x265", "NyaaSi", 50),
+            ep("3333333333333333333333333333333333333333", "[Cytox] The Apothecary Diaries S03E10 1080p x265", "nekoBT", 999));
+        assert TorBoxRows.sameRelease(e10, e9).hash().startsWith("3333") : "same release, the most seeded, on any tracker";
+        assert TorBoxRows.sameRelease(e10.subList(0, 1), e9) == null;
+        assert TorBoxRows.sameRelease(e10, "Show S01 1080p") == null;
+    }
 }

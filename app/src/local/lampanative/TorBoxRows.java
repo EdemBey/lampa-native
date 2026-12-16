@@ -506,6 +506,33 @@ final class TorBoxRows {
     }
 
 
+    // ---- one release's next episodes (the owner's call, 2026-12-16; the plugin has none): a group that puts each episode
+    // out as its own torrent names them all alike but for the number, "[Cytox] … S03E09 1080p … x265" then "S03E10"
+
+    private static final Pattern EPISODE_AT = Pattern.compile("(?i)\\bS(\\d{1,2})E\\d{1,4}\\b");
+
+    // A release's name without its episode: the number, and an episode's own title up to the resolution
+    // ("S03E09.Problems.Accumulate.1080p"), dropped, the season kept, separators folded; "" when it names no episode.
+    static String release(String title) {
+        Matcher m = EPISODE_AT.matcher(title);
+        if (!m.find()) return "";
+        String rest = title.substring(m.end()).replaceFirst("(?i)^.*?(?=\\b\\d{3,4}p\\b)", "");
+        return (title.substring(0, m.start()) + " s" + Integer.parseInt(m.group(1)) + "e " + rest)
+            .toLowerCase(Locale.ROOT).replaceAll("[^\\p{L}\\p{N}]+", " ").trim();
+    }
+
+    // Among another episode's rows, the one of the same release as title; the most seeded of several; null when none.
+    // Not by tracker: Cytox's S03E07 is on nekoBT, E08 and E09 on NyaaSi.
+    static Entry sameRelease(List<Entry> rows, String title) {
+        String want = release(title);
+        if (want.isEmpty()) return null;
+        Entry best = null;
+        for (Entry e : rows) {
+            if (release(e.title()).equals(want) && (best == null || e.seeders() > best.seeders())) best = e;
+        }
+        return best;
+    }
+
     // ---- an OVA's torrents by Kitsu (the owner's call, 2026-12-07: torbox-lampa-plugin.js asks by IMDb id only, and an OVA
     // has none; Torrentio knows anime by Kitsu's id, which Kitsu gives for the OVA's MAL id)
 

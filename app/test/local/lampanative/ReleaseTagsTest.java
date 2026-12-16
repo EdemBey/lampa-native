@@ -8,7 +8,7 @@ class ReleaseTagsTest {
         ReleaseTags.Tags r = ReleaseTags.parse("Дюна: Часть вторая / Dune: Part Two (2024) WEB-DL 2160p HDR10+ | Dub + Original (Eng) + Sub (Rus, Eng) | DD+ 5.1");
         assert r.audio().equals(List.of("EN", "RU")) : r.audio();
         assert r.subs().equals(List.of("RU", "EN")) : r.subs();
-        assert r.voice().equals(List.of("Дубляж", "Original")) : r.voice();
+        assert r.voice().equals(List.of("Dubbed", "Original")) && Lang.RU.get("Dubbed").equals("Дубляж") : r.voice();
         assert r.res().equals("4K") && r.hdr().equals(List.of("HDR10+")) && r.source().equals("WEB-DL");
         assert r.sound().equals(List.of("DD+", "5.1")) : r.sound();
     }
@@ -38,6 +38,9 @@ class ReleaseTagsTest {
         assert ReleaseTags.quality("X.2160p").equals("4K") && ReleaseTags.quality("X.1080p").equals("FHD");
         assert ReleaseTags.quality("X.720p").equals("HD") && ReleaseTags.quality("X").equals("SD");
         assert ReleaseTags.isPack("Show S01 1080p") && !ReleaseTags.isPack("Show S01E02 1080p");
+        // a show's own name that says "Season" is no pack when the release names its episode
+        assert !ReleaseTags.isPack("[Cytox] The Apothecary Diaries S03E09 1080p x265 | Kusuriya no Hitorigoto 3rd Season");
+        assert ReleaseTags.isPack("Kusuriya no Hitorigoto 3rd Season 1080p");
     }
 
     // The plugin's "ffprobe wins and fills what the title lacks" case.

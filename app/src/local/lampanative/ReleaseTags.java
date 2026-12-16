@@ -106,7 +106,7 @@ final class ReleaseTags {
         for (String l : tokens(r)) add(audio, l);
 
         String[][] voices = {
-            {"(?:^|[^a-z])dub(?:bed)?(?![a-z])|дубл", "Дубляж"}, {"(?:^|[^a-z])mvo(?![a-z])|многоголос", "MVO"},
+            {"(?:^|[^a-z])dub(?:bed)?(?![a-z])|дубл", "Dubbed"}, {"(?:^|[^a-z])mvo(?![a-z])|многоголос", "MVO"},
             {"(?:^|[^a-z])dvo(?![a-z])|двухголос", "DVO"}, {"(?:^|[^a-z])avo(?![a-z])|авторск", "AVO"},
             {"(?:^|[^a-z])vo(?![a-z])|одноголос", "VO"}};
         // "Dub (Ukr)" names its language; a bare Dub/MVO is the Russian tracker convention.
@@ -208,8 +208,9 @@ final class ReleaseTags {
         return has("2160p|4k|uhd", title) ? "4K" : has("1080p|fhd", title) ? "FHD" : has("720p|hd", title) ? "HD" : "SD";
     }
 
-    // The plugin's pack mark (~2293): a season or a whole series.
+    // The plugin's pack mark (~2293): a season or a whole series. Not when the release names its episode (S03E09): the
+    // plugin's test took "Kusuriya no Hitorigoto 3rd Season", a show's own name, for a pack (the owner's call, 2026-12-16).
     static boolean isPack(String title) {
-        return has("(сезон|season|complete|серии из|\\bS\\d{1,2}\\b(?!E\\d))", title);
+        return !has("\\bS\\d{1,2}E\\d", title) && has("(сезон|season|complete|серии из|\\bS\\d{1,2}\\b(?!E\\d))", title);
     }
 }
