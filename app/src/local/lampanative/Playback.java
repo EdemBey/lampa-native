@@ -104,7 +104,10 @@ final class Playback extends Main.Part {
                 }
                 Timeline.Link l = Timeline.link(a.code(), a.body());
                 if (l.url() != null) {
-                    String[] stills = l.playlist().stream().map(e -> "").toArray(String[]::new);
+                    // DDD keeps a poster for the torrent list from thumbnail / video_list.thumbnail
+                    String poster = c != null && TmdbGuard.has(c.poster()) ? Main.POSTER + c.poster()
+                        : c != null && TmdbGuard.has(c.backdrop()) ? Main.TILE + c.backdrop() : "";
+                    String[] stills = l.playlist().stream().map(e -> poster).toArray(String[]::new);
                     String[] overviews = l.playlist().stream().map(e -> season < 1 ? f.overview() : "").toArray(String[]::new);
                     m.ui.post(() -> {
                         m.asking = false;
@@ -119,7 +122,7 @@ final class Playback extends Main.Part {
                             .toArray(String[]::new);
                         startPlayer(l.url(), f.heading(season, episode), Sources.audio(m.langs()),
                             new Timeline.Playing(key, Timeline.card(c), season, episode, l.startMs(), l.playlist()),
-                            titles, stills, overviews, Map.of());
+                            titles, stills, overviews, Map.of(), Map.of(), List.of(), poster);
                         // a torrent's episode: its next one's page once it ends (in "playing": the app may restart behind DDD)
                         if (season > 0) {
                             m.getSharedPreferences("playing", Context.MODE_PRIVATE).edit().putBoolean("torrent", true).apply();
