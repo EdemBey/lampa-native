@@ -196,7 +196,9 @@ public class TurboCheck extends Activity {
                     c.setRequestProperty("Cookie", cookies);
                     c.setInstanceFollowRedirects(false); // a redirect would carry the cookie to another host
                 }
-                player = TurboApproval.isPlayer(Net.send(c, null, null).body());
+                Net.Answer a = Net.send(c, null, null);
+                // obrut has no such title: past the check its embed answers 404, not the player (turbo.mjs approves that too)
+                player = TurboApproval.isPlayer(a.body()) || a.code() == 404 && TurboApproval.hasApproval(cookies);
             } catch (Exception e) {
                 Log.w(Main.TAG, "turbo check: probe", e);
             }

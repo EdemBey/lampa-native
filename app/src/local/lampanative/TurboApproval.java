@@ -18,6 +18,11 @@ final class TurboApproval {
         return html != null && html.contains("wsdk.js");
     }
 
+    // The check's own cookie: the site set it once the box was ticked (the screen starts with no cookies).
+    static boolean hasApproval(String cookies) {
+        return cookies != null && cookies.matches("(?s)(.*;)?\\s*wd_approval=.*");
+    }
+
     static boolean isPlayer(String html) {
         return html != null && html.contains("new Player(\"");
     }

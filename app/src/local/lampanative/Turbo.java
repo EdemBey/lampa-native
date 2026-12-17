@@ -344,10 +344,11 @@ final class Turbo implements Online.Provider {
     }
 
     // playlist() of turbo.mjs: the embed's playlist, null when obrut asks for its check (or names none).
-    static JSONArray webPlaylist(String embed) throws IOException {
+    // got: [0] obrut's HTTP status of this call (0: none asked), [1] 1 when it was the check page.
+    static JSONArray webPlaylist(String embed, int[] got) throws IOException {
         lastEmbed = embed;
         Turbo t = instance;
-        return t == null ? null : t.playlist(embed);
+        return t == null ? null : t.playlist(embed, got);
     }
 
     // /turbo/verify: asked for a check, so the approval held is dead; /turbo/status waits for a new one.
@@ -422,6 +423,10 @@ final class Turbo implements Online.Provider {
 
     // The embed page's playlist, null when obrut asks for its human check instead (or names no playlist).
     private JSONArray playlist(String embed) throws IOException {
+        return playlist(embed, new int[2]);
+    }
+
+    private JSONArray playlist(String embed, int[] got) throws IOException {
         if (!TurboRows.trusted(embed)) {
             Log.w(Main.TAG, "turbo: not an obrut url " + embed);
             return null;
@@ -430,7 +435,9 @@ final class Turbo implements Online.Provider {
         if (have != null) return have;
         Net.Answer a = get(embed, PARENT);
         String html = a.body();
+        got[0] = a.code();
         if (TurboApproval.isCheck(html)) {
+            got[1] = 1;
             Log.w(Main.TAG, "turbo: human check needed");
             needCheck(embed);
             return null;

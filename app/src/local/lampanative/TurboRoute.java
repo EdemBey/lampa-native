@@ -80,8 +80,13 @@ final class TurboRoute {
                 Turbo.verify(embed);
                 w.send(200, "text/html; charset=utf-8", "<!doctype html>");
             } else {
-                JSONArray file = Turbo.webPlaylist(embed);
-                w.send(200, JSON, file == null ? "{\"verify\":true}" : new JSONObject().put("file", TurboRows.slim(file)).toString());
+                int[] got = new int[2];
+                JSONArray file = Turbo.webPlaylist(embed, got);
+                // turbo.mjs: obrut's 404 (no such title, past the check) is an empty list, not the check again
+                if (file != null) w.send(200, JSON, new JSONObject().put("file", TurboRows.slim(file)).toString());
+                else if (got[1] == 1 || got[0] == 0) w.send(200, JSON, "{\"verify\":true}");
+                else if (got[0] == 404) w.send(200, JSON, "{\"file\":[]}");
+                else w.send(502, JSON, "{\"error\":\"turbo " + got[0] + "\"}");
             }
             return true;
         }

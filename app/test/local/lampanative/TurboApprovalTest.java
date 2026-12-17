@@ -12,6 +12,13 @@ class TurboApprovalTest {
         assert !TurboApproval.isPlayer(null) && !TurboApproval.isCheck(null);
     }
 
+    void testApprovalCookie() {
+        assert TurboApproval.hasApproval("wd_approval=1");
+        assert TurboApproval.hasApproval("x=2; wd_approval=1");
+        assert !TurboApproval.hasApproval("x_wd_approval=1; y=2");
+        assert !TurboApproval.hasApproval("x=wd_approval=1") && !TurboApproval.hasApproval(null);
+    }
+
     void testRecordRoundTrip() {
         TurboApproval.Approval a = ok();
         assert a != null;
