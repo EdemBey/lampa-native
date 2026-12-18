@@ -78,4 +78,23 @@ class CategoriesTest {
         assert Categories.hasMore(20) && !Categories.hasMore(19);
         assert Categories.isKind("movie") && !Categories.isKind("kids");
     }
+
+    // The shared rows (Continue, episode releases) per section: type, animation and Japanese judged as the web plugin does.
+    void testSharedRowsAreKeptPerSection() throws Exception {
+        Categories.Facts drawn = Categories.facts("{\"genres\":[{\"id\":16},{\"id\":35}],\"original_language\":\"en\"}");
+        Categories.Facts anime = Categories.facts("{\"genres\":[{\"id\":16}],\"original_language\":\"ja\"}");
+        Categories.Facts plain = Categories.facts("{\"genres\":[{\"id\":18}],\"original_language\":\"ja\"}");
+        assert drawn.animation() && !drawn.japanese() && anime.animation() && anime.japanese() && !plain.animation();
+        assert Categories.keeps("movie", true, "movie", plain) && !Categories.keeps("movie", true, "tv", plain);
+        assert !Categories.keeps("tv", true, "tv", drawn) && !Categories.keeps("tv", true, "tv", anime);
+        assert Categories.keeps("tv", false, "tv", drawn) : "the setting off keeps animation";
+        assert Categories.keeps("tv", true, "tv", null) && Categories.keeps("movie", false, "movie", null);
+        assert Categories.keeps("cartoons", true, "tv", drawn) && Categories.keeps("cartoons", true, "movie", drawn);
+        assert !Categories.keeps("cartoons", true, "tv", anime) && !Categories.keeps("cartoons", true, "tv", plain) && !Categories.keeps("cartoons", true, "tv", null);
+        assert Categories.keeps("anime", true, "tv", anime) && !Categories.keeps("anime", true, "tv", drawn) && !Categories.keeps("anime", true, "tv", null);
+        assert Categories.needsFacts("anime", false) && Categories.needsFacts("tv", true) && !Categories.needsFacts("tv", false);
+        assert Categories.known(new Home.Card(1, "tv", "A", "2026", "", 0, "", true)).japanese();
+        assert Categories.known(new Home.Card(1, "tv", "A", "2026", "", 0, "", false)) == null;
+        assert Categories.shared().stream().allMatch(Categories::isShared) && Categories.shared().get(0).title().equals("Continue browsing");
+    }
 }
