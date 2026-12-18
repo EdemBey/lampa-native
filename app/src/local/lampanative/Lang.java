@@ -321,6 +321,7 @@ final class Lang {
         "Reactions", "Реакции", // lampa title_reactions
         "ready", "готово", // lampa speedtest_ready
         "Reality show", "Реалити-шоу", // lampa filter_genre_rs
+        "Recent episode releases", "Недавние выходы эпизодов", // lampa (the extra row of a section page)
         "Recently added", "По дате добавления", // torbox-lampa-plugin torbox_sort_age
         "Recommendations", "Рекомендации", // lampa title_recomendations
         "Refresh list", "Обновить список", // torbox-lampa-plugin torbox_filter_refresh

@@ -44,7 +44,8 @@ final class Section extends Main.Part {
     Section(Main m, String kind) {
         super(m);
         this.kind = kind;
-        cats = Categories.rows(kind);
+        cats = new ArrayList<>(Categories.shared()); // Continue near the top, episode releases after it, then the categories
+        cats.addAll(Categories.rows(kind));
         plain = Categories.plain(kind, Prefs.flag(Categories.PLAIN, Categories.plainByDefault));
     }
 
@@ -117,6 +118,10 @@ final class Section extends Main.Part {
         busy = true;
         Categories.Cat cat = cats.get(next++);
         record Loaded(int raw, List<Home.Card> cards) {}
+        if (Categories.isShared(cat)) {
+            shared(cat);
+            return;
+        }
         m.load(level, "section " + cat.title(), () -> {
             String body = new String(read(TmdbGuard.clean(cat.keyed(1))), StandardCharsets.UTF_8);
             org.json.JSONArray all = new org.json.JSONObject(body).optJSONArray("results"); // counted before the animation goes: More stays
@@ -131,6 +136,57 @@ final class Section extends Main.Part {
         }, () -> {
             busy = false;
             if (next >= cats.size() && rows == 0) empty();
+            pump();
+        });
+    }
+
+    // Continue browsing and What's new (the episodes of the followed series out lately), as /mine holds them, kept to
+    // what this section shows; a card without its genres is asked of TMDB once (a show's own card judges its episode).
+    private static final java.util.Map<String, Categories.Facts> FACTS = new java.util.concurrent.ConcurrentHashMap<>();
+
+    private void shared(Categories.Cat cat) {
+        List<Home.Card> all = new ArrayList<>();
+        try {
+            if (cat.path().equals(Categories.CONTINUE)) {
+                for (Home.Row r : m.mineShown.isEmpty() ? List.<Home.Row>of() : Home.parse(m.mineShown)) {
+                    if (r.title().equals("Continue browsing")) all.addAll(r.cards());
+                }
+            } else {
+                for (Cub.News n : m.cub.news()) {
+                    if (n.card().type().equals("tv")) all.add(n.card()); // a person's or a new film's news is no episode
+                }
+            }
+        } catch (org.json.JSONException e) {
+            all.clear();
+        }
+        boolean ask = Categories.needsFacts(kind, plain);
+        m.load(level, "section " + cat.title(), () -> {
+            List<Home.Card> out = new ArrayList<>();
+            java.util.Set<String> seen = new java.util.HashSet<>();
+            for (Home.Card c : all) {
+                String key = c.type() + c.id();
+                if (!seen.add(key)) continue;
+                Categories.Facts f = Categories.known(c);
+                if (f == null && ask) f = FACTS.get(key);
+                if (f == null && ask) {
+                    try {
+                        f = Categories.facts(new String(read(TmdbGuard.clean(Workerless.API + c.type() + "/" + c.id() + "?language="
+                            + Workerless.LANG + "&api_key=" + Workerless.key())), StandardCharsets.UTF_8));
+                        FACTS.put(key, f);
+                    } catch (java.io.IOException | org.json.JSONException e) {
+                        android.util.Log.w("Section", "facts of " + key, e); // unknown: kept in Movies and Series, not in the others
+                    }
+                }
+                if (Categories.keeps(kind, plain, c.type(), f)) out.add(c);
+            }
+            return out;
+        }, got -> {
+            busy = false;
+            if (!got.isEmpty()) addRow(cat, got, false);
+            else if (next >= cats.size() && rows == 0) empty();
+            pump();
+        }, () -> {
+            busy = false;
             pump();
         });
     }
