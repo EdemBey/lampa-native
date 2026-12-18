@@ -56,11 +56,29 @@ class CategoriesTest {
 
     void testCartoonsAskOnlyWhatLampaAsksAndAllFiltered() {
         List<Categories.Cat> c = Categories.rows("cartoons", java.time.LocalDate.of(2026, 12, 14));
-        assert c.size() == 7 && c.get(0).title().equals("Watching now") && c.get(6).title().equals("Modern Classics") : c.size();
-        for (Categories.Cat x : c) assert x.path().equals("discover/movie") && x.query().contains("&with_genres=16") && !x.tv() : x;
-        assert c.get(1).query().contains("primary_release_year=2025");
-        assert c.get(2).query().contains("primary_release_date.lte=2024-12-31&primary_release_date.gte=2019-01-01");
-        assert c.get(3).query().contains("vote_average.gte=8&vote_average.lte=9");
+        assert c.size() == 10 && c.get(0).title().equals("Watching now") && c.get(9).title().equals("Modern Classics") : c.size();
+        for (Categories.Cat x : c) assert x.query().contains("&with_genres=16&without_keywords=210024") : x;
+        assert c.get(2).query().contains("primary_release_year=2025");
+        assert c.get(4).query().contains("primary_release_date.lte=2024-12-31&primary_release_date.gte=2019-01-01");
+        assert c.get(6).query().contains("vote_average.gte=8&vote_average.lte=9");
+    }
+
+    void testCartoonsHaveThreeSeriesRowsAfterTheFirstThreeFilmRows() {
+        List<Categories.Cat> c = Categories.rows("cartoons", java.time.LocalDate.of(2026, 12, 14));
+        int[] at = {1, 3, 5};
+        String[] sort = {"&sort_by=popularity.desc&with", "first_air_date.gte=2025-01-01", "sort_by=vote_average.desc&vote_count.gte=300"};
+        for (int i = 0; i < 3; i++) {
+            Categories.Cat x = c.get(at[i]);
+            assert x.path().equals("discover/tv") && x.tv() && x.query().contains(sort[i]) && x.query().contains("&without_original_language=ja") : x;
+            assert x.title().startsWith("Cartoon series: ");
+        }
+        assert c.get(0).path().equals("discover/movie") && c.get(2).path().equals("discover/movie") && c.get(4).path().equals("discover/movie");
+    }
+
+    void testNoJapaneseDropsOriginalLanguageJa() throws Exception {
+        String r = Categories.noJapanese("{\"results\":[{\"id\":1,\"original_language\":\"ja\"},{\"id\":2,\"original_language\":\"en\"},{\"id\":3}]}");
+        org.json.JSONArray a = new org.json.JSONObject(r).getJSONArray("results");
+        assert a.length() == 2 && a.getJSONObject(0).getInt("id") == 2 && a.getJSONObject(1).getInt("id") == 3 : r;
     }
 
     void testUrlHasThePage() {

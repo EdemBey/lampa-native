@@ -87,7 +87,8 @@ final class Categories {
     // upcoming, genre or comedy rows with genres set). Every request carries with_genres=16. Its keyword row (a shuffle
     // of keyword lists) and the shuffled order of the year rows are left out, as for Movies and Series.
     private static List<Cat> cartoons(int year) {
-        String g = "&with_genres=16", d = "primary_release_date";
+        // shows.js ANIME_KW: TMDB's keyword «anime» is left out of every Cartoons request (the owner's call, 2026-12-18)
+        String g = "&with_genres=16&without_keywords=" + ANIME_KW, d = "primary_release_date";
         String back = "&" + d + ".lte=" + (year - 2) + "-12-31&" + d + ".gte=" + (year - 7) + "-01-01";
         List<Cat> out = new ArrayList<>();
         out.add(new Cat("Watching now", "discover/movie", "&with_release_type=1" + g, false, false));
@@ -98,7 +99,30 @@ final class Categories {
             out.add(new Cat(BEST[i], "discover/movie", "&" + d + ".gte=" + YEARS[i] + "-01-01&" + d + ".lte=" + (YEARS[i] + 5)
                 + "-12-31" + g, false, false));
         }
+        // shows.js ContentRows.call, lx_cartoons: animated series (LampaX's Cartoons were films only), after the 1st, 2nd and
+        // 3rd film rows, no Japanese titles
+        String s = "&with_genres=16&without_keywords=" + ANIME_KW + "&without_original_language=ja";
+        String[][] series = {{"Cartoon series: popular", "&sort_by=popularity.desc"},
+            {"Cartoon series: new", "&sort_by=popularity.desc&first_air_date.gte=" + (year - 1) + "-01-01"},
+            {"Cartoon series: highly rated", "&sort_by=vote_average.desc&vote_count.gte=300"}};
+        for (int i = 0; i < series.length; i++) {
+            out.add(Math.min(out.size(), 1 + i * 2), new Cat(series[i][0], "discover/tv", series[i][1] + s, true, false));
+        }
         return out;
+    }
+
+    static final String ANIME_KW = "210024";
+
+    // A TMDB list answer without its Japanese titles (original_language ja), as Cartoons' rows drop them (shows.js).
+    static String noJapanese(String body) throws org.json.JSONException {
+        org.json.JSONObject o = new org.json.JSONObject(body);
+        org.json.JSONArray a = o.optJSONArray("results"), kept = new org.json.JSONArray();
+        for (int i = 0; a != null && i < a.length(); i++) {
+            org.json.JSONObject r = a.optJSONObject(i);
+            if (r != null && !"ja".equals(r.optString("original_language"))) kept.put(r);
+        }
+        if (a != null) o.put("results", kept);
+        return o.toString();
     }
 
     private static final int[] YEARS = {2000, 2010, 2015};

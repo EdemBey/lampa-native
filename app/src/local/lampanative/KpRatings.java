@@ -127,6 +127,13 @@ final class KpRatings {
     // when it is sure (found by imdb id, or a title that equals and a year within one). Otherwise id 0, and the items after
     // the imdb narrowing (the plugin's error(items)) are the list to choose from.
     static Decision decide(JSONArray all, String imdb, List<String> originals, String title, int year) {
+        return decide(all, imdb, originals, title, year, "");
+    }
+
+    // type: the card's "tv" or "movie" ("" unknown); as online_mod.js kpDecide (module kp-decide), a known type narrows the
+    // candidates before the names (KP's TV_SERIES, MINI_SERIES, TV_SHOW are tv, the rest movie; no type: stays), and among
+    // several left the ones named exactly as a title win before the year is looked at.
+    static Decision decide(JSONArray all, String imdb, List<String> originals, String title, int year, String type) {
         List<JSONObject> cards = new ArrayList<>();
         for (int i = 0; i < all.length(); i++) {
             if (all.optJSONObject(i) != null) cards.add(all.optJSONObject(i));
@@ -141,6 +148,11 @@ final class KpRatings {
             }
         }
         List<JSONObject> left = cards;
+        if (!byImdb && has(type)) {
+            List<JSONObject> t = cards.stream().filter(c -> c.optString("type").isEmpty()
+                || c.optString("type").matches("TV_SERIES|MINI_SERIES|TV_SHOW") == type.equals("tv")).collect(Collectors.toList());
+            if (!t.isEmpty()) cards = t;
+        }
         for (List<String> ws : List.of(originals, has(title) ? List.of(title) : List.<String>of())) {
             if (ws.isEmpty()) continue;
             List<JSONObject> t = cards.stream().filter(c -> anyOf(c, ws, false)).collect(Collectors.toList());
@@ -148,6 +160,12 @@ final class KpRatings {
                 cards = t;
                 sure = true;
             }
+        }
+        if (cards.size() > 1) {
+            List<String> names = new ArrayList<>(originals);
+            if (has(title)) names.add(title);
+            List<JSONObject> t = cards.stream().filter(c -> anyOf(c, names, true)).collect(Collectors.toList());
+            if (!t.isEmpty()) cards = t;
         }
         if (cards.size() > 1 && year != 0) {
             List<JSONObject> t = cards.stream().filter(c -> year(c) == year).collect(Collectors.toList());

@@ -66,7 +66,7 @@ final class Settings extends Main.Part {
     // Reference's .settings: the sheet lists folders; OK opens one in the same sheet (rebuilt: it is built when opened),
     // Back goes up one level, then closes. at: a row (its folder opens, focused on it) or a folder (the list, on it).
     static final String[][] FOLDERS = {
-        {"Interface", "Interface language", "Interface size", "Where to watch", "Hide anime and cartoons in Movies and Series", "Collections", "Drawing", "Appearance", "Background", "Background color", "Cards in a row", "Snow", "Garland", "Stats overlay"},
+        {"Interface", "Interface language", "Interface size", "Where to watch", "Hide anime and cartoons in Movies and Series", "Block LGBT content", "Collections", "Drawing", "Appearance", "Background", "Background color", "Cards in a row", "Snow", "Garland", "Stats overlay"},
         {"Player", "Default video quality", "Play picks", "Playlist size", "Reset default player", "Audio languages"},
         {"Sources", "HDrezka", "Mirror for HDrezka", "Cookie for HDrezka", "Show Premium voices", "Fix video stream for HDrezka",
             "Proxy video stream (Ukr)", "Proxy server for HDrezka (Ukr)", "Prefer stream over HTTP", "Prefer MP4 stream",
@@ -178,6 +178,11 @@ final class Settings extends Main.Part {
         setting(list, help, "Hide anime and cartoons in Movies and Series", m.settings().getBoolean(Categories.PLAIN, Categories.plainByDefault) ? "On" : "Off",
             "", v -> { // the owner's call, 2026-12-14
                 m.settings().edit().putBoolean(Categories.PLAIN, !m.settings().getBoolean(Categories.PLAIN, Categories.plainByDefault)).apply();
+                again();
+            });
+        setting(list, help, "Block LGBT content", Prefs.flag(LgbtBlock.KEY, false) ? "On" : "Off", "Lampa's setting: a title on CUB's LGBT list, or "
+            + "tagged so, shows a notice instead of its page.", v -> {
+                m.settings().edit().putBoolean(LgbtBlock.KEY, !Prefs.flag(LgbtBlock.KEY, false)).apply();
                 again();
             });
         setting(list, help, "Collections", MenuScreens.traktCollections() ? "Trakt" : "CUB",

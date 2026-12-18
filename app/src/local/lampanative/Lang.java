@@ -231,6 +231,9 @@ final class Lang {
         "Korean", "Корейский", // lampa filter_lang_ko
         "Kurdish", "Курдский", // lampa filter_lang_ku
         "Large", "Большие", // lampa settings_param_subtitles_size_bigger
+        "Cartoon series: popular", "Мультсериалы: популярное", // shows.js
+        "Cartoon series: new", "Мультсериалы: новое",
+        "Cartoon series: highly rated", "Мультсериалы: высокий рейтинг",
         "Last year", "Прошлый год", // lampa title_last_year
         "Later", "Позже", // lampa title_wath
         "Bookmarks", "Закладки", // lampa title_book
@@ -391,6 +394,10 @@ final class Lang {
         "Tags", "Теги", // lampa full_keywords
         "Tajik", "Таджикский", // lampa filter_lang_tg
         "Talk show", "Ток-шоу", // lampa filter_genre_tc
+        "Block LGBT content", "Блокировать ЛГБТ контент", // lampa settings_lgbt_content_block
+        "Content Restricted", "Контент ограничен", // lampa dmca_title_lgbt
+        "Viewing is unavailable in your region as it may contain LGBT content. Such material may be prohibited or restricted in some countries.",
+        "Просмотр недоступен в вашем регионе, так как возможно содержит ЛГБТ-контент. В некоторых странах такие материалы могут быть запрещены или ограничены.", // dmca_descr_lgbt
         "Hide anime and cartoons in Movies and Series", "Не показывать аниме и мультфильмы в категориях Фильмы и Сериалы", // the owner's text
         "TV shows", "Шоу", // app
         "Tamil", "Тамильский", // lampa filter_lang_ta
