@@ -387,6 +387,18 @@ final class YaniScreen extends Main.Part {
                 if (c != null && now - c.at() < TTL) return c.body();
             }
         }
+        if (yani && lang.equals("ru")) {
+            String body = mirror(url.substring(Yani.API.length()), now);
+            if (body != null) {
+                if (!fresh) {
+                    synchronized (SESSION) {
+                        if (SESSION.size() > 100) SESSION.clear();
+                        SESSION.put(key, new Cached(now, body));
+                    }
+                }
+                return body;
+            }
+        }
         Log.i(Main.TAG, "yani GET " + url.replaceAll("api_key=[0-9a-f]+", "api_key=.."));
         if (!yani) return new String(Net.read(url), StandardCharsets.UTF_8);
         HttpURLConnection c = Net.open(url, 20000);
@@ -412,5 +424,54 @@ final class YaniScreen extends Main.Part {
 
     static String read(String url) throws IOException {
         return read(url, false);
+    }
+
+    // ---- the static mirror (plugin/yummyani.js mirrorGet; the mirror is crawled with Lang: ru, so only for Russian) ----
+
+    private record MFile(long at, String text) {} // text null: the mirror has no such file
+    private static final Map<String, MFile> MIRROR = new HashMap<>();
+
+    // A mirror file's text (kept YaniMirror.TTL, 60 files), null when it is missing or the mirror is unreachable.
+    private static String mirrorFile(String file, long now) {
+        synchronized (MIRROR) {
+            MFile e = MIRROR.get(file);
+            if (e != null && now - e.at() < YaniMirror.TTL) return e.text();
+        }
+        String text = null;
+        try {
+            text = new String(Net.read(YaniMirror.URL + file), StandardCharsets.UTF_8);
+        } catch (IOException | RuntimeException e) {
+            Log.i(Main.TAG, "yani mirror " + file + " miss");
+        }
+        synchronized (MIRROR) {
+            if (MIRROR.size() > 60) MIRROR.clear();
+            MIRROR.put(file, new MFile(now, text));
+        }
+        return text;
+    }
+
+    // The body {"response": ...} of an api.yani.tv path from the mirror, or null: the live API answers (never an error).
+    private static String mirror(String path, long now) {
+        YaniMirror.Plan p = YaniMirror.plan(path);
+        if (p == null) return null;
+        long sec = now / 1000;
+        String manifest = mirrorFile("manifest.json", now);
+        if (manifest == null || !YaniMirror.manifestFresh(manifest, sec)) return null;
+        String text = mirrorFile(p.file(), now);
+        if (text == null) return null;
+        String out;
+        try {
+            if (p.kind().equals("index")) {
+                String url = YaniMirror.indexUrl(p, text);
+                String rec = url == null ? null : mirror("/anime/" + url + "?need_videos=false", now);
+                return rec == null ? null : "{\"response\":[" + new org.json.JSONObject(rec).get("response") + "]}";
+            }
+            out = YaniMirror.answer(p, text, sec, new java.util.Random());
+        } catch (Exception e) {
+            return null;
+        }
+        if (out == null) return null;
+        Log.i(Main.TAG, "yani mirror " + path);
+        return "{\"response\":" + out + "}";
     }
 }
