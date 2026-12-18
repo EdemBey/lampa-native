@@ -121,6 +121,7 @@ final class Section extends Main.Part {
             String body = new String(read(TmdbGuard.clean(cat.keyed(1))), StandardCharsets.UTF_8);
             org.json.JSONArray all = new org.json.JSONObject(body).optJSONArray("results"); // counted before the animation goes: More stays
             if (plain) body = Categories.noAnimation(body);
+            if (kind.equals("cartoons")) body = Categories.noJapanese(body);
             return new Loaded(all == null ? 0 : all.length(), Person.Found.parseTmdb(body, cat.tv()).cards());
         }, got -> {
             busy = false;
@@ -202,7 +203,7 @@ final class Section extends Main.Part {
             h.line.addView(card);
         }
         if (h.more) {
-            View tile = m.ux.moreTile(v -> m.menus.more(h.cat, h.cat.title(), Categories.title(kind) + ", " + h.cat.title(), v, plain));
+            View tile = m.ux.moreTile(v -> m.menus.more(h.cat, h.cat.title(), Categories.title(kind) + ", " + h.cat.title(), v, plain, kind.equals("cartoons")));
             tile.setOnFocusChangeListener(row);
             h.line.addView(tile);
         }

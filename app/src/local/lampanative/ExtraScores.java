@@ -97,7 +97,7 @@ final class ExtraScores extends Main.Part {
         try {
             // online_mod.js find(): the Russian title is the query, every alternative title and the originals are matched
             SearchTitles.Titles t = SearchTitles.of(type, id, title, original);
-            KpRatings.Decision d = findKpId(key, t.shown(), t.originals(), year, imdb, true);
+            KpRatings.Decision d = findKpId(key, t.shown(), t.originals(), year, imdb, true, type);
             int kpId = d.id();
             if (kpId == 0 && !d.left().isEmpty()) {
                 // similars(): the title chosen before is taken among the candidates, else they are the list to choose from
@@ -188,7 +188,7 @@ final class ExtraScores extends Main.Part {
                 ScoreCache.Entry r = null;
                 boolean denied = false;
                 try {
-                    r = askKp(key, title, original, year, imdb);
+                    r = askKp(key, title, original, year, imdb, type);
                 } catch (Net.Status e) {
                     denied = e.code == 401 || e.code == 403;
                     Log.w(Main.TAG, "kp " + k, e);
@@ -251,14 +251,14 @@ final class ExtraScores extends Main.Part {
     }
 
     // The plugin's route: search (imdb id, then title), choose, the xml, else the API's film. A miss is an entry of 0s.
-    private static ScoreCache.Entry askKp(String key, String title, String original, int year, String imdb) throws IOException {
-        int id = findKpId(key, title, original.isEmpty() ? List.of() : List.of(original), year, imdb, false).id(); // rating.js: one original
+    private static ScoreCache.Entry askKp(String key, String title, String original, int year, String imdb, String type) throws IOException {
+        int id = findKpId(key, title, original.isEmpty() ? List.of() : List.of(original), year, imdb, false, type).id(); // rating.js: one original
         return id == 0 ? new ScoreCache.Entry(now(), 0, 0) : rate(key, id);
     }
 
     // online_mod.js find() (line ~19890): the imdb id's search, then the title's when it gave nothing; a balancer's id wants
     // lenient: an imdb search that fails goes on to the title's (vcdn_search_imdb, line 20086), as the plugin does.
-    private static KpRatings.Decision findKpId(String key, String title, List<String> originals, int year, String imdb, boolean lenient) throws IOException {
+    private static KpRatings.Decision findKpId(String key, String title, List<String> originals, int year, String imdb, boolean lenient, String type) throws IOException {
         JSONArray items = new JSONArray();
         if (!imdb.isEmpty()) {
             try {
@@ -269,7 +269,7 @@ final class ExtraScores extends Main.Part {
             }
         }
         if (items.length() == 0 && !title.isEmpty()) items = KpRatings.items(obj(get(KpRatings.byTitleUrl(title), key, 15000)));
-        KpRatings.Decision d = KpRatings.decide(items, imdb, originals, title, year);
+        KpRatings.Decision d = KpRatings.decide(items, imdb, originals, title, year, type);
         Log.i(Main.TAG, "kp id: searched \"" + title + "\" (imdb " + imdb + "), " + items.length() + " candidates, matched against " + originals.size() + " titles -> " + (d.id() > 0 ? "picked " + d.id() : "none"));
         return d;
     }

@@ -28,6 +28,17 @@ class KpRatingsTest {
         assert "елка-палка".equals(KpRatings.normalize("Ёлка—Палка"));
     }
 
+    // tools/kp-decide.test.mjs: a 2026 series (KP year null) among films of the same name and partial matches
+    void testTypeAndExactNameDecide() {
+        JSONArray odessa = new JSONArray("[{\"filmId\":4853493,\"nameRu\":\"Одесса\",\"type\":\"TV_SERIES\",\"year\":\"null\"},"
+            + "{\"filmId\":1176435,\"nameRu\":\"Одесса\",\"type\":\"FILM\",\"year\":\"2019\"},"
+            + "{\"filmId\":645466,\"nameRu\":\"Одесса-мама\",\"type\":\"TV_SERIES\",\"year\":\"2012\"},"
+            + "{\"filmId\":1100366,\"nameRu\":\"Ментовские войны. Одесса\",\"type\":\"TV_SERIES\",\"year\":\"2017\"},"
+            + "{\"filmId\":820882,\"nameRu\":\"Одесса\",\"nameEn\":\"Odessa\",\"type\":\"FILM\",\"year\":\"2015\"}]");
+        assert KpRatings.decide(odessa, "", List.of("Одесса"), "Одесса", 2026, "tv").id() == 4853493;
+        assert KpRatings.decide(odessa, "", List.of("Одесса"), "Одесса", 2026, "movie").id() == 0;
+    }
+
     void testChooseByTitleAndYear() throws Exception {
         JSONArray items = KpRatings.items(new JSONObject(BY_TITLE));
         assert KpRatings.choose(items, "", "Inception", "Начало", 2010) == 447301;

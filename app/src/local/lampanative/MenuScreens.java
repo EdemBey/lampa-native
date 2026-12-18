@@ -61,10 +61,15 @@ final class MenuScreens extends Main.Part {
     }
 
     void more(Categories.Cat c, String title, String line, View from, boolean plain) {
+        more(c, title, line, from, plain, false);
+    }
+
+    void more(Categories.Cat c, String title, String line, View from, boolean plain, boolean noJa) {
         if (m.page == null) m.openPage(from); // from Home; over a section page it is one more level
         Discover d = new Discover(m, title, line, c::keyed, c.tv());
         d.mixed = c.mixed();
         d.plain = plain;
+        d.noJa = noJa;
         d.show();
     }
 

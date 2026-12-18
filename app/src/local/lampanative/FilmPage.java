@@ -110,11 +110,26 @@ final class FilmPage extends Main.Part {
             }
             if (c.backdrop().isEmpty()) Workerless.backdrop(c, x.backdrop()); // your lists keep TMDB's from now on
             // plugin wrapFull (l.404): an anime waits for YummyAnime's rows and order, 3 s at most
-            return new Shown(f, x, yani.load(c, f, x));
+            boolean lgbt = Prefs.flag(LgbtBlock.KEY, false) // Settings → Block LGBT content
+                && LgbtBlock.blocked(LgbtBlock.list(new java.io.File(m.getFilesDir(), "lgbt.json"), System.currentTimeMillis()), c.type(), c.id(), x.tags());
+            return new Shown(f, x, lgbt ? null : yani.load(c, f, x), lgbt);
         }, shown -> {
             m.restoring = false;
             if (!m.alive(sv)) return;
             Film f = shown.f();
+            if (shown.lgbt()) { // Lampa's notice (dmca_title_lgbt, dmca_descr_lgbt) in place of the page: no play, no sources
+                column.removeAllViews();
+                column.setGravity(Gravity.CENTER);
+                column.setMinimumHeight(screen);
+                TextView ttl = m.ux.text("Content Restricted", 32, Color.WHITE);
+                ttl.setTypeface(Typeface.DEFAULT_BOLD);
+                column.addView(ttl, Ui.wrap());
+                TextView d = m.ux.text("Viewing is unavailable in your region as it may contain LGBT content. Such material may be prohibited or restricted in some countries.", 18, Theme.muted());
+                d.setMaxWidth(m.dp(640));
+                d.setGravity(Gravity.CENTER);
+                column.addView(d, Ui.wrap());
+                return;
+            }
             // A film's first sources into the disk cache while the page is read, so Watch shows them at
             // once (a series waits for its episode). Before the page's photos and posters on the pool.
             if (c.type().equals("movie") && !f.imdb().isEmpty() && m.pageTop == sv) {
@@ -144,7 +159,7 @@ final class FilmPage extends Main.Part {
         // ponytail: a restore whose /card fails stays without its backdrop; Back and in again shows it
     }
 
-    record Shown(Film f, Film.Extra x, YaniOrder.Data yani) {} // a page's film
+    record Shown(Film f, Film.Extra x, YaniOrder.Data yani, boolean lgbt) {} // a page's film
 
     // The top level's backdrop: from the network the first time, from the disk cache when Back returns to it.
     void showBackdrop(long t) {
