@@ -163,6 +163,22 @@ class TorBoxRowsTest {
         assert idOf.apply(new String[] {"[Grp] Show - 02 [1080p].mkv", "Extras/NCOP 02.mkv"}, new int[] {1, 2}) == 1 : "the episode, not the opening";
         assert idOf.apply(new String[] {"[E] Slime 2nd Season - 01 [1080p].mkv", "[E] Slime 2nd Season - 02 [1080p].mkv"}, new int[] {2, 2}) == 2
             : "the episode after a season word and a dash";
+        assert idOf.apply(new String[] {"[G] Show - 01v2.mkv", "[G] Show - 02v2.mkv"}, new int[] {1, 2}) == 2 : "a v2 re-release";
+        // the file's own folder names its season: another season's 02 is not this one's
+        java.util.function.BiFunction<String[], int[], Integer> pathOf = (paths, se) -> {
+            List<TorBoxRows.TFile> f = new java.util.ArrayList<>();
+            for (int i = 0; i < paths.length; i++) f.add(new TorBoxRows.TFile(i + 1, paths[i], "", 1));
+            TorBoxRows.TFile m = TorBoxRows.matchEpisode(f, se[0], se[1]);
+            return m == null ? null : m.id();
+        };
+        String[] seasons = {"Show/Season 1/02.mkv", "Show/Season 2/02.mkv"};
+        assert pathOf.apply(seasons, new int[] {2, 2}) == 2 : "Season 2's folder";
+        assert pathOf.apply(seasons, new int[] {1, 2}) == 1;
+        assert pathOf.apply(seasons, new int[] {3, 2}) == null : "no folder of season 3";
+        assert pathOf.apply(new String[] {"Show/S01/02.mkv", "Show/2 сезон/02.mkv"}, new int[] {2, 2}) == 2;
+        assert pathOf.apply(new String[] {"Show.S01-S03/02.mkv"}, new int[] {2, 2}) == 1 : "a folder of several seasons names none";
+        assert pathOf.apply(new String[] {"Show.S01-04/Show.S03E04.mkv", "Show.S01-04/Show.S03E05.mkv"}, new int[] {3, 5}) == 2 : "one root folder filters nothing";
+        assert pathOf.apply(new String[] {"Show S2/Show S2 - 01.mkv", "Show S2/Show S2 - 02.mkv"}, new int[] {1, 2}) == 2 : "a sequel the card numbers as season 1";
     }
 
     void testEpisodePick() {

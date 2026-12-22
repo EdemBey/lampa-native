@@ -470,19 +470,44 @@ final class TorBoxRows {
             Pattern.compile("\\b0?" + season + "x0?" + episode + "\\b", Pattern.CASE_INSENSITIVE),
             Pattern.compile("(?:серия|эпизод)[\\s._-]*0?" + episode + "(?!\\d)", Pattern.CASE_INSENSITIVE | Pattern.UNICODE_CASE),
             Pattern.compile("\\b0?" + episode + "\\s*(?:серия|эпизод)", Pattern.CASE_INSENSITIVE | Pattern.UNICODE_CASE),
-            // a bare number, not the season's ("Season 2 - 01"), not 2.0, 02.5 or 1080/x265; "02.mkv" is episode 2
-            Pattern.compile("(?:^|" + sep + ")0?" + episode + "(?!\\d|[.,]\\d)(?:" + sep + "|$)", Pattern.CASE_INSENSITIVE),
+            // a bare number, not the season's ("Season 2 - 01"), not 2.0, 02.5 or 1080/x265; "02.mkv" and "02v2" are episode 2
+            Pattern.compile("(?:^|" + sep + ")0?" + episode + "(?:v\\d)?(?!\\d|[.,]\\d)(?:" + sep + "|$)", Pattern.CASE_INSENSITIVE),
         };
         Pattern seasonWord = Pattern.compile("(?:season|сезон)[\\s._]*\\d+", Pattern.CASE_INSENSITIVE | Pattern.UNICODE_CASE);
+        // folders tell seasons apart only when the pack has several ("Season 1/", "Season 2/"): one root folder ("S2",
+        // "S01-04") filters nothing, its numbering may not be the card's
+        Set<Integer> folders = new HashSet<>();
+        for (TFile f : files) folders.add(folderSeason(f.name()));
+        boolean byFolder = folders.size() > 1;
         // the most specific pattern across all the files: a later S01E02 beats an earlier bare 02
         for (int i = 0; i < patterns.length; i++) {
             for (TFile f : files) {
+                int folder = folderSeason(f.name());
+                if (byFolder && folder != 0 && folder != season) continue; // "Season 1/02.mkv" is not season 2's
                 String base = f.name().substring(f.name().lastIndexOf('/') + 1);
                 if (i == patterns.length - 1) base = seasonWord.matcher(base).replaceAll(" ");
                 if (patterns[i].matcher(base).find()) return f;
             }
         }
         return null;
+    }
+
+    private static final Pattern FOLDER_SEASON = Pattern.compile(
+        "(?:^|[^a-zа-яё0-9])(?:season|сезон|s)[\\s._-]*(\\d{1,3})(?!\\d)|(?:^|[^a-zа-яё0-9])(\\d{1,3})[\\s._-]*(?:season|сезон)",
+        Pattern.CASE_INSENSITIVE | Pattern.UNICODE_CASE);
+
+    // The season a file's own folder names ("Season 2/", "S02/", "2 сезон/"); 0: none, or several ("S01-S03/")
+    static int folderSeason(String path) {
+        int slash = path.lastIndexOf('/');
+        if (slash < 0) return 0;
+        Matcher m = FOLDER_SEASON.matcher(path.substring(path.lastIndexOf('/', slash - 1) + 1, slash));
+        int found = 0;
+        while (m.find()) {
+            int n = Integer.parseInt(m.group(1) != null ? m.group(1) : m.group(2));
+            if (found != 0 && found != n) return 0;
+            found = n;
+        }
+        return found;
     }
 
     // An episode's file (plugin: selectFile): the one the season and episode name, else Torrentio's wanted file name; a
