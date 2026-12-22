@@ -25,11 +25,11 @@ class YaniTest {
     }
 
     void testRequestsAreThePlugins() {
-        assert Yani.categoryUrl("sort=top&sort_forward=true").equals("https://api.yani.tv/anime?limit=20&sort=top&sort_forward=true");
-        assert Yani.pageUrl("sort=top", 3).equals("https://api.yani.tv/anime?limit=20&offset=40&sort=top");
+        assert Yani.categoryUrl("sort=top&sort_forward=true").equals("/anime?limit=20&sort=top&sort_forward=true");
+        assert Yani.pageUrl("sort=top", 3).equals("/anime?limit=20&offset=40&sort=top");
         assert Yani.pageUrl("sort=top", 1).contains("offset=0");
-        assert Yani.feedUrl().equals("https://api.yani.tv/feed");
-        assert Yani.recordUrl("frieren").equals("https://api.yani.tv/anime/frieren?need_videos=false");
+        assert Yani.feedUrl().equals("/feed");
+        assert Yani.recordUrl("frieren").equals("/anime/frieren?need_videos=false");
         assert Yani.armUrl(5).equals("https://arm.haglund.dev/api/v2/ids?source=myanimelist&id=5");
         assert Yani.SECTIONS.size() == 6 && Yani.SECTIONS.get(3).max() == 100;
         assert Yani.pages("sort=top&sort_forward=true") == 5 && Yani.pages("status=ongoing&sort=views&sort_forward=false") > 99999;

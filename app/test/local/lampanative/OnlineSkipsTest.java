@@ -87,6 +87,7 @@ class OnlineSkipsTest {
         skips = "";
         OnlineSkips.forget();
         OnlineSkips.ids = r -> new OnlineSkips.Ids("9", "", "AniDUB");
+        OnlineSkips.yaniFetch = url -> SearchTitles.fetch.get(url);
         SearchTitles.fetch = url -> url.endsWith("/videos")
             ? "{\"response\":[{\"number\":1,\"data\":{\"player\":\"Kodik\",\"dubbing\":\"AniDUB\"},\"skips\":{\"opening\":{\"time\":1,\"length\":89}}}]}"
             : "{\"response\":[{\"anime_id\":77,\"remote_ids\":{\"myanimelist_id\":\"555\"}}]}";
@@ -112,6 +113,7 @@ class OnlineSkipsTest {
         });
         seen.clear();
         OnlineSkips.forget();
+        OnlineSkips.yaniFetch = url -> SearchTitles.fetch.get(url);
         SearchTitles.fetch = url -> {
             seen.add(url);
             if (url.startsWith(Workerless.API)) return tmdb;
@@ -149,7 +151,7 @@ class OnlineSkipsTest {
             public void forget(String t, int i) {}
         };
         JSONObject o = new JSONObject(OnlineSkips.entry(film(""), card("tv", 9200, false), 1, 3, P, ROW));
-        assert seen.contains("https://api.yani.tv/anime?limit=1&kp_ids=4242") : seen;
+        assert seen.contains("/anime?limit=1&kp_ids=4242") : seen;
         assert o.getJSONArray("aniskip").getString(0).contains("/555/3?") : o;
         assert OnlineSkips.yaniQuery(new OnlineSkips.Ids("1", "2", ""), 5).equals("shikimori_ids=1");
         assert OnlineSkips.yaniQuery(new OnlineSkips.Ids("", "2", ""), 5).equals("mal_ids=2");
@@ -172,7 +174,7 @@ class OnlineSkipsTest {
         net(card("ja", true, seasons), "{\"response\":{\"episodes\":{\"count\":24}}}");
         JSONObject o = new JSONObject(OnlineSkips.entry(film(""), card("tv", 9300, false), 2, 3, P, ROW));
         assert o.getJSONArray("aniskip").getString(0).contains("/555/15?") : o;
-        assert seen.contains("https://api.yani.tv/anime/slug?need_videos=false") : seen;
+        assert seen.contains("/anime/slug?need_videos=false") : seen;
         // entry too short: the 2nd TV part of the viewing order, no MAL id, so no AniSkip url
         net(card("ja", true, seasons), "{\"response\":{\"episodes\":{\"count\":12},\"viewing_order\":[{\"anime_id\":1,\"type\":{\"alias\":\"tv\"}},"
             + "{\"anime_id\":8,\"type\":{\"alias\":\"movie\"}},{\"anime_id\":2,\"type\":{\"alias\":\"tv\"}}]}}");
@@ -191,7 +193,8 @@ class OnlineSkipsTest {
         OnlineSkips.forget();
         OnlineSkips.ids = r -> new OnlineSkips.Ids("9", "", "");
         int[] calls = {0};
-        SearchTitles.fetch = url -> { if (url.startsWith(OnlineSkips.YANI)) calls[0]++; return YANI_BASE; };
+        OnlineSkips.yaniFetch = url -> SearchTitles.fetch.get(url);
+        SearchTitles.fetch = url -> { if (url.startsWith("/")) calls[0]++; return YANI_BASE; };
         for (int i = 0; i < 3; i++) OnlineSkips.entry(film(""), card("tv", 5, true), 1, 1, P, ROW);
         assert calls[0] == 1 : calls[0];
         for (int i = 0; i < 60; i++) { OnlineSkips.ids = r -> new OnlineSkips.Ids(String.valueOf(calls[0]), "", ""); OnlineSkips.entry(film(""), card("tv", 5, true), 1, 1, P, ROW); }

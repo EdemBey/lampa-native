@@ -12,14 +12,13 @@ import org.json.JSONObject;
 
 /**
  * The left menu's YummyAnime, with no android.* (YaniTest): the owner's plugin/yummyani.js read natively. Its
- * api.yani.tv requests, its card mapping and how it finds the TMDB title of an anime (MAL id through
+ * requests (paths of the YummyAnime API, answered by YaniMirror), its card mapping and how it finds the TMDB title of an anime (MAL id through
  * arm.haglund.dev, else a TMDB title search), plus its cache of those finds (key yummyani_tmdb5). Line numbers are the
  * plugin's.
  */
 final class Yani {
     private Yani() {}
 
-    static final String API = "https://api.yani.tv"; // l.7
     static final int LIMIT = 20; // l.8
     static final String STORE = "yummyani_tmdb5"; // l.9
     static final int CAP = 3000; // l.160
@@ -47,16 +46,16 @@ final class Yani {
 
     // category (l.536): the first LIMIT of a section
     static String categoryUrl(String q) {
-        return API + "/anime?limit=" + LIMIT + "&" + q;
+        return "/anime?limit=" + LIMIT + "&" + q;
     }
 
     // list (l.561): page 1 is offset 0
     static String pageUrl(String q, int page) {
-        return API + "/anime?limit=" + LIMIT + "&offset=" + (page - 1) * LIMIT + "&" + q;
+        return "/anime?limit=" + LIMIT + "&offset=" + (page - 1) * LIMIT + "&" + q;
     }
 
     static String feedUrl() {
-        return API + "/feed"; // l.525
+        return "/feed"; // l.525
     }
 
     // The pages a section has (l.560): max items at LIMIT a page, any other without end; the feed's season query too
@@ -77,10 +76,10 @@ final class Yani {
 
     // The full record, which holds the ids a feed item lacks (l.105)
     static String recordUrl(String animeUrl) {
-        return API + "/anime/" + animeUrl + "?need_videos=false";
+        return "/anime/" + animeUrl + "?need_videos=false";
     }
 
-    static final String RANDOM_ONE = API + "/anime?limit=1&sort=random"; // l.608
+    static final String RANDOM_ONE = "/anime?limit=1&sort=random"; // l.608
 
     // ---- reading the answers ----
 
@@ -140,7 +139,7 @@ final class Yani {
     /** What the plugin keeps of a match: the TMDB id and type ("movie" / "tv"), the pictures, loose = a guess (l.95-97, 127). */
     record Hit(int id, String method, String poster, String backdrop, boolean loose) {}
 
-    /** What reads a url: api.yani.tv's with the header Lang: ru (l.40), the others as they are. IOException: no answer. */
+    /** What reads a url: a path of the YummyAnime API (starts with /) from the mirror, the others as they are. IOException: no answer. */
     interface Fetch {
         String get(String url) throws IOException;
     }

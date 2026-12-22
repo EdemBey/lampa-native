@@ -15,8 +15,6 @@ import android.widget.ScrollView;
 import android.widget.TextView;
 import android.widget.Toast;
 import java.io.IOException;
-import java.io.InputStream;
-import java.net.HttpURLConnection;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayDeque;
 import java.util.ArrayList;
@@ -28,7 +26,7 @@ import java.util.Queue;
 import java.util.Set;
 
 /**
- * The left menu's YummyAnime (plugin/yummyani.js): a poster row for each section of api.yani.tv, each anime shown as
+ * The left menu's YummyAnime (plugin/yummyani.js): a poster row for each section of YummyAnime (its static mirror), each anime shown as
  * its TMDB title (Yani finds it) under the plugin's own name, year and grade. Rows are built top down as focus nears
  * them; a row asks TMDB for its first FIRST anime and for STEP more as focus nears its end, at most PARALLEL at a time
  * on the pool, the stick's kept finds (Yani.STORE) first, so scrolling never waits. An anime with no TMDB title has no
@@ -328,7 +326,11 @@ final class YaniScreen extends Main.Part {
 
     // A random anime, again up to 3 times when it has no TMDB title
     private void random(int tries) {
-        m.load(level, "yani random", () -> Yani.list(read(Yani.RANDOM_ONE, true)).get(0), it -> {
+        m.load(level, "yani random", () -> {
+            List<Yani.Item> one = Yani.list(read(Yani.RANDOM_ONE, true));
+            if (one.isEmpty()) throw new IOException("yani random: the mirror has none");
+            return one.get(0);
+        }, it -> {
             if (hits.containsKey(it.url())) {
                 open(it, hits.get(it.url()), tries);
                 return;
@@ -374,104 +376,84 @@ final class YaniScreen extends Main.Part {
 
     // ---- the network ----
 
-    // A url's body: yani's with the interface language (Lang: en/ru; without it the API guesses, l.40) and kept 10 minutes
-    // unless fresh; arm's and TMDB's as the app reads them. Logged, one line a request.
+    // A url's body: a YummyAnime path (starts with /) comes from the mirror alone, kept 10 minutes unless fresh; what the
+    // mirror lacks is an empty answer. arm's and TMDB's as the app reads them. Logged, one line a request.
     static String read(String url, boolean fresh) throws IOException {
-        boolean yani = url.startsWith(Yani.API);
-        String lang = Lang.code;
-        String key = lang + "\n" + url;
+        if (!url.startsWith("/")) {
+            Log.i(Main.TAG, "yani GET " + url.replaceAll("api_key=[0-9a-f]+", "api_key=.."));
+            return new String(Net.read(url), StandardCharsets.UTF_8);
+        }
         long now = System.currentTimeMillis();
-        if (yani && !fresh) {
+        if (!fresh) {
             synchronized (SESSION) {
-                Cached c = SESSION.get(key);
+                Cached c = SESSION.get(url);
                 if (c != null && now - c.at() < TTL) return c.body();
             }
         }
-        if (yani && lang.equals("ru")) {
-            String body = mirror(url.substring(Yani.API.length()), now);
-            if (body != null) {
-                if (!fresh) {
-                    synchronized (SESSION) {
-                        if (SESSION.size() > 100) SESSION.clear();
-                        SESSION.put(key, new Cached(now, body));
-                    }
-                }
-                return body;
+        String body = mirror(url, now);
+        if (!fresh) {
+            synchronized (SESSION) {
+                if (SESSION.size() > 100) SESSION.clear(); // l.35
+                SESSION.put(url, new Cached(now, body));
             }
         }
-        Log.i(Main.TAG, "yani GET " + url.replaceAll("api_key=[0-9a-f]+", "api_key=.."));
-        if (!yani) return new String(Net.read(url), StandardCharsets.UTF_8);
-        HttpURLConnection c = Net.open(url, 20000);
-        c.setRequestProperty("Lang", lang);
-        try {
-            int code = c.getResponseCode();
-            if (code >= 400) throw new Net.Status(code);
-            String body;
-            try (InputStream in = c.getInputStream()) {
-                body = new String(Body.read(in, c.getContentLength()), StandardCharsets.UTF_8);
-            }
-            if (!fresh) {
-                synchronized (SESSION) {
-                    if (SESSION.size() > 100) SESSION.clear(); // l.35
-                    SESSION.put(key, new Cached(now, body));
-                }
-            }
-            return body;
-        } finally {
-            c.disconnect();
-        }
+        return body;
     }
 
     static String read(String url) throws IOException {
         return read(url, false);
     }
 
-    // ---- the static mirror (plugin/yummyani.js mirrorGet; the mirror is crawled with Lang: ru, so only for Russian) ----
+    // ---- the static mirror (plugin/yummyani.js mirrorGet; the mirror is crawled with Lang: ru, so every language gets Russian) ----
 
     private record MFile(long at, String text) {} // text null: the mirror has no such file
     private static final Map<String, MFile> MIRROR = new HashMap<>();
 
-    // A mirror file's text (kept YaniMirror.TTL, 60 files), null when it is missing or the mirror is unreachable.
+    // A mirror file's text (kept YaniMirror.TTL, 60 files), null when it is missing; an unreachable mirror is not remembered.
     private static String mirrorFile(String file, long now) {
         synchronized (MIRROR) {
             MFile e = MIRROR.get(file);
             if (e != null && now - e.at() < YaniMirror.TTL) return e.text();
         }
         String text = null;
+        boolean known = true;
         try {
             text = new String(Net.read(YaniMirror.URL + file), StandardCharsets.UTF_8);
-        } catch (IOException | RuntimeException e) {
+        } catch (Net.Status e) {
             Log.i(Main.TAG, "yani mirror " + file + " miss");
+        } catch (IOException | RuntimeException e) {
+            Log.i(Main.TAG, "yani mirror " + file + " unreachable");
+            known = false;
         }
-        synchronized (MIRROR) {
-            if (MIRROR.size() > 60) MIRROR.clear();
-            MIRROR.put(file, new MFile(now, text));
+        if (known) {
+            synchronized (MIRROR) {
+                if (MIRROR.size() > 60) MIRROR.clear();
+                MIRROR.put(file, new MFile(now, text));
+            }
         }
         return text;
     }
 
-    // The body {"response": ...} of an api.yani.tv path from the mirror, or null: the live API answers (never an error).
+    // The body {"response": ...} of a YummyAnime path from the mirror; what it lacks is the plan's empty answer.
     private static String mirror(String path, long now) {
         YaniMirror.Plan p = YaniMirror.plan(path);
-        if (p == null) return null;
-        long sec = now / 1000;
-        String manifest = mirrorFile("manifest.json", now);
-        if (manifest == null || !YaniMirror.manifestFresh(manifest, sec)) return null;
+        if (p == null) return "{\"response\":[]}"; // a path the mirror has no file for: no data
+        String out = null;
         String text = mirrorFile(p.file(), now);
-        if (text == null) return null;
-        String out;
-        try {
-            if (p.kind().equals("index")) {
-                String url = YaniMirror.indexUrl(p, text);
-                String rec = url == null ? null : mirror("/anime/" + url + "?need_videos=false", now);
-                return rec == null ? null : "{\"response\":[" + new org.json.JSONObject(rec).get("response") + "]}";
+        if (text != null) {
+            try {
+                if (p.kind().equals("index")) {
+                    String url = YaniMirror.indexUrl(p, text);
+                    String rec = url == null ? null : mirror("/anime/" + url + "?need_videos=false", now);
+                    out = rec == null || rec.equals("{\"response\":null}") ? null : p.one() ? new org.json.JSONObject(rec).get("response").toString() : "[" + new org.json.JSONObject(rec).get("response") + "]";
+                } else {
+                    out = YaniMirror.answer(p, text, new java.util.Random());
+                }
+            } catch (Exception e) {
+                out = null;
             }
-            out = YaniMirror.answer(p, text, sec, new java.util.Random());
-        } catch (Exception e) {
-            return null;
         }
-        if (out == null) return null;
-        Log.i(Main.TAG, "yani mirror " + path);
-        return "{\"response\":" + out + "}";
+        Log.i(Main.TAG, "yani mirror " + path + (out == null ? " empty" : ""));
+        return "{\"response\":" + (out == null ? YaniMirror.empty(p) : out) + "}";
     }
 }

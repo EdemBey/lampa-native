@@ -48,6 +48,7 @@ final class ExtraScores extends Main.Part {
     ExtraScores(Main m) {
         super(m);
         SearchTitles.fetch = url -> get(url, null, 10000);
+        OnlineSkips.yaniFetch = YaniScreen::read;
         SearchTitles.sink = line -> Log.i(Main.TAG, line);
         // similarTitles' storage: the titles chosen from a source's list, per card, source and level
         Similar.store = new Similar.Store() {

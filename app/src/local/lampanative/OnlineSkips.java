@@ -25,7 +25,8 @@ final class OnlineSkips {
     // Installed by the balancer that has them (Kodik): the ids of the row's element. null/absent: no anime ids.
     static volatile Function<Online.Row, Ids> ids;
 
-    static final String YANI = "https://api.yani.tv"; // animeSkip.api, l.1718
+    // What reads YummyAnime (a path of its API; YaniScreen.read, i.e. the mirror), set by ExtraScores at start.
+    static volatile Yani.Fetch yaniFetch;
     private static final long WAIT_MS = 4000; // prepare: setTimeout(finish, 4000)
 
     // One X-DDD-Segments entry (JSON text) for the row about to play, "" when there is none. Blocking: off the UI thread.
@@ -87,7 +88,7 @@ final class OnlineSkips {
     // entry() (l.1760-1779) then its videos (l.1834-1895): the yani record by shikimori, mal, else Kinopoisk id; with only
     // the Kinopoisk id and season > 1, the season's own entry (episode counts of the earlier TMDB seasons, else the n-th TV part).
     private static Found lookup(Ids id, int episode, int season, int kp, Map<Integer, Integer> seasons) {
-        SearchTitles.Fetch f = SearchTitles.fetch;
+        Yani.Fetch f = yaniFetch;
         Found none = new Found("", null, episode);
         if (f == null) return none;
         try {
@@ -139,11 +140,11 @@ final class OnlineSkips {
         ANSWERS.clear();
     }
 
-    private static String yani(SearchTitles.Fetch f, String path) throws Exception {
+    private static String yani(Yani.Fetch f, String path) throws Exception {
         String got = ANSWERS.get(path);
         if (got == null) {
             try {
-                got = f.get(YANI + path);
+                got = f.get(path);
             } catch (Exception e) {
                 got = "";
             }

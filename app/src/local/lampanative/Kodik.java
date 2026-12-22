@@ -69,7 +69,7 @@ final class Kodik implements Online.Provider {
      * A pick of the film page's "Порядок просмотра" (yummyani.js openKodik, l.469): Kodik opens on that one part of the franchise.
      * card: TitleKept.key of the film; shikimori: the part's id; part: its place in the order (yani_part_index); urls / own: the
      * order's urls and the page's own Shikimori ids (yani_order_urls / yani_shikimori), which the neighbouring part is found by;
-     * yani: reads api.yani.tv.
+     * yani: reads YummyAnime (from the mirror).
      */
     record Only(String card, long shikimori, int part, List<String> urls, List<String> own, Yani.Fetch yani) {}
 
@@ -82,7 +82,7 @@ final class Kodik implements Online.Provider {
     private static final Map<String, KodikParts.Merged> MERGED = new ConcurrentHashMap<>();
     private static volatile Yani.Fetch yani;
 
-    // The film page, once its YummyAnime rows came (card: TitleKept.key of the film); f reads api.yani.tv
+    // The film page, once its YummyAnime rows came (card: TitleKept.key of the film); f reads YummyAnime (YaniScreen.read)
     static void order(String card, List<String> urls, List<String> own, Yani.Fetch f) {
         yani = f;
         ORDERS.put(card, new Order(urls, own));
@@ -386,10 +386,10 @@ final class Kodik implements Online.Provider {
                 first = order == null || order.urls().isEmpty() ? null : new JSONObject().put("anime_url", order.urls().get(0));
             }
             if (first == null) return null;
-            JSONObject full = new JSONObject(f.get(Yani.API + WatchPlaceStore.yummyPath(first))).optJSONObject("response");
+            JSONObject full = new JSONObject(f.get(WatchPlaceStore.yummyPath(first))).optJSONObject("response");
             List<WatchPlaceStore.YummyPart> parts = new ArrayList<>();
             for (JSONObject v : WatchPlaceStore.yummyTv(full, first)) {
-                JSONObject part = new JSONObject(f.get(Yani.API + WatchPlaceStore.yummyPath(v))).optJSONObject("response");
+                JSONObject part = new JSONObject(f.get(WatchPlaceStore.yummyPath(v))).optJSONObject("response");
                 parts.add(part == null ? new WatchPlaceStore.YummyPart(0, "") : WatchPlaceStore.yummyPart(part));
             }
             WatchPlaceStore.Yummy y = WatchPlaceStore.yummyParts(parts);

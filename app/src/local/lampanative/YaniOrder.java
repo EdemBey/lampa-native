@@ -365,11 +365,11 @@ final class YaniOrder {
     }
 
     static String kpUrl(int kp) {
-        return Yani.API + "/anime?limit=1&kp_ids=" + kp; // l.273
+        return "/anime?limit=1&kp_ids=" + kp; // l.273
     }
 
     static String searchUrl(String q) {
-        return Yani.API + "/search?limit=10&q=" + Url.enc(q).replace("+", "%20"); // l.310
+        return "/search?limit=10&q=" + Url.enc(q).replace("+", "%20"); // l.310
     }
 
     /** The anime_url of the anime on YummyAnime, null when it is not there. */
@@ -438,7 +438,7 @@ final class YaniOrder {
     }
 
     static String recsUrl(int animeId, boolean ai) {
-        return Yani.API + "/anime/" + animeId + "/recommendations?from_ai=" + ai; // l.364
+        return "/anime/" + animeId + "/recommendations?from_ai=" + ai; // l.364
     }
 
     // null: the anime is not on YummyAnime
