@@ -470,11 +470,17 @@ final class TorBoxRows {
             Pattern.compile("\\b0?" + season + "x0?" + episode + "\\b", Pattern.CASE_INSENSITIVE),
             Pattern.compile("(?:серия|эпизод)[\\s._-]*0?" + episode + "(?!\\d)", Pattern.CASE_INSENSITIVE | Pattern.UNICODE_CASE),
             Pattern.compile("\\b0?" + episode + "\\s*(?:серия|эпизод)", Pattern.CASE_INSENSITIVE | Pattern.UNICODE_CASE),
-            Pattern.compile("(?:^|" + sep + ")0?" + episode + "(?![\\d.,])(?:" + sep + "|$)", Pattern.CASE_INSENSITIVE),
+            // a bare number, not the season's ("Season 2 - 01"), not 2.0, 02.5 or 1080/x265; "02.mkv" is episode 2
+            Pattern.compile("(?:^|" + sep + ")0?" + episode + "(?!\\d|[.,]\\d)(?:" + sep + "|$)", Pattern.CASE_INSENSITIVE),
         };
-        for (TFile f : files) {
-            String base = f.name().substring(f.name().lastIndexOf('/') + 1);
-            for (Pattern p : patterns) if (p.matcher(base).find()) return f;
+        Pattern seasonWord = Pattern.compile("(?:season|сезон)[\\s._]*\\d+", Pattern.CASE_INSENSITIVE | Pattern.UNICODE_CASE);
+        // the most specific pattern across all the files: a later S01E02 beats an earlier bare 02
+        for (int i = 0; i < patterns.length; i++) {
+            for (TFile f : files) {
+                String base = f.name().substring(f.name().lastIndexOf('/') + 1);
+                if (i == patterns.length - 1) base = seasonWord.matcher(base).replaceAll(" ");
+                if (patterns[i].matcher(base).find()) return f;
+            }
         }
         return null;
     }

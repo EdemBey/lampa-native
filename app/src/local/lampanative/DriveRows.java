@@ -117,8 +117,11 @@ final class DriveRows {
     // side's (a removal too, so it does not come back); on both, the newer (a point's update, a title's day; a mark
     // keeps no time: this device's). Drive has no lock on a file, so two devices writing at once can lose one's
     // change: that device still has it and sends it with its next sync.
+    // A file missing, empty or broken merges as a first sync (plugin/gdrive.js fileObject): the old base against it would
+    // read every title as removed on the other device.
     static String merge(String base, String local, String remote) throws JSONException {
-        JSONObject b = object(base), l = object(local), r = object(remote);
+        JSONObject r = parsed(remote), b = r == null ? new JSONObject() : object(base), l = object(local);
+        if (r == null) r = new JSONObject();
         JSONObject out = new JSONObject();
         out.put("points", map(three(points(b), points(l), points(r), 3), LocalMine.POINTS_MAX, 3));
         out.put("history", list(three(entries(b, "history"), entries(l, "history"), entries(r, "history"), 0), LocalMine.HISTORY_MAX));
@@ -168,10 +171,16 @@ final class DriveRows {
     }
 
     private static JSONObject object(String json) {
+        JSONObject o = parsed(json);
+        return o == null ? new JSONObject() : o;
+    }
+
+    // the text as a JSON object, null when it is not one
+    private static JSONObject parsed(String json) {
         try {
-            return json == null || !json.trim().startsWith("{") ? new JSONObject() : new JSONObject(json);
+            return json == null || !json.trim().startsWith("{") ? null : new JSONObject(json);
         } catch (JSONException e) {
-            return new JSONObject();
+            return null;
         }
     }
 

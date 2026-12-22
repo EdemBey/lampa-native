@@ -46,6 +46,18 @@ class DriveRowsTest {
         assert both.getJSONArray("like").length() == 2 && both.getJSONArray("wath").length() == 1 && both.getJSONArray("book").isEmpty() : both;
     }
 
+    // The file deleted in Drive, emptied or broken after a sync: this device keeps everything, as on a first sync (an old
+    // base against a missing file would read every title as removed on the other device and empty both)
+    void testAMissingOrBrokenFileKeepsThisDevicesData() throws Exception {
+        String mine = store("\"a\":[10,100,10,1000,\"tv_1\",1,1]", "[1000," + card(1, "tv") + "]", "\"movie_2\":\"viewed\"");
+        for (String remote : new String[] {"", "<html>", "{\"points\":{\"a\""}) {
+            JSONObject got = new JSONObject(DriveRows.merge(mine, mine, remote));
+            assert got.getJSONObject("points").has("a") : remote + " " + got;
+            assert got.getJSONArray("history").length() == 1 : remote + " " + got;
+            assert got.getJSONObject("marks").has("movie_2") : remote + " " + got;
+        }
+    }
+
     // The title's last choice (balancer, voice, episode: Timeline.Last) goes in the file too, the newer one wins
     void testTheLastChoiceGoesInTheFile() throws Exception {
         String k = "0\n0\nonline:Kodik\n-1\n1000\nAniLibria", t = "1\n3\nonline:Alloha\n-1\n2000\nHDrezka";

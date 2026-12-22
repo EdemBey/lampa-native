@@ -145,6 +145,26 @@ class TorBoxRowsTest {
         assert !hit.apply("Show.S01E02.mkv", new int[] {0, 2});
     }
 
+    // In a pack, the most specific pattern wins across all the files; "Season 2" is not episode 2; "02.mkv" is episode 2,
+    // "020" and "02.5" are not
+    void testMatchEpisodeInAPack() {
+        java.util.function.BiFunction<String[], int[], Integer> idOf = (names, se) -> {
+            List<TorBoxRows.TFile> f = new java.util.ArrayList<>();
+            for (int i = 0; i < names.length; i++) f.add(new TorBoxRows.TFile(i + 1, "d/" + names[i], "", 1));
+            TorBoxRows.TFile m = TorBoxRows.matchEpisode(f, se[0], se[1]);
+            return m == null ? null : m.id();
+        };
+        String[] anime = {"[G] Show Season 2 - 01.mkv", "[G] Show Season 2 - 02.mkv", "[G] Show Season 2 - 03.mkv"};
+        assert idOf.apply(anime, new int[] {2, 2}) == 2 : "the 2 of Season 2 is not the episode";
+        assert idOf.apply(anime, new int[] {2, 1}) == 1;
+        assert idOf.apply(new String[] {"Show - 01.mkv", "Show - 02.mkv"}, new int[] {1, 2}) == 2 : "a number before the extension";
+        assert idOf.apply(new String[] {"Show - 020.mkv", "Show - 02.5.mkv", "Show - 02.mkv"}, new int[] {1, 2}) == 3;
+        assert idOf.apply(new String[] {"Show - 02 - extra.mkv", "Show.S01E02.mkv"}, new int[] {1, 2}) == 2 : "SxxEyy beats a bare number";
+        assert idOf.apply(new String[] {"[Grp] Show - 02 [1080p].mkv", "Extras/NCOP 02.mkv"}, new int[] {1, 2}) == 1 : "the episode, not the opening";
+        assert idOf.apply(new String[] {"[E] Slime 2nd Season - 01 [1080p].mkv", "[E] Slime 2nd Season - 02 [1080p].mkv"}, new int[] {2, 2}) == 2
+            : "the episode after a season word and a dash";
+    }
+
     void testEpisodePick() {
         List<TorBoxRows.TFile> f = pack();
         assert TorBoxRows.pickEpisode(f, 1, 2, "").id() == 1 : "the episode asked for, not the biggest";
