@@ -158,6 +158,11 @@ class AllohaApiTest {
         assert AllohaApi.idCard("{\"status\":\"error\"}", "tv") == 0 && AllohaApi.idCard("", "tv") == 0;
     }
 
+    void testMatched() {
+        assert AllohaApi.matched("tt52720249", "tt\\d{1,10}").equals("tt52720249");
+        assert AllohaApi.matched("tt1&kp=2", "tt\\d{1,10}").isEmpty() && AllohaApi.matched(null, "\\d{4}").isEmpty();
+    }
+
     void testAnswered() {
         assert AllohaApi.answered("{\"status\":\"error\",\"error_info\":\"not movie\"}") && AllohaApi.answered("{\"status\":\"error\",\"error_info\":\"not movies\"}")
             && AllohaApi.answered("{\"status\":\"success\"}");

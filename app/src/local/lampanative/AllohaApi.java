@@ -212,6 +212,11 @@ final class AllohaApi {
         return host + "?token=" + Url.enc(token) + "&" + q;
     }
 
+    // A query parameter that is wholly what it should be, else "".
+    static String matched(String v, String pattern) {
+        return v != null && v.matches(pattern) ? v : "";
+    }
+
     // Alloha's own «found», «not movie» (by an id) or «not movies» (by a name); a refused token, a limit or a block page says nothing about the title (server/kp.mjs).
     static boolean answered(String body) {
         try {

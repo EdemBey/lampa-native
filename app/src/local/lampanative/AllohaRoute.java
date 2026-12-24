@@ -3,7 +3,7 @@ package local.lampanative;
 import android.util.Log;
 import java.util.List;
 
-/** /sub.vtt, /skips and /voiceovers of alloha.mjs, the helper routes the app still serves (Alloha hands them to the player). */
+/** /sub.vtt, /skips, /voiceovers, /search and /kp of alloha.mjs, the helper routes the app still serves (Alloha hands them to the player). */
 final class AllohaRoute {
     private AllohaRoute() {}
 
@@ -57,6 +57,23 @@ final class AllohaRoute {
             }
             if (alloha.isEmpty() && turbo.isEmpty()) w.text(503, "no ALLOHA_TOKEN");
             else w.send(200, JSON, AllohaApi.playersAnswer(alloha, turbo));
+            return true;
+        }
+        if ("/kp".equals(req.path())) { // server/kp.mjs: LampaX Mobile's plugin asks what our table of Kinopoisk ids lacks
+            Alloha.setToken(req.get("token"));
+            String type = "tv".equals(req.get("type")) ? "tv" : "movie";
+            String imdb = AllohaApi.matched(req.get("imdb"), "tt\\d{1,10}");
+            String tmdb = AllohaApi.matched(req.get("tmdb"), "\\d{1,9}");
+            String year = AllohaApi.matched(req.get("year"), "\\d{4}");
+            String name = req.get("name") == null ? "" : req.get("name").trim();
+            Alloha.Named n = Alloha.named(name, imdb, tmdb.isEmpty() ? 0 : Integer.parseInt(tmdb), year.isEmpty() ? 0 : Integer.parseInt(year), type);
+            if (n.at() == 0) {
+                w.text(503, "no answer"); // not «none»: the plugin asks again
+                return true;
+            }
+            int kp = n.id() > 0 || year.isEmpty() ? n.id()
+                : KpRatings.decide(n.titles(), imdb, List.of(), name, Integer.parseInt(year), type).id();
+            w.send(200, JSON, "{\"kp\":" + kp + "}");
             return true;
         }
         if (!List.of("/sub.vtt", "/skips", "/page", "/tracks", "/qualities", "/audios", "/subs").contains(req.path())) return false;
