@@ -101,7 +101,7 @@ final class ExtraScores extends Main.Part {
             String picked = Similar.saved(k, Similar.KP, "find"); // the title the user chose: its key is the Kinopoisk id
             KpRatings.Decision d = picked != null && picked.matches("[1-9]\\d{0,8}")
                 ? new KpRatings.Decision(Integer.parseInt(picked), List.of())
-                : findKpId(key, t.shown(), t.originals(), year, imdb, true, type);
+                : findKpId(key, t.shown(), t.originals(), year, imdb, true, type, "tv".equals(type) || "movie".equals(type) ? id : 0);
             int kpId = d.id();
             if (kpId == 0 && !d.left().isEmpty()) {
                 // similars(): the title chosen before is taken among the candidates, else they are the list to choose from
@@ -259,16 +259,26 @@ final class ExtraScores extends Main.Part {
 
     // The plugin's route: search (imdb id, then title), choose, the xml, else the API's film. A miss is an entry of 0s.
     private static ScoreCache.Entry askKp(String key, String title, String original, int year, String imdb, String type) throws IOException {
-        int id = findKpId(key, title, original.isEmpty() ? List.of() : List.of(original), year, imdb, false, type).id(); // rating.js: one original
+        int id = findKpId(key, title, original.isEmpty() ? List.of() : List.of(original), year, imdb, false, type, 0).id(); // rating.js: one original
         return id == 0 ? new ScoreCache.Entry(now(), 0, 0) : rate(key, id);
     }
 
     // online_mod.js find() (line ~19890): the imdb id's search, then the title's when it gave nothing; a balancer's id wants
     // lenient: an imdb search that fails goes on to the title's (vcdn_search_imdb, line 20086), as the plugin does.
-    private static KpRatings.Decision findKpId(String key, String title, List<String> originals, int year, String imdb, boolean lenient, String type) throws IOException {
+    private static KpRatings.Decision findKpId(String key, String title, List<String> originals, int year, String imdb, boolean lenient, String type, int tmdb) throws IOException {
         JSONArray items = new JSONArray();
         int known = byTable(imdb);
         if (known > 0) return new KpRatings.Decision(known, List.of());
+        // online_mod.js kpByHelper: what the table lacks (new titles) Alloha knows, before the unofficial API
+        Alloha.Named alloha = lenient ? Alloha.named(title, imdb, tmdb, year, type) : null;
+        if (alloha != null) {
+            KpRatings.Decision d = alloha.id() > 0 ? new KpRatings.Decision(alloha.id(), List.of())
+                : KpRatings.decide(alloha.titles(), imdb, originals, title, year, type);
+            if (d.id() > 0) {
+                Log.i(Main.TAG, "kp id: alloha has \"" + title + "\" as " + d.id());
+                return d;
+            }
+        }
         if (!imdb.isEmpty()) {
             try {
                 items = KpRatings.items(obj(get(KpRatings.byImdbUrl(imdb), key, 15000)));
@@ -285,8 +295,7 @@ final class ExtraScores extends Main.Part {
                 if (!lenient) throw e;
                 failed = e;
             }
-            // online_mod.js kp_search_by_title: silent or without such a title, Alloha's own search by name has the id
-            if (lenient && items.length() == 0) items = Alloha.named(title, imdb, type);
+            if (alloha != null && items.length() == 0) items = alloha.titles(); // none is sure: the list to choose from
             if (failed != null && items.length() == 0) throw failed; // a refused key is told by it (resolveKp)
         }
         KpRatings.Decision d = KpRatings.decide(items, imdb, originals, title, year, type);

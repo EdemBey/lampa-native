@@ -151,6 +151,19 @@ class AllohaApiTest {
         assert Where.badge(java.util.List.of(AllohaApi.listQuality("1080p", true)), 0).equals("4K");
     }
 
+    void testIdCard() {
+        String series = "{\"status\":\"success\",\"data\":{\"id_kp\":404900,\"seasons\":{\"1\":{}}}}";
+        assert AllohaApi.idCard(series, "tv") == 404900 && AllohaApi.idCard(series, "movie") == 0;
+        assert AllohaApi.idCard("{\"data\":{\"id_kp\":301}}", "movie") == 301 && AllohaApi.idCard("{\"data\":{\"id_kp\":null}}", "movie") == 0;
+        assert AllohaApi.idCard("{\"status\":\"error\"}", "tv") == 0 && AllohaApi.idCard("", "tv") == 0;
+    }
+
+    void testAnswered() {
+        assert AllohaApi.answered("{\"status\":\"error\",\"error_info\":\"not movie\"}") && AllohaApi.answered("{\"status\":\"error\",\"error_info\":\"not movies\"}")
+            && AllohaApi.answered("{\"status\":\"success\"}");
+        assert !AllohaApi.answered("{\"status\":\"error\",\"error_info\":\"token\"}") && !AllohaApi.answered("<html>");
+    }
+
     // A search by name gives the Kinopoisk id when Kinopoisk's own API is silent; only a title of the card's kind and ids
     void testNames() throws Exception {
         String body = "{\"status\":\"success\",\"data\":["
@@ -158,12 +171,13 @@ class AllohaApiTest {
             + "{\"name\":\"Тяжёлый люкс\",\"year\":2026,\"id_kp\":5,\"id_imdb\":\"tt9\",\"category\":\"Сериал\"},"
             + "{\"name\":\"Тяжёлый люкс\",\"year\":2026,\"id_kp\":6,\"category\":\"Фильм\"},"
             + "{\"name\":\"Тяжёлый люкс\",\"year\":2026,\"category\":\"Сериал\"}]}";
-        org.json.JSONArray tv = AllohaApi.names(body, "tt52720249", "tv");
+        org.json.JSONArray tv = AllohaApi.names(body, "tt52720249", 2026, "tv");
         assert tv.length() == 1 : tv;
         assert KpRatings.decide(tv, "tt52720249", java.util.List.of(), "Тяжёлый люкс", 2026, "tv").id() == 12643436;
         assert KpRatings.decide(tv, "tt52720249", java.util.List.of(), "Тяжёлый люкс", 2019, "tv").id() == 0;
-        assert AllohaApi.names(body, "", "movie").length() == 1;
-        assert AllohaApi.names(body, "", "yani").length() == 3; // an OVA may be filed as either
-        assert AllohaApi.names("", "", "tv").length() == 0 && AllohaApi.names("{\"data\":{}}", "", "tv").length() == 0;
+        assert AllohaApi.names(body, "tt52720249", 2025, "tv").length() == 0;
+        assert AllohaApi.names(body, "", 2026, "movie").length() == 1;
+        assert AllohaApi.names(body, "", 2026, "yani").length() == 3; // an OVA may be filed as either
+        assert AllohaApi.names("", "", 2026, "tv").length() == 0 && AllohaApi.names("{\"data\":{}}", "", 2026, "tv").length() == 0;
     }
 }
