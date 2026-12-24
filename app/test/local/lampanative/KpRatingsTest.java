@@ -85,4 +85,12 @@ class KpRatingsTest {
         assert KpRatings.choose(items, "", List.of("Nope"), "Нет", 2010) == 0;
         assert KpRatings.choose(items, "", List.of("Nope", "Made Up"), "Нет", 2010) == 77;
     }
+
+    void testOurOwnTableByImdbId() throws Exception {
+        assert KpRatings.tableUrl("tt0133093").equals("https://edembey.github.io/kp-mirror/i/997.json");
+        assert KpRatings.tableUrl("tt0000005").endsWith("/i/005.json") && KpRatings.tableUrl("tt0001023").endsWith("/i/1023.json");
+        assert KpRatings.tableUrl("").isEmpty() && KpRatings.tableUrl("133093").isEmpty();
+        org.json.JSONObject file = new org.json.JSONObject("{\"133093\":301}");
+        assert KpRatings.inTable(file, "tt0133093") == 301 && KpRatings.inTable(file, "tt0000997") == 0;
+    }
 }
