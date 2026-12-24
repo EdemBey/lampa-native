@@ -422,9 +422,13 @@ final class Alloha implements Online.Provider {
         SharedPreferences p = settings;
         String token = p == null ? "" : p.getString(TOKEN_KEY, "").trim();
         long now = System.currentTimeMillis();
-        if (token.isEmpty() || now < namedDown || until - now < 1000) return null;
+        if (token.isEmpty() || now < namedDown) return null;
+        if (until - now < 1000) { // too slow: the other sources waiting for this title must not ask it all over again
+            namedDown = now + 120_000;
+            return null;
+        }
         try {
-            String body = api(token, query, (int) Math.min(4000, until - now)).body();
+            String body = api(token, query, (int) Math.min(2500, until - now)).body();
             if (AllohaApi.answered(body)) return body;
             Log.w(Main.TAG, "alloha: no Kinopoisk id: refused");
         } catch (IOException e) {
