@@ -40,6 +40,19 @@ final class KpRatings {
             .replace('ё', 'е'));
     }
 
+    // Our own table of Kinopoisk ids by IMDb id (github.com/EdemBey/kp-mirror: Wikidata's, daily, a few KB a file), asked
+    // before the API as online_mod.js kpByImdb does; "" when the id is not an IMDb one.
+    static String tableUrl(String imdb) {
+        if (!imdb.matches("tt\\d{1,9}")) return "";
+        int file = Integer.parseInt(imdb.substring(2)) % 1024;
+        return "https://edembey.github.io/kp-mirror/i/" + (file < 10 ? "00" : file < 100 ? "0" : "") + file + ".json";
+    }
+
+    // The id in the table's file; 0: not there.
+    static int inTable(JSONObject file, String imdb) {
+        return file.optInt(String.valueOf(Integer.parseInt(imdb.substring(2))));
+    }
+
     static String byImdbUrl(String imdb) {
         return API + "api/v2.2/films?imdbId=" + ScoreCache.enc(imdb);
     }

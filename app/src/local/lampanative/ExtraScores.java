@@ -98,7 +98,10 @@ final class ExtraScores extends Main.Part {
         try {
             // online_mod.js find(): the Russian title is the query, every alternative title and the originals are matched
             SearchTitles.Titles t = SearchTitles.of(type, id, title, original);
-            KpRatings.Decision d = findKpId(key, t.shown(), t.originals(), year, imdb, true, type);
+            String picked = Similar.saved(k, Similar.KP, "find"); // the title the user chose: its key is the Kinopoisk id
+            KpRatings.Decision d = picked != null && picked.matches("[1-9]\\d{0,8}")
+                ? new KpRatings.Decision(Integer.parseInt(picked), List.of())
+                : findKpId(key, t.shown(), t.originals(), year, imdb, true, type, "tv".equals(type) || "movie".equals(type) ? id : 0);
             int kpId = d.id();
             if (kpId == 0 && !d.left().isEmpty()) {
                 // similars(): the title chosen before is taken among the candidates, else they are the list to choose from
@@ -183,7 +186,7 @@ final class ExtraScores extends Main.Part {
         String key = explicitKey.isEmpty() ? kpKeyLoader.get() : explicitKey;
         boolean tv = "tv".equals(type);
         if (key != null && !key.isEmpty() && !kp().containsKey(k) && (!title.isEmpty() || !imdb.isEmpty()) && active < PARALLEL
-            && !KpRetry.silent(System.currentTimeMillis()) && asked.add("kp" + k)) {
+            && asked.add("kp" + k)) {
             active++;
             m.lookup(() -> {
                 ScoreCache.Entry r = null;
@@ -201,7 +204,10 @@ final class ExtraScores extends Main.Part {
                 m.ui.post(() -> {
                     active--;
                     if (deniedF && explicitKey.isEmpty()) kpKeyLoader.invalidate(); // the plugin's key, not the user's
-                    if (got == null) return;
+                    if (got == null) {
+                        if (KpRetry.silent(System.currentTimeMillis())) asked.remove("kp" + k); // asked again once it answers
+                        return;
+                    }
                     kp().put(k, got);
                     if (got.kp() > 0) kpIds.put(k, got.kp());
                     save(KP_KEY, kp());
@@ -253,14 +259,26 @@ final class ExtraScores extends Main.Part {
 
     // The plugin's route: search (imdb id, then title), choose, the xml, else the API's film. A miss is an entry of 0s.
     private static ScoreCache.Entry askKp(String key, String title, String original, int year, String imdb, String type) throws IOException {
-        int id = findKpId(key, title, original.isEmpty() ? List.of() : List.of(original), year, imdb, false, type).id(); // rating.js: one original
+        int id = findKpId(key, title, original.isEmpty() ? List.of() : List.of(original), year, imdb, false, type, 0).id(); // rating.js: one original
         return id == 0 ? new ScoreCache.Entry(now(), 0, 0) : rate(key, id);
     }
 
     // online_mod.js find() (line ~19890): the imdb id's search, then the title's when it gave nothing; a balancer's id wants
     // lenient: an imdb search that fails goes on to the title's (vcdn_search_imdb, line 20086), as the plugin does.
-    private static KpRatings.Decision findKpId(String key, String title, List<String> originals, int year, String imdb, boolean lenient, String type) throws IOException {
+    private static KpRatings.Decision findKpId(String key, String title, List<String> originals, int year, String imdb, boolean lenient, String type, int tmdb) throws IOException {
         JSONArray items = new JSONArray();
+        int known = byTable(imdb);
+        if (known > 0) return new KpRatings.Decision(known, List.of());
+        // online_mod.js kpByHelper: what the table lacks (new titles) Alloha knows, before the unofficial API
+        Alloha.Named alloha = lenient ? Alloha.named(title, imdb, tmdb, year, type) : null;
+        if (alloha != null) {
+            KpRatings.Decision d = alloha.id() > 0 ? new KpRatings.Decision(alloha.id(), List.of())
+                : KpRatings.decide(alloha.titles(), imdb, originals, title, year, type);
+            if (d.id() > 0) {
+                Log.i(Main.TAG, "kp id: alloha has \"" + title + "\" as " + d.id());
+                return d;
+            }
+        }
         if (!imdb.isEmpty()) {
             try {
                 items = KpRatings.items(obj(get(KpRatings.byImdbUrl(imdb), key, 15000)));
@@ -277,13 +295,45 @@ final class ExtraScores extends Main.Part {
                 if (!lenient) throw e;
                 failed = e;
             }
-            // online_mod.js kp_search_by_title: silent or without such a title, Alloha's own search by name has the id
-            if (lenient && items.length() == 0) items = Alloha.named(title, imdb, type);
+            if (alloha != null && items.length() == 0) items = alloha.titles(); // none is sure: the list to choose from
             if (failed != null && items.length() == 0) throw failed; // a refused key is told by it (resolveKp)
         }
         KpRatings.Decision d = KpRatings.decide(items, imdb, originals, title, year, type);
         Log.i(Main.TAG, "kp id: searched \"" + title + "\" (imdb " + imdb + "), " + items.length() + " candidates, matched against " + originals.size() + " titles -> " + (d.id() > 0 ? "picked " + d.id() : "none"));
         return d;
+    }
+
+    // Seven sources ask for the same title at once: one request for all, and none waits longer than 6 s (a connect tries
+    // every address of the host in turn). The answer, none too, stands for the run; without one the table is not asked for
+    // two minutes, as the API (KpRetry).
+    private static final Map<String, java.util.concurrent.FutureTask<Integer>> TABLE = new java.util.concurrent.ConcurrentHashMap<>();
+    private static volatile long tableDown;
+
+    private static int byTable(String imdb) {
+        String url = KpRatings.tableUrl(imdb);
+        if (url.isEmpty()) return 0;
+        java.util.concurrent.FutureTask<Integer> f = TABLE.get(imdb);
+        if (f == null) {
+            if (System.currentTimeMillis() < tableDown) return 0;
+            java.util.concurrent.FutureTask<Integer> mine =
+                new java.util.concurrent.FutureTask<>(() -> KpRatings.inTable(obj(get(url, null, 5000)), imdb));
+            f = TABLE.putIfAbsent(imdb, mine);
+            if (f == null) {
+                f = mine;
+                new Thread(mine, "kp table").start();
+            }
+        }
+        try {
+            return f.get(6, java.util.concurrent.TimeUnit.SECONDS);
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+            return 0;
+        } catch (java.util.concurrent.ExecutionException | java.util.concurrent.TimeoutException e) {
+            TABLE.remove(imdb, f);
+            tableDown = System.currentTimeMillis() + 120_000;
+            Log.w(Main.TAG, "kp table: " + e);
+            return 0;
+        }
     }
 
     private static ScoreCache.Entry rate(String key, int id) throws IOException {

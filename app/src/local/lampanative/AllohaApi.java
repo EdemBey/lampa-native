@@ -212,9 +212,35 @@ final class AllohaApi {
         return host + "?token=" + Url.enc(token) + "&" + q;
     }
 
+    // A query parameter that is wholly what it should be, else "".
+    static String matched(String v, String pattern) {
+        return v != null && v.matches(pattern) ? v : "";
+    }
+
+    // Alloha's own «found», «not movie» (by an id) or «not movies» (by a name); a refused token, a limit or a block page says nothing about the title (server/kp.mjs).
+    static boolean answered(String body) {
+        try {
+            JSONObject o = new JSONObject(body);
+            return "success".equals(o.optString("status")) || o.optString("error_info").matches("not movies?");
+        } catch (org.json.JSONException e) {
+            return false;
+        }
+    }
+
+    // The Kinopoisk id in the answer to one IMDb or TMDB id (server/kp.mjs idCard); 0: none, or a film for a series (TMDB
+    // numbers the two apart).
+    static int idCard(String body, String type) {
+        try {
+            JSONObject d = new JSONObject(body).optJSONObject("data");
+            return d != null && (d.optJSONObject("seasons") != null || d.optJSONArray("seasons") != null) == type.equals("tv") ? Math.max(0, d.optInt("id_kp")) : 0;
+        } catch (org.json.JSONException e) {
+            return 0;
+        }
+    }
+
     // The titles of a search by name (list=1) in the shape KpRatings.decide reads (alloha.mjs nameCards and the plugin's
     // filter): another IMDb id, or a film for a series, is another title of that name.
-    static JSONArray names(String body, String imdb, String type) {
+    static JSONArray names(String body, String imdb, int year, String type) {
         JSONArray out = new JSONArray();
         try {
             JSONArray data = new JSONObject(body).optJSONArray("data");
@@ -223,6 +249,7 @@ final class AllohaApi {
                 if (c == null || c.optInt("id_kp") <= 0) continue;
                 String id = c.opt("id_imdb") instanceof String s ? s : "";
                 if (!id.isEmpty() && !imdb.isEmpty() && !id.equals(imdb)) continue;
+                if (id.isEmpty() && !imdb.isEmpty() && c.optInt("year") != year) continue; // does not say its own: the very year
                 boolean serial = c.optString("category").matches("(?iu).*(сериал|шоу).*");
                 if ((type.equals("tv") || type.equals("movie")) && serial != type.equals("tv")) continue; // an OVA is either
                 out.put(new JSONObject().put("kp_id", c.optInt("id_kp")).put("imdb_id", id).put("title", c.opt("name") instanceof String s ? s : "")
