@@ -99,11 +99,12 @@ final class SearchScreen extends Main.Part {
         layout();
         actions = new LinearLayout(m);
         actions.addView(m.ux.key("Space", 2, v -> set(Search.type(q, " "))));
+        String cyr = Lang.en() ? "RU" : Lang.code.toUpperCase(java.util.Locale.ROOT); // the Cyrillic keys' language
         actions.addView(m.ux.key("⌫", 1, v -> set(Search.erase(q))));
-        actions.addView(m.ux.key(ru ? "EN" : "RU", 1, v -> {
+        actions.addView(m.ux.key(ru ? "EN" : cyr, 1, v -> {
             ru = !ru;
             m.settings().edit().putBoolean("search_ru", ru).apply();
-            ((TextView) v).setText(ru ? "EN" : "RU");
+            ((TextView) v).setText(ru ? "EN" : cyr);
             layout();
         }));
         actions.addView(m.ux.key("Clear", 2, v -> set("")));
@@ -162,7 +163,7 @@ final class SearchScreen extends Main.Part {
     // the width of the 6 standard keys under them, narrower the longer the longest row.
     void layout() {
         keys.removeAllViews();
-        List<String> rows = ru ? Search.JCUKEN : Search.QWERTY;
+        List<String> rows = ru ? Search.cyrillic() : Search.QWERTY;
         int most = 0;
         for (String r : rows) most = Math.max(most, r.length());
         int width = m.dp(336), space = m.dp(4), w = width / most - space;

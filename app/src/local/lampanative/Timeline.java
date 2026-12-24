@@ -111,23 +111,18 @@ final class Timeline {
         if (s <= 0) return null;
         int m = Math.max(1, (s + 30) / 60);
         String t = m < 60 ? m + "m" : m / 60 + "h" + (m % 60 > 0 ? " " + m % 60 + "m" : "");
-        return Lang.f("{t} left", "t", shownDuration(t));
-    }
-
-    // "1h 7m" as Lampa writes a duration in Russian (time_h, time_m); English as is.
-    private static String shownDuration(String t) {
-        return Lang.ru() ? t.replace("h", " ч.").replace("m", " м.") : t;
+        return Lang.f("{t} left", "t", Lang.duration(t));
     }
 
     // A series' Home line from LocalMine or the worker ("S3 E5 · up next", "S3 E5 · 12m left") in the interface language;
     // the English one is what Cub.episode reads, so it is only changed where it is drawn.
     static String nextShown(String next) {
-        if (!Lang.ru() || next == null) return next;
+        if (Lang.en() || next == null) return next;
         java.util.regex.Matcher x = java.util.regex.Pattern.compile("S(\\d+) E(\\d+)(?: · (.*))?").matcher(next);
         if (!x.matches()) return next;
         String head = Lang.t("S") + x.group(1) + " " + Lang.t("E") + x.group(2), rest = x.group(3);
         if (rest == null) return head;
-        if (rest.endsWith(" left")) return head + " · " + Lang.f("{t} left", "t", shownDuration(rest.substring(0, rest.length() - 5)));
+        if (rest.endsWith(" left")) return head + " · " + Lang.f("{t} left", "t", Lang.duration(rest.substring(0, rest.length() - 5)));
         return head + " · " + Lang.t(rest);
     }
 

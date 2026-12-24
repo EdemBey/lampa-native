@@ -56,4 +56,39 @@ class LangTest {
             assert !e.getKey().isBlank() && !e.getValue().isBlank() && !e.getKey().equals(e.getValue()) : e.getKey();
         }
     }
+
+    void testUkrainianAndBelarusian() {
+        assert in("uk", () -> Lang.t("Interface language")).equals("Мова інтерфейсу"); // lampa settings_interface_lang
+        assert in("be", () -> Lang.t("▶  Watch")).equals("▶  Глядзець");
+        assert in("uk", () -> Lang.f("Found in {x} of {n}", "x", "3", "n", "5")).equals("Знайшли в 3 з 5");
+        assert Lang.CODES.get("uk").equals("Українська") && Lang.CODES.get("be").equals("Беларуская");
+        assert in("uk", () -> Film.length(126)).equals("2 г. 6 х.") && in("ru", () -> Film.length(126)).equals("2 ч. 6 м.");
+        assert in("be", () -> Film.length(58)).equals("58 х.") && in("en", () -> Film.length(126)).equals("2h 6m");
+        assert in("xx", () -> Lang.t("Watch")).equals("Watch"); // an unknown code: English
+    }
+
+    // Every row of the Russian table is there, with the same {places}.
+    void testEveryRowIsInEachLanguage() {
+        for (var texts : java.util.List.of(LangUk.TEXT, LangBe.TEXT)) {
+            assert texts.keySet().equals(Lang.RU.keySet()) : "missing or extra: " + difference(texts.keySet(), Lang.RU.keySet());
+            for (var e : texts.entrySet()) {
+                assert !e.getValue().isBlank() && places(e.getValue()).equals(places(e.getKey())) : e;
+            }
+        }
+    }
+
+    private static java.util.Set<String> difference(java.util.Set<String> a, java.util.Set<String> b) {
+        java.util.Set<String> out = new java.util.TreeSet<>(a), both = new java.util.HashSet<>(a);
+        out.addAll(b);
+        both.retainAll(b);
+        out.removeAll(both);
+        return out;
+    }
+
+    private static java.util.Set<String> places(String s) {
+        java.util.Set<String> out = new java.util.TreeSet<>();
+        var m = java.util.regex.Pattern.compile("\\{\\w+}").matcher(s);
+        while (m.find()) out.add(m.group());
+        return out;
+    }
 }

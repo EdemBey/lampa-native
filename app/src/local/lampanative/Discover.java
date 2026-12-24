@@ -228,7 +228,7 @@ final class Discover extends Main.Part {
                         ((LinearLayout) grid.getChildAt(0)).getChildAt(0).requestFocus(); // no pills to take it
                     }
                     if (grid.getChildCount() < 3) more(); // what you watched hid most: a screenful more
-                    if (shown.isEmpty() && page >= pages) words.setText(words.getText() + (urls != null ? " · " : ". ") + Lang.t("Nothing found") + (Lang.ru() ? "" : "."));
+                    if (shown.isEmpty() && page >= pages) words.setText(words.getText() + (urls != null ? " · " : ". ") + Lang.t("Nothing found") + (Lang.en() ? "." : ""));
                 });
             } catch (Exception e) {
                 Log.w(Main.TAG, "discover " + url, e);

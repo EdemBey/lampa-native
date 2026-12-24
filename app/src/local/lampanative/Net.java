@@ -86,6 +86,10 @@ final class Net {
     }
     // stale: a copy in the disk cache up to a day past its max-age will do.
     static byte[] read(String url, boolean stale) throws IOException {
+        return RuTitles.fill(url, body(url, stale), ru -> body(ru, stale));
+    }
+
+    private static byte[] body(String url, boolean stale) throws IOException {
         HttpURLConnection c = open(url, 20000);
         if (stale) c.setRequestProperty("Cache-Control", "max-stale=86400");
         try {

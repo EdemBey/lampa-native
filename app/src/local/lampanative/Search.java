@@ -15,6 +15,18 @@ final class Search {
     // The search screen's keys as a computer keyboard lays them out
     static final List<String> QWERTY = List.of("1234567890", "qwertyuiop", "asdfghjkl", "zxcvbnm");
     static final List<String> JCUKEN = List.of("1234567890", "йцукенгшщзхъ", "фывапролджэ", "ячсмитьбюё");
+    // Lampa's keyboard/layers.js 'uk'; it has none for Belarusian: the standard one // app
+    static final List<String> UK = List.of("1234567890", "йцукенгшщзхї", "фівапролджєґ", "ячсмитьбю'");
+    static final List<String> BE = List.of("1234567890", "йцукенгшўзх'", "фывапролджэ", "ячсмітьбюё");
+
+    // The Cyrillic keys of the interface language, Russian's by default
+    static List<String> cyrillic() {
+        return switch (Lang.code) {
+            case "uk" -> UK;
+            case "be" -> BE;
+            default -> JCUKEN;
+        };
+    }
     static final int MAX = 100; // characters a search takes
     // Search before typing, under the recent searches: OK opens the genre's page
     static final List<String> GENRES = List.of("Action", "Adventure", "Animation", "Comedy", "Crime", "Documentary",

@@ -101,13 +101,13 @@ final class YaniOrder {
         return score % 10 == 0 ? String.valueOf(score / 10) : score / 10 + "." + score % 10;
     }
 
-    // YummyAnime sends data.text (rel) in Russian even with Lang: en; translate common phrases when the UI is English and drop untranslated Cyrillic.
+    // YummyAnime sends data.text (rel) in Russian even with Lang: en; translate common phrases when the UI is English (the other languages keep it) and drop untranslated Cyrillic.
     private static final java.util.regex.Pattern AFTER_EP = java.util.regex.Pattern.compile("после\\s+(\\d+)(?:-й)?\\s+серии", java.util.regex.Pattern.CASE_INSENSITIVE | java.util.regex.Pattern.UNICODE_CASE);
     private static final java.util.regex.Pattern SEASON_N = java.util.regex.Pattern.compile("(\\d+)(?:-й)?\\s+сезон", java.util.regex.Pattern.CASE_INSENSITIVE | java.util.regex.Pattern.UNICODE_CASE);
     private static final java.util.regex.Pattern CYRILLIC = java.util.regex.Pattern.compile("[А-Яа-яЁё]");
 
     static String relText(String s) {
-        if (s == null || s.isEmpty() || Lang.ru()) return s == null ? "" : s;
+        if (s == null || s.isEmpty() || !Lang.en()) return s == null ? "" : s;
         String low = s.trim().toLowerCase(Locale.ROOT);
         String hit = switch (low) {
             case "адаптация манги" -> "manga adaptation";
@@ -293,7 +293,13 @@ final class YaniOrder {
     }
 
     static String note(String name, int episode) {
-        if (Lang.ru()) return "«" + name + "» — в Lampa нет отдельной карточки. Ищи в сериале: «Спецвыпуски» (сезон 0)" + (episode > 0 ? ", серия " + episode : "");
+        String at = "«" + name + "» — ";
+        switch (Lang.code) {
+            case "ru": return at + "в Lampa нет отдельной карточки. Ищи в сериале: «Спецвыпуски» (сезон 0)" + (episode > 0 ? ", серия " + episode : "");
+            case "uk": return at + "у Lampa немає окремої картки. Шукай у серіалі: «Спецвипуски» (сезон 0)" + (episode > 0 ? ", серія " + episode : "");
+            case "be": return at + "у Lampa няма асобнай карткі. Шукай у серыяле: «Спецвыпускі» (сезон 0)" + (episode > 0 ? ", серыя " + episode : "");
+            default:
+        }
         return "\"" + name + "\" has no separate card. Look inside the series: Specials (season 0)" + (episode > 0 ? ", episode " + episode : "");
     }
 

@@ -43,6 +43,7 @@ class SearchTest {
         // each layout holds the digits once and its letters
         assert String.join("", Search.QWERTY).length() == 36 && String.join("", Search.QWERTY).startsWith("1234567890");
         assert String.join("", Search.JCUKEN).length() == 43 && String.join("", Search.JCUKEN).contains("ё");
+        assert String.join("", Search.UK).matches("(?=.*і)(?=.*ї)(?=.*є)(?=.*ґ).{44}") && String.join("", Search.BE).matches("(?=.*і)(?=.*ў)(?=.*ё)(?=.*').{43}");
     }
 
     // Space: never first, never twice; ⌫ takes the last character.

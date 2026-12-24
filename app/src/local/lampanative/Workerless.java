@@ -508,7 +508,7 @@ final class Workerless {
             .put("name", name)
             .put("original", original.equals(name) ? "" : original)
             .put("line", String.join(" · ", line))
-            .put("overview", m.optString("overview"))
+            .put("overview", overview(m, type + "/" + p[3]))
             .put("backdrop", Home.path(m, "backdrop_path")) // Home's billboard, for a saved card that has none (Billboard.detail)
             .put("scores", scores)
             .put("seasons", seasons)
@@ -643,10 +643,30 @@ final class Workerless {
         if (mine.takeChanged()) save.run();
     }
 
+    // A title TMDB has no description of in the interface language: Lampa takes the English one (cub.js, tmdb.js full());
+    // Ukrainian and Belarusian try the Russian first. An answer that doesn't come leaves it empty, not the page.
+    private static String overview(JSONObject m, String path) {
+        String text = Film.text(m, "overview").trim();
+        if (!text.isEmpty() || LANG.startsWith("en")) return text;
+        for (String lang : LANG.equals("ru") ? List.of("en") : List.of("ru", "en")) {
+            try {
+                text = Film.text(tmdb(path, "", lang), "overview").trim();
+            } catch (IOException | JSONException e) {
+                return "";
+            }
+            if (!text.isEmpty()) return text;
+        }
+        return "";
+    }
+
     // TMDB's answer to a path, the language as the worker's: a 4xx is a Net.Status (the screen's retry shows it).
     static JSONObject tmdb(String path, String query) throws IOException, JSONException {
+        return tmdb(path, query, LANG);
+    }
+
+    private static JSONObject tmdb(String path, String query, String lang) throws IOException, JSONException {
         try {
-            return new JSONObject(new String(Net.read(API + path + "?language=" + LANG + query + "&api_key=" + key()),
+            return new JSONObject(new String(Net.read(API + path + "?language=" + lang + query + "&api_key=" + key()),
                 StandardCharsets.UTF_8));
         } catch (Net.Status e) {
             if (e.code == 401 && keys != null) keys.invalidate(); // the key was revoked: fetch it afresh next time

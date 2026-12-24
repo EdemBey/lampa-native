@@ -300,7 +300,7 @@ public class Main extends Activity {
         Theme.load(this);
         // Lampa reads Storage 'language' once at start (app.js loadLang) and sets tmdb_lang with it (services/settings.js)
         Lang.code = settings().getString("language", Lang.code);
-        Workerless.LANG = Lang.ru() ? "ru" : "en-US";
+        Workerless.LANG = Lang.en() ? "en-US" : Lang.code;
         // The ground is the window's, once: Home's own was a second full-screen fill under the backdrop (GPU drawing).
         if (!soft) getWindow().setBackgroundDrawable(Theme.hero() ? ground() : new ColorDrawable(Theme.bg()));
         TurboCheck.debug(this, getIntent()); // debuggable builds only: the Turbo check screen on a page of our own
