@@ -39,4 +39,13 @@ class KpRetryTest {
         assert "https://proxy.example.test/https://api.example.test/x".equals(KpRetry.url(p[0], "https://api.example.test/x"));
         assert KpRetry.split("http://p/ k") == null && KpRetry.split("https://p/") == null && KpRetry.split(null) == null;
     }
+
+    void testNobodyAsksForTwoMinutesAfterATimeout() {
+        KpRetry.reset();
+        assert !KpRetry.silent(1000);
+        KpRetry.timedOut(1000);
+        assert KpRetry.silent(1001) && KpRetry.silent(120_999);
+        assert !KpRetry.silent(121_000);
+        KpRetry.reset();
+    }
 }

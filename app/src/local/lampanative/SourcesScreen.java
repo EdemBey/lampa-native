@@ -148,7 +148,10 @@ final class SourcesScreen extends Main.Part {
         }
         Film f = req.f();
         m.load(null, "kp id", () -> KpId.resolve(c.type(), c.id(), f.name(), f.original(), CdnVideoHubRows.year(c.year()), f.imdb()),
-            kp -> searchSheet(req), () -> searchSheet(req));
+            kp -> {
+                if (kp == 0) kpAsked.remove(c.type() + c.id()); // the API may only be silent now
+                searchSheet(req);
+            }, () -> searchSheet(req));
     }
 
     // Auto for a CIS title with a known Kinopoisk id and the parsers on: kp<id> first, the usual order after it ("?" in TorBoxDirect.listed)

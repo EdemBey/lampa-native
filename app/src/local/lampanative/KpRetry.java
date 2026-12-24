@@ -50,7 +50,23 @@ final class KpRetry {
         return host + apiUrl;
     }
 
+    // The API may take the connection and never answer (2026-12-24): every source asked it twice, 15 s each time, and three
+    // pool threads waiting for it held up the whole app. It answers within a second when it works, so one timeout is 6 s,
+    // and then nobody asks for two minutes (online_mod.js, module kp-get).
+    static final int TIMEOUT = 6000;
+    private static final long DOWN_MS = 120_000;
+    private static long downUntil;
+
+    static synchronized boolean silent(long now) {
+        return now < downUntil;
+    }
+
+    static synchronized void timedOut(long now) {
+        downUntil = now + DOWN_MS;
+    }
+
     static synchronized void reset() { // tests
+        downUntil = 0;
         total = proxy = good = 0;
     }
 }

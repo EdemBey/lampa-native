@@ -183,7 +183,7 @@ final class ExtraScores extends Main.Part {
         String key = explicitKey.isEmpty() ? kpKeyLoader.get() : explicitKey;
         boolean tv = "tv".equals(type);
         if (key != null && !key.isEmpty() && !kp().containsKey(k) && (!title.isEmpty() || !imdb.isEmpty()) && active < PARALLEL
-            && asked.add("kp" + k)) {
+            && !KpRetry.silent(System.currentTimeMillis()) && asked.add("kp" + k)) {
             active++;
             m.lookup(() -> {
                 ScoreCache.Entry r = null;
@@ -269,7 +269,18 @@ final class ExtraScores extends Main.Part {
                 Log.w(Main.TAG, "kp imdb search", e);
             }
         }
-        if (items.length() == 0 && !title.isEmpty()) items = KpRatings.items(obj(get(KpRatings.byTitleUrl(title), key, 15000)));
+        if (items.length() == 0 && !title.isEmpty()) {
+            IOException failed = null;
+            try {
+                items = KpRatings.items(obj(get(KpRatings.byTitleUrl(title), key, 15000)));
+            } catch (IOException e) {
+                if (!lenient) throw e;
+                failed = e;
+            }
+            // online_mod.js kp_search_by_title: silent or without such a title, Alloha's own search by name has the id
+            if (lenient && items.length() == 0) items = Alloha.named(title, imdb, type);
+            if (failed != null && items.length() == 0) throw failed; // a refused key is told by it (resolveKp)
+        }
         KpRatings.Decision d = KpRatings.decide(items, imdb, originals, title, year, type);
         Log.i(Main.TAG, "kp id: searched \"" + title + "\" (imdb " + imdb + "), " + items.length() + " candidates, matched against " + originals.size() + " titles -> " + (d.id() > 0 ? "picked " + d.id() : "none"));
         return d;
@@ -297,7 +308,18 @@ final class ExtraScores extends Main.Part {
     // online_mod.js KP get(): a Kinopoisk API request that fails with 429, 451 or a network failure goes once more
     // through the plugin's proxy with its second key (KpRetry); other requests are plain.
     private static String get(String url, String apiKey, int timeout) throws IOException {
-        if (apiKey == null || !url.startsWith(KpRatings.API) || KpRetry.parts == null) return fetch(url, apiKey, timeout);
+        if (!url.startsWith(KpRatings.API)) return fetch(url, apiKey, timeout);
+        if (KpRetry.silent(System.currentTimeMillis())) throw new IOException("Kinopoisk's API is silent, not asked");
+        try {
+            return ask(url, apiKey, KpRetry.TIMEOUT);
+        } catch (java.net.SocketTimeoutException e) {
+            KpRetry.timedOut(System.currentTimeMillis());
+            throw e;
+        }
+    }
+
+    private static String ask(String url, String apiKey, int timeout) throws IOException {
+        if (apiKey == null || KpRetry.parts == null) return fetch(url, apiKey, timeout);
         String[] proxy = null;
         boolean first = KpRetry.proxyFirst();
         if (first) { // the proxy already answers most requests: the plugin starts there, with the same key
@@ -313,7 +335,7 @@ final class ExtraScores extends Main.Part {
             if (!KpRetry.retry(first, status, e instanceof java.net.SocketTimeoutException)) throw e;
             proxy = KpRetry.split(KpRetry.parts.get());
             if (proxy == null) throw e; // the plugin could not be read: nothing to retry with
-            String r = fetch(KpRetry.url(proxy[0], url), proxy[1], 15000);
+            String r = fetch(KpRetry.url(proxy[0], url), proxy[1], timeout);
             KpRetry.succeeded();
             return r;
         }

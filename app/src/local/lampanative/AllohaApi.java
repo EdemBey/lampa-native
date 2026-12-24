@@ -212,6 +212,28 @@ final class AllohaApi {
         return host + "?token=" + Url.enc(token) + "&" + q;
     }
 
+    // The titles of a search by name (list=1) in the shape KpRatings.decide reads (alloha.mjs nameCards and the plugin's
+    // filter): another IMDb id, or a film for a series, is another title of that name.
+    static JSONArray names(String body, String imdb, String type) {
+        JSONArray out = new JSONArray();
+        try {
+            JSONArray data = new JSONObject(body).optJSONArray("data");
+            for (int i = 0; data != null && i < data.length(); i++) {
+                JSONObject c = data.optJSONObject(i);
+                if (c == null || c.optInt("id_kp") <= 0) continue;
+                String id = c.opt("id_imdb") instanceof String s ? s : "";
+                if (!id.isEmpty() && !imdb.isEmpty() && !id.equals(imdb)) continue;
+                boolean serial = c.optString("category").matches("(?iu).*(сериал|шоу).*");
+                if ((type.equals("tv") || type.equals("movie")) && serial != type.equals("tv")) continue; // an OVA is either
+                out.put(new JSONObject().put("kp_id", c.optInt("id_kp")).put("imdb_id", id).put("title", c.opt("name") instanceof String s ? s : "")
+                    .put("orig_title", c.opt("original_name") instanceof String s ? s : "").put("year", c.optString("year")));
+            }
+        } catch (org.json.JSONException e) {
+            return new JSONArray();
+        }
+        return out;
+    }
+
     // Alloha's own answer: data.translation_iframe, {name, quality, player page} each, in its order; none on an error or junk.
     static List<String[]> translations(String body) {
         List<String[]> out = new ArrayList<>();
