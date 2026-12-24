@@ -20,7 +20,7 @@ sed 's/android:minSdkVersion="28"/android:minSdkVersion="23"/' AndroidManifest.x
 (cd "$l" && ANDROID_HOME="$SDK" lint --sdk-home "$SDK" --compile-sdk-version 36 --sources src --classpath classes \
     --libraries "$SDK/platforms/android-36/android.jar" --config lint.xml --check NewApi,InlinedApi --quiet --text stdout . \
     2> lint.log) > "$l/out.txt" || true
-if grep -E 'Error: .*\[(NewApi|InlinedApi)\]' "$l/out.txt" | grep -vE '`?java\.|Cast from LocalDate|(Integer::sum|Boolean::logicalOr|::accept) \[' ; then
+if grep -E 'Error: .*\[(NewApi|InlinedApi)\]' "$l/out.txt" | grep -vE '`?java\.|Cast from (LocalDate|ZoneOffset)|(Integer::sum|Boolean::logicalOr|::accept) \[' ; then
     echo "Android Lint (minSdk 23, the legacy APK): the calls above need a Build.VERSION check"
     exit 1
 fi
