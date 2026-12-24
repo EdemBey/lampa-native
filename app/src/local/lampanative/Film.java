@@ -43,8 +43,7 @@ record Film(String name, String original, String line, String overview, List<Sco
 
     // A runtime as the page's line says it: "2h 46m", "58m".
     static String length(int minutes) {
-        boolean ru = Lang.ru(); // Lampa's "2 ч. 6 м." (Utils.secondsToTimeHuman: time_h, time_m)
-        return (minutes >= 60 ? minutes / 60 + (ru ? " ч. " : "h ") : "") + minutes % 60 + (ru ? " м." : "m");
+        return Lang.duration(lengthEn(minutes)); // Lampa's "2 ч. 6 м." (Utils.secondsToTimeHuman: time_h, time_m)
     }
 
     // The same in the form the worker's card line carries ("2h 6m"): pipeGenres and Home.heroMeta read it by its shape.
@@ -54,7 +53,7 @@ record Film(String name, String original, String line, String overview, List<Sco
 
     // A card line ("2008 · 2h 6m · 3 seasons · Drama") as drawn: its runtime and season count in the interface language.
     static String lineShown(String line) {
-        if (!Lang.ru() || line == null || line.isEmpty()) return line;
+        if (Lang.en() || line == null || line.isEmpty()) return line;
         StringBuilder out = new StringBuilder();
         for (String seg : line.split(" · ", -1)) {
             String t = seg.trim();

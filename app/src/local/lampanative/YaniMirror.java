@@ -1,7 +1,5 @@
 package local.lampanative;
 
-import java.net.URLDecoder;
-import java.nio.charset.StandardCharsets;
 import java.util.Random;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
@@ -99,7 +97,7 @@ final class YaniMirror {
         if (parts[0].equals("feed") && parts.length == 1) return new Plan("feed", "feed.json", null, 0, 0, false, false);
         String q = args.get("q");
         if (parts[0].equals("search") && parts.length == 1 && q != null && !q.isEmpty()) {
-            String n = normTitle(URLDecoder.decode(q, StandardCharsets.UTF_8)); // + is a space, as the plugin's
+            String n = normTitle(Url.dec(q)); // + is a space, as the plugin's
             return n.length() < 3 ? null : new Plan("search", searchFile(n), n, num(args.get("limit"), 10), 0, false, false);
         }
         if (!parts[0].equals("anime")) return null;

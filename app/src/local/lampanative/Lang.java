@@ -10,29 +10,43 @@ import java.util.Map;
  * are written in English; in Russian each is shown as the reference's own ru string for it: Lampa's src/lang/ru.js and
  * the plugins' Lang.add / {ru, en} strings (online_mod.js ~21171, torbox-lampa-plugin.js ~4396, snow.js, garland.js).
  * Each row below names the key it comes from. A text the reference has no string for gets the app's own Russian,
- * marked // app (the owner, 2026-12-08: every button and description in Russian).
+ * marked // app (the owner, 2026-12-08: every button and description in Russian). Ukrainian and Belarusian (the owner's
+ * ask, 2026-12-24) are LangUk and LangBe, the same rows; a text missing there is shown in Russian, as Lampa's translate does.
  */
 final class Lang {
-    // meta.js languages, in its order; only the two whose strings the app carries (the plugins' rows are ru and en)
+    // meta.js languages, in its order; only those whose strings the app carries
     static final Map<String, String> CODES = new LinkedHashMap<>();
     private static final Map<String, String[]> CHOICE = new HashMap<>(); // lang_choice_title, lang_choice_subtitle
     static {
         CODES.put("ru", "Русский");
         CODES.put("en", "English");
+        CODES.put("uk", "Українська");
+        CODES.put("be", "Беларуская");
         CHOICE.put("ru", new String[] {"Добро пожаловать", "Выберите свой язык"});
         CHOICE.put("en", new String[] {"Welcome", "Choose your language"});
+        CHOICE.put("uk", new String[] {"Ласкаво просимо", "Виберіть мову"});
+        CHOICE.put("be", new String[] {"Сардэчна запрашаем", "Выберыце сваю мову"});
     }
 
     // the app's default stays English (as it was); Lampa's own is 'ru'
     static String code = "en";
 
+    static boolean en() {
+        return !CODES.containsKey(code) || "en".equals(code);
+    }
+
     static boolean ru() {
         return "ru".equals(code);
     }
 
+    // "2h 6m" with Lampa's time_h and time_m: "2 ч. 6 м.", in Ukrainian and Belarusian "2 г. 6 х."
+    static String duration(String t) {
+        return en() ? t : t.replace("h", ru() ? " ч." : " г.").replace("m", ru() ? " м." : " х.");
+    }
+
     // dates in the interface language (Lampa's month_N / month_N_e strings)
     static java.util.Locale locale() {
-        return ru() ? java.util.Locale.forLanguageTag("ru") : java.util.Locale.ENGLISH;
+        return en() ? java.util.Locale.ENGLISH : java.util.Locale.forLanguageTag(code);
     }
 
     static String title(String c) {
@@ -48,15 +62,24 @@ final class Lang {
      * "▶  Watch" and "Rating: " are found by their words.
      */
     static String t(String s) {
-        if (!ru() || s == null || s.isEmpty()) return s;
-        String r = RU.get(s);
+        if (en() || s == null || s.isEmpty()) return s;
+        String r = find(s);
         if (r != null) return r;
         int a = 0, b = s.length();
         while (a < b && !Character.isLetter(s.charAt(a))) a++;
         while (b > a && " :·,.…".indexOf(s.charAt(b - 1)) >= 0) b--;
         if (a == b || (a == 0 && b == s.length())) return s;
-        r = RU.get(s.substring(a, b));
+        r = find(s.substring(a, b));
         return r == null ? s : s.substring(0, a) + r + s.substring(b);
+    }
+
+    private static String find(String s) {
+        String r = switch (code) {
+            case "uk" -> LangUk.TEXT.get(s);
+            case "be" -> LangBe.TEXT.get(s);
+            default -> null;
+        };
+        return r == null ? RU.get(s) : r;
     }
 
     /** A template with {name} places (the plugin's .replace('{x}', ok)); kv: name, value, name, value… */

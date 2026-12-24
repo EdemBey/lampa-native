@@ -914,7 +914,7 @@ final class FilmPage extends Main.Part {
         state.setPadding(m.dp(12), m.dp(8), m.dp(12), 0);
         list.addView(state);
         boolean tv = c.type().equals("tv");
-        String year = c.year(), suffix = Wiki.suffix(tv, (f.line().contains("Animation") || f.line().contains("мультфильм")));
+        String year = c.year(), suffix = Wiki.suffix(tv, (f.line().contains("Animation") || f.line().toLowerCase(java.util.Locale.ROOT).contains("мульт")));
         m.load(null, "wiki " + c.id(), () -> {
             List<List<Wiki.Hit>> all = new ArrayList<>();
             for (String t : Wiki.titles(f.name(), f.original())) {

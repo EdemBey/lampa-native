@@ -87,7 +87,7 @@ record Person(String line, String about, List<Home.Row> rows) {
 
         // What the page shows, in words: "Films from the 2010s scored 70 and up, best first, without what you watched".
         String line(boolean hideWatched) {
-            String sp = Lang.ru() ? ", " : " "; // Russian has no sentence to string the parts on: a list
+            String sp = Lang.en() ? " " : ", "; // the other languages have no sentence to string the parts on: a list
             String when = years.isEmpty() ? "" : sp + (years.equals("older") ? Lang.t("before 1980") : Lang.f("from the {years}s", "years", years));
             String order = Lang.t(switch (sort) {
                 case "popular" -> "most popular first";
