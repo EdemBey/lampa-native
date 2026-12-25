@@ -39,6 +39,27 @@ class KpRatingsTest {
         assert KpRatings.decide(odessa, "", List.of("Одесса"), "Одесса", 2026, "movie").id() == 0;
     }
 
+    // «Лиля» 2026 is a series and a film of one name and year
+    void testTheOtherKindIsNeverSure() {
+        String film = "{\"filmId\":8237728,\"nameRu\":\"Лиля\",\"type\":\"FILM\",\"year\":\"2026\"}";
+        String series = "{\"filmId\":14273325,\"nameRu\":\"Лиля\",\"type\":\"TV_SERIES\",\"year\":\"2026\"}";
+        String other = "{\"filmId\":15016376,\"nameRu\":\"Лиля Брик\",\"type\":\"FILM\",\"year\":\"2026\"}";
+        assert lilya("tv", film, series, other).id() == 14273325;
+        assert lilya("movie", film, series, other).id() == 8237728;
+        KpRatings.Decision d = lilya("tv", film, other);
+        assert d.id() == 0 && d.left().size() == 1 : "only the film: offered under its exact name, not taken";
+        assert lilya("tv", film.replace("FILM", "UNKNOWN")).id() == 8237728;
+        assert lilya("yani", series).id() == 14273325 && lilya("yani", film).id() == 8237728 : "an OVA is either";
+        d = lilya("tv", film, other, series, series.replace("14273325", "5"));
+        assert d.id() == 0 && d.left().stream().map(Online.Candidate::data).toList().equals(List.of(14273325, 5, 8237728));
+        assert lilya("", film).id() == 8237728 && lilya("", film, other, series).left().size() == 3 : "typed by the user: either kind";
+        assert lilya("tv", other).left().size() == 1 : "nothing of the kind or the name: all";
+    }
+
+    private static KpRatings.Decision lilya(String type, String... cards) {
+        return KpRatings.decide(new JSONArray("[" + String.join(",", cards) + "]"), "", List.of("Лиля"), "Лиля", 2026, type);
+    }
+
     void testChooseByTitleAndYear() throws Exception {
         JSONArray items = KpRatings.items(new JSONObject(BY_TITLE));
         assert KpRatings.choose(items, "", "Inception", "Начало", 2010) == 447301;

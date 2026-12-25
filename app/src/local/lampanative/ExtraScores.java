@@ -101,7 +101,8 @@ final class ExtraScores extends Main.Part {
             String picked = Similar.saved(k, Similar.KP, "find"); // the title the user chose: its key is the Kinopoisk id
             KpRatings.Decision d = picked != null && picked.matches("[1-9]\\d{0,8}")
                 ? new KpRatings.Decision(Integer.parseInt(picked), List.of())
-                : findKpId(key, t.shown(), t.originals(), year, imdb, true, type, "tv".equals(type) || "movie".equals(type) ? id : 0);
+                // a title typed by the user (Similar.clarified: a negative id) is of either kind, as in the plugin
+                : findKpId(key, t.shown(), t.originals(), year, imdb, true, id < 0 ? "" : type, "tv".equals(type) || "movie".equals(type) ? id : 0);
             int kpId = d.id();
             if (kpId == 0 && !d.left().isEmpty()) {
                 // similars(): the title chosen before is taken among the candidates, else they are the list to choose from
