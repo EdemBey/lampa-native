@@ -450,6 +450,26 @@ final class LocalMine {
         }
     }
 
+    // The launcher's channels (ChannelRows): each list's cards, newest first, and the marks, newest last
+    synchronized Map<String, List<Home.Card>> lists() {
+        Map<String, List<Home.Card>> out = new HashMap<>();
+        out.put("history", cardsOf(history));
+        out.put("book", cardsOf(book));
+        out.put("like", cardsOf(like));
+        out.put("wath", cardsOf(wath));
+        return out;
+    }
+
+    private static List<Home.Card> cardsOf(List<Entry> list) {
+        List<Home.Card> out = new ArrayList<>(list.size());
+        for (Entry e : list) out.add(e.card);
+        return out;
+    }
+
+    synchronized Map<String, String> marks() {
+        return new LinkedHashMap<>(marks);
+    }
+
     private boolean away(String key) {
         String m = marks.get(key);
         return "viewed".equals(m) || "thrown".equals(m) || "scheduled".equals(m);

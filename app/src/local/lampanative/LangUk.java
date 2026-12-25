@@ -931,6 +931,12 @@ final class LangUk {
         "Viewing is unavailable in your region as it may contain LGBT content. Such material may be prohibited or restricted in some countries.", "Перегляд недоступний у вашому регіоні, оскільки, можливо, містить ЛГБТ-контент. У деяких країнах такі матеріали можуть бути заборонені або обмежені.", // lampa dmca_descr_lgbt
         "Where the left menu's Collections come from: CUB, as in Lampa (Russian), or Trakt's popular lists (English titles). OK picks.", "Звідки беруться «Добірки» в лівому меню: CUB, як у Лампі (російською), або популярні списки Trakt (назви англійською). OK — вибрати.", // app
         "Resume points, history, My list and marks go to the file lampax.json in your Google Drive and come from it to your other devices: at a start, when the player comes back, and by this row.", "Точки продовження, історія, «Моє» та позначки йдуть у файл lampax.json на вашому Google Диску і приходять з нього на інші ваші пристрої: під час запуску, після плеєра і за цим рядком.", // app
+        "Looking", "Дивлюся", // LAMPA Android ch_look
+        "Viewed", "Переглянуто", // LAMPA Android ch_viewed
+        "Scheduled", "Заплановано", // LAMPA Android ch_scheduled
+        "Continued", "Далі буде", // LAMPA Android ch_continued
+        "Thrown", "Скасований", // LAMPA Android ch_thrown
+        "TV Series", "Серіал", // LAMPA Android series
         };
         for (int i = 0; i < rows.length; i += 2) TEXT.put(rows[i], rows[i + 1]);
     }
