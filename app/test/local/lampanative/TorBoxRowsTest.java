@@ -36,6 +36,26 @@ class TorBoxRowsTest {
         assert TorBoxRows.magnetStart(TorBoxRows.magnet(A, 2, "")) == null : "no name: no address DDD would match";
     }
 
+    // a release that says it has no such episode is not listed (the plugin's cases)
+    void testLacksEpisode() {
+        for (String t : new String[] {"Тяжёлый люкс (1 сезон) [+6 серия] [Оригинал] [1080p]", "Люкс / 1 сезон / Серии: 1-6 из 8", "Люкс (1-6 из 8) WEBRip",
+            "Luxury.S01E01-06.1080p", "Luxury.S01E05.1080p", "Luxury S01E01 - E06"}) assert TorBoxRows.lacksEpisode(t, 7) : t;
+        for (String t : new String[] {"Тяжелый люкс 1 сезон (1-7 из 8) (2026) WEBRip", "Luxury.S01.1080p", "Luxury S01E07 1080p", "Luxury.S01E01-E08",
+            "Люкс 1-3 из 3 сезонов", "Luxury 2026 1-2160p", "Аниме [13-24 из 24]", "S01E01-S02E06", "S01E06.E07", "S01E06+E07", "S01E06+07", "S01E06 & 07",
+            "S01E07 - 3 Days Later", "S01E07 - 5.1", "Сезоны: 1-3 из 5", "Seasons 1-3 of 5", "DVD 1-4 из 4", "Disc 1-3 of 3", "Все серии 1-3 сезон",
+            "8 серий + 2 серии бонус", "все серии + 1 серия спешл", "S01E08 [1-8 из 10]"}) assert !TorBoxRows.lacksEpisode(t, 7) : t;
+    }
+
+    void testWithEpisode() {
+        var six = new TorBoxRows.Entry(A, -1, "Show (1 сезон) [+6 серия]", List.of(), "", 0, "", List.of(), 0, false, "", "", "", "");
+        var all = List.of(six);
+        assert TorBoxRows.withEpisode(all, null, 1, 7).isEmpty() : "by the name";
+        assert TorBoxRows.withEpisode(all, java.util.Map.of(), 1, 6).size() == 1;
+        var files = List.of(new TorBoxRows.TFile(0, "Show/S01E06.mkv", "", 1), new TorBoxRows.TFile(1, "Show/S01E07.mkv", "", 1));
+        assert TorBoxRows.withEpisode(all, java.util.Map.of(A, files), 1, 7).size() == 1 : "the files outrank the name";
+        assert TorBoxRows.withEpisode(all, java.util.Map.of(A, files), 1, 8).isEmpty();
+    }
+
     void testHashFromResolveAndBinge() throws Exception {
         JSONArray s = streams();
         assert TorBoxRows.hashOf(s.getJSONObject(0)).equals(A) : "the resolve URL's, lower-cased";
