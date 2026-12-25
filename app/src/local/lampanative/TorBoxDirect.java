@@ -34,6 +34,7 @@ import java.util.concurrent.Future;
 import java.util.concurrent.FutureTask;
 import java.util.concurrent.TimeUnit;
 import java.util.function.Function;
+import java.util.stream.Collectors;
 import java.util.function.IntFunction;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
@@ -388,7 +389,7 @@ final class TorBoxDirect {
         if (p[2].equals("series")) {
             // the first page asks, the second reads the same answer: both must cut the same list, and the files are large
             Stock stock = from > 0 ? STOCK.get(id) : null;
-            if (stock == null) STOCK.put(id, stock = stock(all.stream().map(Entry::hash).toList()));
+            if (stock == null) STOCK.put(id, stock = stock(all.stream().map(Entry::hash).collect(Collectors.toList())));
             all = TorBoxRows.withEpisode(all, stock.files(), Integer.parseInt(p[4]), Integer.parseInt(p[5]));
             Set<String> known = stock.has();
             has = h -> known;
