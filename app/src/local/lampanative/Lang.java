@@ -1019,6 +1019,12 @@ final class Lang {
         "YummyAnime didn't answer. Back, and open it again.", "YummyAnime не ответил. Назад, и откройте снова.", // app
         "Full", "Полное", // app: ThemePreset.label, as "Medium" (garland quality_medium) reads
         "Light", "Лёгкое", // app: ThemePreset.label
+        "Looking", "Смотрю", // LAMPA Android ch_look
+        "Viewed", "Просмотрено", // LAMPA Android ch_viewed
+        "Scheduled", "Запланировано", // LAMPA Android ch_scheduled
+        "Continued", "Продолжение следует", // LAMPA Android ch_continued
+        "Thrown", "Брошено", // LAMPA Android ch_thrown
+        "TV Series", "Сериал", // LAMPA Android series
         };
         for (int i = 0; i < rows.length; i += 2) RU.put(rows[i], rows[i + 1]);
     }

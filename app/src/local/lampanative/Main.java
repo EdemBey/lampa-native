@@ -297,6 +297,13 @@ public class Main extends Activity {
         // still composed by the display hardware. (The GPU renderer keeps 32-bit surfaces whatever is asked: the log.)
         if (soft) getWindow().setFormat(PixelFormat.RGB_565);
         super.onCreate(saved);
+        // A title picked on the launcher (Channels) leaves its intent as the task's, so the app's icon may no longer
+        // match it and Android put a second Main over the running one (Android 13's ActivityStarter reads so; not seen on
+        // 14): that one goes, the running one shows
+        if (saved == null && !isTaskRoot() && Intent.ACTION_MAIN.equals(getIntent().getAction())) {
+            finish();
+            return;
+        }
         Theme.load(this);
         // Lampa reads Storage 'language' once at start (app.js loadLang) and sets tmdb_lang with it (services/settings.js)
         Lang.code = settings().getString("language", Lang.code);
@@ -405,9 +412,11 @@ public class Main extends Activity {
         snow.start();
         // Killed while DDD played (or in the background): the film again, and its source list if it was open. Home
         // waits for the Back that closes the page: nothing built under it while DDD hands back.
-        Home.Card film = saved == null ? null : Home.Card.of(saved.getStringArray("film"));
-        if (film != null) filmPage.openFilm(film, null, saved.getIntArray("sources"));
-        else if (getIntent() == null || !getIntent().hasExtra("sources")) loadHome();
+        Home.Card film = saved == null ? Channels.film(getIntent()) : Home.Card.of(saved.getStringArray("film"));
+        if (film != null) {
+            cub = Cub.Mine.parse(readFile(mineFile())); // Home, which reads your lists, waits: its bookmark and marks as last seen
+            filmPage.openFilm(film, null, saved == null ? null : saved.getIntArray("sources"));
+        } else if (getIntent() == null || !getIntent().hasExtra("sources")) loadHome();
         // LampaX Mobile's Torrents button: the same list the TV's WhereScreen opens, asked once the page is laid out
         getWindow().getDecorView().post(this::sourcesFromIntent);
     }
@@ -437,6 +446,22 @@ public class Main extends Activity {
         } catch (org.json.JSONException e) {
             Log.w(TAG, "sources: bad json", e);
         }
+    }
+
+    // A title of the launcher's channels (Channels) with the app already running: over the page open, as What's new does
+    @Override
+    protected void onNewIntent(Intent intent) {
+        super.onNewIntent(intent);
+        Home.Card c = Channels.film(intent);
+        if (c == null) return;
+        closeOverlay();
+        if (page != null) {
+            filmPage.showFilm(c, null);
+            return;
+        }
+        View focus = homeView().findFocus();
+        // never null: Back would take Home for not loaded and draw its rows a second time (its first load may be on its way)
+        filmPage.openFilm(c, focus != null ? focus : firstCard != null ? firstCard : homeView(), null);
     }
 
     // Fallback for a player that went without a result. Not during the launch: Playback.startPlayer runs while this
@@ -488,6 +513,8 @@ public class Main extends Activity {
         if (Timeline.endsBehindPlayer(!soft, playing != null, pageTop != null)) {
             ui.postDelayed(endBehindPlayer, Timeline.END_BEHIND_PLAYER_MS);
         }
+        Channels.off = playing != null; // not behind DDD: the stream has the network and memory
+        if (playing == null && !sourcesOnly) Channels.update(this);
         super.onStop();
     }
 

@@ -17,6 +17,9 @@
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
     <!-- Settings → Update hands the downloaded APK to the installer; Android asks once to allow it for this app. -->
     <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
+    <!-- Channels: the Android TV launcher's channels and Watch Next. -->
+    <uses-permission android:name="com.android.providers.tv.permission.READ_EPG_DATA" />
+    <uses-permission android:name="com.android.providers.tv.permission.WRITE_EPG_DATA" />
     <!-- A TV app driven by the remote: no touchscreen; leanback optional because Fire OS doesn't declare it. -->
     <uses-feature android:name="android.hardware.touchscreen" android:required="false" />
     <uses-feature android:name="android.software.leanback" android:required="false" />
@@ -75,6 +78,16 @@
                 <action android:name="top.rootu.dddplayer.intent.action.PROGRESS" />
                 <data android:scheme="https" />
                 <data android:scheme="http" />
+            </intent-filter>
+        </receiver>
+        <!-- A title taken off a channel, or added to Watch Next, on the launcher (another app, so exported): it acts only
+             on what the TV provider's own row says. -->
+        <receiver android:name="local.lampanative.Channels$Removed" android:exported="true" tools:ignore="ExportedReceiver">
+            <intent-filter>
+                <action android:name="android.media.tv.action.PREVIEW_PROGRAM_ADDED_TO_WATCH_NEXT" />
+                <action android:name="android.media.tv.action.PREVIEW_PROGRAM_BROWSABLE_DISABLED" />
+                <action android:name="android.media.tv.action.WATCH_NEXT_PROGRAM_BROWSABLE_DISABLED" />
+                <category android:name="android.intent.category.DEFAULT" />
             </intent-filter>
         </receiver>
         <!-- Foreground while DDD plays an address of PlayProxy (Playback.startPlayer): a cached process gets frozen.

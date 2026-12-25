@@ -273,7 +273,40 @@ final class Workerless {
 
     // A film played here goes to the front of History (the worker's POST /mine/history/<type>/<id>).
     static int addHistory(Home.Card c) {
-        return personal("/mine/history/" + c.type() + "/" + c.id(), new byte[0], c).code();
+        return list("history", c);
+    }
+
+    // A title into or out of one of your lists (LocalMine.LIST), with its card.
+    static int list(String list, Home.Card c) {
+        return personal("/mine/" + list + "/" + c.type() + "/" + c.id(), new byte[0], c).code();
+    }
+
+    // Your lists for the launcher's channels, the CUB account's with them; null: signed in and CUB doesn't answer.
+    static LocalMine lists() {
+        Cub.Account a = account.get();
+        if (a == null) return mine;
+        LocalMine.Cloud c = LocalMine.cloud(dump(a));
+        return c == null ? null : mine.view(c);
+    }
+
+    // Whether the device keeps this mark for the title.
+    static boolean marked(Home.Card c, String mark) {
+        return mark.equals(mine.marks().get(Timeline.card(c)));
+    }
+
+    // The cards in the interface language, as Home's rows are (renamed): one known only by its id takes TMDB's, and is
+    // left out when TMDB has none. null: TMDB didn't answer for one.
+    static List<Home.Card> named(List<Home.Card> cards) {
+        List<Home.Card> bare = new ArrayList<>();
+        for (Home.Card c : cards) if (c.name().isEmpty()) bare.add(c);
+        english(bare, bare.size());
+        List<Home.Card> out = new ArrayList<>();
+        for (Home.Card c : inLanguage(cards)) {
+            Home.Card n = c.name().isEmpty() ? ENGLISH.get(c.type() + "/" + c.id()) : c;
+            if (n == null) return null;
+            if (!n.name().isEmpty()) out.add(n);
+        }
+        return out;
     }
 
     // A POST of your data's the caller has no account for (Net.post needs one): its status.

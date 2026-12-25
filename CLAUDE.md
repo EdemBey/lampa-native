@@ -112,6 +112,9 @@ and still plays. Alloha's CDN needs every request signed, so its HLS goes throug
 `AllohaRoute` and `TurboRoute` serve the helper routes (`/sub.vtt`, `/voiceovers`…) that `server/` serves for the
 web Lampa.
 
+**The launcher.** `Channels` (+ `ChannelRows`, pure) writes LAMPA's nine Android TV channels and Later into Watch Next,
+each time the app leaves the screen (`Main.onStop`; the owner's call, 2026-12-25: no 15-minute job as LAMPA has).
+
 **Keys.** Third-party keys that the reference plugins carry (Kodik, Kinopoisk ratings…) are not ours. They are never
 written into the repository, tests, logs or files: `PluginKeys` and `KpKeyLoader` fetch them at run time from the
 same public plugin URL Lampa loads.
