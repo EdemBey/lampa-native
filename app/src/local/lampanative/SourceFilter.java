@@ -47,6 +47,20 @@ final class SourceFilter {
     record Row(Sources.Source s, Facts f) {}
 
     static Row row(Sources.Source s) {
+        if (s.release() != null) { // the plugin's release: its tags and facts, parsed there
+            Releases.Release r = s.release();
+            Releases.Tags t = r.tags();
+            List<String> langs = new ArrayList<>(t.audio());
+            langs.remove("MULTI");
+            List<String> trackers = new ArrayList<>();
+            for (String y : r.tracker().split(",\\s*")) if (!y.trim().isEmpty()) trackers.add(y.trim());
+            ReleaseTags.Tags tags = new ReleaseTags.Tags(t.res(), t.hdr(), t.codec(), t.bit10(), t.source(), t.audio(),
+                t.voice(), t.sound(), t.subs(), t.studios());
+            String type = t.type().toLowerCase(Locale.ROOT);
+            double b = r.bytes() > 0 ? r.bytes() : bytes(r.size());
+            return new Row(s, new Facts(t.quality(), type.isEmpty() ? "unknown" : type, t.studios(), langs, t.videoCodec(),
+                t.audioCodecs(), trackers, b, r.seeders(), r.peers(), date(r.date()), tags));
+        }
         JSONObject x;
         try {
             x = s.extra().isEmpty() ? new JSONObject() : new JSONObject(s.extra());

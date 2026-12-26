@@ -42,6 +42,7 @@ final class SourcesSettings extends Main.Part {
 
     void links(LinearLayout list, TextView help) {
         for (Online.Provider p : Online.all()) link(list, help, OnlinePicker.label(p), p instanceof PluginSource ? "Plugin" : "Built in");
+        if (Online.finder() != null) link(list, help, "Torrents", "Plugin");
         link(list, help, OnlinePicker.TORBOX, "Built in"); // the torrents: always there, so a TV with no other source still plays
     }
 

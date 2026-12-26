@@ -79,7 +79,7 @@ final class Settings extends Main.Part {
             "Proxy video stream (Ukr)", "Proxy server for HDrezka (Ukr)"},
         {SRC + "Alloha", "Alloha token"},
         {SRC + "Turbo", "Turbo domain", "Turbo id"},
-        {SRC + OnlinePicker.TORBOX, "TorBox", "TorBox key", "Torrent parsers", "Comet"}};
+        {SRC + OnlinePicker.TORBOX, "TorBox"}};
     private View panel; // the sheet showing sheetPage
     String sheetPage; // the folder the sheet shows, null: the tab's rows (all of them)
 
@@ -387,23 +387,6 @@ final class Settings extends Main.Part {
             });
         LinearLayout torbox = setting(list, help, "TorBox", torboxLine, "The TorBox account: its plan "
             + "and the torrents in it.", v -> { });
-        setting(list, help, "TorBox key", TorBoxDirect.hasKey() ? "Set" : "Not specified", "Your own TorBox API key: torrents "
-            + "play straight from Torrentio and TorBox. Without it DDD gets the torrent's magnet. OK enters it; "
-            + "empty forgets it.", v -> askTorBoxKey());
-        setting(list, help, "Torrent parsers", Prefs.flag(TorBoxDirect.PARSERS_KEY, false) ? "On" : "Off", "With your TorBox key: "
-            + "also search the public Jackett parsers MaxVol and Jacred, as the TorBox plugin does (more "
-            + "releases, with dates and voices, but also other titles of the same Russian name). Off: Torrentio only.", v -> {
-            m.settings().edit().putBoolean(TorBoxDirect.PARSERS_KEY, !Prefs.flag(TorBoxDirect.PARSERS_KEY, false)).apply();
-            TorBoxDirect.forget();
-            again();
-        });
-        setting(list, help, "Comet", Prefs.flag(TorBoxDirect.COMET_KEY, true) ? "On" : "Off", "Also search Comet, a Stremio "
-            + "addon like Torrentio (cometfortheweebs.midnightignite.me): more releases; your TorBox key goes to it too. "
-            + "Off: Torrentio only.", v -> {
-            m.settings().edit().putBoolean(TorBoxDirect.COMET_KEY, !Prefs.flag(TorBoxDirect.COMET_KEY, true)).apply();
-            TorBoxDirect.forget();
-            again();
-        });
         LinearLayout about = setting(list, help, "About", m.updater.version(), Lang.t("LampaX is unofficial: not made by or affiliated with "
             + "Lampa or CUB. This application uses TMDB and the TMDB APIs but is not endorsed, certified, or otherwise "
             + "approved by TMDB. Where to watch: JustWatch.")
@@ -724,27 +707,6 @@ final class Settings extends Main.Part {
                 String error = Rezka.signIn(l, p);
                 m.ui.post(() -> {
                     Toast.makeText(m, error == null ? Lang.t("Signed in to HDrezka") : error, Toast.LENGTH_LONG).show();
-                    again();
-                });
-            });
-        }).setNegativeButton(Lang.t("Cancel"), null).show();
-    }
-
-    // The key typed (hidden on screen), checked once with TorBox, kept in the private settings; never logged. Empty forgets it.
-    private void askTorBoxKey() {
-        EditText key = new EditText(m);
-        key.setSingleLine();
-        key.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_PASSWORD);
-        LinearLayout box = new LinearLayout(m);
-        box.setPadding(m.dp(24), m.dp(8), m.dp(24), 0);
-        box.addView(key, new LinearLayout.LayoutParams(-1, -2));
-        new AlertDialog.Builder(m).setTitle(Lang.t("TorBox key")).setView(box).setPositiveButton("OK", (d, w) -> {
-            String k = key.getText().toString().trim();
-            m.async(() -> {
-                String error = TorBoxDirect.setKey(k);
-                m.ui.post(() -> {
-                    Toast.makeText(m, error == null ? Lang.t(k.isEmpty() ? "TorBox key forgotten" : "TorBox key saved") : error, Toast.LENGTH_LONG).show();
-                    torboxAt = 0; // the TorBox line asks again
                     again();
                 });
             });
