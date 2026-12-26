@@ -234,7 +234,6 @@ public final class Online {
 
     static {
         register(new Kodik());
-        register(new Filmix());
         register(new NarutoBased());
     }
 

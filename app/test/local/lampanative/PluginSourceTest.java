@@ -308,4 +308,29 @@ class PluginSourceTest {
         assert s.act("in", Map.of("Login", "me")).again() == 5 && s.shown.get("in").equals("me") : s.shown;
         assert s.act("in", Map.of()).text().equals("Nothing entered");
     }
+
+    // A text of an ACTION's answer: the app's words for the whole of it, else for each line (a code, then where to type it).
+    void testActTextsLineByLine() {
+        PluginSource s = new PluginSource("P", new Plugin() {
+            @Override public List<Plugin.Item> find(Plugin.Title title) {
+                return List.of();
+            }
+
+            @Override public Plugin.Done act(String key, Map<String, String> entered) {
+                return new Plugin.Done(key, 0);
+            }
+        }, 2000);
+        String was = Lang.code;
+        try {
+            Lang.code = "ru";
+            assert s.act("Sign out", Map.of()).text().equals("Выйти из аккаунта");
+            assert s.act("AB12\nEnter it at https://filmix.gg/consoles in your authorized account!", Map.of()).text()
+                .equals("AB12\nВведите его на странице https://filmix.gg/consoles в вашем авторизованном аккаунте!");
+            assert s.act("A\n\nB", Map.of()).text().equals("A\n\nB");
+            Lang.code = "en";
+            assert s.act("AB12\nEnter it at https://filmix.gg/consoles in your authorized account!", Map.of()).text().startsWith("AB12\nEnter it");
+        } finally {
+            Lang.code = was;
+        }
+    }
 }

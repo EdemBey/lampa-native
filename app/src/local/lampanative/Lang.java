@@ -165,7 +165,6 @@ final class Lang {
         "Default video quality", "Качество видео по умолчанию", // lampa settings_player_quality
         "Preferred video quality for viewing", "Предпочтительное качество видео для просмотра", // lampa settings_player_quality_descr
         "Detective", "Детектив", // lampa filter_genre_de
-        "Device not authorized", "Устройство не авторизовано", // online_mod online_mod_filmix_nodevice
         "Documentary", "Документальный", // lampa filter_genre_dc
         "DOM (pretty, heavier)", "DOM (красиво, тяжелее)", // garland mode_dom
         "Dots", "Точки", // snow style_dots
@@ -460,7 +459,6 @@ final class Lang {
         "Voiceover", "Перевод", // torbox-lampa-plugin torbox_filter_translation
         "voices", "озвучек", // online_mod online_mod_variants_voices
         "voices found", "озвучек найдено", // online_mod online_mod_variants_total
-        "Waiting for the code", "Ожидаем код", // online_mod online_mod_filmix_modal_wait
         "War and Politics", "Война и Политика", // lampa filter_genre_mp
         "Watch", "Смотреть", // lampa title_watch
         "Watch in cinemas", "Смотрите в кинозалах", // lampa title_upcoming
@@ -713,7 +711,6 @@ final class Lang {
         "Naruto Based doesn't answer", "Naruto Based не отвечает", // app
         "The site gave no cookie", "Сайт не прислал куки", // app
         "Authorization required FanSerials", "Требуется авторизация FanSerials", // online_mod online_mod_authorization_required
-        "No connection: ", "Нет соединения: ", // app
         "Enter it at https://filmix.gg/consoles in your authorized account!", "Введите его на странице https://filmix.gg/consoles в вашем авторизованном аккаунте!", // online_mod online_mod_filmix_modal_text
         "HDrezka didn't accept it", "HDrezka не принял данные", // app
         "HDrezka sent no session", "HDrezka не прислал сессию", // app
@@ -726,7 +723,6 @@ final class Lang {
         "Move the cursor with the remote and press OK on the checkbox. Back closes.", "Наведите курсор пультом и нажмите OK на флажке. «Назад» закрывает.", // app
         "Turbo: done", "Turbo: готово", // app
         "No address or id", "Отсутствует адрес и/или ID балансера", // app
-        "to", "до", // lampa filter_rating_to
         "Coming up", "Скоро", // app
         "Searching", "Идет поиск", // lampa search_searching
         "Rate what you watched", "Оцените просмотренное", // app

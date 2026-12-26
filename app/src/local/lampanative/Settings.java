@@ -77,7 +77,6 @@ final class Settings extends Main.Part {
     static final String[][] SECTIONS = {
         {SRC + "HDrezka", "HDrezka", "Mirror for HDrezka", "Cookie for HDrezka", "Show Premium voices", "Fix video stream for HDrezka",
             "Proxy video stream (Ukr)", "Proxy server for HDrezka (Ukr)"},
-        {SRC + "Filmix", "Filmix"},
         {SRC + "Alloha", "Alloha token"},
         {SRC + "Turbo", "Turbo domain", "Turbo id"},
         {SRC + OnlinePicker.TORBOX, "TorBox", "TorBox key", "Torrent parsers", "Comet"}};
@@ -301,12 +300,6 @@ final class Settings extends Main.Part {
                 again();
             });
         }
-        setting(list, help, "Filmix", Filmix.status(), "The Filmix account its sources play with; without one they play at "
-            + "480p. The token is sent without encryption: the service only speaks plain http. "
-            + "OK adds a device by a code, or a token, or signs out.", v -> {
-                Runnable back = sheet ? () -> showSettings("Filmix") : null;
-                filmixSheet(back);
-            });
         // Not in the plugin: the user's own Alloha API token; set, Alloha is searched in its own API, kinobox not asked; never logged.
         String alloha = m.settings().getString(Alloha.TOKEN_KEY, "");
         setting(list, help, "Alloha token", alloha.isEmpty() ? "Not specified" : "Set", "Your own Alloha API token: Alloha is "
@@ -766,94 +759,6 @@ final class Settings extends Main.Part {
         new AlertDialog.Builder(m).setTitle(Lang.t(title)).setView(input).setPositiveButton("OK", (d, w) -> {
             keep.accept(input.getText().toString());
             again();
-        }).setNegativeButton(Lang.t("Cancel"), null).show();
-    }
-
-    // Settings → Filmix (the plugin's "Add Device to Filmix" / "Add TOKEN from Filmix"): the status, then the three ways.
-    private void filmixSheet(Runnable back) {
-        LinearLayout list = m.ux.sheet("Filmix", Filmix.status(), null);
-        m.overlayBack = back;
-        Runnable again = () -> filmixSheet(back);
-        list.addView(m.ux.sheetRow("Add Device to Filmix", null, null, v -> {
-            filmixDevice(back);
-            m.overlayBack = again;
-        }));
-        list.addView(m.ux.sheetRow("Add TOKEN from Filmix", "Add a TOKEN to connect a subscription", null, v -> askFilmix(back)));
-        if (Filmix.signedIn()) {
-            list.addView(m.ux.sheetRow("Sign out", null, null, v -> {
-                Filmix.signOut();
-                m.closeOverlay();
-                filmixSheet(back);
-            }));
-        }
-    }
-
-    // The code to type at the site, polled every 10 s (the plugin's interval) until the site accepts it. Closing
-    // the sheet (Back, or another sheet) stops the polls: nothing is left posted.
-    private void filmixDevice(Runnable back) {
-        boolean[] open = {true};
-        Runnable[] tick = new Runnable[1];
-        LinearLayout list = m.ux.sheet("Add Device to Filmix", "", () -> {
-            open[0] = false;
-            m.ui.removeCallbacks(tick[0]);
-            Filmix.cancel();
-        });
-        m.overlayBack = back;
-        TextView code = m.ux.text("Waiting for the code...", 22, 0xffffffff);
-        code.setGravity(Gravity.CENTER);
-        code.setPadding(0, m.dp(24), 0, m.dp(12));
-        TextView how = m.ux.text(FilmixRows.DEVICE_TEXT, 16, 0xff9a9a9a);
-        how.setGravity(Gravity.CENTER);
-        list.addView(code, new LinearLayout.LayoutParams(-1, -2));
-        list.addView(how, new LinearLayout.LayoutParams(-1, -2));
-        tick[0] = () -> m.async(() -> {
-            boolean ok = Filmix.poll();
-            m.ui.post(() -> {
-                if (!open[0]) return;
-                if (!ok) {
-                    m.ui.postDelayed(tick[0], 10_000);
-                    return;
-                }
-                m.closeOverlay();
-                Toast.makeText(m, Lang.t("Signed in to Filmix"), Toast.LENGTH_LONG).show();
-                filmixSheet(back);
-            });
-        });
-        m.async(() -> {
-            String user = Filmix.startDevice();
-            m.ui.post(() -> {
-                if (!open[0]) return;
-                if (user == null) {
-                    code.setTextSize(18);
-                    code.setText(Lang.t(Filmix.lastError()));
-                    return;
-                }
-                code.setTextSize(44);
-                code.setText(user);
-                m.ui.postDelayed(tick[0], 10_000);
-            });
-        });
-    }
-
-    // The token typed with the system keyboard, as askRezka's; never logged. Empty signs out (setToken's rule).
-    private void askFilmix(Runnable back) {
-        EditText token = new EditText(m);
-        token.setSingleLine();
-        token.setHint(Lang.t("For example: nxjekeb57385b.."));
-        token.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_PASSWORD);
-        LinearLayout box = new LinearLayout(m);
-        box.setPadding(m.dp(24), m.dp(8), m.dp(24), 0);
-        box.addView(token, new LinearLayout.LayoutParams(-1, -2));
-        new AlertDialog.Builder(m).setTitle(Lang.t("Add TOKEN from Filmix")).setView(box).setPositiveButton("OK", (d, w) -> {
-            String t = token.getText().toString().trim();
-            m.async(() -> {
-                String error = Filmix.setToken(t);
-                m.ui.post(() -> {
-                    Toast.makeText(m, error == null ? "Filmix: " + Lang.t(Filmix.status()) : error, Toast.LENGTH_LONG).show();
-                    m.closeOverlay();
-                    filmixSheet(back);
-                });
-            });
         }).setNegativeButton(Lang.t("Cancel"), null).show();
     }
 
