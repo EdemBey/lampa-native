@@ -198,6 +198,8 @@ final class Rezka implements Online.Provider {
     // Per page, "watch all parts" (mergeParts): the franchise's TV parts with their pages, in the parts' order; each is a season.
     private static final TitleKeep<List<RezkaSite.Part>> PARTS = new TitleKeep<>();
 
+    private static final TitleKeep<Boolean> CLOSED = new TitleKeep<>(); // per page: closed in the user's region, its voices give no link
+
     private static String key(Home.Card card) {
         return card.type() + "_" + card.id();
     }
@@ -212,6 +214,7 @@ final class Rezka implements Online.Provider {
         Held h = HELD.get(key(card));
         if (h != null) {
             EPISODES.drop(h.link());
+            CLOSED.drop(h.link());
             PARTS.drop(h.link());
         }
         HELD.drop(key(card));
@@ -383,6 +386,13 @@ final class Rezka implements Online.Provider {
             }
             rows.add(new Online.Row("HDrezka", title, v.name(), RezkaSite.range(isSeries, RezkaSite.titleBest(prefs.getString("rezka_titles", ""), filmId),
                 accountBest, showPremium()), "", cdn() + "?" + query, link, Map.of()));
+        }
+        // The owner's call (2026-12-26), not in the plugin, which lists the voices and says it on the press: a title closed in the
+        // user's region is no source. The mark alone doesn't prove it (the plugin tries the link all the same), so one voice is asked.
+        if (RezkaSite.blocked(body) && !rows.isEmpty()) {
+            if (CLOSED.get(link) == null && link(rows.get(0)) == null && Online.BLOCKED.equals(problem)) CLOSED.put(link, true, TitleKeep.LIFE);
+            problem = CLOSED.get(link) == null ? null : Online.BLOCKED;
+            if (problem != null) return new ArrayList<>();
         }
         return rows;
     }

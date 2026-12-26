@@ -1372,17 +1372,24 @@ final class WhereScreen extends Main.Part {
                 s.groups = OnlineList.group(rows);
                 // the kept answer has no links: the source is asked now, so a voice pressed later plays without asking it again
                 m.async(s.p, () -> {
-                    List<Online.Row> live;
+                    Answer live;
                     try {
                         synchronized (s.p) {
-                            live = find(s, false).rows();
+                            live = find(s, false);
                         }
                     } catch (RuntimeException e) {
                         return; // the press asks again
                     }
-                    List<OnlineList.Group> gs = OnlineList.group(live);
+                    List<OnlineList.Group> gs = OnlineList.group(live.rows());
+                    boolean closed = gs.isEmpty() && live.problem() != null && Lang.t(live.problem()).equals(Lang.t(Online.BLOCKED));
                     m.ui.post(() -> {
-                        if (mine != s.gen || gs.isEmpty()) return;
+                        if (mine != s.gen) return;
+                        if (closed) { // in the user's region: the kept voices play nothing. Asked anew, it says so from what it holds
+                            cache().forget(key(s));
+                            ask(s, false);
+                            return;
+                        }
+                        if (gs.isEmpty()) return;
                         s.groups = gs;
                         s.cached = false;
                         fill(s);
