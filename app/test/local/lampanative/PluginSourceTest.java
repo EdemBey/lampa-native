@@ -264,6 +264,301 @@ class PluginSourceTest {
         assert !new PluginSource("P", plugin(t -> null), 2000).bests();
     }
 
+    // A playlist's other episode is opened as "later" (OnlinePicker's "playlist" thread); the stream's skip marks and voices path reach the player.
+    void testOpenLaterSkipsAndVoices() throws Exception {
+        boolean[] later = new boolean[2];
+        PluginSource s = new PluginSource("P", new Plugin() {
+            @Override public List<Plugin.Item> find(Plugin.Title title) {
+                return List.of();
+            }
+
+            @Override public Plugin.Stream open(Plugin.Item item, boolean other) {
+                later[other ? 1 : 0] = true;
+                return new Plugin.Stream("https://cdn/x", Map.of(), List.of(), List.of(), other ? "{\"url\":\"https://cdn/skips\"}" : "not json", other ? "/voiceovers" : "voiceovers?x");
+            }
+        }, 2000);
+        Online.Row row = row("https://page/x");
+        assert s.skips(row).isEmpty() && s.voiceoverPath(row).isEmpty(); // nothing opened yet
+        assert s.link(row) != null && later[0] && !later[1];
+        assert s.skips(row).isEmpty() && s.voiceoverPath(row).isEmpty() : s.skips(row) + s.voiceoverPath(row); // neither is what the player reads
+        Thread t = new Thread(() -> s.link(row), "playlist");
+        t.start();
+        t.join();
+        assert later[1] && s.skips(row).equals("{\"url\":\"https://cdn/skips\"}") && s.voiceoverPath(row).equals("/voiceovers") : s.skips(row);
+        // a plugin made before open(item, later) is asked the old way
+        PluginSource old = new PluginSource("P", opener(i -> new Plugin.Stream("https://cdn/y", Map.of(), List.of(), List.of())), 2000);
+        assert "https://cdn/y".equals(old.link(row)) && old.skips(row).isEmpty() && old.voiceoverPath(row).isEmpty();
+    }
+
+    // A row made by a source built in keeps its page apart from its url: the plugin gets the page.
+    void testPageWhenNoUrl() {
+        String[] got = {""};
+        PluginSource s = new PluginSource("P", opener(i -> {
+            got[0] = i.url();
+            return null;
+        }), 2000);
+        s.link(new Online.Row("P", "t", "v", "q", "", "", "https://page/kept", Map.of()));
+        assert got[0].equals("https://page/kept") : got[0];
+    }
+
+    // An OVA picked from an anime's list is asked of a plugin that takes parts as a title of its own: its names, year and Kinopoisk
+    // id, no IMDb id; what the plugin kept of that part is dropped when it is opened anew. Without parts() the card is asked.
+    void testPartIsItsOwnTitle() {
+        Plugin.Title[] seen = new Plugin.Title[1];
+        List<String> forgot = new java.util.ArrayList<>();
+        boolean[] parts = {true};
+        Plugin plugin = new Plugin() {
+            @Override public List<Plugin.Item> find(Plugin.Title title) {
+                seen[0] = title;
+                return List.of(new Plugin.Item("v", "q", "https://cdn/x", Map.of()));
+            }
+
+            @Override public boolean parts() {
+                return parts[0];
+            }
+
+            @Override public void forget(Plugin.Title title) {
+                forgot.add(title.tmdb + "#" + title.part);
+            }
+        };
+        try {
+            PluginSource s = new PluginSource("P", plugin, 2000);
+            Online.only(new Online.Only("movie_1726", 77, 555, "Special", "Tokubetsu", 2015));
+            List<Online.Row> rows = s.find(FILM, CARD, 0, 0);
+            Plugin.Title t = seen[0];
+            assert t.part == 77 && t.tmdb == 1726 && t.type.equals("movie") && t.imdb.isEmpty() && t.year.equals("2015") : t.part + " " + t.imdb + " " + t.year;
+            assert t.name().equals("Special") && t.originals().equals(List.of("Tokubetsu")) && t.kinopoisk() == 555;
+            assert rows.get(0).title().equals("Special") : rows;
+            assert forgot.equals(List.of("1726#77")) : forgot;
+            s.find(FILM, CARD, 0, 0);
+            assert forgot.size() == 1 : forgot; // the same opening: kept
+            s.forget(CARD); // Reload on the part's screen
+            s.find(FILM, CARD, 0, 0);
+            assert forgot.equals(List.of("1726#77", "1726#77")) : forgot;
+            Online.only(new Online.Only("movie_1726", 77, 555, "Special", "", 0));
+            s.find(FILM, CARD, 0, 0);
+            assert forgot.size() == 3 && seen[0].year.isEmpty() && seen[0].originals().isEmpty() : forgot;
+            Online.only(new Online.Only("tv_5", 77, 555, "Another card's", "", 0));
+            s.find(FILM, CARD, 0, 0);
+            assert seen[0].part == 0 && seen[0].imdb.equals("tt0371746") && seen[0].name().equals("Iron Man");
+            Online.only(null);
+            assert s.find(FILM, CARD, 0, 0).get(0).title().equals("Iron Man") && seen[0].part == 0;
+            parts[0] = false;
+            PluginSource plain = new PluginSource("P", plugin, 2000);
+            Online.only(new Online.Only("movie_1726", 77, 555, "Special", "", 2015));
+            assert plain.find(FILM, CARD, 0, 0).get(0).title().equals("Iron Man") && seen[0].part == 0;
+        } finally {
+            Online.only(null);
+        }
+    }
+
+    // The Kinopoisk id an OVA is asked by is never its show's: YummyAnime files some specials under the show's own.
+    void testPartKp() {
+        assert PluginSource.partKp(5332447, 5332447, () -> 0) == 0; // filed under its show's id: the show is not the OVA
+        assert PluginSource.partKp(5332447, 5332447, () -> 77) == 77; // its own, found by its title
+        assert PluginSource.partKp(0, 5332447, () -> 5332447) == 0; // the title found the show
+        assert PluginSource.partKp(88, 5332447, () -> 77) == 88;
+        assert PluginSource.partKp(88, 0, () -> 77) == 88; // the show's id unknown
+    }
+
+    // Kept<T> keeps a part apart from its card.
+    void testKeptByPart() {
+        Plugin.Kept<String> kept = new Plugin.Kept<>();
+        Plugin.Title card = new Plugin.Title("tv", 1, "", "", 0, 0, "", "", 0, () -> null, () -> 0, 0, null);
+        Plugin.Title part = new Plugin.Title("tv", 1, "", "", 0, 0, "", "", 0, () -> null, () -> 0, 9, null);
+        kept.put(card, "show", true);
+        assert kept.get(part) == null && "show".equals(kept.get(card));
+        kept.put(part, "ova", true);
+        kept.drop(card);
+        assert kept.get(card) == null && "ova".equals(kept.get(part));
+    }
+
+    // Title.place: a source's own season list on the card's, as the built-in sources place theirs; nothing to place by: as asked.
+    void testPlace() {
+        Home.Card show = new Home.Card(424242, "tv", "Show", "2020", "", 0, "");
+        Map<Integer, List<Integer>> seasons = new java.util.LinkedHashMap<>();
+        seasons.put(1, List.of(1, 2, 3));
+        seasons.put(2, List.of(1, 2));
+        Plugin.Title[] seen = new Plugin.Title[1];
+        new PluginSource("P", plugin(t -> {
+            seen[0] = t;
+            assert Arrays.equals(t.place(2, 2, seasons), new int[] {2, 2}) : Arrays.toString(t.place(2, 2, seasons));
+            assert t.place(2, 3, seasons) == null && t.place(3, 1, seasons) == null; // the source hasn't got it
+            return List.of();
+        }), 2000).find(FILM, show, 2, 2);
+        assert seen[0] != null && seen[0].season == 2;
+        assert Arrays.equals(new Plugin.Title("tv", 1, "", "", 0, 0, "", "", 0, () -> null, () -> 0, 0, null).place(4, 5, seasons), new int[] {4, 5}); // made without the app
+    }
+
+    // ---- a plugin's own paths on the local server ----
+
+    void testRoutes() {
+        assert PluginSource.route("/play.m3u8").equals(new PluginSource.Route("alloha", "/play.m3u8", true));
+        assert PluginSource.route("/seg").equals(new PluginSource.Route("alloha", "/seg", true));
+        assert PluginSource.route("/p/my_plugin/a/b.m3u8").equals(new PluginSource.Route("my_plugin", "/a/b.m3u8", false));
+        for (String other : new String[] {"/search", "/kp", "/turbo/stream.m3u8", "/torbox/x", "/p/", "/p/x", "/p/Bad Id/x", "/play.m3u8/x", ""}) assert PluginSource.route(other) == null : other;
+        assert PluginSource.at("alloha", "/seg", true).equals("/seg") && PluginSource.at("alloha", "/new", true).equals("/p/alloha/new");
+        assert PluginSource.at("alloha", "/seg", false).equals("/p/alloha/seg") : "someone else's plugin of that id gets no root path";
+        assert PluginSource.at("other", "/seg", true).equals("/p/other/seg");
+        for (String path : new String[] {"/seg", "/new/x"}) {
+            PluginSource.Route r = PluginSource.route(PluginSource.at("alloha", path, true));
+            assert r.id().equals("alloha") && r.path().equals(path) : r;
+        }
+    }
+
+    private interface Serve {
+        Plugin.Answer serve(String method, String path, Map<String, String> query, Map<String, String> headers) throws Exception;
+    }
+
+    private static PluginSource server(Serve serve) {
+        return new PluginSource("P", new Plugin() {
+            @Override public List<Plugin.Item> find(Plugin.Title title) {
+                return List.of();
+            }
+
+            @Override public Plugin.Answer serve(String method, String path, Map<String, String> query, Map<String, String> headers) throws Exception {
+                return serve.serve(method, path, query, headers);
+            }
+        }, 2000);
+    }
+
+    private static String served(PluginSource s, long wait) throws Exception {
+        java.io.ByteArrayOutputStream out = new java.io.ByteArrayOutputStream();
+        s.serve("GET", "/x", Map.of("k", "v"), Map.of("range", "bytes=0-"), out, r -> new Thread(r, "served").start(), wait);
+        return out.toString("UTF-8");
+    }
+
+    private static java.io.InputStream bytes(String s) {
+        return new java.io.ByteArrayInputStream(s.getBytes(java.nio.charset.StandardCharsets.UTF_8));
+    }
+
+    // The plugin's answer goes out as it is, with the server's own headers; its own may not break the answer's head.
+    void testServePassesTheAnswer() throws Exception {
+        Map<String, String> h = new java.util.LinkedHashMap<>();
+        h.put("Content-Type", "application/vnd.apple.mpegurl");
+        h.put("Content-Length", "7");
+        h.put("X-Bad", "a\r\nSet-Cookie: x=1");
+        h.put("Bad Name", "x");
+        h.put("Connection", "keep-alive");
+        h.put("Transfer-Encoding", "chunked");
+        h.put("Access-Control-Allow-Origin", "https://evil");
+        String got = served(server((method, path, query, headers) -> {
+            assert method.equals("GET") && path.equals("/x") && query.equals(Map.of("k", "v")) && headers.equals(Map.of("range", "bytes=0-"));
+            return new Plugin.Answer(206, h, bytes("#EXTM3U"));
+        }), 2000);
+        assert got.startsWith("HTTP/1.1 206 Partial Content\r\nConnection: close\r\nAccess-Control-Allow-Origin: *\r\n") : got;
+        assert got.contains("\r\nContent-Type: application/vnd.apple.mpegurl\r\nContent-Length: 7\r\n\r\n") && got.endsWith("\r\n\r\n#EXTM3U") : got;
+        assert !got.contains("Set-Cookie") && !got.contains("Bad Name") && !got.contains("keep-alive") && !got.contains("chunked") && !got.contains("evil") : got;
+    }
+
+    // No such path, a plugin that throws (an Error too) and an answer no server gives: an answer of the server's own, never a crash.
+    void testServeNothingAndFailures() throws Exception {
+        assert served(server((m, p, q, h) -> null), 2000).startsWith("HTTP/1.1 404 ");
+        String failed = served(server((m, p, q, h) -> { throw new IllegalStateException("https://site/?token=secret"); }), 2000);
+        assert failed.startsWith("HTTP/1.1 502 ") && failed.endsWith("failed") && !failed.contains("secret") : failed;
+        assert served(server((m, p, q, h) -> { throw new StackOverflowError(); }), 2000).startsWith("HTTP/1.1 502 ");
+        assert served(server((m, p, q, h) -> new Plugin.Answer(99, null, null)), 2000).startsWith("HTTP/1.1 502 ");
+        String empty = served(server((m, p, q, h) -> new Plugin.Answer(204, null, null)), 2000);
+        assert empty.startsWith("HTTP/1.1 204 ") && empty.endsWith("\r\n\r\n") : empty;
+    }
+
+    // A plugin that never answers, or whose body stops coming, holds the request for the wait and no longer; one that keeps
+    // hanging is refused at once, so the server's connections stay free for the other routes.
+    void testServeHang() throws Exception {
+        java.util.concurrent.CountDownLatch never = new java.util.concurrent.CountDownLatch(1);
+        PluginSource hang = server((m, p, q, h) -> {
+            while (never.getCount() > 0) {
+                try {
+                    never.await();
+                } catch (InterruptedException e) {
+                    // stuck for good: an interrupt doesn't free it
+                }
+            }
+            return null;
+        });
+        long t0 = System.nanoTime();
+        String got = served(hang, 150);
+        long ms = (System.nanoTime() - t0) / 1_000_000;
+        assert got.startsWith("HTTP/1.1 503 ") && ms < 1500 : ms + " " + got;
+        for (int i = 1; i < PluginSource.SERVING; i++) assert served(hang, 1).startsWith("HTTP/1.1 503 ");
+        t0 = System.nanoTime();
+        assert served(hang, 60_000).startsWith("HTTP/1.1 503 ") : "every thread it may hold hangs: refused at once";
+        assert (System.nanoTime() - t0) / 1_000_000 < 1500;
+        never.countDown();
+        // one that an interrupt frees gives its thread back: the next request is answered
+        java.util.concurrent.atomic.AtomicInteger asked = new java.util.concurrent.atomic.AtomicInteger();
+        PluginSource waits = server((m, p, q, h) -> {
+            if (asked.incrementAndGet() > PluginSource.SERVING) return new Plugin.Answer(200, Map.of(), bytes("ok"));
+            Thread.sleep(60_000);
+            return null;
+        });
+        for (int i = 0; i < PluginSource.SERVING; i++) assert served(waits, 20).startsWith("HTTP/1.1 503 ");
+        Thread.sleep(200); // the interrupted threads end
+        assert served(waits, 2000).endsWith("ok");
+
+        PluginSource stalls = server((m, p, q, h) -> new Plugin.Answer(200, Map.of("Content-Length", "10"), new java.io.InputStream() {
+            private int n;
+
+            @Override public int read() throws java.io.IOException {
+                if (n++ < 3) return 'a';
+                try {
+                    stall.await();
+                } catch (InterruptedException e) {
+                    throw new java.io.IOException("cut");
+                }
+                return -1;
+            }
+        }));
+        t0 = System.nanoTime();
+        got = served(stalls, 150);
+        ms = (System.nanoTime() - t0) / 1_000_000;
+        assert got.startsWith("HTTP/1.1 200 ") && ms < 1500 : ms + " " + got; // the head was out: the connection just ends
+        stall.countDown();
+    }
+
+    private final java.util.concurrent.CountDownLatch stall = new java.util.concurrent.CountDownLatch(1);
+
+    // close() reaches the plugin when it is replaced or removed, whatever it throws.
+    void testClose() {
+        int[] closed = {0};
+        PluginSource s = new PluginSource("P", new Plugin() {
+            @Override public List<Plugin.Item> find(Plugin.Title title) {
+                return List.of();
+            }
+
+            @Override public void close() {
+                closed[0]++;
+                throw new IllegalStateException();
+            }
+        }, 2000);
+        s.close();
+        assert closed[0] == 1;
+    }
+
+    // What a plugin keeps for itself goes through the app's store; a plugin made without one keeps nothing.
+    void testOptionPut() {
+        Map<String, String> store = new java.util.HashMap<>();
+        class Keeps extends Plugin {
+            @Override public List<Plugin.Item> find(Plugin.Title title) {
+                option("token", "abc");
+                option("gone", null);
+                return List.of(new Plugin.Item(option("token"), "q", "https://cdn/x", Map.of()));
+            }
+        }
+        Keeps k = new Keeps();
+        assert new PluginSource("P", k, 2000).find(FILM, CARD, 0, 0).get(0).voice().isEmpty();
+        k.kept = new Plugin.Options() {
+            @Override public String get(String key) {
+                return store.getOrDefault(key, "");
+            }
+
+            @Override public void put(String key, String value) {
+                store.put(key, value);
+            }
+        };
+        assert new PluginSource("P", k, 2000).find(FILM, CARD, 0, 0).get(0).voice().equals("abc") && store.get("gone").isEmpty() : store;
+    }
+
     // choices(): the list is left for the screen when find() isn't sure; the chosen one's id comes back in picked(), its next page in page().
     void testChoices() {
         List<String> asked = new java.util.ArrayList<>();

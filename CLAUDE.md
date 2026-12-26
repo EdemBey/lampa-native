@@ -79,7 +79,7 @@ grows, a screen moves out into its own Part.
 JVM: `Home`, `Film`, `Sources`, `Timeline`, `Search`, `Where`, `EpisodePlan`, `Layout`… Balancers follow the
 same split: `Kodik` (network, Android) + `KodikRows` (pure: requests, parsing, the plugin's choices, tested). Same for
 `Filmix/FilmixRows`, `FanCdn/FanCdnRows`,
-`AniLibria/…Rows`, `NarutoBased/…Rows`, `Turbo/TurboRows`, `Rezka/RezkaSite`, `Alloha/AllohaApi/AllohaSign`. New logic
+`AniLibria/…Rows`, `NarutoBased/…Rows`, `Turbo/TurboRows`, `Rezka/RezkaSite`. New logic
 goes into the pure class, with its test first.
 
 **Data.** LampaX is for ordinary users: nothing may need a server of ours (the owner's call, 2026-12-08). The TV asks
@@ -103,21 +103,21 @@ does (`Online.ORDER`). `OnlinePicker` draws one balancer's list; `WhereScreen` a
 `KodikParts` joins a franchise's parts. `SearchTitles`, `KpId` and `Similar` are the plugin's title search and match:
 by Kinopoisk or IMDb id, the original title and year, never by title alone.
 
-**Source plugins** (the owner's calls, 2026-12-26: every source moves out into one; so far Collaps, CDNVideoHub, FanSerials). A plugin is a jar with a
+**Source plugins** (the owner's calls, 2026-12-26: every source moves out into one; so far Alloha, Collaps, CDNVideoHub, FanSerials). A plugin is a jar with a
 `classes.dex` against `Plugin`, from a repository's signed `plugins.json` (`PluginIndex`, pure); `PluginStore` loads it, `PluginSource`
 makes an `Online.Provider` of it. The app's own come inside the APK (`app/assets/plugins`, copied by `tools/plugins.sh` from
 [lampax-plugins](https://github.com/EdemBey/lampax-plugins)), update by themselves, and are only turned off, never deleted. A plugin
-built for an older `Plugin.API` must go on working: add to `Plugin`, never change it.
+built for an older `Plugin.API` must go on working: add to `Plugin`, never change it. Of Alloha the app keeps what a jar can't bring or others
+use: `PlayProxy` and `PlayService`, the Chromium stack and the socket (`PluginHost`), kinobox and the Kinopoisk ids (`Alloha`, `AllohaApi`).
 
 **Playback.** The app never plays video itself. `Playback` and `OnlinePicker` hand the link to **DDD player**
 (`top.rootu.dddplayer`) by intent with the resume point, and read the position back when the player returns.
 `DddExtras` builds the plugin's `X-DDD-*` headers (qualities, other episodes' qualities, item keys and positions,
 skip segments, voiceover path). The owner's
 [DDD fork](https://github.com/EdemBey/dddplayer) reads them; stock DDD ignores them
-and still plays. Alloha's CDN needs every request signed, so its HLS goes through `PlayProxy` on 127.0.0.1 (with
-`HlsRewrite`, `AllohaSign`, `ChromeNet` for a Chrome-like TLS handshake) while `PlayService` keeps the process alive.
-`AllohaRoute` and `TurboRoute` serve the helper routes (`/sub.vtt`, `/voiceovers`…) that `server/` serves for the
-web Lampa.
+and still plays. Alloha's CDN needs every request signed, so its HLS goes through `PlayProxy` on 127.0.0.1, whose
+paths its plugin answers (`Plugin.serve`; `ChromeNet` for a Chrome-like TLS handshake) while `PlayService` keeps the process alive. The
+helper routes (`/sub.vtt`, `/voiceovers`…) that `server/` serves for the web Lampa are the plugin's and `TurboRoute`'s.
 
 **The launcher.** `Channels` (+ `ChannelRows`, pure) writes LAMPA's nine Android TV channels and Later into Watch Next,
 each time the app leaves the screen (`Main.onStop`; the owner's call, 2026-12-25: no 15-minute job as LAMPA has).
@@ -155,7 +155,7 @@ What the player gets, plugin → app:
 | `X-DDD-Quality`, `X-DDD-Quality-Sources` | `getDefaultQuality`, ~94, ~340 | `DddExtras.headers`, `Provider.qualities` |
 | `X-DDD-Item-Keys`, `X-DDD-Positions` | ~387 | `DddExtras`, `Provider.itemKey`, `Timeline` |
 | `X-DDD-Segments` (intro, recap, credits) | `animeSkip` ~1717, ~2091 | `OnlineSkips`, `Provider.skips` |
-| `X-DDD-Voiceover-Path` (voices as audio: Turbo, Alloha) | ~2118 | `Provider.voiceoverPath`, `TurboRoute`, `AllohaVoices`, `PlayProxy` |
+| `X-DDD-Voiceover-Path` (voices as audio: Turbo, Alloha) | ~2118 | `Provider.voiceoverPath`, `TurboRoute`, `Plugin.Stream.voices`, `PlayProxy` |
 | subtitles | each balancer's `subtitles:` | `Provider.subtitles`, `Playback.startPlayer` |
 
 ## Working on it

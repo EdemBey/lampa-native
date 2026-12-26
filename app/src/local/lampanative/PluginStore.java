@@ -51,6 +51,7 @@ final class PluginStore {
             Net.Answer a = Net.send(h, form == null ? null : form.getBytes(StandardCharsets.UTF_8), "application/x-www-form-urlencoded; charset=UTF-8");
             return new Plugin.Reply(a.code(), a.body());
         };
+        Plugin.app = new PluginHost(c);
         if (watching) return;
         watching = true;
         Context app = c.getApplicationContext();
@@ -136,6 +137,7 @@ final class PluginStore {
     // Every installed plugin, on a thread of its own, after the first frame. One that took the app down with it while loading
     // (its file is still under LOADING) is left out until it is installed again: the app would never start otherwise.
     static synchronized void load(Context c) {
+        movePages(c);
         Set<String> fell = loading(c), files = new HashSet<>();
         bundle(c, fell);
         for (PluginIndex.Entry e : installed(c)) files.add(e.file());
@@ -160,6 +162,17 @@ final class PluginStore {
             }
             FAILED.put(e.id(), "Couldn't start");
         }
+    }
+
+    // The pages of the last episodes the built-in Alloha kept (prefs "alloha_pages") go once to where its plugin keeps them
+    // (Plugin.option): a player that outlived the update still has its episode signed by key, and no file with tokens is left.
+    private static void movePages(Context c) {
+        SharedPreferences old = c.getSharedPreferences("alloha_pages", Context.MODE_PRIVATE);
+        if (old.getAll().isEmpty()) return;
+        SharedPreferences.Editor to = prefs(c).edit();
+        for (Map.Entry<String, ?> x : old.getAll().entrySet()) if (x.getValue() instanceof String s) to.putString(option("alloha", x.getKey()), s);
+        to.apply();
+        old.edit().clear().apply();
     }
 
     private static boolean start(Context c, PluginIndex.Entry e) {
@@ -318,18 +331,7 @@ final class PluginStore {
             STARTED.put(e.id(), new Started(e.file(), loader));
             Plugin p = PluginSource.within(WAIT, e.name(), () -> (Plugin) loader.loadClass(e.cls()).getDeclaredConstructor().newInstance());
             if (p == null) throw new IllegalStateException("not started"); // the log says why
-            Context app = c.getApplicationContext();
-            p.kept = new Plugin.Options() {
-                @Override
-                public String get(String key) {
-                    return option(app, e, key);
-                }
-
-                @Override
-                public void put(String key, String value) {
-                    option(app, e, key, value);
-                }
-            };
+            p.kept = kept(c, e);
             PluginSource s = new PluginSource(e.id(), e.name(), p, e.ours() ? OWN_WAIT : WAIT, true);
             s.ours = e.ours();
             s.also.removeIf(x -> !PluginIndex.allowed(x.name(), e.key()));
@@ -338,6 +340,38 @@ final class PluginStore {
         } finally {
             mark(c, e.file(), false);
         }
+    }
+
+    private static final int KEYS = 64, VALUE = 8192; // what a plugin may keep for itself: a token, the last pages, not a cache
+
+    // What the user entered for the plugin and what it keeps itself (Plugin.option).
+    private static Plugin.Options kept(Context c, PluginIndex.Entry e) {
+        Context app = c.getApplicationContext();
+        return new Plugin.Options() {
+            @Override
+            public String get(String key) {
+                return option(app, e, key);
+            }
+
+            @Override
+            public void put(String key, String value) {
+                if (key == null || key.length() > VALUE || value.length() > VALUE) return;
+                if (!value.isEmpty() && old(app, e, key) == null && !prefs(app).contains(option(e.id(), key))) {
+                    int has = 0;
+                    for (String x : prefs(app).getAll().keySet()) if (x.startsWith(option(e.id(), ""))) has++;
+                    if (has >= KEYS) return;
+                }
+                option(app, e, key, value);
+            }
+        };
+    }
+
+    // Its sources leave the list, and it is told to stop: the threads and sockets of the version that goes.
+    private static void retire(String id) {
+        List<PluginSource> was = new ArrayList<>();
+        for (Online.Provider p : Online.known()) if (p instanceof PluginSource s && s.id.equals(id)) was.add(s);
+        Online.unregister(id);
+        for (PluginSource s : was) s.close();
     }
 
     // The user installs it, or its update.
@@ -384,7 +418,7 @@ final class PluginStore {
             if (!to.setReadOnly()) Log.w(Main.TAG, "plugin " + e.id() + ": still writable");
             PluginSource p = open(c, e); // the user's new try for one that fell: it leaves LOADING when it starts
             if (old != null) {
-                Online.unregister(old.id());
+                retire(old.id());
                 all.remove(old);
             }
             register(p);
@@ -413,7 +447,7 @@ final class PluginStore {
         for (String key : prefs(c).getAll().keySet()) if (key.startsWith(option(e.id(), "")) || key.equals(auto(e.id()))) edit.remove(key);
         edit.apply();
         mark(c, e.file(), false);
-        Online.unregister(e.id());
+        retire(e.id());
         if (e.ours()) keep(c, e.name(), false);
         LOADED.remove(e.file());
         FAILED.remove(e.id());

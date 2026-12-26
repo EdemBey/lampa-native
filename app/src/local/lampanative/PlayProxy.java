@@ -23,10 +23,12 @@ import java.util.concurrent.Executors;
 import java.util.concurrent.Semaphore;
 
 /**
- * PlayProxy: the HLS the player is handed, served from 127.0.0.1 so that every segment goes through Alloha's signing
- * headers and its recovery ladder. Alloha signs the episode once and gives the player this address; the playlist's
- * URIs come back here, and each segment is asked at the CDN with the guard and edge hash the session holds at that
- * moment. The port is the one the system picks at start, so a sibling build on the same box cannot take it. Nothing on the local network can reach it.
+ * PlayProxy: the app's server on 127.0.0.1 for the player (and for Lampa in LampaX Mobile). A source whose stream must be
+ * asked request by request has its plugin answer here (Plugin.local, Plugin.serve): Alloha's signs the episode once and gives the
+ * player this address; the playlist's URIs come back here, and each segment is asked at the CDN with the guard and edge hash
+ * the session holds at that moment. The server, its port and the network stack are the app's; what is asked and how it is
+ * signed is the plugin's. The port is the one the system picks at start, so a sibling build on the same box cannot take it.
+ * Nothing on the local network can reach it.
  */
 final class PlayProxy {
     private static final String HOST = "127.0.0.1";
@@ -35,12 +37,9 @@ final class PlayProxy {
     private static final int HEAD_MAX = 16 * 1024;
     private static final int HEAD_MS = 5000; // the whole request head, not per byte: a slow client holds no thread
     private static final int CONNECTIONS = 32; // the player needs 2-4
-    private static final String HLS = "application/vnd.apple.mpegurl";
-    // alloha.mjs /play.m3u8: the .m3u8 is what tells the player it is HLS. DDD's quality switch reloads the item with
-    // the new address and no type, so ExoPlayer guesses it from the path; a bare /hls was opened as a file and failed.
-    private static final String PLAYLIST = "/play.m3u8";
     private static final String TEXT = "text/plain; charset=utf-8";
-    private static final String BYTES = "application/octet-stream";
+    // A plugin's longest silence in one request: Alloha's own longest is a resolve waited for (a minute) and then signed anew
+    private static final long PLUGIN_MS = 120_000;
 
     private static final Semaphore SLOTS = new Semaphore(CONNECTIONS);
 
@@ -59,13 +58,13 @@ final class PlayProxy {
 
     // Once per process, from Main.onCreate: an Activity made again only finds it running.
     static synchronized void start(Context context) {
-        ChromeNet.attach(context); // Alloha's requests build the engine with it, on their first use
+        ChromeNet.attach(context); // the requests of Alloha (the app's and its plugin's) build the engine with it, on their first use
         if (started) return;
         ServerSocket server;
         SharedPreferences prefs = context.getSharedPreferences("playproxy", Context.MODE_PRIVATE);
         try {
             // The port the last run had, so a player that outlived the process finds the new one at the address it holds
-            // (the pages persist, Alloha.remember); taken by a sibling build, or never had: the system's pick (port 0).
+            // (Alloha's plugin keeps the pages); taken by a sibling build, or never had: the system's pick (port 0).
             server = bind(prefs.getInt("port", 0));
         } catch (IOException e) {
             // A failed bind is no reason to crash: the player just gets no link.
@@ -97,28 +96,19 @@ final class PlayProxy {
         return base != null && url != null && url.startsWith(base + "/");
     }
 
-    // The address the player is given for one episode: the quality it holds or the best the episode lists.
-    // Null while the proxy is not running.
-    static String hls(String key, String quality) {
-        return hls(key, quality, "");
-    }
-
-    // The same for another voice of the episode (the voice the player switched to: /voiceovers lists these).
-    static String hls(String key, String quality, String audio) {
-        String base = PlayProxy.base;
-        if (base == null) return null;
-        return base + PLAYLIST + "?k=" + HlsRewrite.encode(key) + "&q=" + HlsRewrite.encode(quality == null ? "" : quality)
-            + (audio == null || audio.isEmpty() ? "" : "&a=" + HlsRewrite.encode(audio));
-    }
-
     // turbo.mjs /turbo/stream.m3u8: the CDN playlist of obrut's stream link u (e: its embed page; s, ep: the episode's
     // place in it, from 0, -1 for a film), served from here so the player asks this address's /turbo/voiceovers, which
     // re-reads the embed from these parameters alone (the helper's tail). Null while the proxy is not running.
     static String turbo(String u, String embed, int s, int ep) {
         String base = PlayProxy.base;
         if (base == null) return null;
-        return base + "/turbo/stream.m3u8?u=" + HlsRewrite.encode(u) + "&e=" + HlsRewrite.encode(embed)
+        return base + "/turbo/stream.m3u8?u=" + encode(u) + "&e=" + encode(embed)
             + (s < 0 || ep < 0 ? "" : "&s=" + s + "&ep=" + ep);
+    }
+
+    // encodeURIComponent: a space is %20, not a plus (a '+' in a signed url is its own).
+    private static String encode(String s) {
+        return Url.enc(s).replace("+", "%20");
     }
 
     private static void serve(ServerSocket server) {
@@ -169,23 +159,16 @@ final class PlayProxy {
                 return;
             }
             client.setSoTimeout(TIMEOUT_MS);
-            String target = request.target();
-            String path = target.substring(0, target.indexOf('?') < 0 ? target.length() : target.indexOf('?'));
-            Map<String, String> query = query(target);
+            String path = Web.pathname(request.target());
+            PluginSource.Route plugin = path == null ? null : PluginSource.route(path);
             if ("OPTIONS".equals(request.method())) {
                 // alloha.mjs: Chrome asks before a public page (Lampa in LampaX Mobile's WebView) may call a local address.
                 String asked = request.headers().get("access-control-request-headers");
                 head(out, 204, Map.of("Access-Control-Allow-Methods", "GET, POST, OPTIONS",
                     "Access-Control-Allow-Headers", asked == null ? "*" : asked.replaceAll("[\\r\\n]", "")));
                 out.flush();
-            } else if (PLAYLIST.equals(path) || "/stream.m3u8".equals(path) || "/seg".equals(path)) {
-                if (!"GET".equals(request.method())) {
-                    reply(out, 405, TEXT, Map.of("Allow", "GET"), "only GET".getBytes(StandardCharsets.UTF_8));
-                } else if (!"/seg".equals(path)) {
-                    playlist(out, query);
-                } else {
-                    segment(out, query, request.headers().get("range"));
-                }
+            } else if (plugin != null) {
+                plugin(out, request, plugin);
             } else {
                 helper(client, out, in, request); // answers 404 itself
             }
@@ -197,7 +180,21 @@ final class PlayProxy {
         }
     }
 
-    // Of the Node helper's routes the app serves /sub.vtt, /skips, /voiceovers (Alloha) and /turbo/stream.m3u8, /turbo/voiceovers;
+    // A plugin's own path: Alloha's playlists, segments and episode routes (alloha.mjs), or /p/<id>/… of any other. The plugin
+    // answers on a worker of its own while this thread watches it (PluginSource.serve): one that hangs or throws costs the
+    // request, never the server. One not there (not loaded yet, or stopped) is a 503, which a player asks again.
+    private static void plugin(OutputStream out, Request request, PluginSource.Route at) throws IOException {
+        PluginSource s = Online.plugin(at.id());
+        if (s == null || at.root() && !s.ours) {
+            reply(out, 503, TEXT, Map.of(), "not ready".getBytes(StandardCharsets.UTF_8));
+            return;
+        }
+        Map<String, String> query = new LinkedHashMap<>(); // searchParams.get: a parameter's first value
+        Web.params(Web.search(request.target())).forEach((k, v) -> query.put(k, v.get(0)));
+        s.serve(request.method(), at.path(), query, request.headers(), out, WORKERS, PLUGIN_MS);
+    }
+
+    // Of the Node helper's routes the app itself serves /search and /kp (Alloha.route), /turbo/stream.m3u8, /turbo/voiceovers;
     // and its own /torbox/<hash>/<file> (TorBoxRoute: a release playlist's lazy TorBox links).
     private static void helper(Socket client, OutputStream out, InputStream in, Request request) throws IOException {
         HelperHttp.Reply w = new HelperHttp.Reply(out);
@@ -211,7 +208,7 @@ final class PlayProxy {
         HelperHttp.Req req = new HelperHttp.Req(request.method(), target, path, search, Web.params(search),
             request.headers(), HelperHttp.base(request.headers().get("host"), client.getLocalPort()), in);
         try {
-            if (!AllohaRoute.info(req, w) && !TurboRoute.info(req, w) && !TorBoxRoute.info(req, w)) w.text(404, "not found");
+            if (!Alloha.route(req, w) && !TurboRoute.info(req, w) && !TorBoxRoute.info(req, w)) w.text(404, "not found");
         } catch (Exception e) {
             // The query string carries the iframe token: only the path is logged, and the caller gets no message.
             Log.w(Main.TAG, "playproxy: " + path + " " + e.getClass().getSimpleName());
@@ -224,109 +221,10 @@ final class PlayProxy {
         return base;
     }
 
-    // The playlist: what Alloha signs, its URIs sent back here (a segment carrying the second it starts at).
-    private static void playlist(OutputStream out, Map<String, String> query) throws IOException {
-        String key = query.getOrDefault("k", "");
-        String audio = query.get("a");
-        // alloha.mjs /play.m3u8 and /stream.m3u8: the plugin in Lampa (LampaX Mobile) names the episode by its iframe
-        // url, the voice in its &audio=; the app's own links name it by key.
-        String src = query.get("url");
-        if (src != null) {
-            if (!AllohaApi.isAllowedIframe(src)) {
-                reply(out, 400, TEXT, Map.of(), "bad url".getBytes(StandardCharsets.UTF_8));
-                return;
-            }
-            key = Alloha.key(src);
-            audio = AllohaSign.param(src, "audio");
-        }
-        try {
-            byte[] body = Alloha.playlist(key, query.getOrDefault("q", ""), audio);
-            reply(out, 200, HLS, Map.of("Content-Length", String.valueOf(body.length)), body);
-        } catch (Exception e) {
-            // 503: hls.js asks again where a 500 makes it give up.
-            Log.w(Main.TAG, "playproxy: playlist " + e.getMessage());
-            reply(out, 503, TEXT, Map.of(), "playlist not ready".getBytes(StandardCharsets.UTF_8));
-        }
-    }
-
-    // The segment: the CDN's bytes with this session's headers, the player's Range passed on and the answer's back.
-    private static void segment(OutputStream out, Map<String, String> query, String range) throws IOException {
-        String key = query.getOrDefault("k", "");
-        String url = Alloha.relocate(key, query.getOrDefault("u", ""));
-        if (!Alloha.cdn(url)) {
-            reply(out, 403, TEXT, Map.of(), "not a cdn address".getBytes(StandardCharsets.UTF_8));
-            return;
-        }
-        for (int attempt = 0; ; attempt++) {
-            Upstream c = open(url, Alloha.headersFor(key), range);
-            try {
-                int code = c.code();
-                String vd = c.header("x-vd");
-                if (attempt == 0 && (code == 401 || code == 403 || code == 410)) {
-                    Log.w(Main.TAG, "playproxy: segment " + code + " " + vd + ", recovering");
-                    c.close();
-                    Alloha.recover(key, Alloha.blocked(vd));
-                    url = Alloha.relocate(key, url); // the refresh may have moved the file
-                    continue;
-                }
-                if (code >= 300 && code < 400) {
-                    // Signed headers must never travel to another address: an answer the player retries is right.
-                    c.close();
-                    Log.w(Main.TAG, "playproxy: segment redirect " + code + ", not followed");
-                    reply(out, 502, TEXT, Map.of(), "redirect".getBytes(StandardCharsets.UTF_8));
-                    return;
-                }
-                if (code >= 400) {
-                    c.close();
-                    Log.w(Main.TAG, "playproxy: segment HTTP " + code + " " + c.header("x-vd"));
-                    reply(out, code, TEXT, Map.of(), ("segment HTTP " + code).getBytes(StandardCharsets.UTF_8));
-                    return;
-                }
-                Alloha.seen(key, query.get("t"), c.header("Content-Length"));
-                relay(out, c, code);
-                return;
-            } catch (Exception e) {
-                c.close();
-                Log.w(Main.TAG, "playproxy: segment failed, " + e.getMessage());
-                reply(out, 502, TEXT, Map.of(), "segment failed".getBytes(StandardCharsets.UTF_8));
-                return;
-            }
-        }
-    }
-
-    private static Upstream open(String url, Map<String, String> headers, String range) throws IOException {
-        return open(url, headers, range, 20000);
-    }
-
     static Upstream open(String url, Map<String, String> headers, String range, int readTimeout) throws IOException {
         Map<String, String> h = new LinkedHashMap<>(headers);
         if (range != null && !range.isEmpty()) h.put("Range", range);
         return ChromeNet.open("GET", url, h, null, readTimeout);
-    }
-
-    // The CDN's answer streamed as it comes: the headers a player reads, the body through one buffer.
-    private static void relay(OutputStream out, Upstream c, int code) throws IOException {
-        Map<String, String> headers = new LinkedHashMap<>();
-        copy(c, headers, "Content-Type", BYTES);
-        copy(c, headers, "Content-Length", null);
-        copy(c, headers, "Content-Range", null);
-        copy(c, headers, "Accept-Ranges", null);
-        head(out, code, headers);
-        // The head is out: a failure now can only end the connection, a second response would land in the bytes.
-        try (InputStream in = c.body()) {
-            Body.copy(in, out);
-            out.flush();
-        } catch (IOException e) {
-            Log.w(Main.TAG, "playproxy: segment cut, " + e.getMessage());
-        } finally {
-            c.close();
-        }
-    }
-
-    private static void copy(Upstream c, Map<String, String> to, String name, String fallback) throws IOException {
-        String v = c.header(name);
-        if (v == null || v.isEmpty()) v = fallback;
-        if (v != null && !v.isEmpty()) to.put(name, v);
     }
 
     private record Request(String method, String target, Map<String, String> headers) {}
@@ -366,18 +264,6 @@ final class PlayProxy {
         }
     }
 
-    private static Map<String, String> query(String target) {
-        int at = target.indexOf('?');
-        if (at < 0) return Map.of();
-        Map<String, String> q = new HashMap<>();
-        for (String pair : target.substring(at + 1).split("&")) {
-            if (pair.isEmpty()) continue;
-            int eq = pair.indexOf('=');
-            q.put(decode(eq < 0 ? pair : pair.substring(0, eq)), eq < 0 ? "" : decode(pair.substring(eq + 1)));
-        }
-        return q;
-    }
-
     private static void reply(OutputStream out, int status, String type, Map<String, String> headers, byte[] body)
         throws IOException {
         Map<String, String> h = new LinkedHashMap<>(headers);
@@ -397,14 +283,6 @@ final class PlayProxy {
             client.close();
         } catch (IOException ignored) {
             // already gone
-        }
-    }
-
-    private static String decode(String s) {
-        try {
-            return Url.dec(s);
-        } catch (IllegalArgumentException e) {
-            return s;
         }
     }
 }

@@ -1,140 +1,16 @@
 package local.lampanative;
 
-import java.util.ArrayList;
-import java.util.LinkedHashMap;
-import java.util.List;
-import java.util.Map;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import org.json.JSONArray;
 import org.json.JSONObject;
 
-/** The answers of alloha.mjs's HTTP layer that are decided without a network: what it reads of bnsi, and the route bodies. No android.*. */
+/**
+ * What the app's own part of Alloha reads without a network: kinobox's players list, Alloha's API by the user's token (the ids
+ * for the ratings) and the two routes for Lampa in LampaX Mobile. The source's own reading is in its plugin. No android.*.
+ */
 final class AllohaApi {
     private AllohaApi() {}
-
-    private static final Pattern IFRAME_HOST = Pattern.compile("(.+\\.)?(stravers\\.live|standoffyc\\.com)", Pattern.CASE_INSENSITIVE);
-    private static final Pattern SUBTITLE_HOST = Pattern.compile("(.+\\.)?userplay\\.live", Pattern.CASE_INSENSITIVE);
-
-    // isAllowedIframe(): https on Alloha's own domains only (standoffyc.com since December 2026).
-    // shortcut: a list by hand, add the next domain when skip marks and subtitles of a playlist's later episodes go missing.
-    static boolean isAllowedIframe(String u) {
-        Web.Url x = u == null ? null : Web.parse(u);
-        return x != null && x.scheme().equals("https") && IFRAME_HOST.matcher(x.host()).matches();
-    }
-
-    // The /sub.vtt rule: only Alloha's CDN (https, no port, userplay.live), since the helper must not fetch arbitrary hosts.
-    static boolean isSubtitleHost(String u) {
-        Web.Url x = u == null ? null : Web.parse(u);
-        return x != null && x.scheme().equals("https") && x.port().isEmpty() && SUBTITLE_HOST.matcher(x.host()).matches();
-    }
-
-    // The plugin's filter (alloha, l.16245): a serial's seasons, their episodes and each episode's voices (translation ids) as
-    // the player page's fileList.all lists them (all[season][episode]["t<id>"]), ascending. A season comes as an object
-    // keyed by episode, or as an array (PHP's 0..n keys) whose index is the episode. Empty for a film or a page without it.
-    static Map<Integer, Map<Integer, java.util.Set<Integer>>> seasons(JSONObject fileList) {
-        Map<Integer, Map<Integer, java.util.Set<Integer>>> out = new java.util.TreeMap<>();
-        JSONObject all = fileList == null || !"serial".equals(fileList.optString("type")) ? null : fileList.optJSONObject("all");
-        for (java.util.Iterator<String> s = all == null ? java.util.Collections.emptyIterator() : all.keys(); s.hasNext(); ) {
-            String sk = s.next();
-            if (!sk.matches("\\d+")) continue;
-            Map<Integer, java.util.Set<Integer>> eps = new java.util.TreeMap<>();
-            JSONObject byKey = all.optJSONObject(sk);
-            JSONArray byIndex = all.optJSONArray(sk);
-            if (byKey != null) {
-                for (java.util.Iterator<String> e = byKey.keys(); e.hasNext(); ) {
-                    String ek = e.next();
-                    if (ek.matches("\\d+")) episode(eps, Integer.parseInt(ek), byKey.optJSONObject(ek));
-                }
-            }
-            for (int i = 0; byIndex != null && i < byIndex.length(); i++) episode(eps, i, byIndex.optJSONObject(i));
-            if (!eps.isEmpty()) out.put(Integer.parseInt(sk), eps);
-        }
-        return out;
-    }
-
-    private static void episode(Map<Integer, java.util.Set<Integer>> eps, int n, JSONObject voices) {
-        java.util.Set<Integer> ids = new java.util.TreeSet<>();
-        for (java.util.Iterator<String> v = voices == null ? java.util.Collections.emptyIterator() : voices.keys(); v.hasNext(); ) {
-            String vk = v.next();
-            if (vk.matches("t\\d+")) ids.add(Integer.parseInt(vk.substring(1)));
-        }
-        if (!ids.isEmpty()) eps.put(n, ids);
-    }
-
-    // online_mod.js alloha filtred(): (media.uhd ? '360p ~ 2160p' : …) + ' / ' + media.quality. A voice the player page's list
-    // marks uhd says 2160p before it plays; one without the mark keeps the list's own quality text.
-    static String listQuality(String quality, boolean uhd) {
-        String q = quality == null ? "" : quality;
-        return uhd ? "360p ~ 2160p" + (q.isEmpty() ? "" : " / " + q) : q;
-    }
-
-    // The translations whose page's translation id is among voices; one without an id stays (nothing to tell it by).
-    static List<String[]> voicedIn(List<String[]> found, java.util.Set<Integer> voices) {
-        List<String[]> out = new ArrayList<>();
-        for (String[] t : found) {
-            String id = AllohaSign.param(t[2], "translation");
-            if (!id.matches("\\d+") || voices.contains(Integer.parseInt(id))) out.add(t);
-        }
-        return out;
-    }
-
-    private static boolean truthy(Object v) {
-        if (v == null || v == JSONObject.NULL) return false;
-        if (v instanceof String s) return !s.isEmpty();
-        if (v instanceof Number n) return n.doubleValue() != 0;
-        if (v instanceof Boolean b) return b;
-        return true;
-    }
-
-    // bnsi.hlsSource as resolveInfo() of alloha.mjs reads it: the first link of each quality, and only tracks that have one.
-    static List<AllohaSign.Source> sources(JSONArray hlsSource) {
-        List<AllohaSign.Source> out = new ArrayList<>();
-        Map<String, Integer> seen = new java.util.HashMap<>(); // Alloha's own labels, how many times each came
-        for (int i = 0; hlsSource != null && i < hlsSource.length(); i++) {
-            JSONObject x = hlsSource.optJSONObject(i);
-            if (x == null) continue;
-            Map<String, String> qualities = new LinkedHashMap<>();
-            JSONObject q = x.optJSONObject("quality");
-            List<String> labels = new ArrayList<>();
-            for (java.util.Iterator<String> it = q == null ? java.util.Collections.emptyIterator() : q.keys(); it.hasNext(); ) {
-                labels.add(it.next());
-            }
-            for (String label : labels) {
-                String link = "";
-                for (String part : String.valueOf(q.opt(label)).split(" or ", -1)) {
-                    if (!part.isEmpty()) {
-                        link = part;
-                        break;
-                    }
-                }
-                if (!link.isEmpty()) qualities.put(label, link);
-            }
-            if (qualities.isEmpty()) continue;
-            String label = truthy(x.opt("label")) ? String.valueOf(x.opt("label")) : null;
-            // Two tracks of one name (Goliath S3: "TVShows" English and Russian) would always pick the first: the later
-            // ones get " 2", " 3" as Alloha numbers its own; bare() still matches them to the name in another episode.
-            // shortcut: the first keeps the plain name because the socket reports the default's label; a default that
-            // is not the first of its name would be reported numbered, fix if Alloha refuses that.
-            int n = label == null ? 1 : seen.merge(label, 1, Integer::sum);
-            if (n > 1) label = label + " " + n;
-            Object id = x.opt("audioId");
-            out.add(new AllohaSign.Source(label, id == null || id == JSONObject.NULL ? null : String.valueOf(id),
-                truthy(x.opt("default")), qualities));
-        }
-        return out;
-    }
-
-    // bnsi.tracks: the subtitle tracks that have a link and a label.
-    static List<AllohaSign.Subtitle> subtitles(JSONArray tracks) {
-        List<AllohaSign.Subtitle> out = new ArrayList<>();
-        for (int i = 0; tracks != null && i < tracks.length(); i++) {
-            JSONObject x = tracks.optJSONObject(i);
-            if (x == null || !truthy(x.opt("src")) || !truthy(x.opt("label"))) continue;
-            out.add(new AllohaSign.Subtitle(String.valueOf(x.opt("label")), truthy(x.opt("default")), String.valueOf(x.opt("src"))));
-        }
-        return out;
-    }
 
     // The players list everyone asks: api.kinobox.tv, the API onomovie.ru showed (onomovie no longer answers); the same answer.
     static final String PLAYERS = "https://api.kinobox.tv/api/players?";
@@ -155,17 +31,10 @@ final class AllohaApi {
         String body = ask.apply(playersUrl(query, TS));
         if (!body.isEmpty()) kept.put(query, new TitleKept.Held<>(body, null, null, false, null), PLAYERS_LIFE);
         return body;
-    }
-    // Alloha's own API, with the user's own token (Settings → Alloha token) when kinobox has nothing.
+    }    // Alloha's own API, with the user's own token (Settings → Alloha token) when kinobox has nothing.
     static final String SEARCH = "https://api.alloha.tv/";
 
-    // The search's query as the plugin's alloha search asks it: the Kinopoisk id, else the IMDb id; "" with neither.
-    static String query(int kp, String imdb) {
-        return kp > 0 ? "kinopoisk=" + kp : imdb == null || imdb.isEmpty() ? "" : "imdb=" + Url.enc(imdb);
-    }
-
-    // The second ask: only after a Kinopoisk answer with no player, and only when an IMDb id (not the same number) exists.
-    // The kinobox Alloha iframe carries the account token in its url (…?token_movie=…&token=48ac…): it is the same token
+    // The kinobox Alloha iframe carries the account token in its url (…?token_movie=…&token=…): it is the same token
     // Alloha's own API takes, so it is kept once and used for every later film. token_movie (a per-film value) is skipped.
     private static final Pattern TOKEN = Pattern.compile("[?&]token=([0-9a-f]+)");
 
@@ -173,32 +42,6 @@ final class AllohaApi {
         Matcher m = TOKEN.matcher(playersBody);
         return m.find() ? m.group(1) : "";
     }
-
-    static String again(int kp, String imdb) {
-        return kp > 0 && imdb != null && !imdb.isEmpty() && !imdb.equals(String.valueOf(kp)) ? "imdb=" + Url.enc(imdb) : "";
-    }
-
-    // The players list's Alloha voices: {name, quality, player page} each; none when it has no Alloha player, or isn't the JSON.
-    static List<String[]> listed(String body) {
-        List<String[]> out = new ArrayList<>();
-        try {
-            JSONArray data = new JSONObject(body).optJSONArray("data");
-            for (int i = 0; data != null && i < data.length(); i++) {
-                JSONObject player = data.optJSONObject(i);
-                if (player == null || !"Alloha".equals(player.optString("type"))) continue;
-                JSONArray ts = player.optJSONArray("translations");
-                for (int j = 0; ts != null && j < ts.length(); j++) {
-                    JSONObject t = ts.optJSONObject(j);
-                    String page = t == null ? "" : t.optString("iframeUrl");
-                    if (page.startsWith("http")) out.add(new String[] {t.optString("name"), t.optString("quality"), page});
-                }
-            }
-        } catch (org.json.JSONException e) {
-            // an answer that isn't the JSON ("Offline") is nothing
-        }
-        return out;
-    }
-
     // Not in the plugin (the owner's call, 2026-12-09): Alloha's mirror of its API, the same answers by the same token,
     // asked when api.alloha.tv is blocked on the user's network (a provider's or an ad filter's block by name).
     static final String MIRROR = "https://api.apbugall.org/";
@@ -238,14 +81,6 @@ final class AllohaApi {
             return 0;
         }
     }
-
-    // The Kinopoisk id an OVA is asked by: its own, else the one found by its title; 0: none. YummyAnime files some specials under their
-    // show's id (Mashle's "Mysterious Letter": 5332447), and Alloha answers that with the show, whose first episode played instead.
-    static int ovaKp(int own, int show, java.util.function.IntSupplier byTitle) {
-        int kp = own > 0 && own != show ? own : byTitle.getAsInt();
-        return kp == show ? 0 : kp;
-    }
-
     // The titles of a search by name (list=1) in the shape KpRatings.decide reads (alloha.mjs nameCards and the plugin's
     // filter): another IMDb id, or a film for a series, is another title of that name.
     static JSONArray names(String body, String imdb, int year, String type) {
@@ -268,28 +103,7 @@ final class AllohaApi {
         }
         return out;
     }
-
-    // Alloha's own answer: data.translation_iframe, {name, quality, player page} each, in its order; none on an error or junk.
-    static List<String[]> translations(String body) {
-        List<String[]> out = new ArrayList<>();
-        try {
-            JSONObject j = new JSONObject(body);
-            JSONObject data = "success".equals(j.optString("status")) ? j.optJSONObject("data") : null;
-            JSONObject ts = data == null ? null : data.optJSONObject("translation_iframe");
-            for (java.util.Iterator<String> it = ts == null ? java.util.Collections.emptyIterator() : ts.keys(); it.hasNext(); ) {
-                JSONObject t = ts.optJSONObject(it.next());
-                String page = t == null ? "" : t.optString("iframe");
-                if (page.startsWith("http")) out.add(new String[] {t.optString("name"), t.optString("quality"), page});
-            }
-        } catch (org.json.JSONException e) {
-            // an answer that isn't the JSON is nothing
-        }
-        return out;
-    }
-
     // ---- the plugin's own-server routes (alloha.mjs), served to Lampa itself by LampaX Mobile -----------------------
-
-    static final List<String> QUALITIES = List.of("360", "480", "720", "1080", "1440", "2160"); // alloha-sign.mjs
 
     // searchQuery(): the query the plugin sent (kinopoisk=… or imdb=…) as Alloha's API takes it; "" for anything else.
     static String searchQuery(String kinopoisk, String imdb) {
@@ -331,44 +145,5 @@ final class AllohaApi {
         if (!alloha.isEmpty()) b.append("{\"type\":\"Alloha\",\"iframeUrl\":").append(JSONObject.quote(alloha)).append('}');
         if (!turbo.isEmpty()) b.append(alloha.isEmpty() ? "" : ",").append("{\"type\":\"Turbo\",\"iframeUrl\":").append(JSONObject.quote(turbo)).append('}');
         return b.append("]}").toString();
-    }
-
-    // /qualities: each label as this server's /play.m3u8, in QUALITIES' order (written by hand: the order is the answer's).
-    static String qualitiesAnswer(String base, String src, List<String> labels) {
-        StringBuilder b = new StringBuilder("{");
-        for (String label : labels) {
-            if (b.length() > 1) b.append(',');
-            b.append(JSONObject.quote(label + "p")).append(':')
-                .append(JSONObject.quote(base + "/play.m3u8?q=" + label + "&url=" + Url.enc(src)));
-        }
-        return b.append('}').toString();
-    }
-
-    // /qualities?real=1: the labels the chosen track really has.
-    static List<String> real(Map<String, String> qualities) {
-        List<String> out = new ArrayList<>();
-        for (String label : QUALITIES) if (qualities.containsKey(label)) out.add(label);
-        return out;
-    }
-
-    // /audios: info.sources as {label, audioId, default}.
-    static String audiosAnswer(List<AllohaSign.Source> sources) {
-        StringBuilder b = new StringBuilder("[");
-        for (AllohaSign.Source x : sources) {
-            if (b.length() > 1) b.append(',');
-            b.append("{\"label\":").append(JSONObject.quote(x.label())).append(",\"audioId\":")
-                .append(JSONObject.quote(x.audioId())).append(",\"default\":").append(x.isDefault()).append('}');
-        }
-        return b.append(']').toString();
-    }
-
-    // /subs: info.subtitles as {label, default}.
-    static String subsAnswer(List<AllohaSign.Subtitle> subtitles) {
-        StringBuilder b = new StringBuilder("[");
-        for (AllohaSign.Subtitle x : subtitles) {
-            if (b.length() > 1) b.append(',');
-            b.append("{\"label\":").append(JSONObject.quote(x.label())).append(",\"default\":").append(x.isDefault()).append('}');
-        }
-        return b.append(']').toString();
     }
 }

@@ -6,6 +6,10 @@ import java.util.List;
 class OnlineSourcesTest {
     // A plugin whose id is its name.
     private static Online.Provider provider(String name, boolean specials) {
+        return provider(name, specials, false);
+    }
+
+    private static Online.Provider provider(String name, boolean specials, boolean parts) {
         return new PluginSource(name, name, new Plugin() {
             @Override public List<Item> find(Title title) {
                 return List.of();
@@ -14,7 +18,11 @@ class OnlineSourcesTest {
             @Override public boolean specials() {
                 return specials;
             }
-        }, 1000, false);
+
+            @Override public boolean parts() {
+                return parts;
+            }
+        }, 1000, true);
     }
 
     private static List<String> names(List<Online.Provider> ps) {
@@ -81,21 +89,46 @@ class OnlineSourcesTest {
         }
     }
 
-    // A plugin with specials() is asked for episode 0, one without is not; for an OVA neither: it can't be told which OVA it is.
+    // A plugin with specials() is asked for episode 0, one without is not; for an OVA only one that takes parts: another
+    // can't be told which OVA it is.
     void testSpecialsFilter() {
-        String with = "TestPluginSpecials", without = "TestPluginPlain";
+        String with = "TestPluginSpecials", without = "TestPluginPlain", parts = "TestPluginParts";
         try {
             Online.register(provider(with, true));
             Online.register(provider(without, false));
+            Online.register(provider(parts, false, true));
             assert names(Online.of(1, 0)).contains(with);
-            assert !names(Online.of(1, 0)).contains(without);
+            assert !names(Online.of(1, 0)).contains(without) && !names(Online.of(1, 0)).contains(parts);
             assert !names(Online.of(0, 0, true)).contains(with);
             assert !names(Online.of(0, 0, true)).contains(without);
+            assert names(Online.of(0, 0, true)).contains(parts) && names(Online.of(0, 0, true)).contains("Kodik");
             assert names(Online.of(0, 0)).contains(with) && names(Online.of(0, 0)).contains(without);
             assert names(Online.of(1, 1)).contains(with) && names(Online.of(1, 1)).contains(without);
         } finally {
             Online.unregister(with);
             Online.unregister(without);
+            Online.unregister(parts);
+        }
+    }
+
+    // What is asked of a plugin itself (its paths on the local server) goes to its own source, not to one of its also().
+    void testPluginById() {
+        String name = "TestPluginMain";
+        try {
+            PluginSource main = new PluginSource(name, name, new Plugin() {
+                @Override public List<Item> find(Title title) {
+                    return List.of();
+                }
+
+                @Override public java.util.Map<String, Plugin> also() {
+                    return java.util.Map.of("A twin first by name", this);
+                }
+            }, 1000, true);
+            main.also.forEach(Online::register);
+            Online.register(main);
+            assert Online.plugin(name) == main && Online.plugin("none") == null;
+        } finally {
+            Online.unregister(name);
         }
     }
 }

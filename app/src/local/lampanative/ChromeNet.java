@@ -118,6 +118,15 @@ final class ChromeNet {
         return ChromeProfile.secChUa(major());
     }
 
+    /** The client hints Chrome sends before every other header: the same major, and the platform the user agent names. */
+    static Map<String, String> hints() {
+        Map<String, String> h = new LinkedHashMap<>();
+        h.put("sec-ch-ua", secChUa());
+        h.put("sec-ch-ua-mobile", "?0");
+        h.put("sec-ch-ua-platform", "\"Windows\"");
+        return h;
+    }
+
     /** A request that has not been sent; the first call on the answer sends it. readTimeout bounds each wait. */
     static Upstream open(String method, String url, Map<String, String> headers, byte[] body, int readTimeout) throws IOException {
         Map<String, String> all = new LinkedHashMap<>(headers);
