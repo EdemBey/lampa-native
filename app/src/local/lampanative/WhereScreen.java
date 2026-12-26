@@ -406,13 +406,15 @@ final class WhereScreen extends Main.Part {
     // ---- the right column ----
 
     private View column() {
-        // Left and Right never leave it (Ui.trapped); Up and Down go to the next line and its first item, whatever
-        // column the focus is in (the owner's call, 2026-12-14: Android's pick by geometry skipped lines)
+        // Left and Right never leave it (Ui.trapped), Up from its top line goes to the head bar (without one Main.onKeyDown
+        // takes it to the tab); Up and Down go to the next line and its first item, whatever column the focus is in (the
+        // owner's call, 2026-12-14: Android's pick by geometry skipped lines)
         LinearLayout col = new LinearLayout(m) {
             @Override
             public View focusSearch(View focused, int direction) {
                 View next = super.focusSearch(focused, direction);
-                return next != null && Ui.inside(next, this) ? next : focused;
+                boolean out = direction == View.FOCUS_UP && Theme.hero();
+                return next != null && (out || Ui.inside(next, this)) ? next : focused;
             }
 
             @Override
