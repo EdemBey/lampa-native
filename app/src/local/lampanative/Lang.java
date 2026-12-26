@@ -566,7 +566,6 @@ final class Lang {
         "{plan} · {n} torrents", "{plan} · торрентов: {n}", // app
         "{code} · {n} releases", "{code} · раздач: {n}", // app
         "{n} Mbps", "{n} Мбит/с", // lampa torrent_item_mb
-        "Signing in…", "Входим…", // app
         "Signed in to HDrezka", "Вход в HDrezka выполнен", // app
         "Cookie for FanSerials filled", "Куки для FanSerials заполнены", // app
         "TorBox key forgotten", "Ключ TorBox удалён", // app

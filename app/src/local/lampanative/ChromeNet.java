@@ -303,7 +303,7 @@ final class ChromeNet {
             Map<String, String> h = new LinkedHashMap<>();
             for (Map.Entry<String, String> e : list) {
                 if (e.getKey() == null || e.getKey().startsWith(":")) continue;
-                h.merge(e.getKey().toLowerCase(Locale.ROOT), e.getValue(), (a, b) -> a + ", " + b);
+                h.merge(e.getKey().toLowerCase(Locale.ROOT), e.getValue(), (a, b) -> a + (e.getKey().equalsIgnoreCase("set-cookie") ? "\n" : ", ") + b); // as Upstream.plain
             }
             if (h.containsKey("content-encoding")) {
                 h.remove("content-encoding");

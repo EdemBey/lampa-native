@@ -278,8 +278,9 @@ public final class Online {
     }
 
     // The reference plugin's balancer order (online_mod.js); a user's plugin comes after them (Collaps is a plugin of the app's own).
+    // Then the torrents' two plugins, which are no balancers: their names are the app's own too (PluginIndex.allowed).
     static final List<String> ORDER = List.of("Alloha", "Kodik", "HDrezka", "Collaps", "Collaps (DASH)", "Filmix", "FanCDN", "FanSerials", "CDNVideoHub",
-        "AniLibria.top", "Naruto Based", "Turbo");
+        "AniLibria.top", "Naruto Based", "Turbo", "Torrents", "TorBox");
 
     static {
         register(new Kodik());
@@ -301,11 +302,29 @@ public final class Online {
         return out;
     }
 
-    // The sources the user has, in the plugin's order.
+    // The sources the user has, in the plugin's order: the balancers. The torrents' finder and link service are not among them.
     public static List<Provider> all() {
         List<Provider> out = known();
-        out.removeIf(p -> removed.contains(p.name()));
+        out.removeIf(p -> removed.contains(p.name()) || p instanceof PluginSource s && !s.balancer());
         return out;
+    }
+
+    // The plugin that finds releases (the torrent search) and the one that turns a release into a link (TorBox), unless the user
+    // turned it off; null: none.
+    // shortcut: the first of each; a second finder or service beside them needs its lists merged and a pick of the service
+    static PluginSource finder() {
+        for (Provider p : known()) if (p instanceof PluginSource s && s.releases != null && !removed.contains(p.name())) return s;
+        return null;
+    }
+
+    static PluginSource service() {
+        for (Provider p : known()) if (p instanceof PluginSource s && s.debrid != null && !removed.contains(p.name())) return s;
+        return null;
+    }
+
+    // Whether there is anything to play from: a balancer or the torrent search. None: the user turned every source off.
+    static boolean any() {
+        return finder() != null || !all().isEmpty();
     }
 
     // Those and the removed ones.

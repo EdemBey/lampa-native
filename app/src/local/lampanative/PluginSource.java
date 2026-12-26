@@ -43,6 +43,13 @@ final class PluginSource implements Online.Provider {
     volatile boolean ours; // signed by the app's own key (PluginStore): Alloha's paths at the local server's root are its plugin's alone,
     // and an item's url may be a whole playlist (FanCDN's), as when it was built in
     final List<Plugin.Option> options = new ArrayList<>();
+    // The torrents' two halves are plugins too, but no balancers: a finder of releases and a service that gives a release's link.
+    // TorBoxDirect asks them; Online.all() leaves them out. null: it is not one.
+    final Releases releases;
+    final Debrid debrid;
+    // A link service's name for Stremio's addons and the user's key of it, as last asked (shown()): the screens read whether
+    // there is one on the UI thread. Never logged.
+    private volatile String service = "", key = "";
     private final long wait;
     private volatile String problem;
     private final Queue<Plugin.Title> forgotten = new ConcurrentLinkedQueue<>(); // titles to drop, told by the next find
@@ -58,6 +65,8 @@ final class PluginSource implements Online.Provider {
         this.id = id;
         this.name = name;
         this.plugin = plugin;
+        releases = plugin instanceof Releases r ? r : null;
+        debrid = plugin instanceof Debrid d ? d : null;
         main = more;
         plugin.id = id;
         plugin.name = name;
@@ -90,6 +99,39 @@ final class PluginSource implements Online.Provider {
         });
         shown.keySet().removeIf(k -> got == null || !got.containsKey(k));
         if (got != null) shown.putAll(got);
+        if (debrid == null) return;
+        String[] account = within(wait, name, () -> new String[] {debrid.service(), debrid.key()});
+        service = account == null || account[0] == null ? "" : account[0];
+        key = account == null || account[1] == null ? "" : account[1];
+    }
+
+    // Not a finder of releases nor a link service: one of the sources "Where to watch" asks.
+    boolean balancer() {
+        return releases == null && debrid == null;
+    }
+
+    // The user's key of the link service, "": none (or it is no service); service(): as Stremio's addons name it.
+    String key() {
+        return key;
+    }
+
+    String service() {
+        return service;
+    }
+
+    // A call of Releases or Debrid, guarded as find() is: on a thread of its own, waitMs at most (0: as long as a find).
+    // A Problem is thrown on with its own words; anything else, and no answer in time, as an IOException.
+    <T> T call(long waitMs, Work<T> work) throws Plugin.Problem, IOException {
+        Got<T> got = within(waitMs > 0 ? waitMs : wait, name, () -> {
+            try {
+                return new Got<>(work.run(), null);
+            } catch (Plugin.Problem p) {
+                return new Got<>(null, p.getMessage() == null ? "" : text(p.getMessage()));
+            }
+        });
+        if (got == null) throw new IOException(Lang.f(DOWN, "name", name));
+        if (got.problem != null) throw new Plugin.Problem(got.problem);
+        return got.value;
     }
 
     // The plugin's answer to an ACTION row, its text in the user's language; what it throws is said as in find().
@@ -293,7 +335,8 @@ final class PluginSource implements Online.Provider {
         Plugin.Stream s = ask(() -> {
             Plugin.Stream got = plugin.open(item(row), later);
             return got == null ? null : new Plugin.Stream(web(got.url()) ? got.url() : null, headers(got.headers()), tracks(got.qualities()), tracks(got.subtitles()),
-                skips(got.skips()), VOICES.matcher(String.valueOf(got.voices())).matches() ? got.voices() : "");
+                skips(got.skips()), VOICES.matcher(String.valueOf(got.voices())).matches() ? got.voices() : "",
+                got.key() != null && KEY.matcher(got.key()).matches() ? got.key() : "");
         });
         last = s;
         if (problem == null && (s == null || s.url() == null)) problem = Lang.f(NO_LINK, "name", name);
@@ -301,6 +344,7 @@ final class PluginSource implements Online.Provider {
     }
 
     private static final Pattern VOICES = Pattern.compile("/[\\w./-]{0,100}"); // a path, as the player appends it to the link's address
+    private static final Pattern KEY = Pattern.compile("[\\w:.@-]{0,200}"); // the player's key of the item: one token, as the plugin's ddd_key makes it
 
     // One X-DDD-Segments entry: an object of JSON, or nothing.
     private static String skips(String s) {
@@ -315,6 +359,12 @@ final class PluginSource implements Online.Provider {
     public String skips(Online.Row row) {
         Plugin.Stream s = last;
         return s == null ? "" : s.skips();
+    }
+
+    @Override
+    public String itemKey(Online.Row row) {
+        Plugin.Stream s = last;
+        return s == null ? "" : s.key();
     }
 
     @Override

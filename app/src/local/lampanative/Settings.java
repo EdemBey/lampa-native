@@ -79,7 +79,7 @@ final class Settings extends Main.Part {
             "Proxy video stream (Ukr)", "Proxy server for HDrezka (Ukr)"},
         {SRC + "Alloha", "Alloha token"},
         {SRC + "Turbo", "Turbo domain", "Turbo id"},
-        {SRC + OnlinePicker.TORBOX, "TorBox", "TorBox key", "Torrent parsers", "Comet"}};
+        {SRC + OnlinePicker.TORBOX, "TorBox"}};
     private View panel; // the sheet showing sheetPage
     String sheetPage; // the folder the sheet shows, null: the tab's rows (all of them)
 
@@ -256,37 +256,6 @@ final class Settings extends Main.Part {
             v -> m.sourcesSettings.manage(sheet));
         m.sourcesSettings.links(list, help);
         if (sheetPage != null && sheetPage.startsWith(SRC)) m.sourcesSettings.options(list, help, sheetPage.substring(SRC.length()));
-        setting(list, help, "HDrezka", Rezka.signedIn() ? "Signed in" : "Not signed in",
-            Rezka.signedIn() ? "The HDrezka account its sources play with: the site asks for one. OK signs out."
-                : "The HDrezka account its sources play with: the site asks for one. OK asks for the login and password.", v -> {
-                if (Rezka.signedIn()) {
-                    m.async(() -> { // the site's /logout/ is a request
-                        Rezka.signOut();
-                        m.ui.post(this::again);
-                    });
-                } else askRezka();
-            });
-        // HDrezka's other settings (rezka2.initSettings): mirror, cookie, premium voices, the stream's host. The plugin's proxy
-        // switches (online_mod_proxy_rezka2*) are not here: the app has no proxy of the plugin's kind.
-        setting(list, help, "Mirror for HDrezka", Rezka.mirror().isEmpty() ? "Not specified" : Rezka.mirror(), "",
-            v -> askRezkaText("Mirror for HDrezka", Rezka.mirror(), Rezka::setMirror));
-        setting(list, help, "Cookie for HDrezka", Rezka.cookie().isEmpty() ? "Not specified" : "Set", "",
-            v -> askRezkaText("Cookie for HDrezka", Rezka.cookie(), Rezka::setCookie));
-        for (String[] f : new String[][] {{"Show Premium voices", "rezka_show_premium"}, {"Fix video stream for HDrezka", "rezka_fix_stream"},
-            {"Proxy video stream (Ukr)", "rezka_stream_proxy"}}) {
-            setting(list, help, f[0], m.settings().getBoolean(f[1], false) ? "On" : "Off", "", v -> {
-                m.settings().edit().putBoolean(f[1], !m.settings().getBoolean(f[1], false)).apply();
-                again();
-            });
-        }
-        setting(list, help, "Proxy server for HDrezka (Ukr)", m.settings().getString("rezka_prx_ukr", "prx.ukrtelcdn.net"), "", v -> {
-            String[] hosts = {"prx.ukrtelcdn.net", "prx-cogent.ukrtelcdn.net", "prx2-cogent.ukrtelcdn.net", "prx3-cogent.ukrtelcdn.net",
-                "prx4-cogent.ukrtelcdn.net", "prx-ams.ukrtelcdn.net", "prx2-ams.ukrtelcdn.net"};
-            new AlertDialog.Builder(m).setTitle(Lang.t("Proxy server for HDrezka (Ukr)")).setItems(hosts, (d, i) -> {
-                m.settings().edit().putString("rezka_prx_ukr", hosts[i]).apply();
-                again();
-            }).show();
-        });
         // The plugin's general settings (initSettings): the stream's scheme and container. The others have no counterpart here
         // (full episode title, last balancer, proxy, secret password).
         for (String[] f : new String[][] {{"Prefer stream over HTTP", "prefer_http", "0"}, {"Prefer MP4 stream", "prefer_mp4", "1"}}) {
@@ -383,23 +352,6 @@ final class Settings extends Main.Part {
             });
         LinearLayout torbox = setting(list, help, "TorBox", torboxLine, "The TorBox account: its plan "
             + "and the torrents in it.", v -> { });
-        setting(list, help, "TorBox key", TorBoxDirect.hasKey() ? "Set" : "Not specified", "Your own TorBox API key: torrents "
-            + "play straight from Torrentio and TorBox. Without it DDD gets the torrent's magnet. OK enters it; "
-            + "empty forgets it.", v -> askTorBoxKey());
-        setting(list, help, "Torrent parsers", Prefs.flag(TorBoxDirect.PARSERS_KEY, false) ? "On" : "Off", "With your TorBox key: "
-            + "also search the public Jackett parsers MaxVol and Jacred, as the TorBox plugin does (more "
-            + "releases, with dates and voices, but also other titles of the same Russian name). Off: Torrentio only.", v -> {
-            m.settings().edit().putBoolean(TorBoxDirect.PARSERS_KEY, !Prefs.flag(TorBoxDirect.PARSERS_KEY, false)).apply();
-            TorBoxDirect.forget();
-            again();
-        });
-        setting(list, help, "Comet", Prefs.flag(TorBoxDirect.COMET_KEY, true) ? "On" : "Off", "Also search Comet, a Stremio "
-            + "addon like Torrentio (cometfortheweebs.midnightignite.me): more releases; your TorBox key goes to it too. "
-            + "Off: Torrentio only.", v -> {
-            m.settings().edit().putBoolean(TorBoxDirect.COMET_KEY, !Prefs.flag(TorBoxDirect.COMET_KEY, true)).apply();
-            TorBoxDirect.forget();
-            again();
-        });
         LinearLayout about = setting(list, help, "About", m.updater.version(), Lang.t("LampaX is unofficial: not made by or affiliated with "
             + "Lampa or CUB. This application uses TMDB and the TMDB APIs but is not endorsed, certified, or otherwise "
             + "approved by TMDB. Where to watch: JustWatch.")
@@ -677,58 +629,6 @@ final class Settings extends Main.Part {
         if (shown(key)) list.addView(r);
         if (r.getParent() != null && key.equals(settingsAt)) r.requestFocus();
         return r;
-    }
-
-    // HDrezka's login and password in a dialog (the system keyboard: the search one has no symbols). The cookies
-    // the site sets are kept; the password goes to the site once and is not stored.
-    private void askRezka() {
-        LinearLayout box = new LinearLayout(m);
-        box.setOrientation(LinearLayout.VERTICAL);
-        box.setPadding(m.dp(24), m.dp(8), m.dp(24), 0);
-        EditText login = new EditText(m);
-        login.setSingleLine();
-        login.setHint(Lang.t("Login"));
-        login.setInputType(InputType.TYPE_CLASS_TEXT);
-        EditText pass = new EditText(m);
-        pass.setSingleLine();
-        pass.setHint(Lang.t("Password"));
-        pass.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_PASSWORD);
-        box.addView(login, new LinearLayout.LayoutParams(-1, -2));
-        box.addView(pass, new LinearLayout.LayoutParams(-1, -2));
-        new AlertDialog.Builder(m).setTitle("HDrezka").setView(box).setPositiveButton(Lang.t("Sign in"), (d, w) -> {
-            String l = login.getText().toString().trim();
-            String p = pass.getText().toString();
-            if (l.isEmpty() || p.isEmpty()) return;
-            Toast.makeText(m, Lang.t("Signing in…"), Toast.LENGTH_SHORT).show();
-            m.async(() -> {
-                String error = Rezka.signIn(l, p);
-                m.ui.post(() -> {
-                    Toast.makeText(m, error == null ? Lang.t("Signed in to HDrezka") : error, Toast.LENGTH_LONG).show();
-                    again();
-                });
-            });
-        }).setNegativeButton(Lang.t("Cancel"), null).show();
-    }
-
-    // The key typed (hidden on screen), checked once with TorBox, kept in the private settings; never logged. Empty forgets it.
-    private void askTorBoxKey() {
-        EditText key = new EditText(m);
-        key.setSingleLine();
-        key.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_PASSWORD);
-        LinearLayout box = new LinearLayout(m);
-        box.setPadding(m.dp(24), m.dp(8), m.dp(24), 0);
-        box.addView(key, new LinearLayout.LayoutParams(-1, -2));
-        new AlertDialog.Builder(m).setTitle(Lang.t("TorBox key")).setView(box).setPositiveButton("OK", (d, w) -> {
-            String k = key.getText().toString().trim();
-            m.async(() -> {
-                String error = TorBoxDirect.setKey(k);
-                m.ui.post(() -> {
-                    Toast.makeText(m, error == null ? Lang.t(k.isEmpty() ? "TorBox key forgotten" : "TorBox key saved") : error, Toast.LENGTH_LONG).show();
-                    torboxAt = 0; // the TorBox line asks again
-                    again();
-                });
-            });
-        }).setNegativeButton(Lang.t("Cancel"), null).show();
     }
 
     // One text of HDrezka's settings in a dialog (the system keyboard); OK keeps it, empty clears it.

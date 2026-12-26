@@ -12,7 +12,7 @@ for env in "$main/app/keys.env" "$main/app/local.env"; do
     while IFS='=' read -r name value; do
         name=${name#export }
         value=${value%\"} && value=${value#\"} && value=${value%\'} && value=${value#\'}
-        [[ $name =~ ^[A-Z_]+$ ]] && [ ${#value} -ge 6 ] || continue
+        if [[ ! $name =~ ^[A-Z_]+$ ]] || [ ${#value} -lt 6 ]; then continue; fi
         if files=$(git grep -lF -e "$value" -- .); then
             echo "$name of $from stands in: $files" >&2
             bad=1

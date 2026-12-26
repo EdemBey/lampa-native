@@ -408,7 +408,8 @@ final class SourcesScreen extends Main.Part {
         LinearLayout r = m.ux.row(icon, info, null, v -> m.playback.play(req.f(), req.c(), req.season(), req.episode(),
             s.hash(), s.fileIdx(), s.title(), req.level()));
         req.built().put(r, s);
-        TextView meta = m.ux.text((ReleaseTags.isPack(s.tagged()) ? "\uD83D\uDCE6 " + Lang.t("season pack") + " | " : "") + Lang.t("Trackers") + ": "
+        boolean pack = s.release() != null ? s.release().tags().pack() : ReleaseTags.isPack(s.tagged());
+        TextView meta = m.ux.text((pack ? "\uD83D\uDCE6 " + Lang.t("season pack") + " | " : "") + Lang.t("Trackers") + ": "
             + (f.trackers().isEmpty() ? Lang.t("n/a") : f.trackers().get(0)) + " | " + Lang.t("Added") + ": " + SourceFilter.age(f.age(), System.currentTimeMillis()),
             14, 0xff8a8a8a);
         meta.setSingleLine();
