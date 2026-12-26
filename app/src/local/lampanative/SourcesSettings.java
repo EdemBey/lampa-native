@@ -22,7 +22,7 @@ final class SourcesSettings extends Main.Part {
         super(m);
     }
 
-    private static final String REMOVE = "remove", OPTION = "opt:";
+    private static final String REMOVE = "remove", OPTION = "opt:", AUTO = "auto", VERSIONS = "versions";
     private View sheet; // Manage sources while it shows
     private String at = ""; // the row of it the focus is on: kept when the rows are drawn again
     private boolean busy; // a plugin or a repository is being fetched (no second at once)
@@ -37,7 +37,7 @@ final class SourcesSettings extends Main.Part {
     // The first row of a source's page that Settings.SECTIONS has none for.
     static String first(String name) {
         PluginSource p = plugin(name);
-        return p == null || p.options.isEmpty() ? REMOVE : OPTION + p.options.get(0).key();
+        return p == null ? REMOVE : p.options.isEmpty() ? AUTO : OPTION + p.options.get(0).key();
     }
 
     void links(LinearLayout list, TextView help) {
@@ -49,21 +49,75 @@ final class SourcesSettings extends Main.Part {
         m.settingsScreen.setting(list, help, Settings.SRC + name, name, kind, "The source's own settings. OK opens them.", v -> m.settingsScreen.openSource(name));
     }
 
-    // A plugin's page: the texts it asks for.
+    // A plugin's page: the texts it asks for, whether it updates by itself, its versions.
     void options(LinearLayout list, TextView help, String name) {
         String page = Settings.SRC + name + "\n";
         PluginSource p = plugin(name);
-        PluginIndex.Entry e = p == null ? null : PluginStore.installed(m, name);
-        if (e != null) for (Plugin.Option o : p.options) {
+        PluginIndex.Entry e = p == null ? null : PluginStore.installed(m, p);
+        if (e == null) return;
+        for (Plugin.Option o : p.options) {
             String now = PluginStore.option(m, e, o.key());
             m.settingsScreen.setting(list, help, page + OPTION + o.key(), o.title(), now.isEmpty() ? "Not specified" : "Set", o.about(),
                 v -> m.settingsScreen.askRezkaText(o.title(), now, t -> PluginStore.option(m, e, o.key(), t.trim())));
+        }
+        boolean on = PluginStore.auto(m, e);
+        m.settingsScreen.setting(list, help, page + AUTO, "Update automatically", on ? "On" : "Off",
+            "New versions of this plugin install themselves from its repository.", v -> {
+                PluginStore.auto(m, e, !on);
+                if (!on) Main.thread("plugins", () -> {
+                    PluginStore.update(m);
+                    m.ui.post(() -> {
+                        if (!m.isDestroyed()) m.settingsScreen.again(); // its version may be another now
+                    });
+                });
+                m.settingsScreen.again();
+            });
+        m.settingsScreen.setting(list, help, page + VERSIONS, "Versions", version(e),
+            "Put another version of the plugin in place. An older one turns its automatic updates off.", v -> versions(name, e));
+    }
+
+    // ---- the versions of a plugin its repository has ----
+
+    private void versions(String name, PluginIndex.Entry have) {
+        PluginIndex.Repo repo = PluginStore.repos(m).stream().filter(r -> r.key().equals(have.key())).findFirst().orElse(null);
+        if (repo == null) {
+            Toast.makeText(m, Lang.t("Its repository was removed"), Toast.LENGTH_LONG).show();
+            return;
+        }
+        Toast.makeText(m, Lang.t("Loading…"), Toast.LENGTH_SHORT).show();
+        m.load(null, "plugin versions", () -> {
+            try {
+                return PluginStore.read(repo.url(), repo.key());
+            } catch (IOException e) {
+                PluginIndex seen = PluginStore.seen(repo); // as last read, or the APK's
+                if (seen == null || PluginIndex.FOREIGN.equals(e.getMessage())) throw e;
+                return seen;
+            }
+        }, i -> versions(name, have, i), () -> Toast.makeText(m, Lang.t("Couldn't reach the repository"), Toast.LENGTH_LONG).show());
+    }
+
+    private void versions(String name, PluginIndex.Entry have, PluginIndex i) {
+        LinearLayout list = m.ux.sheet("Versions", have.name(), null);
+        m.overlayBack = () -> m.settingsScreen.openSource(name);
+        List<PluginIndex.Entry> all = PluginStore.versions(have, i);
+        for (PluginIndex.Entry e : all) {
+            boolean now = e.version() == have.version(), newest = e == all.get(0);
+            String about = e.date().isEmpty() || e.about().isEmpty() ? e.date() + e.about() : e.date() + " · " + e.about();
+            LinearLayout r = m.ux.sheetRow(Lang.f("Version {n}", "n", String.valueOf(e.version())), about, Ui.check(now), v -> {
+                if (now) m.settingsScreen.openSource(name);
+                else work("plugin " + e.id(), () -> PluginStore.choose(m, e, newest), () -> {
+                    if (list.isAttachedToWindow()) m.settingsScreen.openSource(name);
+                });
+            });
+            list.addView(r);
+            if (now) r.requestFocus();
         }
     }
 
     void remove(LinearLayout list, TextView help, String name) {
         if (name.equals(OnlinePicker.TORBOX)) return;
-        PluginIndex.Entry e = plugin(name) == null ? null : PluginStore.installed(m, name);
+        PluginSource p = plugin(name);
+        PluginIndex.Entry e = p == null || PluginStore.bundled(p.id) ? null : PluginStore.installed(m, p); // null: one of the app's own, only turned off
         m.settingsScreen.setting(list, help, Settings.SRC + name + "\n" + REMOVE, "Remove source", e == null ? "Built in" : version(e),
             "The app stops asking it. Manage sources brings it back.", v -> {
                 if (e != null) removePlugin(e, () -> m.settingsScreen.removed(name));
@@ -119,7 +173,7 @@ final class SourcesSettings extends Main.Part {
         List<PluginIndex.Entry> installed = PluginStore.installed(m);
         Set<String> removed = PluginStore.removed(m);
         List<Online.Provider> own = new ArrayList<>(Online.known());
-        own.removeIf(p -> p instanceof PluginSource);
+        own.removeIf(p -> p instanceof PluginSource s && !PluginStore.bundled(s.id));
         list.addView(m.ux.divider());
         for (Online.Provider p : own) {
             boolean on = !removed.contains(p.name());
@@ -130,11 +184,15 @@ final class SourcesSettings extends Main.Part {
         }
         for (PluginIndex.Entry e : installed) {
             String why = PluginStore.FAILED.get(e.id());
-            row(list, focus, "plugin:" + e.id(), e.name(), why == null ? version(e) : why, Ui.check(why == null), v -> removePlugin(e, () -> again(fromSheet)));
+            if (why == null && PluginStore.bundled(e.id())) continue; // among the app's own above
+            row(list, focus, "plugin:" + e.id(), e.name(), why == null ? version(e) : why, Ui.check(why == null), v -> {
+                if (!PluginStore.bundled(e.id())) removePlugin(e, () -> again(fromSheet));
+            });
         }
         for (PluginIndex.Repo r : PluginStore.repos(m)) {
             list.addView(m.ux.divider());
-            row(list, focus, "repo:" + r.url(), r.name(), "Plugin repository. OK removes it", "", v -> confirm(r.name(), "Remove the repository? Its installed plugins stay, without updates.",
+            if (r.url().equals(PluginIndex.OUR_URL)) row(list, focus, "repo:" + r.url(), "LampaX's plugins", "The app's own repository", "", v -> { });
+            else row(list, focus, "repo:" + r.url(), r.name(), "Plugin repository. OK removes it", "", v -> confirm(r.name(), "Remove the repository? Its installed plugins stay, without updates.",
                 "Remove", () -> work("repository", () -> {
                     PluginStore.removeRepo(m, r);
                     return null;
@@ -163,6 +221,19 @@ final class SourcesSettings extends Main.Part {
     // Slow or someone else's work on a thread of its own; what it returns is why it didn't go, null: done, and the focus goes to
     // the row `then`.
     private void work(String what, Callable<String> task, String then, boolean fromSheet) {
+        boolean[] done = {false};
+        work(what, () -> {
+            String why = task.call();
+            done[0] = why == null;
+            return why;
+        }, () -> {
+            if (done[0]) at = then;
+            again(fromSheet);
+        });
+    }
+
+    // after: on the UI thread, done or not.
+    private void work(String what, Callable<String> task, Runnable after) {
         if (busy) return;
         busy = true;
         Toast.makeText(m, Lang.t("Loading…"), Toast.LENGTH_SHORT).show();
@@ -180,8 +251,7 @@ final class SourcesSettings extends Main.Part {
                     busy = false;
                     if (m.isDestroyed()) return;
                     if (why[0] != null) Toast.makeText(m, Lang.t(why[0]), Toast.LENGTH_LONG).show();
-                    else at = then;
-                    again(fromSheet);
+                    after.run();
                 });
             }
         });

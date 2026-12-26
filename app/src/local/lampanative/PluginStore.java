@@ -6,10 +6,14 @@ import android.content.SharedPreferences;
 import android.util.Log;
 import dalvik.system.DexClassLoader;
 import java.io.File;
+import java.io.FileNotFoundException;
 import java.io.IOException;
+import java.io.InputStream;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.StandardCopyOption;
+import java.security.MessageDigest;
+import java.security.NoSuchAlgorithmException;
 import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
@@ -19,13 +23,15 @@ import java.util.concurrent.ConcurrentHashMap;
 
 /**
  * The user's sources: which of the app's own he removed, his repositories and the plugins installed from them (files/plugins),
- * loaded into the app's process at start. What is synchronized waits for the network or for a plugin: never on the UI thread.
+ * loaded into the app's process at start. The app's own plugins come inside the APK (assets/plugins), so they are there with no
+ * network, and are updated from the app's repository (the owner's calls, 2026-12-26). What is synchronized waits for the network or for a plugin: never on the UI thread.
  */
 final class PluginStore {
     private PluginStore() {}
 
-    private static final String REPOS = "repos", INSTALLED = "installed", REMOVED = "removed", LOADING = "loading";
+    private static final String REPOS = "repos", INSTALLED = "installed", REMOVED = "removed", LOADING = "loading", CHECKED = "checked", AGAIN = "again";
     private static final long WAIT = 15_000; // a plugin's longest answer: what the playlist gives an episode
+    private static final long OWN_WAIT = 45_000; // the app's own: a slow Kinopoisk lookup and a second host fit, as when they were built in
     private static final Set<String> LOADED = new HashSet<>(); // files, once a process: Main may be made anew
     // Why an installed plugin isn't there, by id
     static final Map<String, String> FAILED = new ConcurrentHashMap<>();
@@ -112,8 +118,8 @@ final class PluginStore {
         return PluginIndex.installed(prefs(c).getString(INSTALLED, "[]"));
     }
 
-    static PluginIndex.Entry installed(Context c, String name) {
-        return installed(c).stream().filter(e -> e.name().equals(name)).findFirst().orElse(null);
+    static PluginIndex.Entry installed(Context c, PluginSource p) {
+        return installed(c).stream().filter(e -> e.id().equals(p.id)).findFirst().orElse(null);
     }
 
     private static File file(Context c, PluginIndex.Entry e) {
@@ -124,25 +130,173 @@ final class PluginStore {
     // (its file is still under LOADING) is left out until it is installed again: the app would never start otherwise.
     static synchronized void load(Context c) {
         Set<String> fell = loading(c), files = new HashSet<>();
+        bundle(c, fell);
         for (PluginIndex.Entry e : installed(c)) files.add(e.file());
         File[] there = new File(c.getFilesDir(), "plugins").listFiles((dir, n) -> n.endsWith(".jar") && !files.contains(n));
         if (there != null) for (File f : there) delete(f); // left by an install that closed the app
         for (PluginIndex.Entry e : installed(c)) {
             if (LOADED.contains(e.file())) continue;
-            if (fell.contains(e.file())) {
+            PluginIndex.Entry own = own(e);
+            if (fell.contains(e.file()) && !again(c, e, own)) {
                 FAILED.put(e.id(), "Stopped: it closed the app");
                 continue;
             }
+            if (start(c, e)) continue;
+            // cut off by a power loss, or a version that doesn't start: the APK's in its place
+            if (own != null && !fell.contains(own.file()) && (!own.file().equals(e.file()) || !whole(c, e))) {
+                try {
+                    place(c, own);
+                    if (start(c, own)) continue;
+                } catch (IOException x) {
+                    Log.w(Main.TAG, "plugin " + e.id(), x);
+                }
+            }
+            FAILED.put(e.id(), "Couldn't start");
+        }
+    }
+
+    private static boolean start(Context c, PluginIndex.Entry e) {
+        try {
+            if (e.api() > Plugin.API) throw new IOException("api " + e.api());
+            if (!whole(c, e)) throw new IOException("its file isn't whole");
+            register(open(c, e));
+            LOADED.add(e.file());
+            FAILED.remove(e.id());
+            return true;
+        } catch (Throwable t) { // NOPMD: someone else's code, a LinkageError too
+            Log.w(Main.TAG, "plugin " + e.id(), t);
+            return false;
+        }
+    }
+
+    // The APK's own very version gets a second try: a power cut while it was starting looks like a crash of its own.
+    @SuppressLint("ApplySharedPref") // on disk before it starts
+    private static boolean again(Context c, PluginIndex.Entry e, PluginIndex.Entry own) {
+        Set<String> had = new HashSet<>(prefs(c).getStringSet(AGAIN, Set.of()));
+        if (own == null || !own.file().equals(e.file()) || !had.add(e.file())) return false;
+        prefs(c).edit().putStringSet(AGAIN, had).commit();
+        return true;
+    }
+
+    private static boolean whole(Context c, PluginIndex.Entry e) {
+        try {
+            return sha(Files.readAllBytes(file(c, e).toPath())).equals(e.sha256());
+        } catch (IOException x) {
+            return false;
+        }
+    }
+
+    private static String sha(byte[] b) {
+        try {
+            return Update.hex(MessageDigest.getInstance("SHA-256").digest(b));
+        } catch (NoSuchAlgorithmException x) {
+            throw new IllegalStateException(x); // every Java has SHA-256
+        }
+    }
+
+    private static void register(PluginSource p) {
+        Online.register(p);
+        p.also.forEach(Online::register);
+    }
+
+    // ---- the plugins inside the APK ----
+
+    private static volatile PluginIndex inside; // the APK's index, once load() has run
+    private static volatile List<PluginIndex.Entry> own = List.of(); // the plugins of it whose jars are there
+
+    // One of the app's own: turned off and on as a source built in, never deleted.
+    static boolean bundled(String id) {
+        return own.stream().anyMatch(e -> e.id().equals(id));
+    }
+
+    // The APK's version of an installed plugin; null: it has none.
+    private static PluginIndex.Entry own(PluginIndex.Entry e) {
+        return own.stream().filter(x -> x.id().equals(e.id()) && x.key().equals(e.key())).findFirst().orElse(null);
+    }
+
+    // The APK's plugins that go in place now (PluginIndex.bundled), and its index: the repository's, until that one is read.
+    private static void bundle(Context c, Set<String> fell) {
+        try {
+            PluginIndex i = PluginIndex.read(new String(asset(c, "plugins.json"), StandardCharsets.UTF_8), PluginIndex.OUR_URL, PluginIndex.OUR_KEY);
+            SEEN.putIfAbsent(PluginIndex.OUR_URL, i);
+            String[] files = c.getAssets().list("plugins");
+            Set<String> there = files == null ? Set.of() : Set.of(files);
+            inside = i;
+            List<PluginIndex.Entry> mine = new ArrayList<>(i.plugins());
+            mine.removeIf(e -> !there.contains(e.file()));
+            own = mine;
+            for (PluginIndex.Entry e : PluginIndex.bundled(mine, installed(c), x -> auto(c, x), fell)) {
+                if (!STARTED.containsKey(e.id())) place(c, e); // else Main made anew: this process has it already
+            }
+        } catch (IOException e) {
+            Log.w(Main.TAG, "the APK's plugins", e);
+        }
+    }
+
+    // The APK's version in place of what there is; an older file goes as one no plugin has (load()).
+    private static void place(Context c, PluginIndex.Entry e) throws IOException {
+        File to = file(c, e);
+        Files.createDirectories(to.getParentFile().toPath());
+        Files.deleteIfExists(to.toPath()); // read-only, when it is there
+        Files.write(to.toPath(), asset(c, e.file()));
+        if (!to.setReadOnly()) Log.w(Main.TAG, "plugin " + e.id() + ": still writable");
+        List<PluginIndex.Entry> all = installed(c);
+        all.removeIf(x -> x.id().equals(e.id()));
+        all.add(e);
+        prefs(c).edit().putString(INSTALLED, PluginIndex.save(all)).apply();
+    }
+
+    private static byte[] asset(Context c, String name) throws IOException {
+        try (InputStream in = c.getAssets().open("plugins/" + name)) {
+            return Body.read(in, -1);
+        }
+    }
+
+    // ---- updates ----
+
+    private static String auto(String id) {
+        return "auto:" + id;
+    }
+
+    // Whether it updates by itself: the app's own unless the user said no, others when he said yes.
+    static boolean auto(Context c, PluginIndex.Entry e) {
+        return prefs(c).getBoolean(auto(e.id()), e.ours());
+    }
+
+    static void auto(Context c, PluginIndex.Entry e, boolean on) {
+        prefs(c).edit().putBoolean(auto(e.id()), on).remove(CHECKED).apply(); // on again: update() asks at once
+    }
+
+    // What updates by itself, after load() and as rarely as the app asks for its own update. A version that closed the app isn't
+    // put back. Failures are only logged: the older version goes on.
+    static void update(Context c) {
+        long now = System.currentTimeMillis();
+        if (!Update.due(now, prefs(c).getLong(CHECKED, 0))) return;
+        prefs(c).edit().putLong(CHECKED, now).apply();
+        List<PluginIndex.Entry> mine = installed(c);
+        mine.removeIf(e -> !auto(c, e));
+        for (PluginIndex.Repo r : repos(c)) {
+            if (mine.stream().noneMatch(e -> e.key().equals(r.key()))) continue;
             try {
-                if (e.api() != Plugin.API) throw new IOException("api " + e.api());
-                Online.register(open(c, e));
-                LOADED.add(e.file());
-                FAILED.remove(e.id());
-            } catch (Throwable t) { // NOPMD: someone else's code, a LinkageError too
-                Log.w(Main.TAG, "plugin " + e.id(), t);
-                FAILED.put(e.id(), "Couldn't start");
+                for (PluginIndex.Entry e : read(r.url(), r.key()).plugins()) {
+                    if (loading(c).contains(e.file()) || mine.stream().noneMatch(have -> PluginIndex.updates(e, have))) continue;
+                    String why = put(c, e, How.ITSELF);
+                    Log.i(Main.TAG, "plugin " + e.id() + " " + e.version() + ": " + (why == null ? "updated" : why));
+                }
+            } catch (IOException e) {
+                Log.w(Main.TAG, "plugins " + r.url() + ": " + e);
             }
         }
+    }
+
+    static List<PluginIndex.Entry> versions(PluginIndex.Entry have, PluginIndex seen) {
+        PluginIndex own = inside;
+        return PluginIndex.choice(have, own == null ? List.of(seen) : List.of(seen, own));
+    }
+
+    // The user's pick of a version. One that isn't the newest stays: its updates are turned off, or the newer would come back.
+    static String choose(Context c, PluginIndex.Entry e, boolean newest) {
+        return put(c, e, newest ? How.ASKED : How.KEPT);
     }
 
     private static Set<String> loading(Context c) {
@@ -159,67 +313,109 @@ final class PluginStore {
             if (p == null) throw new IllegalStateException("not started"); // the log says why
             SharedPreferences kept = prefs(c);
             p.kept = key -> kept.getString(option(e.id(), key), "");
-            return new PluginSource(e.name(), p, WAIT);
+            PluginSource s = new PluginSource(e.id(), e.name(), p, e.ours() ? OWN_WAIT : WAIT, true);
+            s.also.removeIf(x -> !PluginIndex.allowed(x.name(), e.key()));
+            for (PluginSource x : s.also) x.kept(p.kept);
+            return s;
         } finally {
             mark(c, e.file(), false);
         }
     }
 
-    // Downloaded, checked, started, and only then put in the older one's place. null: done, else why not.
+    // The user installs it, or its update.
+    static String add(Context c, PluginIndex.Entry e) {
+        return put(c, e, How.ASKED);
+    }
+
+    // By the user; a version of his choice, to stay; by itself.
+    private enum How { ASKED, KEPT, ITSELF }
+
+    // Downloaded and checked, with nothing else waiting for it, then put in place. null: done, else why not.
+    private static String put(Context c, PluginIndex.Entry e, How how) {
+        File part = null;
+        try {
+            part = File.createTempFile("plugin", ".jar", c.getCacheDir());
+            return got(c, e, part) ? put(c, e, how, part) : "The download doesn't match the repository's checksum";
+        } catch (IOException x) {
+            Log.w(Main.TAG, "plugin " + e.id(), x);
+            return "Couldn't download the plugin. Try again later.";
+        } finally {
+            if (part != null) delete(part);
+        }
+    }
+
+    // Started, and only then put in the older one's place.
     @SuppressLint("ApplySharedPref")
-    static synchronized String add(Context c, PluginIndex.Entry e) {
+    private static synchronized String put(Context c, PluginIndex.Entry e, How how, File part) throws IOException {
         List<PluginIndex.Entry> all = installed(c);
         PluginIndex.Entry old = all.stream().filter(x -> x.id().equals(e.id())).findFirst().orElse(null);
+        // the user deleted it, picked a version or turned its updates off while it came
+        if (how == How.ITSELF && (old == null || !auto(c, old) || !PluginIndex.updates(e, old))) return "not wanted any more";
         List<String> names = new ArrayList<>(List.of(OnlinePicker.TORBOX, "Online")); // the Balancer sheet's own words
         for (Online.Provider p : Online.known()) names.add(p.name());
         for (PluginIndex.Entry x : all) names.add(x.name());
+        for (Online.Provider p : Online.known()) if (p instanceof PluginSource s && s.id.equals(e.id())) names.removeIf(p.name()::equals);
         if (old != null) names.removeIf(old.name()::equals);
         String why = PluginIndex.refusal(e, all, names);
         if (why != null) return why;
-        File part = new File(c.getCacheDir(), "plugin.jar"), to = file(c, e);
+        File to = file(c, e);
         Started before = STARTED.get(e.id());
         try {
-            if (!Net.download(e.url(), part, e.size(), u -> u.startsWith("https://")).equals(e.sha256())) return "The download doesn't match the repository's checksum";
             Files.createDirectories(to.getParentFile().toPath());
             Files.move(part.toPath(), to.toPath(), StandardCopyOption.REPLACE_EXISTING);
             if (!to.setReadOnly()) Log.w(Main.TAG, "plugin " + e.id() + ": still writable");
             PluginSource p = open(c, e); // the user's new try for one that fell: it leaves LOADING when it starts
             if (old != null) {
-                Online.unregister(old.name());
+                Online.unregister(old.id());
                 all.remove(old);
             }
-            Online.register(p);
+            register(p);
             all.add(e);
-            prefs(c).edit().putString(INSTALLED, PluginIndex.save(all)).commit(); // on disk before the older file goes
+            SharedPreferences.Editor edit = prefs(c).edit().putString(INSTALLED, PluginIndex.save(all));
+            if (how == How.KEPT) edit.putBoolean(auto(e.id()), false);
+            edit.commit(); // on disk before the older file goes
+            if (old == null && how != How.ITSELF) keep(c, e.name(), true); // one of ours he had deleted is on again; one only turned off stays so
             LOADED.add(e.file());
             FAILED.remove(e.id());
             if (old != null && !old.file().equals(e.file())) delete(file(c, old));
             return null;
-        } catch (IOException x) {
-            Log.w(Main.TAG, "plugin " + e.id(), x);
-            return "Couldn't download the plugin. Try again later.";
         } catch (Throwable t) { // NOPMD: someone else's code, a LinkageError too
             Log.w(Main.TAG, "plugin " + e.id(), t);
             if (before != null) STARTED.put(e.id(), before); // the older version goes on
             if (old == null || !old.file().equals(e.file())) delete(to);
             return "Couldn't start";
-        } finally {
-            delete(part);
         }
     }
 
-    // The plugin, its file and what was entered in its section.
+    // The plugin, its file and what was entered in its section. One of the app's repository stays off should an APK bring it.
     static synchronized void remove(Context c, PluginIndex.Entry e) {
         List<PluginIndex.Entry> all = installed(c);
         all.removeIf(x -> x.id().equals(e.id()));
         SharedPreferences.Editor edit = prefs(c).edit().putString(INSTALLED, PluginIndex.save(all));
-        for (String key : prefs(c).getAll().keySet()) if (key.startsWith(option(e.id(), ""))) edit.remove(key);
+        for (String key : prefs(c).getAll().keySet()) if (key.startsWith(option(e.id(), "")) || key.equals(auto(e.id()))) edit.remove(key);
         edit.apply();
         mark(c, e.file(), false);
-        Online.unregister(e.name());
+        Online.unregister(e.id());
+        if (e.ours()) keep(c, e.name(), false);
         LOADED.remove(e.file());
         FAILED.remove(e.id());
         delete(file(c, e));
+    }
+
+    // Its file, from the APK when that very one is inside: a version taken back without a network.
+    private static boolean got(Context c, PluginIndex.Entry e, File to) throws IOException {
+        if (e.ours() && bundled(e.id())) {
+            try {
+                byte[] b = asset(c, e.file());
+                if (sha(b).equals(e.sha256())) {
+                    Files.write(to.toPath(), b);
+                    return true;
+                }
+            } catch (FileNotFoundException x) {
+                // another version is inside
+            }
+        }
+        return Net.download(e.url(), to, e.size(), u -> u.startsWith("https://")).equals(e.sha256());
     }
 
     private static void delete(File f) {
@@ -242,8 +438,12 @@ final class PluginStore {
 
     // ---- repositories ----
 
+    // The app's own first, then the user's; one he had added himself before it was built in is the same.
     static List<PluginIndex.Repo> repos(Context c) {
-        return PluginIndex.repos(prefs(c).getString(REPOS, "[]"));
+        List<PluginIndex.Repo> all = PluginIndex.repos(prefs(c).getString(REPOS, "[]"));
+        all.removeIf(r -> r.url().equalsIgnoreCase(PluginIndex.OUR_URL));
+        all.add(0, new PluginIndex.Repo(PluginIndex.OUR_URL, PluginIndex.OUR_KEY, "LampaX"));
+        return all;
     }
 
     static PluginIndex seen(PluginIndex.Repo r) {
@@ -259,7 +459,7 @@ final class PluginStore {
 
     static synchronized void addRepo(Context c, String url) throws IOException {
         List<PluginIndex.Repo> all = repos(c);
-        if (all.stream().anyMatch(r -> r.url().equals(url))) return; // its key stays the one first met
+        if (all.stream().anyMatch(r -> r.url().equalsIgnoreCase(url))) return; // its key stays the one first met
         PluginIndex i = read(url, null);
         all.add(new PluginIndex.Repo(url, i.key(), i.name()));
         prefs(c).edit().putString(REPOS, PluginIndex.saveRepos(all)).apply();

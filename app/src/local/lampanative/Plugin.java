@@ -8,15 +8,26 @@ import java.util.function.Supplier;
 /**
  * What a source plugin extends (the owner's call, 2026-12-26: sources a user adds himself, as Mihon's extensions). A plugin is a
  * jar with a classes.dex, compiled against this class alone; PluginStore loads it, PluginSource makes a balancer of it.
- * Everything here is what plugins are built on: changing or removing any of it needs a new API number, and every plugin
- * built anew. A class, not an interface: default methods land in different places at minSdk 28 and 23, and a plugin built
+ * Everything here is what plugins are built on: a plugin built for an older API number must go on working, so things are
+ * only added, with a new number, and a record keeps its older constructors. No java.util.function, Optional, streams or java.time
+ * in what plugins see: the legacy APK (Android 6) has its own copies of those under other names, and a plugin wouldn't fit. A class, not an interface: default methods land in different places at minSdk 28 and 23, and a plugin built
  * for one would not find them in the other.
  */
 public abstract class Plugin {
-    public static final int API = 1;
+    public static final int API = 2; // 2 (LampaX 1.9): Audio, Item's title and audio, also(), forget(), http()
 
-    /** One voice in one quality ("1080p"). url: the link, or anything open() finds it by. headers: what the link's requests need. */
-    public record Item(String voice, String quality, String url, Map<String, String> headers) {}
+    /**
+     * One voice in one quality ("1080p"). url: the link, or anything open() finds it by. headers: what the link's requests need.
+     * title: the site's own name of the episode or film, "" none. audio: when the voice is one of the link's audio tracks, null: it isn't.
+     */
+    public record Item(String voice, String quality, String url, Map<String, String> headers, String title, Audio audio) {
+        public Item(String voice, String quality, String url, Map<String, String> headers) {
+            this(voice, quality, url, headers, "", null);
+        }
+    }
+
+    /** The audio tracks of a link, in its order, and the one to play (0: the first). */
+    public record Audio(List<String> names, int pick) {}
 
     /** A named link: a quality ("720p"), or a subtitle file ("Русский"). */
     public record Track(String label, String url) {}
@@ -72,6 +83,18 @@ public abstract class Plugin {
         return new Stream(item.url(), item.headers(), List.of(), List.of());
     }
 
+    /** The user asked for this title anew (Reload): drop what is kept of it. Title's lookups are for find(), not for here. */
+    public void forget(Title title) {
+    }
+
+    /**
+     * Other sources this plugin brings, by name (not the plugin's own): Collaps has a DASH twin that reads the same page. Asked
+     * once, when it is loaded. The user removes and brings back each one apart.
+     */
+    public Map<String, Plugin> also() {
+        return Map.of();
+    }
+
     /** Whether it is asked for a season's episode 0 too. */
     public boolean specials() {
         return false;
@@ -86,6 +109,11 @@ public abstract class Plugin {
     protected final String option(String key) {
         Options o = kept;
         return o == null ? "" : o.get(key);
+    }
+
+    /** Settings → Prefer stream over HTTP: links go to the player as http://. */
+    protected static boolean http() {
+        return Prefs.http();
     }
 
     interface Options {

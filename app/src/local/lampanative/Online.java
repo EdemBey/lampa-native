@@ -204,9 +204,9 @@ public final class Online {
         if (p != null && ALL.stream().noneMatch(x -> x.name().equals(p.name()))) ALL.add(p);
     }
 
-    // A plugin removed, or replaced by its new version (PluginStore).
-    static synchronized void unregister(String name) {
-        ALL.removeIf(p -> p.name().equals(name));
+    // A plugin removed, or replaced by its new version (PluginStore): every source it brought.
+    static synchronized void unregister(String plugin) {
+        ALL.removeIf(p -> p instanceof PluginSource s && s.id.equals(plugin));
     }
 
     // The app's own balancers the user removed (Settings → Sources → Manage sources). They stay registered, only out of
@@ -217,8 +217,8 @@ public final class Online {
         removed = Set.copyOf(names);
     }
 
-    // The reference plugin's balancer order (online_mod.js); a user's plugin comes after them.
-    private static final List<String> ORDER = List.of("Alloha", "Kodik", "HDrezka", "Collaps", "Collaps (DASH)", "Filmix", "FanCDN", "FanSerials", "CDNVideoHub",
+    // The reference plugin's balancer order (online_mod.js); a user's plugin comes after them (Collaps is a plugin of the app's own).
+    static final List<String> ORDER = List.of("Alloha", "Kodik", "HDrezka", "Collaps", "Collaps (DASH)", "Filmix", "FanCDN", "FanSerials", "CDNVideoHub",
         "AniLibria.top", "Naruto Based", "Turbo");
 
     static {
@@ -229,8 +229,6 @@ public final class Online {
         register(new FanCdn());
         register(new NarutoBased());
         register(new FanSerials());
-        register(new Collaps(false));
-        register(new Collaps(true));
     }
 
     private static final List<String> ZERO = List.of(KodikRows.NAME, "Alloha");

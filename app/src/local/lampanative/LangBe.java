@@ -612,8 +612,6 @@ final class LangBe {
         "Kodik: several titles fit this one and none is the sure one", "Kodik: падыходзіць некалькі назваў, дакладнага супадзення няма", // app
         "Kodik: no link for this one", "Kodik: не ўдалося атрымаць спасылку", // app
         "Kodik refused its token (HTTP {code})", "Kodik адхіліў токен (HTTP {code})", // app
-        "Collaps doesn't answer", "Collaps не адказвае", // app
-        "Collaps: no link for this one", "Collaps: не ўдалося атрымаць спасылку", // app
         "Filmix doesn't answer", "Filmix не адказвае", // app
         "Filmix: no title there is the same as this one", "Filmix: няма адпаведнай назвы", // app
         "Filmix: not available at the copyright holders' request", "Filmix: недаступна па запыце праваўладальнікаў", // app
@@ -959,7 +957,6 @@ final class LangBe {
         "This isn't a plugin repository", "Гэта не рэпазіторый плагінаў", // app
         "The repository's signature has changed: it isn't trusted any more", "Подпіс рэпазіторыя змяніўся: давяраць яму больш нельга", // app
         "This plugin needs a newer LampaX", "Плагіну патрэбна навейшая версія LampaX", // app
-        "This plugin is for an older LampaX", "Плагін зроблены для старой версіі LampaX", // app
         "The same plugin from another repository is installed", "Такі плагін ужо ўсталяваны з іншага рэпазіторыя", // app
         "There is a source with this name already", "Крыніца з такой назвай ужо ёсць", // app
         "{name} doesn't answer", "{name} не адказвае", // app
@@ -968,6 +965,14 @@ final class LangBe {
         "The download doesn't match the repository's checksum", "Загружаны файл не супаў з кантрольнай сумай рэпазіторыя", // app
         "Couldn't download the plugin. Try again later.", "Не ўдалося загрузіць плагін. Паспрабуйце пазней.", // app
         "Couldn't reach the repository", "Рэпазіторый не адказвае", // app
+        "Update automatically", "Абнаўляць аўтаматычна", // app
+        "New versions of this plugin install themselves from its repository.", "Новыя версіі плагіна ўсталёўваюцца з яго рэпазіторыя самі.", // app
+        "Versions", "Версіі", // app
+        "Version {n}", "Версія {n}", // app
+        "Put another version of the plugin in place. An older one turns its automatic updates off.", "Паставіць іншую версію плагіна. Калі выбраць старэйшую, аўтаабнаўленне гэтага плагіна выключыцца.", // app
+        "Its repository was removed", "Яго рэпазіторый выдалены", // app
+        "LampaX's plugins", "Плагіны LampaX", // app
+        "The app's own repository", "Рэпазіторый праграмы", // app
         };
         for (int i = 0; i < rows.length; i += 2) TEXT.put(rows[i], rows[i + 1]);
     }

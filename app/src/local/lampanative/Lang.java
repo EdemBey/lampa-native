@@ -703,8 +703,6 @@ final class Lang {
         "Kodik: several titles fit this one and none is the sure one", "Kodik: подходит несколько названий, точного совпадения нет", // app
         "Kodik: no link for this one", "Kodik: не удалось извлечь ссылку", // online_mod online_mod_nolink
         "Kodik refused its token (HTTP {code})", "Kodik отклонил токен (HTTP {code})", // app
-        "Collaps doesn't answer", "Collaps не отвечает", // app
-        "Collaps: no link for this one", "Collaps: не удалось извлечь ссылку", // online_mod online_mod_nolink
         "Filmix doesn't answer", "Filmix не отвечает", // app
         "Filmix: no title there is the same as this one", "Filmix: нет подходящего названия", // app
         "Filmix: not available at the copyright holders' request", "Filmix: недоступно по запросу правообладателей", // online_mod online_mod_blockedlink_copyright
@@ -1047,7 +1045,6 @@ final class Lang {
         "This isn't a plugin repository", "Это не репозиторий плагинов", // app
         "The repository's signature has changed: it isn't trusted any more", "Подпись репозитория изменилась: доверять ему больше нельзя", // app
         "This plugin needs a newer LampaX", "Плагину нужна более новая версия LampaX", // app
-        "This plugin is for an older LampaX", "Плагин сделан для старой версии LampaX", // app
         "The same plugin from another repository is installed", "Такой плагин уже установлен из другого репозитория", // app
         "There is a source with this name already", "Источник с таким названием уже есть", // app
         "{name} doesn't answer", "{name} не отвечает", // app
@@ -1056,6 +1053,14 @@ final class Lang {
         "The download doesn't match the repository's checksum", "Загруженный файл не совпал с контрольной суммой репозитория", // app
         "Couldn't download the plugin. Try again later.", "Не удалось загрузить плагин. Попробуйте позже.", // app
         "Couldn't reach the repository", "Репозиторий не отвечает", // app
+        "Update automatically", "Обновлять автоматически", // app
+        "New versions of this plugin install themselves from its repository.", "Новые версии плагина устанавливаются из его репозитория сами.", // app
+        "Versions", "Версии", // app
+        "Version {n}", "Версия {n}", // app
+        "Put another version of the plugin in place. An older one turns its automatic updates off.", "Поставить другую версию плагина. Если выбрать старую, автообновление этого плагина выключится.", // app
+        "Its repository was removed", "Его репозиторий удалён", // app
+        "LampaX's plugins", "Плагины LampaX", // app
+        "The app's own repository", "Репозиторий приложения", // app
         };
         for (int i = 0; i < rows.length; i += 2) RU.put(rows[i], rows[i + 1]);
     }

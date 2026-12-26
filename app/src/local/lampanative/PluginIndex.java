@@ -10,8 +10,11 @@ import java.security.spec.X509EncodedKeySpec;
 import java.util.ArrayList;
 import java.util.Base64;
 import java.util.HashSet;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
+import java.util.function.Predicate;
 import java.util.regex.Pattern;
 import org.json.JSONArray;
 import org.json.JSONException;
@@ -22,16 +25,27 @@ import org.json.JSONObject;
  * repository is added is kept with it, and a later index signed by another is refused: whoever takes over the account can't
  * give the TV code of his own without the key. No android.* here.
  */
-record PluginIndex(String key, String name, List<PluginIndex.Entry> plugins) {
+record PluginIndex(String key, String name, List<PluginIndex.Entry> plugins, List<PluginIndex.Entry> versions) {
     static final String BAD = "This isn't a plugin repository", FOREIGN = "The repository's signature has changed: it isn't trusted any more";
     static final long MAX = 20L << 20; // a plugin's file
+    // The app's own repository, always there: its plugins come inside the APK too (assets/plugins, tools/plugins.sh)
+    static final String OUR_URL = "https://raw.githubusercontent.com/EdemBey/lampax-plugins/HEAD/plugins.json";
+    static final String OUR_KEY = "MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEJ6NUv8Q3WYmkBneCzUzjzaIXrJEbZF6uXQtSlyqD4wkSKuvsF7usrETHCTW/+u8Owvnaei095vnOlUXtjsbQww==";
 
-    /** A plugin the repository offers, or one installed. url: its jar; cls: the class that extends Plugin. */
-    record Entry(String id, String name, int version, int api, String cls, String url, long size, String sha256, String key) {
+    /** A plugin the repository offers, or one installed. url: its jar; cls: the class that extends Plugin; date, about: of this version, "" none. */
+    record Entry(String id, String name, int version, int api, String cls, String url, long size, String sha256, String key, String date, String about) {
+        Entry(String id, String name, int version, int api, String cls, String url, long size, String sha256, String key) {
+            this(id, name, version, api, cls, url, size, sha256, key, "", "");
+        }
+
+        boolean ours() {
+            return key.equals(OUR_KEY);
+        }
+
         String json() {
             try {
                 return new JSONObject().put("id", id).put("name", name).put("version", version).put("api", api).put("class", cls)
-                    .put("file", url).put("size", size).put("sha256", sha256).put("key", key).toString();
+                    .put("file", url).put("size", size).put("sha256", sha256).put("key", key).put("date", date).put("about", about).toString();
             } catch (JSONException e) {
                 throw new IllegalStateException(e); // strings and numbers only
             }
@@ -75,14 +89,19 @@ record PluginIndex(String key, String name, List<PluginIndex.Entry> plugins) {
             String key = o.getString("key"), index = o.getString("index");
             if (pinned != null && !pinned.equals(key) || !signed(key, o.getString("signature"), index)) throw new IOException(pinned == null ? BAD : FOREIGN);
             JSONObject i = new JSONObject(index);
-            List<Entry> out = new ArrayList<>();
-            Set<String> ids = new HashSet<>();
-            JSONArray a = i.getJSONArray("plugins");
-            for (int n = 0; n < a.length(); n++) {
-                Entry e = a.optJSONObject(n) == null ? null : entry(a.getJSONObject(n), at, key);
-                if (e != null && ids.add(e.id)) out.add(e);
+            // "plugins" is what LampaX 1.8 reads: one of each, for API 1. "versions": every version there is, of any API
+            JSONArray first = i.getJSONArray("plugins"), a = i.optJSONArray("versions");
+            List<Entry> all = new ArrayList<>();
+            Set<String> seen = new HashSet<>();
+            for (int n = 0; n < (a == null ? first : a).length(); n++) {
+                JSONObject v = (a == null ? first : a).optJSONObject(n);
+                Entry e = v == null ? null : entry(v, at, key);
+                if (e != null && seen.add(a == null ? e.id : e.file())) all.add(e);
             }
-            return new PluginIndex(key, i.getString("name"), out);
+            all.sort((x, y) -> y.version - x.version); // stable: the plugins stay in the repository's order
+            Map<String, Entry> newest = new LinkedHashMap<>();
+            for (Entry e : all) newest.merge(e.id, e, (x, y) -> x.api > Plugin.API && y.api <= Plugin.API ? y : x); // one it can run, else what says "a newer LampaX"
+            return new PluginIndex(key, i.getString("name"), List.copyOf(newest.values()), all);
         } catch (JSONException | GeneralSecurityException | IllegalArgumentException e) {
             throw new IOException(BAD, e);
         }
@@ -95,13 +114,48 @@ record PluginIndex(String key, String name, List<PluginIndex.Entry> plugins) {
         return s.verify(Base64.getDecoder().decode(signature));
     }
 
+    // A source's name: it goes into a saved list and into rows' keys.
+    static boolean name(String n) {
+        return n != null && !n.isEmpty() && n.length() <= 40 && n.equals(n.trim()) && !NAME.matcher(n).find();
+    }
+
     // One plugin's object, of an index or of what is installed (whose key is its own, whose address is whole); null: not whole.
     private static Entry entry(JSONObject o, String at, String key) {
+        if (!o.optString("kind", "source").equals("source")) return null; // made for a LampaX to come
         String url = resolve(at, o.optString("file"));
         Entry e = new Entry(o.optString("id"), o.optString("name").trim(), o.optInt("version"), o.optInt("api"), o.optString("class"), url,
-            o.optLong("size"), o.optString("sha256"), key);
-        return ID.matcher(e.id).matches() && !e.name.isEmpty() && e.name.length() <= 40 && !NAME.matcher(e.name).find() && e.version > 0 && e.api > 0
+            o.optLong("size"), o.optString("sha256"), key, cut(o.optString("date"), 10), cut(o.optString("about"), 200));
+        return ID.matcher(e.id).matches() && name(e.name) && e.version > 0 && e.api > 0
             && CLASS.matcher(e.cls).matches() && url != null && e.size > 0 && e.size <= MAX && SHA.matcher(e.sha256).matches() ? e : null;
+    }
+
+    private static String cut(String s, int max) {
+        String t = s.trim();
+        return t.length() > max ? t.substring(0, max) : t;
+    }
+
+    // The versions of a plugin the user may put in place of the one he has, the newest first, that one among them: the
+    // repository's, and the APK's own, which the repository may not have yet.
+    static List<Entry> choice(Entry have, List<PluginIndex> from) {
+        List<Entry> out = new ArrayList<>(List.of(have));
+        for (PluginIndex i : from) for (Entry e : i.versions) {
+            if (e.id.equals(have.id) && e.key.equals(have.key) && e.api <= Plugin.API && out.stream().noneMatch(x -> x.version == e.version)) out.add(e);
+        }
+        out.sort((x, y) -> y.version - x.version);
+        return out;
+    }
+
+    // Which of the plugins inside the APK go in place at start: one there is none of (the user turns ours off, he doesn't delete
+    // them), a newer one than he has unless he keeps his version, and one in place of a version that closed the app.
+    static List<Entry> bundled(List<Entry> inside, List<Entry> installed, Predicate<Entry> auto, Set<String> fell) {
+        List<Entry> out = new ArrayList<>();
+        for (Entry b : inside) {
+            Entry have = installed.stream().filter(x -> x.id.equals(b.id)).findFirst().orElse(null);
+            if (have == null) out.add(b);
+            else if (!have.key.equals(b.key)) continue; // someone else's of that id
+            else if (!fell.contains(b.file()) && (fell.contains(have.file()) || updates(b, have) && auto.test(have))) out.add(b);
+        }
+        return out;
     }
 
     // ---- what the app keeps ----
@@ -147,9 +201,13 @@ record PluginIndex(String key, String name, List<PluginIndex.Entry> plugins) {
     // Why an entry can't be installed over what there is, null: it can. names: every source's but its own.
     static String refusal(Entry e, List<Entry> installed, List<String> names) {
         if (e.api > Plugin.API) return "This plugin needs a newer LampaX";
-        if (e.api < Plugin.API) return "This plugin is for an older LampaX";
         for (Entry x : installed) if (x.id.equals(e.id) && !x.key.equals(e.key)) return "The same plugin from another repository is installed";
-        return names.stream().anyMatch(e.name::equalsIgnoreCase) ? "There is a source with this name already" : null;
+        return names.stream().anyMatch(e.name::equalsIgnoreCase) || !allowed(e.name, e.key) ? "There is a source with this name already" : null;
+    }
+
+    // The app's own sources keep their names, one that isn't there (yet) too: the user's picks and resume points go by them.
+    static boolean allowed(String name, String key) {
+        return key.equals(OUR_KEY) || Online.ORDER.stream().noneMatch(name::equalsIgnoreCase);
     }
 
     // A newer version of what is installed, from the same key.

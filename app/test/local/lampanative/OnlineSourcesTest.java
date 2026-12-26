@@ -4,24 +4,17 @@ import java.util.ArrayList;
 import java.util.List;
 
 class OnlineSourcesTest {
+    // A plugin whose id is its name.
     private static Online.Provider provider(String name, boolean specials) {
-        return new Online.Provider() {
-            @Override public String name() {
-                return name;
-            }
-
-            @Override public List<Online.Row> find(String title, int season, int episode) {
+        return new PluginSource(name, name, new Plugin() {
+            @Override public List<Item> find(Title title) {
                 return List.of();
-            }
-
-            @Override public String link(Online.Row row) {
-                return null;
             }
 
             @Override public boolean specials() {
                 return specials;
             }
-        };
+        }, 1000, false);
     }
 
     private static List<String> names(List<Online.Provider> ps) {

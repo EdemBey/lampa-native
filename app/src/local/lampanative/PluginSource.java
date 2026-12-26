@@ -4,10 +4,15 @@ import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Queue;
+import java.util.concurrent.ConcurrentLinkedQueue;
 import java.util.concurrent.ExecutionException;
 import java.util.concurrent.FutureTask;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
+import org.json.JSONArray;
+import org.json.JSONException;
+import org.json.JSONObject;
 
 /**
  * A plugin as a balancer. Someone else's code: whatever it throws (an Error too), returns or hangs on ends here as "doesn't
@@ -17,20 +22,38 @@ final class PluginSource implements Online.Provider {
     static final String DOWN = "{name} doesn't answer";
     private final String name;
     private final Plugin plugin;
+    final String id; // its plugin's
+    final List<PluginSource> also = new ArrayList<>(); // the other sources of the same plugin
     private final boolean specials; // asked once, when it is loaded: the screens read them on the UI thread
     final List<Plugin.Option> options = new ArrayList<>();
     private final long wait;
     private volatile String problem;
+    private final Queue<Plugin.Title> forgotten = new ConcurrentLinkedQueue<>(); // titles to drop, told by the next find
     private volatile Plugin.Stream last; // what the last link() opened
 
     PluginSource(String name, Plugin plugin, long waitMs) {
+        this("", name, plugin, waitMs, false);
+    }
+
+    // more: its also() is read (those have none of their own).
+    PluginSource(String id, String name, Plugin plugin, long waitMs, boolean more) {
+        this.id = id;
         this.name = name;
         this.plugin = plugin;
         wait = waitMs;
         specials = Boolean.TRUE.equals(ask(plugin::specials));
         List<Plugin.Option> o = ask(() -> List.copyOf(plugin.options()));
         if (o != null) for (Plugin.Option x : o) if (x.key() != null && x.title() != null && options.size() < TRACKS) options.add(new Plugin.Option(x.key(), text(x.title()), text(x.about())));
+        Map<String, Plugin> others = more ? ask(() -> Map.copyOf(plugin.also())) : null;
+        if (others != null) others.forEach((n, p) -> {
+            if (PluginIndex.name(n) && !n.equals(name) && also.size() < 5) also.add(new PluginSource(id, n, p, waitMs, false));
+        });
         problem = null;
+    }
+
+    // What the user entered, for a source of also(): its plugin's.
+    void kept(Plugin.Options o) {
+        plugin.kept = o;
     }
 
     interface Work<T> {
@@ -90,16 +113,18 @@ final class PluginSource implements Online.Provider {
 
     @Override
     public List<Online.Row> find(Film film, Home.Card card, int season, int episode) {
-        int year = card.year().matches("\\d{4}") ? Integer.parseInt(card.year()) : 0;
+        int year = year(card);
         Plugin.Title title = new Plugin.Title(card.type(), card.id(), film.imdb() == null ? "" : film.imdb(), year == 0 ? "" : card.year(), season, episode,
             () -> SearchTitles.of(card.type(), card.id(), film.name(), film.original()),
             () -> KpId.resolve(card.type(), card.id(), film.name(), film.original(), year, film.imdb()));
         Found f = ask(() -> {
+            for (Plugin.Title t; (t = forgotten.poll()) != null; ) plugin.forget(t);
             List<Online.Row> rows = new ArrayList<>();
             List<Plugin.Item> items = plugin.find(title);
             if (items != null) for (Plugin.Item i : items) {
                 if (rows.size() == ROWS) break;
-                if (i != null && i.url() != null && !i.url().isEmpty() && i.url().length() <= URL) rows.add(new Online.Row(name, film.name(), text(i.voice()), text(i.quality()), "", i.url(), "", headers(i.headers())));
+                if (i != null && i.url() != null && !i.url().isEmpty() && i.url().length() <= URL) rows.add(new Online.Row(name, i.title() == null || i.title().isEmpty() ? film.name() : text(i.title()),
+                    text(i.voice()), text(i.quality()), "", i.url(), "", headers(i.headers()), audio(i.audio())));
             }
             return new Found(rows, Online.kpUsed(), Online.kpLeft());
         });
@@ -110,11 +135,25 @@ final class PluginSource implements Online.Provider {
         return f.rows;
     }
 
+    private static int year(Home.Card card) {
+        return card.year().matches("\\d{4}") ? Integer.parseInt(card.year()) : 0;
+    }
+
+    // Reload, and a title picked or forgotten: the plugin's own, and the Kinopoisk id it was found by (as the app's sources do).
+    // A click calls it, so the plugin is told by the next find, on its thread.
+    @Override
+    public void forget(Home.Card card) {
+        KpId.forget(card.type(), card.id());
+        Plugin.Title title = new Plugin.Title(card.type(), card.id(), "", year(card) == 0 ? "" : card.year(), 0, 0,
+            () -> SearchTitles.of(card.type(), card.id(), card.name(), ""), () -> KpId.cached(card.type(), card.id()));
+        forgotten.add(title);
+    }
+
     @Override
     public String link(Online.Row row) {
         last = null;
         Plugin.Stream s = ask(() -> {
-            Plugin.Stream got = plugin.open(new Plugin.Item(row.voice(), row.quality(), row.url(), row.headers()));
+            Plugin.Stream got = plugin.open(new Plugin.Item(row.voice(), row.quality(), row.url(), row.headers(), row.title(), null));
             return got == null ? null : new Plugin.Stream(web(got.url()) ? got.url() : null, headers(got.headers()), tracks(got.qualities()), tracks(got.subtitles()));
         });
         last = s;
@@ -148,6 +187,17 @@ final class PluginSource implements Online.Provider {
     // The player is another app: it gets addresses of the web only, never a file or a content: of this one.
     private static boolean web(String url) {
         return url != null && url.length() <= URL && (url.startsWith("https://") || url.startsWith("http://"));
+    }
+
+    // One X-DDD-Audio entry ({names, pick}); "": no tracks to choose from. The names as they are: the player finds the track by them.
+    private static String audio(Plugin.Audio a) {
+        if (a == null || a.names() == null || a.names().size() > TRACKS || a.pick() < 0 || a.pick() >= a.names().size()) return "";
+        try {
+            String s = new JSONObject().put("names", new JSONArray(a.names())).put("pick", a.pick()).toString();
+            return s.length() > URL ? "" : s;
+        } catch (JSONException e) {
+            return "";
+        }
     }
 
     // A copy, on the plugin's thread: its own map may throw or change later.

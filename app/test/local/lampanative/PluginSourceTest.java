@@ -199,4 +199,40 @@ class PluginSourceTest {
         p.link(row("x"));
         assert p.qualities(row("x")).size() == 6 : p.qualities(row("x")).size();
     }
+
+    // API 2: the site's own title, the voice's audio track; an item made as API 1 makes it has neither.
+    void testTitleAndAudio() {
+        List<Online.Row> rows = new PluginSource("P", plugin(t -> List.of(
+            new Plugin.Item("Дубляж", "1080p", "https://cdn/x", Map.of(), "One", new Plugin.Audio(List.of("Eng", "Дубляж"), 1)),
+            new Plugin.Item("v", "q", "https://cdn/y", Map.of()),
+            new Plugin.Item("v", "q", "https://cdn/z", Map.of(), null, new Plugin.Audio(List.of("Eng"), 1)))), 2000).find(FILM, CARD, 0, 0);
+        assert rows.get(0).title().equals("One") && rows.get(0).audio().contains("\"pick\":1") && rows.get(0).audio().contains("[\"Eng\",\"Дубляж\"]") : rows;
+        assert rows.get(1).title().equals("Iron Man") && rows.get(1).audio().isEmpty() : rows;
+        assert rows.get(2).title().equals("Iron Man") && rows.get(2).audio().isEmpty() : rows; // no such track
+    }
+
+    // Reload reaches the plugin; its other sources have its id and each its own name.
+    void testForgetAndAlso() {
+        String[] asked = {""};
+        Plugin twin = plugin(t -> List.of(new Plugin.Item("v", "q", "https://cdn/x", Map.of())));
+        PluginSource s = new PluginSource("p", "P", new Plugin() {
+            @Override public List<Plugin.Item> find(Plugin.Title title) {
+                return List.of();
+            }
+
+            @Override public void forget(Plugin.Title title) {
+                asked[0] = title.type + title.tmdb;
+            }
+
+            @Override public Map<String, Plugin> also() {
+                return Map.of("P (DASH)", twin, "a,b", twin, "P", twin);
+            }
+        }, 2000, true);
+        s.forget(CARD);
+        assert asked[0].isEmpty(); // a click calls it: the plugin's code waits for the next find's thread
+        s.find(FILM, CARD, 0, 0);
+        assert asked[0].equals("movie1726") : asked[0];
+        assert s.also.size() == 1 && s.also.get(0).name().equals("P (DASH)") && s.also.get(0).id.equals("p") : s.also;
+        assert s.also.get(0).find(FILM, CARD, 0, 0).size() == 1;
+    }
 }

@@ -61,7 +61,8 @@ app/AndroidManifest.xml, res/   the manifest, three drawables, the network secur
 app/src/local/lampanative/      every class, one package (package-private access is used on purpose)
 app/test/local/lampanative/     host tests: plain Java with -ea, run by tools/TestRunner.java
 app/build.sh                    the APK (aapt2, javac, d8, apksigner)
-tools/                          check.sh, lint.sh, install.sh, measure.sh, emulator.sh, hooks installer
+app/assets/plugins/             the app's own source plugins: the signed list and the jars (tools/plugins.sh)
+tools/                          check.sh, lint.sh, install.sh, measure.sh, emulator.sh, plugins.sh, hooks installer
 docs/                           design.md (budgets, rules), setup.md, measurements.md, screenshots
 ```
 
@@ -77,7 +78,7 @@ grows, a screen moves out into its own Part.
 **Pure logic vs view glue.** Logic lives in classes that import nothing from `android.*` and are tested on the host
 JVM: `Home`, `Film`, `Sources`, `Timeline`, `Search`, `Where`, `EpisodePlan`, `Layout`… Balancers follow the
 same split: `Kodik` (network, Android) + `KodikRows` (pure: requests, parsing, the plugin's choices, tested). Same for
-`Collaps/CollapsRows`, `Filmix/FilmixRows`, `FanCdn/FanCdnRows`, `FanSerials/FanSerialsRows`, `CdnVideoHub/…Rows`,
+`Filmix/FilmixRows`, `FanCdn/FanCdnRows`, `FanSerials/FanSerialsRows`, `CdnVideoHub/…Rows`,
 `AniLibria/…Rows`, `NarutoBased/…Rows`, `Turbo/TurboRows`, `Rezka/RezkaSite`, `Alloha/AllohaApi/AllohaSign`. New logic
 goes into the pure class, with its test first.
 
@@ -101,6 +102,12 @@ does (`Online.ORDER`). `OnlinePicker` draws one balancer's list; `WhereScreen` a
 `WatchPlace*` places a source's own season and episode numbers onto TMDB's, as the plugin's `watch` blocks do;
 `KodikParts` joins a franchise's parts. `SearchTitles`, `KpId` and `Similar` are the plugin's title search and match:
 by Kinopoisk or IMDb id, the original title and year, never by title alone.
+
+**Source plugins** (the owner's calls, 2026-12-26: every source moves out into one, Collaps is the first). A plugin is a jar with a
+`classes.dex` against `Plugin`, from a repository's signed `plugins.json` (`PluginIndex`, pure); `PluginStore` loads it, `PluginSource`
+makes an `Online.Provider` of it. The app's own come inside the APK (`app/assets/plugins`, copied by `tools/plugins.sh` from
+[lampax-plugins](https://github.com/EdemBey/lampax-plugins)), update by themselves, and are only turned off, never deleted. A plugin
+built for an older `Plugin.API` must go on working: add to `Plugin`, never change it.
 
 **Playback.** The app never plays video itself. `Playback` and `OnlinePicker` hand the link to **DDD player**
 (`top.rootu.dddplayer`) by intent with the resume point, and read the position back when the player returns.

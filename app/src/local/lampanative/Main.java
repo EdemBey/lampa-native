@@ -403,7 +403,10 @@ public class Main extends Activity {
                     FanCdn.install(FilmixPrefs.of(settings()));
                     Prefs.install((k, d) -> settings().getBoolean(k, d), k -> settings().getString(k, null));
                     Turbo.install(Main.this);
-                    thread("plugins", () -> PluginStore.load(Main.this)); // the user's own sources (Manage sources)
+                    thread("plugins", () -> { // sources that are plugins: the app's own and the user's (Manage sources)
+                        PluginStore.load(Main.this);
+                        PluginStore.update(Main.this);
+                    });
                     updater.check(); // asks GitHub only when its kept answer is old; off the UI thread
                 });
                 return true;
@@ -1078,6 +1081,7 @@ public class Main extends Activity {
         Timeline.Last last = Timeline.Last.of(kept("last").getString(Timeline.card(c), ""));
         if (ep == null || last == null || !last.hash().startsWith(Playback.ONLINE)) return;
         String source = last.hash().substring(Playback.ONLINE.length());
+        PluginStore.load(this); // it may be a plugin's, and this runs at start
         for (Online.Provider p : Online.all()) {
             if (!p.name().equals(source)) continue;
             Runnable ask = () -> {
