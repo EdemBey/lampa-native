@@ -18,6 +18,7 @@ final class InterfaceSettings extends Main.Part {
     }
 
     private final SourcesSettings.Focus here = new SourcesSettings.Focus();
+    private int pageAt; // the row of a plugin's page the focus is on: kept when the page is drawn again
     private View sheet; // the list while it shows
 
     // Which parts are on, for the row in Settings.
@@ -74,7 +75,7 @@ final class InterfaceSettings extends Main.Part {
         }
         for (PluginIndex.Entry e : InterfaceParts.of(installed, "lists")) {
             m.sourcesSettings.row(here, list, focus, "plugin:" + e.id(), e.name(), kind("Collections") + SourcesSettings.version(e), Ui.check(now != null && now.id().equals(e.id())),
-                v -> pick("list:" + e.id(), redraw)).setOnLongClickListener(v -> page(e.id(), fromSheet));
+                v -> pick("list:" + e.id(), redraw)).setOnLongClickListener(v -> open(e.id(), fromSheet));
         }
         list.addView(m.ux.divider());
         for (Settings.Decor d : Settings.DECOR) {
@@ -96,10 +97,18 @@ final class InterfaceSettings extends Main.Part {
 
     // An installed plugin's row: ✓ when the app asks it; OK opens its page.
     private void plugin(LinearLayout list, String focus, PluginIndex.Entry e, Set<String> off, boolean fromSheet) {
+        RatingRunner run = PluginStore.RATINGS.get(e.id());
         String why = PluginStore.FAILED.get(e.id());
+        if (why == null && run != null && run.down()) why = Lang.f(PluginSource.DOWN, "name", e.name());
         boolean on = why == null && InterfaceParts.on(off, e.id());
-        m.sourcesSettings.row(here, list, focus, "plugin:" + e.id(), e.name(), kind("Rating") + (why != null ? Lang.t(why) : SourcesSettings.version(e)), Ui.check(on),
-            v -> page(e.id(), fromSheet)).setOnLongClickListener(v -> why == null && page(e.id(), fromSheet));
+        String shown = why;
+        m.sourcesSettings.row(here, list, focus, "plugin:" + e.id(), e.name(), kind("Rating") + (shown != null ? Lang.t(shown) : SourcesSettings.version(e)), Ui.check(on),
+            v -> open(e.id(), fromSheet)).setOnLongClickListener(v -> open(e.id(), fromSheet));
+    }
+
+    private boolean open(String id, boolean fromSheet) {
+        pageAt = 0;
+        return page(id, fromSheet);
     }
 
     // A plugin's page: off and on, the texts it asks for, automatic updates, versions, removal.
@@ -120,13 +129,31 @@ final class InterfaceSettings extends Main.Part {
             row(list, foot, on ? "Disable" : "Turn on", SourcesSettings.version(e), "The app stops asking it. Its settings stay.", v -> {
                 PluginStore.turn(m, id, !on);
                 again.run();
-            }).requestFocus();
+            });
+        }
+        RatingRunner run = PluginStore.RATINGS.get(id);
+        if (run != null) for (Plugin.Option o : run.options) { // what the plugin asks the user for (a key of its service)
+            String now = PluginStore.option(m, e, o.key());
+            row(list, foot, o.title(), SourcesSettings.optionValue(o, now, null), o.about(), v -> m.sourcesSettings.optionPress(o, now, t -> {
+                PluginStore.option(m, e, o.key(), t);
+                m.extra.forget(id); // what it answered without the key, or with another, is not kept
+                again.run();
+            }, () -> { }));
         }
         boolean auto = PluginStore.auto(m, e);
         row(list, foot, "Update automatically", auto ? "On" : "Off", SourcesSettings.AUTO_ABOUT, v -> m.sourcesSettings.auto(e, auto, again));
         row(list, foot, "Versions", SourcesSettings.version(e), SourcesSettings.VERSIONS_ABOUT, v -> m.sourcesSettings.versions(e, again));
         if (!PluginStore.bundled(id)) { // the app's own are turned off, not deleted
-            row(list, foot, "Remove plugin", "", "Remove the plugin and what was entered in its settings?", v -> m.sourcesSettings.removePlugin(e, () -> draw(fromSheet)));
+            row(list, foot, "Remove plugin", "", "Remove the plugin and what was entered in its settings?", v -> m.sourcesSettings.removePlugin(e, () -> {
+                m.extra.forget(id);
+                draw(fromSheet);
+            }));
+        }
+        for (int i = Math.min(pageAt, list.getChildCount() - 1); i >= 0; i--) { // the row it was on, or the nearest before it
+            if (list.getChildAt(i).isFocusable()) {
+                list.getChildAt(i).requestFocus();
+                break;
+            }
         }
         return true;
     }
@@ -134,7 +161,10 @@ final class InterfaceSettings extends Main.Part {
     private LinearLayout row(LinearLayout list, TextView foot, String title, String value, String about, View.OnClickListener action) {
         LinearLayout r = m.ux.sheetRow(title, value.isEmpty() ? null : value, null, action);
         r.setOnFocusChangeListener((v, focused) -> {
-            if (focused) foot.setText(Lang.t(about));
+            if (focused) {
+                foot.setText(Lang.t(about));
+                pageAt = list.indexOfChild(v);
+            }
         });
         list.addView(r);
         return r;

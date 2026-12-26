@@ -22,6 +22,7 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.TreeMap;
 import java.util.function.Consumer;
 import org.json.JSONArray;
 import org.json.JSONObject;
@@ -166,6 +167,12 @@ final class ExtraScores extends Main.Part {
             add(out, "IMDb", e.b());
         }
         if (s != null && PluginStore.on(m, InterfaceParts.SHIKI)) add(out, "SHIKI", s.a());
+        List<List<Film.Score>> plugged = new ArrayList<>();
+        for (RatingRunner r : runners()) {
+            RatingCache.Entry a = answers(r.id).get(k);
+            if (a != null) plugged.add(a.scores());
+        }
+        out.addAll(Ratings.combine(plugged)); // the plugins' after the app's own, by id
         return out;
     }
 
@@ -216,9 +223,53 @@ final class ExtraScores extends Main.Part {
                 });
             });
         }
+        ask(type, id, title, original, year, imdb, () -> shown.accept(known(type, id)));
         if ((anime || animeCards.contains(k)) && PluginStore.on(m, InterfaceParts.SHIKI) && !shiki().containsKey(k) && queue.size() < QUEUE && asked.add("sh" + k)) {
             shikiAsk(k, Shikimori.names(original, title), 0, tv, year, () -> shown.accept(known(type, id)));
         }
+    }
+
+    // ---- the ratings of plugins (RatingPlugin) ----
+
+    private final Map<String, Map<String, RatingCache.Entry>> byPlugin = new HashMap<>(); // by plugin id, then title; UI thread only
+
+    private Map<String, RatingCache.Entry> answers(String id) {
+        return byPlugin.computeIfAbsent(id, i -> new HashMap<>(RatingCache.parse(BigCache.read(m, "rate_" + i), now(), RatingCache.TTL, RatingCache.MAX)));
+    }
+
+    // The plugins that are on, by id.
+    private List<RatingRunner> runners() {
+        Set<String> off = PluginStore.off(m);
+        List<RatingRunner> out = new ArrayList<>();
+        for (RatingRunner r : new TreeMap<>(PluginStore.RATINGS).values()) if (InterfaceParts.on(off, r.id)) out.add(r);
+        return out;
+    }
+
+    // Each plugin that has no answer for the title yet is asked, on its own thread; what it answers is kept (a day), a failure is not.
+    private void ask(String type, int id, String title, String original, int year, String imdb, Runnable changed) {
+        String k = type + "_" + id;
+        for (RatingRunner r : runners()) {
+            String once = "rt:" + r.id + ":" + k; // an id has no colon
+            if (answers(r.id).containsKey(k) || !asked.add(once)) continue;
+            Plugin.Title t = new Plugin.Title(type, id, imdb, year == 0 ? "" : String.valueOf(year), 0, 0, title, "", 0,
+                () -> SearchTitles.of(type, id, title, original), () -> KpId.resolve(type, id, title, original, year, imdb));
+            boolean taken = r.rate(t, got -> m.ui.post(() -> {
+                Map<String, RatingCache.Entry> all = answers(r.id);
+                all.put(k, new RatingCache.Entry(now(), got));
+                BigCache.write(m, "rate_" + r.id, RatingCache.json(all));
+                changed.run();
+            }));
+            if (!taken) asked.remove(once); // 8 are waiting: asked again at a later look
+        }
+    }
+
+    // A plugin's texts changed, or it was removed: what it answered is not what it would say now.
+    void forget(String id) {
+        byPlugin.put(id, new HashMap<>());
+        BigCache.write(m, "rate_" + id, "{}");
+        asked.removeIf(s -> s.startsWith("rt:" + id + ":"));
+        RatingRunner r = PluginStore.RATINGS.get(id);
+        if (r != null) r.reset();
     }
 
     // One name after another, each a queued request; a hit or the last miss is stored, an error is not.

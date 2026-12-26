@@ -137,7 +137,7 @@ record PluginIndex(String key, String name, List<PluginIndex.Entry> plugins, Lis
     }
 
     // The parts of the interface this app knows. Another is left out, as a kind it doesn't know: it is for a LampaX to come.
-    private static final Set<String> PARTS = Set.of("lists");
+    private static final Set<String> PARTS = Set.of("lists", "ratings"), CODE_PARTS = Set.of("ratings");
     static final int MAX_DATA = 1000;
 
     // One plugin's object, of an index or of what is installed (whose key is its own, whose address is whole); null: not whole.
@@ -155,9 +155,9 @@ record PluginIndex(String key, String name, List<PluginIndex.Entry> plugins, Lis
             Entry e = new Entry(id, name, version, api, "", "", 0, "", key, date, about, kind, part, data);
             return part.equals("lists") && ListSource.of(id, name, data) != null ? e : null;
         }
-        if (!source) return null; // the parts there are so far are data
+        if (!source && !CODE_PARTS.contains(part)) return null; // the other parts are data
         String url = resolve(at, o.optString("file"));
-        Entry e = new Entry(id, name, version, api, o.optString("class"), url, o.optLong("size"), o.optString("sha256"), key, date, about);
+        Entry e = new Entry(id, name, version, api, o.optString("class"), url, o.optLong("size"), o.optString("sha256"), key, date, about, kind, source ? "" : part, "");
         return ID.matcher(e.id).matches() && name(e.name) && e.version > 0 && e.api > 0
             && CLASS.matcher(e.cls).matches() && url != null && e.size > 0 && e.size <= MAX && SHA.matcher(e.sha256).matches() ? e : null;
     }

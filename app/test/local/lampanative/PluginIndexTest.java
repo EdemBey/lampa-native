@@ -287,4 +287,15 @@ class PluginIndexTest {
         assert PluginIndex.refusal(source, List.of(), List.of("Other")) == null;
         assert PluginIndex.refusal(list, List.of(source), List.of()) == null;
     }
+
+    // A ratings plugin is code, an interface plugin with a class and a jar; as data it is not one.
+    void testRatingsPluginIsCode() throws Exception {
+        KeyPair kp = pair();
+        JSONObject ok = entry("omdb", "OMDb", 1, "plugins/omdb-1.jar", 100, SHA).put("api", 2).put("kind", "interface").put("part", "ratings");
+        List<PluginIndex.Entry> got = readOne(kp, ok);
+        assert got.size() == 1 && got.get(0).kind().equals("interface") && got.get(0).part().equals("ratings") && got.get(0).code() && got.get(0).url().endsWith("/plugins/omdb-1.jar") : got;
+        assert readOne(kp, new JSONObject(ok.toString()).put("data", new JSONObject().put("base", "https://example.com/l/"))).isEmpty();
+        assert readOne(kp, new JSONObject(ok.toString()).put("sha256", "abc")).isEmpty() && readOne(kp, new JSONObject(ok.toString()).put("class", "a b")).isEmpty();
+        assert PluginIndex.installed(PluginIndex.save(got)).equals(got);
+    }
 }

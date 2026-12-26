@@ -158,7 +158,7 @@ final class PluginStore {
         File[] there = new File(c.getFilesDir(), "plugins").listFiles((dir, n) -> n.endsWith(".jar") && !files.contains(n));
         if (there != null) for (File f : there) delete(f); // left by an install that closed the app
         for (PluginIndex.Entry e : installed(c)) {
-            if (!e.code() || !e.kind().equals(PluginIndex.SOURCE) || LOADED.contains(e.file())) continue; // data has nothing to start
+            if (!e.code() || LOADED.contains(e.file())) continue; // data has nothing to start
             PluginIndex.Entry own = own(e);
             if (fell.contains(e.file()) && !again(c, e, own)) {
                 FAILED.put(e.id(), "Stopped: it closed the app");
@@ -217,9 +217,23 @@ final class PluginStore {
         }
     }
 
-    private static void register(PluginSource p) {
-        Online.register(p);
-        p.also.forEach(Online::register);
+    // What a plugin started as: a source (Online), or the code of a ratings plugin (RATINGS, by id).
+    private static void register(Object p) {
+        if (p instanceof RatingRunner r) {
+            RATINGS.put(r.id, r);
+            return;
+        }
+        PluginSource s = (PluginSource) p;
+        Online.register(s);
+        s.also.forEach(Online::register);
+    }
+
+    // The ratings plugins that are running, for ExtraScores; one that is turned off is in here still and left alone there.
+    static final Map<String, RatingRunner> RATINGS = new ConcurrentHashMap<>();
+
+    private static void unregister(String id) {
+        Online.unregister(id);
+        RATINGS.remove(id);
     }
 
     // ---- the plugins inside the APK ----
@@ -327,15 +341,13 @@ final class PluginStore {
     }
 
     // The file is read-only and in the app's own folder; its digest was checked as it came.
-    private static PluginSource open(Context c, PluginIndex.Entry e) {
+    private static Object open(Context c, PluginIndex.Entry e) {
         mark(c, e.file(), true);
         try {
             ClassLoader loader = new DexClassLoader(file(c, e).getPath(), c.getCodeCacheDir().getPath(), null, Plugin.class.getClassLoader());
             STARTED.put(e.id(), new Started(e.file(), loader));
-            Plugin p = PluginSource.within(WAIT, e.name(), () -> (Plugin) loader.loadClass(e.cls()).getDeclaredConstructor().newInstance());
-            if (p == null) throw new IllegalStateException("not started"); // the log says why
             Context app = c.getApplicationContext();
-            p.kept = new Plugin.Options() {
+            Plugin.Options kept = new Plugin.Options() {
                 @Override
                 public String get(String key) {
                     return option(app, e, key);
@@ -346,6 +358,15 @@ final class PluginStore {
                     option(app, e, key, value);
                 }
             };
+            if (e.part().equals("ratings")) {
+                RatingPlugin r = PluginSource.within(WAIT, e.name(), () -> (RatingPlugin) loader.loadClass(e.cls()).getDeclaredConstructor().newInstance());
+                if (r == null) throw new IllegalStateException("not started"); // the log says why
+                r.kept = kept;
+                return new RatingRunner(e.id(), e.name(), r, RatingRunner.WAIT);
+            }
+            Plugin p = PluginSource.within(WAIT, e.name(), () -> (Plugin) loader.loadClass(e.cls()).getDeclaredConstructor().newInstance());
+            if (p == null) throw new IllegalStateException("not started"); // the log says why
+            p.kept = kept;
             PluginSource s = new PluginSource(e.id(), e.name(), p, e.ours() ? OWN_WAIT : WAIT, true);
             s.ours = e.ours();
             s.also.removeIf(x -> !PluginIndex.allowed(x.name(), e.key()));
@@ -402,7 +423,7 @@ final class PluginStore {
         File to = file(c, e);
         Started before = STARTED.get(e.id());
         try {
-            PluginSource p = null;
+            Object p = null;
             if (e.code()) {
                 Files.createDirectories(to.getParentFile().toPath());
                 Files.move(part.toPath(), to.toPath(), StandardCopyOption.REPLACE_EXISTING);
@@ -410,7 +431,7 @@ final class PluginStore {
                 p = open(c, e); // the user's new try for one that fell: it leaves LOADING when it starts
             }
             if (old != null) {
-                Online.unregister(old.id());
+                unregister(old.id());
                 all.remove(old);
             }
             if (p != null) register(p);
@@ -439,7 +460,7 @@ final class PluginStore {
         for (String key : prefs(c).getAll().keySet()) if (key.startsWith(option(e.id(), "")) || key.equals(auto(e.id()))) edit.remove(key);
         edit.apply();
         mark(c, e.file(), false);
-        Online.unregister(e.id());
+        unregister(e.id());
         if (e.ours() && e.kind().equals(PluginIndex.SOURCE)) keep(c, e.name(), false);
         LOADED.remove(e.file());
         FAILED.remove(e.id());
