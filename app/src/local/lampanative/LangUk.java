@@ -86,7 +86,6 @@ final class LangUk {
         "Default video quality", "Якість відео за замовчуванням", // lampa settings_player_quality
         "Preferred video quality for viewing", "Переважна якість відео для перегляду", // lampa settings_player_quality_descr
         "Detective", "Детектив", // lampa filter_genre_de
-        "Device not authorized", "Пристрій не авторизований", // online_mod online_mod_filmix_nodevice
         "Documentary", "Документальний", // lampa filter_genre_dc
         "DOM (pretty, heavier)", "DOM (гарно, важче)", // app
         "Dots", "Крапки", // app
@@ -379,7 +378,6 @@ final class LangUk {
         "Voiceover", "Озвучення", // torbox-lampa-plugin torbox_filter_translation
         "voices", "озвучок", // app
         "voices found", "озвучок знайдено", // app
-        "Waiting for the code", "Очікуємо код", // online_mod online_mod_filmix_modal_wait
         "War and Politics", "Війна та Політика", // lampa filter_genre_mp
         "Watch", "Дивитись", // lampa title_watch
         "Watch in cinemas", "Дивіться у кінозалах", // lampa title_upcoming
@@ -622,7 +620,6 @@ final class LangUk {
         "Naruto Based doesn't answer", "Naruto Based не відповідає", // app
         "The site gave no cookie", "Сайт не надіслав кукі", // app
         "Authorization required FanSerials", "Потрібна авторизація FanSerials", // app
-        "No connection: ", "Немає з'єднання: ", // app
         "Enter it at https://filmix.gg/consoles in your authorized account!", "Введіть його на сторінці https://filmix.gg/consoles у вашому авторизованому обліковому записі!", // app
         "HDrezka didn't accept it", "HDrezka не прийняв дані", // app
         "HDrezka sent no session", "HDrezka не надіслав сесію", // app
@@ -635,7 +632,6 @@ final class LangUk {
         "Move the cursor with the remote and press OK on the checkbox. Back closes.", "Наведіть курсор пультом і натисніть OK на прапорці. «Назад» закриває.", // app
         "Turbo: done", "Turbo: готово", // app
         "No address or id", "Відсутня адреса та/або ID балансера", // app
-        "to", "до", // lampa filter_rating_to
         "Coming up", "Скоро", // app
         "Searching", "Йде пошук", // lampa search_searching
         "Rate what you watched", "Оцініть переглянуте", // app

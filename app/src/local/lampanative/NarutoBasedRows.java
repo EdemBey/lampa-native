@@ -308,13 +308,13 @@ final class NarutoBasedRows {
     // series or episode counts only when one of its names is one of the card's (Breaking Bad opened an anime, 2026-12-09).
     static JSONArray named(JSONArray found, List<String> names) {
         List<String> want = new ArrayList<>();
-        for (String n : names) if (n != null && !AniLibriaRows.norm(n).isEmpty()) want.add(AniLibriaRows.norm(n));
+        for (String n : names) if (n != null && !TitleNorm.norm(n).isEmpty()) want.add(TitleNorm.norm(n));
         JSONArray out = new JSONArray();
         for (int i = 0; found != null && i < found.length(); i++) {
             JSONObject x = found.optJSONObject(i);
             if (x == null) continue;
             for (String k : List.of("titleRussian", "titleEnglish", "titleRomaji", "title", "showTitleRussian", "showTitleEnglish", "showTitleRomaji", "showTitle")) {
-                if (want.contains(AniLibriaRows.norm(str(x, k)))) {
+                if (want.contains(TitleNorm.norm(str(x, k)))) {
                     out.put(x);
                     break;
                 }

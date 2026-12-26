@@ -96,10 +96,19 @@ final class PluginSource implements Online.Provider {
     Plugin.Done act(String key, Map<String, String> entered) {
         Plugin.Done d = ask(() -> {
             Plugin.Done got = plugin.act(key, entered);
-            return got == null ? new Plugin.Done("", 0) : new Plugin.Done(text(Lang.t(got.text() == null ? "" : got.text())), got.again());
+            return got == null ? new Plugin.Done("", 0) : new Plugin.Done(text(words(got.text() == null ? "" : got.text())), got.again());
         });
         shown();
         return d != null ? d : new Plugin.Done(problem == null ? "" : problem, 0);
+    }
+
+    // The app's words for a text of the plugin's: the whole of it, else each line by itself (a code, then where to type it).
+    static String words(String s) {
+        String whole = Lang.t(s);
+        if (!whole.equals(s) || s.indexOf('\n') < 0) return whole;
+        StringBuilder b = new StringBuilder();
+        for (String line : s.split("\n", -1)) b.append(b.length() == 0 ? "" : "\n").append(Lang.t(line));
+        return b.toString();
     }
 
     // What the user entered, for a source of also(): its plugin's.

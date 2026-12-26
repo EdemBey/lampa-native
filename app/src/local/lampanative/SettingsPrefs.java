@@ -2,12 +2,12 @@ package local.lampanative;
 
 import android.content.SharedPreferences;
 
-/** The app's private settings as Filmix's token store: Main calls Filmix.install(FilmixPrefs.of(settings())) once. */
-final class FilmixPrefs {
-    private FilmixPrefs() {}
+/** The app's private settings as a SettingsStore: Main hands it to what keeps a key or a token there (TorBoxDirect). */
+final class SettingsPrefs {
+    private SettingsPrefs() {}
 
-    static Filmix.Store of(SharedPreferences p) {
-        return new Filmix.Store() {
+    static SettingsStore of(SharedPreferences p) {
+        return new SettingsStore() {
             @Override
             public String get(String key) {
                 return p.getString(key, null);

@@ -389,7 +389,7 @@ final class RezkaSite {
             if (t.isEmpty()) continue;
             for (String s : new String[] {c.title(), c.orig()}) {
                 if (s.isEmpty()) continue;
-                if (whole ? AniLibriaRows.norm(s).equals(AniLibriaRows.norm(t)) : AniLibriaRows.norm(s).contains(AniLibriaRows.norm(t))) return true;
+                if (whole ? TitleNorm.norm(s).equals(TitleNorm.norm(t)) : TitleNorm.norm(s).contains(TitleNorm.norm(t))) return true;
             }
         }
         return false;

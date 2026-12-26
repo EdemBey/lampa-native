@@ -103,6 +103,9 @@ public final class Online {
     // online_mod_blockedlink: a source that says so (HDrezka's page, a plugin's Problem) says it in these words, Lang has them
     static final String BLOCKED = "Sorry, this video is not available in your region";
 
+    // online_mod_authorization_required + ' FanSerials': a source waiting for a sign-in says it in these words and keeps its own row in "Where to watch"
+    static final String AUTH = "Authorization required FanSerials";
+
     public interface Provider {
         String name();
 
@@ -254,10 +257,7 @@ public final class Online {
         "AniLibria.top", "Naruto Based", "Turbo");
 
     static {
-        register(new AniLibria());
         register(new Kodik());
-        register(new Filmix());
-        register(new FanCdn());
         register(new NarutoBased());
     }
 

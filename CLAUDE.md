@@ -78,8 +78,7 @@ grows, a screen moves out into its own Part.
 **Pure logic vs view glue.** Logic lives in classes that import nothing from `android.*` and are tested on the host
 JVM: `Home`, `Film`, `Sources`, `Timeline`, `Search`, `Where`, `EpisodePlan`, `Layout`… Balancers follow the
 same split: `Kodik` (network, Android) + `KodikRows` (pure: requests, parsing, the plugin's choices, tested). Same for
-`Filmix/FilmixRows`, `FanCdn/FanCdnRows`,
-`AniLibria/…Rows`, `NarutoBased/…Rows`, `Turbo/TurboRows`, `Rezka/RezkaSite`. New logic
+`NarutoBased/…Rows`, `Turbo/TurboRows`, `Rezka/RezkaSite`. New logic
 goes into the pure class, with its test first.
 
 **Data.** LampaX is for ordinary users: nothing may need a server of ours (the owner's call, 2026-12-08). The TV asks
@@ -103,7 +102,8 @@ does (`Online.ORDER`). `OnlinePicker` draws one balancer's list; `WhereScreen` a
 `KodikParts` joins a franchise's parts. `SearchTitles`, `KpId` and `Similar` are the plugin's title search and match:
 by Kinopoisk or IMDb id, the original title and year, never by title alone.
 
-**Source plugins** (the owner's calls, 2026-12-26: every source moves out into one; so far Alloha, Collaps, CDNVideoHub, FanSerials). A plugin is a jar with a
+**Source plugins** (the owner's calls, 2026-12-26: every source moves out into one; so far Alloha, Collaps, CDNVideoHub, FanSerials, AniLibria.top,
+FanCDN, Filmix). A plugin is a jar with a
 `classes.dex` against `Plugin`, from a repository's signed `plugins.json` (`PluginIndex`, pure); `PluginStore` loads it, `PluginSource`
 makes an `Online.Provider` of it. The app's own come inside the APK (`app/assets/plugins`, copied by `tools/plugins.sh` from
 [lampax-plugins](https://github.com/EdemBey/lampax-plugins)), update by themselves, and are only turned off, never deleted. A plugin

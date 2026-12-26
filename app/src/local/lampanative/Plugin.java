@@ -59,7 +59,7 @@ public abstract class Plugin {
 
     public static final String SHOWN = "shown", SWITCH = "switch", CHOICE = "choice", ACTION = "action";
 
-    /** What act() answers. text: for the user, "" nothing. again: in so many seconds act() is called once more, with nothing entered, while the text stays on the screen (a code he types on a site); 0: done. */
+    /** What act() answers. text: for the user, "" nothing; the app puts what it has words for in the user's language, a line at a time when not the whole. again: in so many seconds act() is called once more, with nothing entered, while the text stays on the screen (a code he types on a site); 0: done. */
     public record Done(String text, int again) {}
 
     /** One title of a list the user chooses from. id: the source's own handle of it, kept as his choice. seasons, episodes: 0 not known. */

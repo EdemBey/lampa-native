@@ -86,7 +86,6 @@ final class LangBe {
         "Default video quality", "Якасць відэа па змаўчанні", // lampa settings_player_quality
         "Preferred video quality for viewing", "Пераважная якасць відэа для прагляду", // lampa settings_player_quality_descr
         "Detective", "Дэтэктыў", // lampa filter_genre_de
-        "Device not authorized", "Прылада не аўтарызавана", // online_mod online_mod_filmix_nodevice
         "Documentary", "Дакументальны", // lampa filter_genre_dc
         "DOM (pretty, heavier)", "DOM (прыгожа, цяжэй)", // app
         "Dots", "Кропкі", // app
@@ -379,7 +378,6 @@ final class LangBe {
         "Voiceover", "Пераклад", // app
         "voices", "агучак", // app
         "voices found", "агучак знойдзена", // app
-        "Waiting for the code", "Чакаем код", // online_mod online_mod_filmix_modal_wait
         "War and Politics", "Вайна і Палітыка", // lampa filter_genre_mp
         "Watch", "Глядзець", // lampa title_watch
         "Watch in cinemas", "Глядзіце ў кіназалах", // lampa title_upcoming
@@ -622,7 +620,6 @@ final class LangBe {
         "Naruto Based doesn't answer", "Naruto Based не адказвае", // app
         "The site gave no cookie", "Сайт не прыслаў кукі", // app
         "Authorization required FanSerials", "Патрабуецца аўтарызацыя FanSerials", // app
-        "No connection: ", "Няма злучэння: ", // app
         "Enter it at https://filmix.gg/consoles in your authorized account!", "Увядзіце яго на старонцы https://filmix.gg/consoles у вашым аўтарызаваным акаўнце!", // app
         "HDrezka didn't accept it", "HDrezka не прыняў даныя", // app
         "HDrezka sent no session", "HDrezka не прыслаў сесію", // app
@@ -635,7 +632,6 @@ final class LangBe {
         "Move the cursor with the remote and press OK on the checkbox. Back closes.", "Навядзіце курсор пультам і націсніце OK на сцяжку. «Назад» закрывае.", // app
         "Turbo: done", "Turbo: гатова", // app
         "No address or id", "Адсутнічае адрас і/або ID балансера", // app
-        "to", "да", // lampa filter_rating_to
         "Coming up", "Хутка", // app
         "Searching", "Ідзе пошук", // lampa search_searching
         "Rate what you watched", "Ацаніце прагледжанае", // app

@@ -164,8 +164,8 @@ final class NarutoBased implements Online.Provider {
                 List<String> all = new ArrayList<>(List.of(t.shown(), film.name(), film.original() == null ? "" : film.original()));
                 all.addAll(t.originals());
                 for (String q : all) {
-                    String n = AniLibriaRows.norm(q == null ? "" : q);
-                    if (!n.isEmpty() && queries.stream().noneMatch(x -> AniLibriaRows.norm(x).equals(n))) queries.add(q);
+                    String n = TitleNorm.norm(q == null ? "" : q);
+                    if (!n.isEmpty() && queries.stream().noneMatch(x -> TitleNorm.norm(x).equals(n))) queries.add(q);
                 }
                 for (String q : queries) {
                     JSONObject p = NarutoBasedRows.payload(json(NarutoBasedRows.catalogUrl(q), 15000));

@@ -61,7 +61,7 @@ final class TorBoxDirect {
     private static final long LISTED_FOR = 600_000;
     private static final String[] PLANS = {"Free", "Essential", "Pro", "Standard"};
 
-    private static volatile Filmix.Store prefs;
+    private static volatile SettingsStore prefs;
 
     // How a playlist's links come along (done, total; total 0: the episodes still looked for), for the screen that
     // waits on /play (Playback). One play at a time (Main.asking).
@@ -72,13 +72,13 @@ final class TorBoxDirect {
         if (p != null) p.accept(done, total);
     }
 
-    // Once at start, with the app's private settings (FilmixPrefs); without it there is no key.
-    static void install(Filmix.Store settings) {
+    // Once at start, with the app's private settings (SettingsPrefs); without it there is no key.
+    static void install(SettingsStore settings) {
         prefs = settings;
     }
 
     private static String key() {
-        Filmix.Store p = prefs;
+        SettingsStore p = prefs;
         String k = p == null ? null : p.get("torbox_key");
         return k == null ? "" : k;
     }
@@ -90,7 +90,7 @@ final class TorBoxDirect {
     // Empty forgets it; else checked once with TorBox (as set-torbox-key.sh) and kept. null: done, else why not.
     // Off the UI thread.
     static String setKey(String k) {
-        Filmix.Store p = prefs;
+        SettingsStore p = prefs;
         if (p == null) return Lang.t("Not ready yet.");
         if (k.isEmpty()) {
             p.put("torbox_key", null);
@@ -113,7 +113,7 @@ final class TorBoxDirect {
     // this list), kept where Settings → TorBox key keeps it. Empty: nothing is written. Not checked with TorBox: the
     // plugin's settings did, and a refused key says so in the list.
     static void pluginKey(String k) {
-        Filmix.Store p = prefs;
+        SettingsStore p = prefs;
         if (p == null) return;
         // junk an earlier LampaX Mobile kept from an empty plugin field (Torrentio then answered "Invalid TorBox ApiKey"
         // and its releases went): gone, so Torrentio lists them without a key again
