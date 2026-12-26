@@ -45,10 +45,10 @@ final class PluginStore {
     // At start, before any screen asks for the sources. The plugins themselves come with load().
     static void install(Context c) {
         Online.removed(removed(c));
-        Plugin.get = (url, headers) -> {
-            HttpURLConnection h = Net.open(url, 10_000);
+        Plugin.get = (url, headers, form, seconds) -> {
+            HttpURLConnection h = Net.open(url, seconds * 1000);
             headers.forEach(h::setRequestProperty);
-            Net.Answer a = Net.send(h, null, null);
+            Net.Answer a = Net.send(h, form == null ? null : form.getBytes(StandardCharsets.UTF_8), "application/x-www-form-urlencoded; charset=UTF-8");
             return new Plugin.Reply(a.code(), a.body());
         };
         if (watching) return;
@@ -318,9 +318,20 @@ final class PluginStore {
             STARTED.put(e.id(), new Started(e.file(), loader));
             Plugin p = PluginSource.within(WAIT, e.name(), () -> (Plugin) loader.loadClass(e.cls()).getDeclaredConstructor().newInstance());
             if (p == null) throw new IllegalStateException("not started"); // the log says why
-            SharedPreferences kept = prefs(c);
-            p.kept = key -> kept.getString(option(e.id(), key), "");
+            Context app = c.getApplicationContext();
+            p.kept = new Plugin.Options() {
+                @Override
+                public String get(String key) {
+                    return option(app, e, key);
+                }
+
+                @Override
+                public void put(String key, String value) {
+                    option(app, e, key, value);
+                }
+            };
             PluginSource s = new PluginSource(e.id(), e.name(), p, e.ours() ? OWN_WAIT : WAIT, true);
+            s.ours = e.ours();
             s.also.removeIf(x -> !PluginIndex.allowed(x.name(), e.key()));
             for (PluginSource x : s.also) x.kept(p.kept);
             return s;
@@ -435,12 +446,30 @@ final class PluginStore {
         return "opt:" + id + ":" + key;
     }
 
+    // Where the app's own sources kept theirs before they were plugins: a sign-in and a token stay as they are, in any version.
+    private static final Map<String, String> FILES = Map.of("own_domain", "turbo", "own_id", "turbo", "approval", "turbo", "alloha_token", "settings");
+    private static final Set<String> SWITCHES = Set.of("rezka_show_premium", "rezka_fix_stream", "rezka_stream_proxy", "narutobased_quality_proxy");
+
+    // null: with the plugins' things.
+    private static SharedPreferences old(Context c, PluginIndex.Entry e, String key) {
+        String file = !e.ours() ? null : key.matches("(rezka|filmix|fancdn|narutobased)_.*") ? "settings" : FILES.get(key);
+        return file == null ? null : c.getSharedPreferences(file, Context.MODE_PRIVATE);
+    }
+
     static String option(Context c, PluginIndex.Entry e, String key) {
-        return prefs(c).getString(option(e.id(), key), "");
+        SharedPreferences old = old(c, e, key);
+        if (old == null) return prefs(c).getString(option(e.id(), key), "");
+        return SWITCHES.contains(key) ? old.getBoolean(key, false) ? "1" : "" : old.getString(key, "");
     }
 
     static void option(Context c, PluginIndex.Entry e, String key, String value) {
-        prefs(c).edit().putString(option(e.id(), key), value).apply();
+        SharedPreferences old = old(c, e, key);
+        SharedPreferences.Editor to = (old == null ? prefs(c) : old).edit();
+        String at = old == null ? option(e.id(), key) : key;
+        if (old != null && SWITCHES.contains(key)) to.putBoolean(at, !value.isEmpty());
+        else if (value.isEmpty()) to.remove(at);
+        else to.putString(at, value);
+        to.apply();
     }
 
     // ---- repositories ----

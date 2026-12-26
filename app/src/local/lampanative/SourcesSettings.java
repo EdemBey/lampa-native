@@ -56,9 +56,25 @@ final class SourcesSettings extends Main.Part {
         PluginIndex.Entry e = p == null ? null : PluginStore.installed(m, p);
         if (e == null) return;
         for (Plugin.Option o : p.options) {
-            String now = PluginStore.option(m, e, o.key());
-            m.settingsScreen.setting(list, help, page + OPTION + o.key(), o.title(), now.isEmpty() ? "Not specified" : "Set", o.about(),
-                v -> m.settingsScreen.askRezkaText(o.title(), now, t -> PluginStore.option(m, e, o.key(), t.trim())));
+            String now = PluginStore.option(m, e, o.key()), says = p.shown.get(o.key());
+            boolean shown = o.kind().equals(Plugin.SHOWN);
+            String value = says != null ? says : switch (o.kind()) {
+                case Plugin.SWITCH -> now.isEmpty() ? "Off" : "On";
+                case Plugin.CHOICE -> now.isEmpty() && !o.list().isEmpty() ? o.list().get(0) : now;
+                case Plugin.ACTION -> "";
+                default -> now.isEmpty() ? "Not specified" : shown ? now : "Set";
+            };
+            m.settingsScreen.setting(list, help, page + OPTION + o.key(), o.title(), value, o.about(), v -> {
+                switch (o.kind()) {
+                    case Plugin.SWITCH -> set(p, e, o.key(), now.isEmpty() ? "1" : "");
+                    case Plugin.CHOICE -> {
+                        int i = o.list().indexOf(now) + (now.isEmpty() ? 2 : 1); // the next one, round
+                        if (!o.list().isEmpty()) set(p, e, o.key(), i >= o.list().size() ? "" : o.list().get(i));
+                    }
+                    case Plugin.ACTION -> action(p, o);
+                    default -> m.settingsScreen.askRezkaText(o.title(), now, t -> set(p, e, o.key(), t.trim()));
+                }
+            });
         }
         boolean on = PluginStore.auto(m, e);
         m.settingsScreen.setting(list, help, page + AUTO, "Update automatically", on ? "On" : "Off",
@@ -74,6 +90,91 @@ final class SourcesSettings extends Main.Part {
             });
         m.settingsScreen.setting(list, help, page + VERSIONS, "Versions", version(e),
             "Put another version of the plugin in place. An older one turns its automatic updates off.", v -> versions(name, e));
+    }
+
+    private void set(PluginSource p, PluginIndex.Entry e, String key, String value) {
+        PluginStore.option(m, e, key, value);
+        told(p::shown);
+    }
+
+    // Work of the plugin's, then the page with what its rows show now.
+    private void told(Runnable work) {
+        Main.thread("plugin option", () -> {
+            work.run();
+            m.ui.post(() -> {
+                if (!m.isDestroyed()) m.settingsScreen.again();
+            });
+        });
+    }
+
+    // An ACTION row: what it asks for is typed in a dialog, as HDrezka's sign-in was, and kept nowhere.
+    private void action(PluginSource p, Plugin.Option o) {
+        if (o.list().isEmpty()) {
+            act(p, o, java.util.Map.of());
+            return;
+        }
+        LinearLayout box = new LinearLayout(m);
+        box.setOrientation(LinearLayout.VERTICAL);
+        box.setPadding(m.dp(24), m.dp(8), m.dp(24), 0);
+        java.util.Map<String, EditText> fields = new java.util.LinkedHashMap<>();
+        for (String f : o.list()) {
+            boolean secret = f.startsWith("*");
+            EditText t = new EditText(m);
+            t.setSingleLine();
+            t.setHint(Lang.t(secret ? f.substring(1) : f));
+            t.setInputType(InputType.TYPE_CLASS_TEXT | (secret ? InputType.TYPE_TEXT_VARIATION_PASSWORD : 0));
+            box.addView(t, new LinearLayout.LayoutParams(-1, -2));
+            fields.put(secret ? f.substring(1) : f, t);
+        }
+        new AlertDialog.Builder(m).setTitle(Lang.t(o.title())).setView(box).setPositiveButton("OK", (d, w) -> {
+            java.util.Map<String, String> entered = new java.util.HashMap<>();
+            fields.forEach((k, t) -> entered.put(k, t.getText().toString()));
+            act(p, o, entered);
+        }).setNegativeButton(Lang.t("Cancel"), null).show();
+    }
+
+    private void act(PluginSource p, Plugin.Option o, java.util.Map<String, String> entered) {
+        Main.thread("plugin act", () -> {
+            Plugin.Done d = p.act(o.key(), entered);
+            m.ui.post(() -> {
+                if (m.isDestroyed()) return;
+                if (d.again() > 0) waiting(p, o, d);
+                else {
+                    if (!d.text().isEmpty()) Toast.makeText(m, d.text(), Toast.LENGTH_LONG).show();
+                    m.settingsScreen.again();
+                }
+            });
+        });
+    }
+
+    // The plugin waits for the user to do something elsewhere (a code typed on a site): its text stays, and it is asked again until
+    // it is done or this is closed (then nothing is left posted).
+    private void waiting(PluginSource p, Plugin.Option o, Plugin.Done first) {
+        boolean[] open = {true};
+        Runnable[] tick = new Runnable[1];
+        TextView text = m.ux.text(first.text(), 20, 0xffffffff);
+        text.setPadding(m.dp(24), m.dp(16), m.dp(24), m.dp(8));
+        AlertDialog d = new AlertDialog.Builder(m).setTitle(Lang.t(o.title())).setView(text).setNegativeButton(Lang.t("Cancel"), null).create();
+        d.setOnDismissListener(x -> {
+            open[0] = false;
+            m.ui.removeCallbacks(tick[0]);
+            told(p::shown);
+        });
+        tick[0] = () -> Main.thread("plugin act", () -> {
+            Plugin.Done now = p.act(o.key(), java.util.Map.of());
+            m.ui.post(() -> {
+                if (!open[0] || m.isDestroyed()) return;
+                if (now.again() > 0) {
+                    if (!now.text().isEmpty()) text.setText(now.text());
+                    m.ui.postDelayed(tick[0], now.again() * 1000L);
+                } else {
+                    if (!now.text().isEmpty()) Toast.makeText(m, now.text(), Toast.LENGTH_LONG).show();
+                    d.dismiss();
+                }
+            });
+        });
+        d.show();
+        m.ui.postDelayed(tick[0], first.again() * 1000L);
     }
 
     // ---- the versions of a plugin its repository has ----

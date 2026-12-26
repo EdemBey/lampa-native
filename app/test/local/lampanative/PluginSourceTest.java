@@ -263,4 +263,49 @@ class PluginSourceTest {
         assert s.bests() && s.best(row("x")) == 2160 && s.best(row("bad")) == 0 && s.problem() == null;
         assert !new PluginSource("P", plugin(t -> null), 2000).bests();
     }
+
+    // choices(): the list is left for the screen when find() isn't sure; the chosen one's id comes back in picked(), its next page in page().
+    void testChoices() {
+        List<String> asked = new java.util.ArrayList<>();
+        PluginSource s = new PluginSource("PChoices", plugin(t -> {
+            asked.add(t.picked() + "/" + t.page() + "/" + t.card);
+            if (!t.picked().isEmpty()) return List.of(new Plugin.Item("v", "q", "https://cdn/" + t.picked(), Map.of()));
+            t.choices(List.of(new Plugin.Choice("id" + t.page(), "Iron Man", "Iron Man", "2008", 0, 0), new Plugin.Choice("", "x", "", "", 0, 0)), t.page() == 0);
+            return List.of();
+        }), 2000);
+        assert s.find(FILM, CARD, 0, 0, null).isEmpty() && s.problem() == null; // the find the screens call looks for a saved choice further (Online.replay)
+        Online.Similars left = s.similars();
+        assert left != null && left.items().size() == 1 && left.items().get(0).key().equals("id0") && left.more() != null : left;
+        Online.Similars next = left.more().get();
+        assert next.items().get(0).key().equals("id1") && next.more() == null : next;
+        assert s.find(FILM, CARD, 0, 0, left.items().get(0)).get(0).url().equals("https://cdn/id0") && s.similars() == null;
+        assert asked.contains("/0/Iron Man") && asked.contains("/1/Iron Man") && asked.contains("id0/0/Iron Man") : asked;
+    }
+
+    // An ACTION row's answer is in the user's language, what it throws is the reason, and what the rows show is asked again after it.
+    void testActAndShown() {
+        String[] state = {"no"};
+        PluginSource s = new PluginSource("P", new Plugin() {
+            @Override public List<Plugin.Item> find(Plugin.Title title) {
+                return List.of();
+            }
+
+            @Override public List<Plugin.Option> options() {
+                return List.of(new Plugin.Option("in", "Sign in", "", Plugin.ACTION, List.of("Login", "*Password")), new Plugin.Option("t", "Token", ""));
+            }
+
+            @Override public String shown(String key) {
+                return key.equals("in") ? state[0] : null;
+            }
+
+            @Override public Plugin.Done act(String key, Map<String, String> entered) throws Exception {
+                if (entered.isEmpty()) throw new Plugin.Problem("Nothing entered");
+                state[0] = entered.get("Login");
+                return new Plugin.Done("Done", 5);
+            }
+        }, 2000);
+        assert s.shown.equals(Map.of("in", "no")) : s.shown;
+        assert s.act("in", Map.of("Login", "me")).again() == 5 && s.shown.get("in").equals("me") : s.shown;
+        assert s.act("in", Map.of()).text().equals("Nothing entered");
+    }
 }

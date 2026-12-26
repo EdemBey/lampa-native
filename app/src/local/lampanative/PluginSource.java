@@ -5,6 +5,7 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Queue;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ConcurrentLinkedQueue;
 import java.util.concurrent.ExecutionException;
 import java.util.concurrent.FutureTask;
@@ -23,6 +24,7 @@ final class PluginSource implements Online.Provider {
     private final String name;
     private final Plugin plugin;
     final String id; // its plugin's
+    boolean ours; // the app's own: an item's url may be a whole playlist (FanCDN's), as when it was built in
     final List<PluginSource> also = new ArrayList<>(); // the other sources of the same plugin
     private final boolean specials, bests; // asked once, when it is loaded: the screens read them on the UI thread
     final List<Plugin.Option> options = new ArrayList<>();
@@ -44,12 +46,40 @@ final class PluginSource implements Online.Provider {
         specials = Boolean.TRUE.equals(ask(plugin::specials));
         bests = Boolean.TRUE.equals(ask(plugin::bests));
         List<Plugin.Option> o = ask(() -> List.copyOf(plugin.options()));
-        if (o != null) for (Plugin.Option x : o) if (x.key() != null && x.title() != null && options.size() < TRACKS) options.add(new Plugin.Option(x.key(), text(x.title()), text(x.about())));
+        if (o != null) for (Plugin.Option x : o) if (x.key() != null && x.title() != null && options.size() < TRACKS) options.add(new Plugin.Option(x.key(), text(x.title()), text(x.about()),
+            x.kind() == null ? "" : x.kind(), x.list() == null ? List.of() : List.copyOf(x.list())));
+        shown();
         Map<String, Plugin> others = more ? ask(() -> Map.copyOf(plugin.also())) : null;
         if (others != null) others.forEach((n, p) -> {
             if (PluginIndex.name(n) && !n.equals(name) && also.size() < 5) also.add(new PluginSource(id, n, p, waitMs, false));
         });
         problem = null;
+    }
+
+    final Map<String, String> shown = new ConcurrentHashMap<>(); // what the plugin says its options' rows show, by key
+
+    // Asked anew: a value changed. Not on the UI thread, but for the constructor's (PluginStore's).
+    void shown() {
+        Map<String, String> got = within(wait, name, () -> {
+            Map<String, String> m = new HashMap<>();
+            for (Plugin.Option o : options) {
+                String s = plugin.shown(o.key());
+                if (s != null) m.put(o.key(), text(s));
+            }
+            return m;
+        });
+        shown.keySet().removeIf(k -> got == null || !got.containsKey(k));
+        if (got != null) shown.putAll(got);
+    }
+
+    // The plugin's answer to an ACTION row, its text in the user's language; what it throws is said as in find().
+    Plugin.Done act(String key, Map<String, String> entered) {
+        Plugin.Done d = ask(() -> {
+            Plugin.Done got = plugin.act(key, entered);
+            return got == null ? new Plugin.Done("", 0) : new Plugin.Done(text(Lang.t(got.text() == null ? "" : got.text())), got.again());
+        });
+        shown();
+        return d != null ? d : new Plugin.Done(problem == null ? "" : problem, 0);
     }
 
     // What the user entered, for a source of also(): its plugin's.
@@ -116,30 +146,55 @@ final class PluginSource implements Online.Provider {
         return List.of();
     }
 
-    private record Found(List<Online.Row> rows, boolean kpUsed, Online.Similars kp) {}
+    private record Found(List<Online.Row> rows, boolean kpUsed, Online.Similars kp, Online.Similars left) {}
 
+    // The title chosen before from its list is found among it again (Online.replay), as for the app's own sources.
     @Override
     public List<Online.Row> find(Film film, Home.Card card, int season, int episode) {
-        int year = year(card);
-        Plugin.Title title = new Plugin.Title(card.type(), card.id(), film.imdb() == null ? "" : film.imdb(), year == 0 ? "" : card.year(), season, episode,
-            () -> SearchTitles.of(card.type(), card.id(), film.name(), film.original()),
-            () -> KpId.resolve(card.type(), card.id(), film.name(), film.original(), year, film.imdb()));
-        Found f = ask(() -> {
-            for (Plugin.Title t; (t = forgotten.poll()) != null; ) plugin.forget(t);
-            List<Online.Row> rows = new ArrayList<>();
-            List<Plugin.Item> items = plugin.find(title);
-            if (items != null) for (Plugin.Item i : items) {
-                if (rows.size() == ROWS) break;
-                if (i != null && i.url() != null && !i.url().isEmpty() && i.url().length() <= URL) rows.add(new Online.Row(name, i.title() == null || i.title().isEmpty() ? film.name() : text(i.title()),
-                    text(i.voice()), text(i.quality()), "", i.url(), "", headers(i.headers()), audio(i.audio())));
-            }
-            return new Found(rows, Online.kpUsed(), Online.kpLeft());
-        });
+        return Online.replay(this, film, card, season, episode);
+    }
+
+    @Override
+    public List<Online.Row> find(Film film, Home.Card card, int season, int episode, Online.Candidate pick) {
+        Found f = ask(film, card, season, episode, pick == null ? "" : String.valueOf(pick.data()), 0);
+        Online.leave(name, f == null ? null : f.left);
         if (f == null) return new ArrayList<>();
         // the Kinopoisk lookup leaves its list on the thread that asked: the plugin's, while the screen reads this one
         if (f.kpUsed) Online.kpUsed(true);
         if (f.kp != null) Online.leave(Similar.KP, f.kp);
         return f.rows;
+    }
+
+    private Found ask(Film film, Home.Card card, int season, int episode, String picked, int page) {
+        int year = year(card);
+        Plugin.Title title = new Plugin.Title(card.type(), card.id(), film.imdb() == null ? "" : film.imdb(), year == 0 ? "" : card.year(), season, episode, film.name(), picked, page,
+            () -> SearchTitles.of(card.type(), card.id(), film.name(), film.original()),
+            () -> KpId.resolve(card.type(), card.id(), film.name(), film.original(), year, film.imdb()));
+        return ask(() -> {
+            for (Plugin.Title t; (t = forgotten.poll()) != null; ) plugin.forget(t);
+            List<Online.Row> rows = new ArrayList<>();
+            List<Plugin.Item> items = plugin.find(title);
+            if (items != null) for (Plugin.Item i : items) {
+                if (rows.size() == ROWS) break;
+                if (i != null && i.url() != null && !i.url().isEmpty() && i.url().length() <= (ours ? 32 * URL : URL)) rows.add(new Online.Row(name, i.title() == null || i.title().isEmpty() ? film.name() : text(i.title()),
+                    text(i.voice()), text(i.quality()), "", i.url(), "", headers(i.headers()), audio(i.audio())));
+            }
+            return new Found(rows, Online.kpUsed(), Online.kpLeft(), left(title, () -> {
+                Found next = ask(film, card, season, episode, picked, page + 1);
+                return next == null ? null : next.left;
+            }));
+        });
+    }
+
+    // Title.choices as the screens' list; next: its "Show more".
+    private static Online.Similars left(Plugin.Title t, java.util.function.Supplier<Online.Similars> next) {
+        List<Online.Candidate> out = new ArrayList<>();
+        if (t.choices != null) for (Plugin.Choice c : t.choices) {
+            if (c == null || c.id() == null || c.id().isEmpty() || out.size() == ROWS) continue;
+            String name = text(c.title()), original = text(c.original()), year = text(c.year());
+            out.add(new Online.Candidate(name, original, year, Similar.info(name, original, c.seasons(), c.episodes()), Similar.key(c.id(), name, year), "src", c.id()));
+        }
+        return out.isEmpty() ? null : new Online.Similars(out, t.more ? next : null);
     }
 
     private static int year(Home.Card card) {
@@ -151,7 +206,7 @@ final class PluginSource implements Online.Provider {
     @Override
     public void forget(Home.Card card) {
         KpId.forget(card.type(), card.id());
-        Plugin.Title title = new Plugin.Title(card.type(), card.id(), "", year(card) == 0 ? "" : card.year(), 0, 0,
+        Plugin.Title title = new Plugin.Title(card.type(), card.id(), "", year(card) == 0 ? "" : card.year(), 0, 0, card.name(), "", 0,
             () -> SearchTitles.of(card.type(), card.id(), card.name(), ""), () -> KpId.cached(card.type(), card.id()));
         forgotten.add(title);
     }
