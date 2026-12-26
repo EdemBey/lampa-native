@@ -349,15 +349,13 @@ final class Alloha implements Online.Provider {
     // it answers browsers only), the same two ways.
     private static List<String[]> search(Film film, Home.Card card, Only ova) throws Exception {
         String title = ova != null ? ova.title() : film.name();
-        int kp;
-        String imdb;
+        int year = CdnVideoHubRows.year(card.year());
+        int kp = KpId.resolve(card.type(), card.id(), film.name(), film.original(), year, film.imdb());
+        String imdb = film.imdb();
         if (ova != null) {
-            kp = ova.kp() > 0 ? ova.kp() : KpId.resolve("yani", ova.id(), ova.title(), ova.original(), ova.year(), "");
+            Online.leave(Similar.KP, null); // the show's list of titles is not the OVA's
+            kp = AllohaApi.ovaKp(ova.kp(), kp, () -> KpId.resolve("yani", ova.id(), ova.title(), ova.original(), ova.year(), ""));
             imdb = "";
-        } else {
-            int year = CdnVideoHubRows.year(card.year());
-            kp = KpId.resolve(card.type(), card.id(), film.name(), film.original(), year, film.imdb());
-            imdb = film.imdb();
         }
         String query = AllohaApi.query(kp, imdb);
         if (query.isEmpty()) return new ArrayList<>();
