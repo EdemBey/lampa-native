@@ -30,7 +30,7 @@ import java.util.concurrent.ConcurrentHashMap;
 final class PluginStore {
     private PluginStore() {}
 
-    private static final String REPOS = "repos", INSTALLED = "installed", REMOVED = "removed", LOADING = "loading", CHECKED = "checked", AGAIN = "again";
+    private static final String REPOS = "repos", INSTALLED = "installed", REMOVED = "removed", LOADING = "loading", CHECKED = "checked", AGAIN = "again", OFF = "off";
     private static final long WAIT = 15_000; // a plugin's longest answer: what the playlist gives an episode
     private static final long OWN_WAIT = 45_000; // the app's own: a slow Kinopoisk lookup and a second host fit, as when they were built in
     private static final Set<String> LOADED = new HashSet<>(); // files, once a process: Main may be made anew
@@ -120,6 +120,22 @@ final class PluginStore {
         Online.removed(r);
     }
 
+    // ---- the parts of the interface turned off (plan-interface.md §5) ----
+
+    // By id: a plugin's, or a part of the app's (InterfaceParts). Nothing here but turn() writes it: an update, an install and the
+    // APK's plugins leave what was turned off as it is.
+    static Set<String> off(Context c) {
+        return new HashSet<>(prefs(c).getStringSet(OFF, Set.of()));
+    }
+
+    static boolean on(Context c, String id) {
+        return InterfaceParts.on(prefs(c).getStringSet(OFF, Set.of()), id);
+    }
+
+    static void turn(Context c, String id, boolean on) {
+        prefs(c).edit().putStringSet(OFF, InterfaceParts.turned(off(c), id, on)).apply();
+    }
+
     // ---- plugins ----
 
     static List<PluginIndex.Entry> installed(Context c) {
@@ -140,11 +156,11 @@ final class PluginStore {
         movePages(c);
         Set<String> fell = loading(c), files = new HashSet<>();
         bundle(c, fell);
-        for (PluginIndex.Entry e : installed(c)) files.add(e.file());
+        for (PluginIndex.Entry e : installed(c)) if (e.code()) files.add(e.file());
         File[] there = new File(c.getFilesDir(), "plugins").listFiles((dir, n) -> n.endsWith(".jar") && !files.contains(n));
         if (there != null) for (File f : there) delete(f); // left by an install that closed the app
         for (PluginIndex.Entry e : installed(c)) {
-            if (LOADED.contains(e.file())) continue;
+            if (!e.code() || LOADED.contains(e.file())) continue; // data has nothing to start
             PluginIndex.Entry own = own(e);
             if (fell.contains(e.file()) && !again(c, e, own)) {
                 FAILED.put(e.id(), "Stopped: it closed the app");
@@ -214,10 +230,19 @@ final class PluginStore {
         }
     }
 
-    private static void register(PluginSource p) {
-        Online.register(p);
-        p.also.forEach(Online::register);
+    // What a plugin started as: a source (Online), or the code of a ratings plugin (RATINGS, by id).
+    private static void register(Object p) {
+        if (p instanceof RatingRunner r) {
+            RATINGS.put(r.id, r);
+            return;
+        }
+        PluginSource s = (PluginSource) p;
+        Online.register(s);
+        s.also.forEach(Online::register);
     }
+
+    // The ratings plugins that are running, for ExtraScores; one that is turned off is in here still and left alone there.
+    static final Map<String, RatingRunner> RATINGS = new ConcurrentHashMap<>();
 
     // ---- the plugins inside the APK ----
 
@@ -324,14 +349,21 @@ final class PluginStore {
     }
 
     // The file is read-only and in the app's own folder; its digest was checked as it came.
-    private static PluginSource open(Context c, PluginIndex.Entry e) {
+    private static Object open(Context c, PluginIndex.Entry e) {
         mark(c, e.file(), true);
         try {
             ClassLoader loader = new DexClassLoader(file(c, e).getPath(), c.getCodeCacheDir().getPath(), null, Plugin.class.getClassLoader());
             STARTED.put(e.id(), new Started(e.file(), loader));
+            Plugin.Options kept = kept(c, e);
+            if (e.part().equals("ratings")) {
+                RatingPlugin r = PluginSource.within(WAIT, e.name(), () -> (RatingPlugin) loader.loadClass(e.cls()).getDeclaredConstructor().newInstance());
+                if (r == null) throw new IllegalStateException("not started"); // the log says why
+                r.kept = kept;
+                return new RatingRunner(e.id(), e.name(), r, RatingRunner.WAIT);
+            }
             Plugin p = PluginSource.within(WAIT, e.name(), () -> (Plugin) loader.loadClass(e.cls()).getDeclaredConstructor().newInstance());
             if (p == null) throw new IllegalStateException("not started"); // the log says why
-            p.kept = kept(c, e);
+            p.kept = kept;
             PluginSource s = new PluginSource(e.id(), e.name(), p, e.ours() ? OWN_WAIT : WAIT, true);
             s.ours = e.ours();
             s.also.removeIf(x -> !PluginIndex.allowed(x.name(), e.key()));
@@ -371,6 +403,7 @@ final class PluginStore {
         List<PluginSource> was = new ArrayList<>();
         for (Online.Provider p : Online.known()) if (p instanceof PluginSource s && s.id.equals(id)) was.add(s);
         Online.unregister(id);
+        RATINGS.remove(id);
         for (PluginSource s : was) s.close();
     }
 
@@ -386,6 +419,7 @@ final class PluginStore {
     private static String put(Context c, PluginIndex.Entry e, How how) {
         File part = null;
         try {
+            if (!e.code()) return put(c, e, how, null); // data: nothing to download
             part = File.createTempFile("plugin", ".jar", c.getCacheDir());
             return got(c, e, part) ? put(c, e, how, part) : "The download doesn't match the repository's checksum";
         } catch (IOException x) {
@@ -403,38 +437,47 @@ final class PluginStore {
         PluginIndex.Entry old = all.stream().filter(x -> x.id().equals(e.id())).findFirst().orElse(null);
         // the user deleted it, picked a version or turned its updates off while it came
         if (how == How.ITSELF && (old == null || !auto(c, old) || !PluginIndex.updates(e, old))) return "not wanted any more";
-        List<String> names = new ArrayList<>(List.of(OnlinePicker.TORBOX, "Online")); // the Balancer sheet's own words
-        for (Online.Provider p : Online.known()) names.add(p.name());
-        for (PluginIndex.Entry x : all) names.add(x.name());
-        for (Online.Provider p : Online.known()) if (p instanceof PluginSource s && s.id.equals(e.id())) names.removeIf(p.name()::equals);
+        List<String> names = new ArrayList<>();
+        if (e.kind().equals(PluginIndex.SOURCE)) {
+            names.addAll(List.of(OnlinePicker.TORBOX, "Online")); // the Balancer sheet's own words
+            for (Online.Provider p : Online.known()) names.add(p.name());
+            for (PluginIndex.Entry x : all) if (x.kind().equals(PluginIndex.SOURCE)) names.add(x.name());
+            for (Online.Provider p : Online.known()) if (p instanceof PluginSource s && s.id.equals(e.id())) names.removeIf(p.name()::equals);
+        } else {
+            names.addAll(InterfaceParts.names());
+            for (PluginIndex.Entry x : all) if (x.kind().equals(PluginIndex.INTERFACE) && !x.id().equals(e.id())) names.add(x.name());
+        }
         if (old != null) names.removeIf(old.name()::equals);
         String why = PluginIndex.refusal(e, all, names);
         if (why != null) return why;
         File to = file(c, e);
         Started before = STARTED.get(e.id());
         try {
-            Files.createDirectories(to.getParentFile().toPath());
-            Files.move(part.toPath(), to.toPath(), StandardCopyOption.REPLACE_EXISTING);
-            if (!to.setReadOnly()) Log.w(Main.TAG, "plugin " + e.id() + ": still writable");
-            PluginSource p = open(c, e); // the user's new try for one that fell: it leaves LOADING when it starts
+            Object p = null;
+            if (e.code()) {
+                Files.createDirectories(to.getParentFile().toPath());
+                Files.move(part.toPath(), to.toPath(), StandardCopyOption.REPLACE_EXISTING);
+                if (!to.setReadOnly()) Log.w(Main.TAG, "plugin " + e.id() + ": still writable");
+                p = open(c, e); // the user's new try for one that fell: it leaves LOADING when it starts
+            }
             if (old != null) {
                 retire(old.id());
                 all.remove(old);
             }
-            register(p);
+            if (p != null) register(p);
             all.add(e);
             SharedPreferences.Editor edit = prefs(c).edit().putString(INSTALLED, PluginIndex.save(all));
             if (how == How.KEPT) edit.putBoolean(auto(e.id()), false);
             edit.commit(); // on disk before the older file goes
-            if (old == null && how != How.ITSELF) keep(c, e.name(), true); // one of ours he had deleted is on again; one only turned off stays so
-            LOADED.add(e.file());
+            if (old == null && how != How.ITSELF && e.kind().equals(PluginIndex.SOURCE)) keep(c, e.name(), true); // one of ours he had deleted is on again; one only turned off stays so
+            if (e.code()) LOADED.add(e.file());
             FAILED.remove(e.id());
-            if (old != null && !old.file().equals(e.file())) delete(file(c, old));
+            if (old != null && old.code() && (!e.code() || !old.file().equals(e.file()))) delete(file(c, old));
             return null;
         } catch (Throwable t) { // NOPMD: someone else's code, a LinkageError too
             Log.w(Main.TAG, "plugin " + e.id(), t);
             if (before != null) STARTED.put(e.id(), before); // the older version goes on
-            if (old == null || !old.file().equals(e.file())) delete(to);
+            if (e.code() && (old == null || !old.file().equals(e.file()))) delete(to);
             return "Couldn't start";
         }
     }
@@ -443,12 +486,12 @@ final class PluginStore {
     static synchronized void remove(Context c, PluginIndex.Entry e) {
         List<PluginIndex.Entry> all = installed(c);
         all.removeIf(x -> x.id().equals(e.id()));
-        SharedPreferences.Editor edit = prefs(c).edit().putString(INSTALLED, PluginIndex.save(all));
+        SharedPreferences.Editor edit = prefs(c).edit().putString(INSTALLED, PluginIndex.save(all)).putStringSet(OFF, InterfaceParts.turned(off(c), e.id(), true));
         for (String key : prefs(c).getAll().keySet()) if (key.startsWith(option(e.id(), "")) || key.equals(auto(e.id()))) edit.remove(key);
         edit.apply();
         mark(c, e.file(), false);
         retire(e.id());
-        if (e.ours()) keep(c, e.name(), false);
+        if (e.ours() && e.kind().equals(PluginIndex.SOURCE)) keep(c, e.name(), false);
         LOADED.remove(e.file());
         FAILED.remove(e.id());
         delete(file(c, e));

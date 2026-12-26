@@ -228,7 +228,7 @@ final class Posters extends Main.Part {
         Billboard board = p instanceof Billboard.Back b ? b.owner : null;
         boolean heroBg = board != null;
         int level = m.shown, w = m.soft ? p.getWidth() : 0, h = m.soft ? p.getHeight() : 0;
-        int shownW = p.getWidth();
+        int shownW = p.getWidth(), shownH = p.getHeight();
         Bitmap spare = heroBg && m.soft ? board.takeSpare() : null;
         boolean shaded = !heroBg && (m.page == null && Theme.hero() // Home's cards sit over the billboard backdrop
             || m.page != null && (!m.pageBackdropPath.isEmpty() || m.pageTop instanceof Section.Root) // a film's pictures, a section's, over a backdrop
@@ -240,7 +240,8 @@ final class Posters extends Main.Part {
                     if (heroBg && !m.soft) {
                         b = Hero.bakedForGpu(read(url));
                     } else {
-                        b = fit(decode(read(url), !m.soft, url.startsWith(Main.TILE) ? 2 : 1, url.startsWith(Main.POSTER) ? shownW : 0),
+                        byte[] data = read(url);
+                        b = fit(decode(data, !m.soft, url.startsWith(Main.TILE) ? 2 : sampleOf(url, data, shownW, shownH), url.startsWith(Main.POSTER) ? shownW : 0),
                             w, h, false, spare);
                         if (b != null && m.soft && heroBg) Hero.bakeShade(b);
                         else if (b != null && m.soft && p instanceof Pic pic) pic.bake(b, !shaded);
@@ -323,6 +324,16 @@ final class Posters extends Main.Part {
             c.drawRect(0, h * 0.54f, w, h, fade);
         }
         return out;
+    }
+
+    // A picture of another host than TMDB (a collection's, from a list of someone else's) has any size: decoded no larger than the view
+    // shows it, not the 1280 × 720 a tile would then hold as 3.7 MB. TMDB's come in the size asked for.
+    static int sampleOf(String url, byte[] data, int w, int h) {
+        if (url.startsWith("https://image.tmdb.org/") || w <= 0 || h <= 0) return 1;
+        BitmapFactory.Options o = new BitmapFactory.Options();
+        o.inJustDecodeBounds = true;
+        BitmapFactory.decodeByteArray(data, 0, data.length, o);
+        return Layout.sample(o.outWidth, o.outHeight, w, h);
     }
 
     // GPU drawing: HARDWARE, the picture only in the GPU (the decoder uploads it off the UI thread); RGB_565 kept a

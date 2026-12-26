@@ -226,7 +226,7 @@ final class FilmPage extends Main.Part {
         if (!f.scores().isEmpty() || !x.cert().isEmpty() || !x.status().isEmpty()) {
             LinearLayout.LayoutParams lp = Ui.wrap();
             lp.topMargin = m.dp(16);
-            View rates = cardUi.rateLine(f.scores(), x.cert(), x.status());
+            View rates = cardUi.rateLine(Ratings.cap(f.scores(), Ratings.CARD), x.cert(), x.status());
             info.addView(rates, lp);
             if (loaded) { // КП / IMDb / Shiki: only this line is painted again, if the page is still this one
                 View[] line = {rates};
@@ -234,7 +234,7 @@ final class FilmPage extends Main.Part {
                     int i = info.indexOfChild(line[0]);
                     if (i < 0) return;
                     info.removeViewAt(i);
-                    line[0] = cardUi.rateLine(Shikimori.merge(f.scores(), more), x.cert(), x.status());
+                    line[0] = cardUi.rateLine(Ratings.cap(Shikimori.merge(f.scores(), more), Ratings.CARD), x.cert(), x.status());
                     info.addView(line[0], i, lp);
                 });
             }

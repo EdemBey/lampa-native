@@ -22,6 +22,7 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.TreeMap;
 import java.util.function.Consumer;
 import org.json.JSONArray;
 import org.json.JSONObject;
@@ -161,11 +162,17 @@ final class ExtraScores extends Main.Part {
         String k = type + "_" + id;
         List<Film.Score> out = new ArrayList<>();
         ScoreCache.Entry e = kp().get(k), s = shiki().get(k);
-        if (e != null) {
+        if (e != null && PluginStore.on(m, InterfaceParts.KP)) {
             add(out, "КП", e.a());
             add(out, "IMDb", e.b());
         }
-        if (s != null) add(out, "SHIKI", s.a());
+        if (s != null && PluginStore.on(m, InterfaceParts.SHIKI)) add(out, "SHIKI", s.a());
+        List<List<Film.Score>> plugged = new ArrayList<>();
+        for (RatingRunner r : runners()) {
+            RatingCache.Entry a = answers(r.id).get(k);
+            if (a != null) plugged.add(a.scores());
+        }
+        out.addAll(Ratings.combine(plugged)); // the plugins' after the app's own, by id
         return out;
     }
 
@@ -186,7 +193,7 @@ final class ExtraScores extends Main.Part {
         String explicitKey = m.settings().getString(KEY_SETTING, "");
         String key = explicitKey.isEmpty() ? kpKeyLoader.get() : explicitKey;
         boolean tv = "tv".equals(type);
-        if (key != null && !key.isEmpty() && !kp().containsKey(k) && (!title.isEmpty() || !imdb.isEmpty()) && active < PARALLEL
+        if (key != null && !key.isEmpty() && PluginStore.on(m, InterfaceParts.KP) && !kp().containsKey(k) && (!title.isEmpty() || !imdb.isEmpty()) && active < PARALLEL
             && asked.add("kp" + k)) {
             active++;
             m.lookup(() -> {
@@ -216,9 +223,53 @@ final class ExtraScores extends Main.Part {
                 });
             });
         }
-        if ((anime || animeCards.contains(k)) && !shiki().containsKey(k) && queue.size() < QUEUE && asked.add("sh" + k)) {
+        ask(type, id, title, original, year, imdb, () -> shown.accept(known(type, id)));
+        if ((anime || animeCards.contains(k)) && PluginStore.on(m, InterfaceParts.SHIKI) && !shiki().containsKey(k) && queue.size() < QUEUE && asked.add("sh" + k)) {
             shikiAsk(k, Shikimori.names(original, title), 0, tv, year, () -> shown.accept(known(type, id)));
         }
+    }
+
+    // ---- the ratings of plugins (RatingPlugin) ----
+
+    private final Map<String, Map<String, RatingCache.Entry>> byPlugin = new HashMap<>(); // by plugin id, then title; UI thread only
+
+    private Map<String, RatingCache.Entry> answers(String id) {
+        return byPlugin.computeIfAbsent(id, i -> new HashMap<>(RatingCache.parse(BigCache.read(m, "rate_" + i), now(), RatingCache.TTL, RatingCache.MAX)));
+    }
+
+    // The plugins that are on, by id.
+    private List<RatingRunner> runners() {
+        Set<String> off = PluginStore.off(m);
+        List<RatingRunner> out = new ArrayList<>();
+        for (RatingRunner r : new TreeMap<>(PluginStore.RATINGS).values()) if (InterfaceParts.on(off, r.id)) out.add(r);
+        return out;
+    }
+
+    // Each plugin that has no answer for the title yet is asked, on its own thread; what it answers is kept (a day), a failure is not.
+    private void ask(String type, int id, String title, String original, int year, String imdb, Runnable changed) {
+        String k = type + "_" + id;
+        for (RatingRunner r : runners()) {
+            String once = "rt:" + r.id + ":" + k; // an id has no colon
+            if (answers(r.id).containsKey(k) || !asked.add(once)) continue;
+            Plugin.Title t = new Plugin.Title(type, id, imdb, year == 0 ? "" : String.valueOf(year), 0, 0, title, "", 0,
+                () -> SearchTitles.of(type, id, title, original), () -> KpId.resolve(type, id, title, original, year, imdb), 0, null);
+            boolean taken = r.rate(t, got -> m.ui.post(() -> {
+                Map<String, RatingCache.Entry> all = answers(r.id);
+                all.put(k, new RatingCache.Entry(now(), got));
+                BigCache.write(m, "rate_" + r.id, RatingCache.json(all));
+                changed.run();
+            }));
+            if (!taken) asked.remove(once); // 8 are waiting: asked again at a later look
+        }
+    }
+
+    // A plugin's texts changed, or it was removed: what it answered is not what it would say now.
+    void forget(String id) {
+        byPlugin.put(id, new HashMap<>());
+        BigCache.write(m, "rate_" + id, "{}");
+        asked.removeIf(s -> s.startsWith("rt:" + id + ":"));
+        RatingRunner r = PluginStore.RATINGS.get(id);
+        if (r != null) r.reset();
     }
 
     // One name after another, each a queued request; a hit or the last miss is stored, an error is not.
@@ -424,7 +475,7 @@ final class ExtraScores extends Main.Part {
     // Plugin default mode "shiki": an anime poster's Shikimori score "SH 8.3" takes the TMDB star's place.
     void posterChip(FrameLayout frame, Home.Card c) {
         ScoreCache.Entry s = shiki().get(c.type() + "_" + c.id());
-        if (s == null || s.a() <= 0) return;
+        if (s == null || s.a() <= 0 || !PluginStore.on(m, InterfaceParts.SHIKI)) return;
         SpannableStringBuilder t = new SpannableStringBuilder("SH" + ScoreCache.text(s.a()));
         t.setSpan(new Mark(m.dp(1)), 0, 2, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
         m.chip(frame, Gravity.BOTTOM | Gravity.END, t, 0xffffffff, 0xb3000000);
@@ -476,6 +527,7 @@ final class ExtraScores extends Main.Part {
             || card(t) == null) return;
         Home.Card c = card(t);
         String k = c.type() + "_" + c.id();
+        if (!PluginStore.on(m, InterfaceParts.SHIKI)) return; // turned off: not even TMDB's details are read for it
         if (Boolean.TRUE.equals(c.anime())) animeCards.add(k); // the billboard (Hero asks with anime false) follows
         if (detailing >= 2 || queue.size() >= QUEUE) return;
         if (shiki().containsKey(k) || !asked.add("po" + k)) return;

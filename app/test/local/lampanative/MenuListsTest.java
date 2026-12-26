@@ -83,21 +83,53 @@ class MenuListsTest {
     }
 
     void testCollectionsAreCubsNewListAPageAtATime() throws Exception {
-        assert MenuLists.collectionsUrl(2, false).equals("https://cub.best/api/collections/list?category=new&page=2");
+        assert MenuLists.collectionsUrl(2, null).equals("https://cub.best/api/collections/list?category=new&page=2");
         List<MenuLists.Collection> c = MenuLists.collections("""
             {"secuses":true,"results":[{"id":5114,"title":"☆ТОП 100☆ 3","backdrop_path":"/b.jpg","items_count":80},
             {"id":7,"title":"лучшие комедии","backdrop_path":null},{"title":"no id"}]}""");
         assert c.size() == 2 : c;
         assert c.get(0).title().equals("☆ТОП 100☆ 3") && c.get(0).backdrop().equals("/b.jpg") : c.get(0);
         assert c.get(1).title().equals("Лучшие комедии") && c.get(1).backdrop().isEmpty() : c.get(1); // capitalizeFirstLetter
-        assert MenuLists.collectionPage(7, 2, false).equals("https://tmdb.cub.best/collections/7?page=2");
-        assert MenuLists.collectionsUrl(2, true).equals(TraktRows.collections(2));
-        assert MenuLists.collectionPage(7, 2, true).equals("/trakt/collection/7?page=2");
+        assert MenuLists.collectionPage(7, 2, null).equals("https://tmdb.cub.best/collections/7?page=2");
+        assert MenuLists.collectionsUrl(2, ListSource.TRAKT).equals(TraktRows.collections(2));
+        assert MenuLists.collectionPage(7, 2, ListSource.TRAKT).equals("/trakt/collection/7?page=2");
     }
 
-    // Settings → Collections: CUB or Trakt whatever the language; never chosen, by the language (CUB's are Russian only)
+    private static PluginIndex.Entry lists(String id, String base) {
+        return new PluginIndex.Entry(id, "Mine " + id, 1, 2, "", "", 0L, "", "KEY", "", "", "interface", "lists", "{\"base\":\"" + base + "\"}");
+    }
+
+    // Settings → Interface plugins: CUB, Trakt or an installed source, whatever the language; never chosen, by the language (CUB's are Russian only)
     void testCollectionsSourceFollowsTheSettingThenTheLanguage() {
-        assert MenuLists.trakt("trakt", true) && !MenuLists.trakt("cub", false);
-        assert !MenuLists.trakt("", true) && MenuLists.trakt("", false);
+        List<PluginIndex.Entry> mine = List.of(lists("mine", "https://example.com/l/"));
+        assert MenuLists.source("trakt", true, mine) == ListSource.TRAKT && MenuLists.source("cub", false, mine) == null;
+        assert MenuLists.source("", true, mine) == null && MenuLists.source("", false, mine) == ListSource.TRAKT;
+        ListSource s = MenuLists.source("list:mine", true, mine);
+        assert s != null && s.id().equals("mine") && s.name().equals("Mine mine") && s.base().equals("https://example.com/l/") : s;
+        // one that is gone (removed, or its repository's data is bad) is as if never chosen
+        assert MenuLists.source("list:gone", true, mine) == null && MenuLists.source("list:gone", false, mine) == ListSource.TRAKT;
+        assert MenuLists.source("list:mine", true, List.of()) == null;
+    }
+
+    // What another person's lists may carry is bounded: 20 lists a page, a title of 100 characters, an address of 300, 20 titles a list, 500 pages.
+    void testASourceOfOthersIsBounded() throws Exception {
+        StringBuilder many = new StringBuilder("{\"results\":[");
+        for (int i = 1; i <= 50; i++) many.append(i > 1 ? "," : "").append("{\"id\":").append(i).append(",\"title\":\"t").append(i).append("\"}");
+        assert MenuLists.collections(many + "]}").size() == 20;
+        String longTitle = "x".repeat(500), longPic = "https://a.io/" + "p".repeat(400);
+        List<MenuLists.Collection> c = MenuLists.collections("{\"results\":[{\"id\":1,\"title\":\"" + longTitle + "\",\"backdrop_path\":\"" + longPic + "\"}]}");
+        assert c.get(0).title().length() == 100 && c.get(0).backdrop().isEmpty() : c.get(0).title().length();
+        StringBuilder items = new StringBuilder("{\"items\":[");
+        for (int i = 1; i <= 50; i++) items.append(i > 1 ? "," : "").append("\"movie/").append(i).append("\"");
+        assert TraktRows.items(items + "]}").size() == 20;
+        assert TraktRows.pages("{\"total_pages\":1000000}") == 500;
+    }
+
+    // Another source's pages are asked through the app's own route, its base in the address, and nothing else is asked.
+    void testTheRouteCarriesTheBase() {
+        String r = MenuLists.collectionPage(7, 2, ListSource.of("a", "A", "{\"base\":\"https://example.com/l/\"}"));
+        assert r.equals("/trakt/collection/7?page=2&base=https%3A%2F%2Fexample.com%2Fl%2F") : r;
+        assert ListSource.at(Url.dec("https%3A%2F%2Fexample.com%2Fl%2F")).base().equals("https://example.com/l/");
+        assert ListSource.at("") == null && ListSource.at("http://example.com/l/") == null;
     }
 }

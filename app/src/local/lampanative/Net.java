@@ -84,6 +84,20 @@ final class Net {
     static byte[] read(String url) throws IOException {
         return read(url, false);
     }
+    // A file of someone else's list: max bytes at most, whatever the server says. An HTTP error: Status.
+    static byte[] read(String url, int max) throws IOException {
+        HttpURLConnection c = open(url, 20000);
+        try {
+            int code = c.getResponseCode();
+            if (code >= 400) throw new Status(code);
+            try (InputStream in = c.getInputStream()) {
+                return Body.read(in, c.getContentLength(), max);
+            }
+        } finally {
+            c.disconnect();
+        }
+    }
+
     // stale: a copy in the disk cache up to a day past its max-age will do.
     static byte[] read(String url, boolean stale) throws IOException {
         return RuTitles.fill(url, body(url, stale), ru -> body(ru, stale));

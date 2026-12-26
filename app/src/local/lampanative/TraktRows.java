@@ -31,13 +31,13 @@ final class TraktRows {
         List<String> out = new ArrayList<>();
         for (int i = 0; a != null && i < a.length(); i++) {
             String p = a.optString(i);
-            if (p.matches("(movie|tv)/[0-9]+")) out.add(p);
+            if (out.size() < ListSource.MAX_ITEMS && p.matches("(movie|tv)/[0-9]+")) out.add(p);
         }
         return out;
     }
 
     static int pages(String json) throws JSONException {
-        return Math.max(1, new JSONObject(json).optInt("total_pages", 1));
+        return Math.min(500, Math.max(1, new JSONObject(json).optInt("total_pages", 1)));
     }
 
     // Workerless's /trakt/collection/<id>?page=N -> [id, page]; 0s when it is not one.

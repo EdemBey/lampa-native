@@ -32,10 +32,26 @@ record PluginIndex(String key, String name, List<PluginIndex.Entry> plugins, Lis
     static final String OUR_URL = "https://raw.githubusercontent.com/EdemBey/lampax-plugins/HEAD/plugins.json";
     static final String OUR_KEY = "MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEJ6NUv8Q3WYmkBneCzUzjzaIXrJEbZF6uXQtSlyqD4wkSKuvsF7usrETHCTW/+u8Owvnaei095vnOlUXtjsbQww==";
 
-    /** A plugin the repository offers, or one installed. url: its jar; cls: the class that extends Plugin; date, about: of this version, "" none. */
-    record Entry(String id, String name, int version, int api, String cls, String url, long size, String sha256, String key, String date, String about) {
+    static final String SOURCE = "source", INTERFACE = "interface";
+
+    /**
+     * A plugin the repository offers, or one installed. url: its jar; cls: the class that extends Plugin; date, about: of this version,
+     * "" none. kind: SOURCE or INTERFACE; part: which part of the interface it is (ratings, lists), "" for a source; data: the JSON of a
+     * plugin that is data and has no class, file, size or sha256 (plan-interface.md §3.1), "" none.
+     */
+    record Entry(String id, String name, int version, int api, String cls, String url, long size, String sha256, String key, String date, String about,
+                 String kind, String part, String data) {
         Entry(String id, String name, int version, int api, String cls, String url, long size, String sha256, String key) {
             this(id, name, version, api, cls, url, size, sha256, key, "", "");
+        }
+
+        Entry(String id, String name, int version, int api, String cls, String url, long size, String sha256, String key, String date, String about) {
+            this(id, name, version, api, cls, url, size, sha256, key, date, about, SOURCE, "", "");
+        }
+
+        // Data has no jar to download or load.
+        boolean code() {
+            return data.isEmpty();
         }
 
         boolean ours() {
@@ -45,7 +61,8 @@ record PluginIndex(String key, String name, List<PluginIndex.Entry> plugins, Lis
         String json() {
             try {
                 return new JSONObject().put("id", id).put("name", name).put("version", version).put("api", api).put("class", cls)
-                    .put("file", url).put("size", size).put("sha256", sha256).put("key", key).put("date", date).put("about", about).toString();
+                    .put("file", url).put("size", size).put("sha256", sha256).put("key", key).put("date", date).put("about", about)
+                    .put("kind", kind).put("part", part).put("data", data).toString();
             } catch (JSONException e) {
                 throw new IllegalStateException(e); // strings and numbers only
             }
@@ -119,12 +136,28 @@ record PluginIndex(String key, String name, List<PluginIndex.Entry> plugins, Lis
         return n != null && !n.isEmpty() && n.length() <= 40 && n.equals(n.trim()) && !NAME.matcher(n).find();
     }
 
+    // The parts of the interface this app knows. Another is left out, as a kind it doesn't know: it is for a LampaX to come.
+    private static final Set<String> PARTS = Set.of("lists", "ratings"), CODE_PARTS = Set.of("ratings");
+    static final int MAX_DATA = 1000;
+
     // One plugin's object, of an index or of what is installed (whose key is its own, whose address is whole); null: not whole.
     private static Entry entry(JSONObject o, String at, String key) {
-        if (!o.optString("kind", "source").equals("source")) return null; // made for a LampaX to come
+        String kind = o.optString("kind", SOURCE), part = o.optString("part");
+        boolean source = kind.equals(SOURCE);
+        if (!source && !(kind.equals(INTERFACE) && PARTS.contains(part))) return null; // made for a LampaX to come
+        Object d = o.opt("data");
+        String data = d instanceof JSONObject j ? j.toString() : d instanceof String t ? t : "";
+        String id = o.optString("id"), name = o.optString("name").trim(), date = cut(o.optString("date"), 10), about = cut(o.optString("about"), 200);
+        int version = o.optInt("version"), api = o.optInt("api");
+        if (!data.isEmpty()) { // a plugin that is data: nothing to download, nothing to run
+            boolean code = !o.optString("class").isEmpty() || !o.optString("file").isEmpty() || o.optLong("size") != 0 || !o.optString("sha256").isEmpty();
+            if (source || code || data.length() > MAX_DATA || !ID.matcher(id).matches() || !name(name) || version <= 0 || api <= 0) return null;
+            Entry e = new Entry(id, name, version, api, "", "", 0, "", key, date, about, kind, part, data);
+            return part.equals("lists") && ListSource.of(id, name, data) != null ? e : null;
+        }
+        if (!source && !CODE_PARTS.contains(part)) return null; // the other parts are data
         String url = resolve(at, o.optString("file"));
-        Entry e = new Entry(o.optString("id"), o.optString("name").trim(), o.optInt("version"), o.optInt("api"), o.optString("class"), url,
-            o.optLong("size"), o.optString("sha256"), key, cut(o.optString("date"), 10), cut(o.optString("about"), 200));
+        Entry e = new Entry(id, name, version, api, o.optString("class"), url, o.optLong("size"), o.optString("sha256"), key, date, about, kind, source ? "" : part, "");
         return ID.matcher(e.id).matches() && name(e.name) && e.version > 0 && e.api > 0
             && CLASS.matcher(e.cls).matches() && url != null && e.size > 0 && e.size <= MAX && SHA.matcher(e.sha256).matches() ? e : null;
     }
@@ -198,11 +231,13 @@ record PluginIndex(String key, String name, List<PluginIndex.Entry> plugins, Lis
         return out;
     }
 
-    // Why an entry can't be installed over what there is, null: it can. names: every source's but its own.
+    // Why an entry can't be installed over what there is, null: it can. names: every one of its kind's but its own.
     static String refusal(Entry e, List<Entry> installed, List<String> names) {
         if (e.api > Plugin.API) return "This plugin needs a newer LampaX";
         for (Entry x : installed) if (x.id.equals(e.id) && !x.key.equals(e.key)) return "The same plugin from another repository is installed";
-        return names.stream().anyMatch(e.name::equalsIgnoreCase) || !allowed(e.name, e.key) ? "There is a source with this name already" : null;
+        boolean source = e.kind.equals(SOURCE); // a name is compared with the others of its kind
+        if (names.stream().anyMatch(e.name::equalsIgnoreCase) || source && !allowed(e.name, e.key)) return source ? "There is a source with this name already" : "There is a plugin with this name already";
+        return null;
     }
 
     // The app's own sources keep their names, one that isn't there (yet) too: the user's picks and resume points go by them.

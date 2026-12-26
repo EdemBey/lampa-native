@@ -936,7 +936,7 @@ final class LangBe {
         "The app stops asking it. Manage sources brings it back.", "Праграма перастане яе апытваць. Вярнуць можна ў «Кіраванні крыніцамі».", // app
         "Plugin, version {n}", "Плагін, версія {n}", // app
         "Add a repository", "Дадаць рэпазіторый", // app
-        "Plugins with sources, by its author's GitHub name", "Плагіны з крыніцамі, па адрасе на GitHub", // app
+        "Plugins, by its author's GitHub name", "Плагіны, па адрасе на GitHub", // app
         "Removed. OK brings it back", "Выдалена. OK верне яе", // app
         "Plugin repository. OK removes it", "Рэпазіторый плагінаў. OK выдаліць яго", // app
         "Remove the repository? Its installed plugins stay, without updates.", "Выдаліць рэпазіторый? Усталяваныя з яго плагіны застануцца, але без абнаўленняў.", // app
@@ -971,6 +971,17 @@ final class LangBe {
         "Bring the source back", "Вярнуць крыніцу", // app
         "Hold OK on a source: its settings and versions", "Утрымлівайце OK на крыніцы: яе налады і версіі", // app
         "It comes with the app and can't be removed. Its sources are turned off one by one, above.", "Ён ідзе разам з праграмай, выдаліць яго нельга. Крыніцы з яго адключаюцца па адной, вышэй.", // app
+        "Interface plugins", "Плагіны інтэрфейсу", // app
+        "Ratings, collections, snow and garland: turn one off, bring it back, or add your own from a plugin repository.", "Рэйтынгі, падборкі, снег і гірлянда: адключыце лішняе, верніце назад або дадайце сваё з рэпазіторыя плагінаў.", // app
+        "Kinopoisk and IMDb", "Кінапошук і IMDb", // app
+        "Shikimori", "Шыкіморы", // app
+        "Disable", "Адключыць", // app
+        "Turn on", "Уключыць", // app
+        "The app stops asking it. Its settings stay.", "Праграма перастае да яго звяртацца. Яго налады застаюцца.", // app
+        "Remove plugin", "Выдаліць плагін", // app
+        "Hold OK on a plugin: its settings and versions", "Утрымлівайце OK на плагіне: яго налады і версіі", // app
+        "It comes with the app and can't be removed.", "Ён ідзе разам з праграмай, выдаліць яго нельга.", // app
+        "There is a plugin with this name already", "Плагін з такой назвай ужо ёсць", // app
         };
         for (int i = 0; i < rows.length; i += 2) TEXT.put(rows[i], rows[i + 1]);
     }

@@ -12,6 +12,9 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Set;
 import java.util.concurrent.Callable;
+import java.util.function.BooleanSupplier;
+import java.util.function.Consumer;
+import java.util.function.Predicate;
 
 /**
  * Settings → Sources (the owner's call, 2026-12-26): a link to each source's own page, that page's Remove row and a plugin's own
@@ -24,8 +27,13 @@ final class SourcesSettings extends Main.Part {
 
     private static final String REMOVE = "remove", OPTION = "opt:", AUTO = "auto", VERSIONS = "versions";
     private View sheet; // Manage sources while it shows
-    private String at = ""; // the row of it the focus is on: kept when the rows are drawn again
+    private final Focus here = new Focus(); // the row of it the focus is on: kept when the rows are drawn again
     private boolean busy; // a plugin or a repository is being fetched (no second at once)
+
+    /** Which row of a sheet the focus is on, kept when the sheet is drawn again (Manage sources, Interface plugins). */
+    static final class Focus {
+        String at = "";
+    }
 
     private static PluginSource plugin(String name) {
         for (Online.Provider p : Online.known()) if (p instanceof PluginSource s && p.name().equals(name)) return s; // one turned off has its page too
@@ -56,40 +64,52 @@ final class SourcesSettings extends Main.Part {
         PluginIndex.Entry e = p == null ? null : PluginStore.installed(m, p);
         if (e == null) return;
         for (Plugin.Option o : p.options) {
-            String now = PluginStore.option(m, e, o.key()), says = p.shown.get(o.key());
-            boolean shown = o.kind().equals(Plugin.SHOWN);
-            String value = says != null ? says : switch (o.kind()) {
-                case Plugin.SWITCH -> now.isEmpty() ? "Off" : "On";
-                case Plugin.CHOICE -> now.isEmpty() && !o.list().isEmpty() ? o.list().get(0) : now;
-                case Plugin.ACTION -> "";
-                default -> now.isEmpty() ? "Not specified" : shown ? now : "Set";
-            };
-            m.settingsScreen.setting(list, help, page + OPTION + o.key(), o.title(), value, o.about(), v -> {
-                switch (o.kind()) {
-                    case Plugin.SWITCH -> set(p, e, o.key(), now.isEmpty() ? "1" : "");
-                    case Plugin.CHOICE -> {
-                        int i = o.list().indexOf(now) + (now.isEmpty() ? 2 : 1); // the next one, round
-                        if (!o.list().isEmpty()) set(p, e, o.key(), i >= o.list().size() ? "" : o.list().get(i));
-                    }
-                    case Plugin.ACTION -> action(p, o);
-                    default -> m.settingsScreen.askRezkaText(o.title(), now, t -> set(p, e, o.key(), t.trim()));
-                }
-            });
+            String now = PluginStore.option(m, e, o.key());
+            m.settingsScreen.setting(list, help, page + OPTION + o.key(), o.title(), optionValue(o, now, p.shown.get(o.key())), o.about(),
+                v -> optionPress(o, now, t -> set(p, e, o.key(), t), () -> action(p, o)));
         }
         boolean on = PluginStore.auto(m, e);
-        m.settingsScreen.setting(list, help, page + AUTO, "Update automatically", on ? "On" : "Off",
-            "New versions of this plugin install themselves from its repository.", v -> {
-                PluginStore.auto(m, e, !on);
-                if (!on) Main.thread("plugins", () -> {
-                    PluginStore.update(m);
-                    m.ui.post(() -> {
-                        if (!m.isDestroyed()) m.settingsScreen.again(); // its version may be another now
-                    });
-                });
-                m.settingsScreen.again();
+        m.settingsScreen.setting(list, help, page + AUTO, "Update automatically", on ? "On" : "Off", AUTO_ABOUT, v -> auto(e, on, m.settingsScreen::again));
+        m.settingsScreen.setting(list, help, page + VERSIONS, "Versions", version(e), VERSIONS_ABOUT, v -> versions(e, () -> m.settingsScreen.openSource(name)));
+    }
+
+    static final String AUTO_ABOUT = "New versions of this plugin install themselves from its repository.",
+        VERSIONS_ABOUT = "Put another version of the plugin in place. An older one turns its automatic updates off.";
+
+    // What an option's row shows: what the plugin says (says, null: nothing), else by its kind.
+    static String optionValue(Plugin.Option o, String now, String says) {
+        boolean shown = o.kind().equals(Plugin.SHOWN);
+        return says != null ? says : switch (o.kind()) {
+            case Plugin.SWITCH -> now.isEmpty() ? "Off" : "On";
+            case Plugin.CHOICE -> now.isEmpty() && !o.list().isEmpty() ? o.list().get(0) : now;
+            case Plugin.ACTION -> "";
+            default -> now.isEmpty() ? "Not specified" : shown ? now : "Set";
+        };
+    }
+
+    // OK on an option's row: a switch flips, a choice takes the next, an action runs, a text is asked.
+    void optionPress(Plugin.Option o, String now, Consumer<String> set, Runnable action) {
+        switch (o.kind()) {
+            case Plugin.SWITCH -> set.accept(now.isEmpty() ? "1" : "");
+            case Plugin.CHOICE -> {
+                int i = o.list().indexOf(now) + (now.isEmpty() ? 2 : 1); // the next one, round
+                if (!o.list().isEmpty()) set.accept(i >= o.list().size() ? "" : o.list().get(i));
+            }
+            case Plugin.ACTION -> action.run();
+            default -> m.settingsScreen.askRezkaText(o.title(), now, t -> set.accept(t.trim()));
+        }
+    }
+
+    // Automatic updates on or off; on: asked at once, and `again` runs when it has been (its version may be another now).
+    void auto(PluginIndex.Entry e, boolean was, Runnable again) {
+        PluginStore.auto(m, e, !was);
+        if (!was) Main.thread("plugins", () -> {
+            PluginStore.update(m);
+            m.ui.post(() -> {
+                if (!m.isDestroyed()) again.run();
             });
-        m.settingsScreen.setting(list, help, page + VERSIONS, "Versions", version(e),
-            "Put another version of the plugin in place. An older one turns its automatic updates off.", v -> versions(name, e));
+        });
+        again.run();
     }
 
     private void set(PluginSource p, PluginIndex.Entry e, String key, String value) {
@@ -179,7 +199,8 @@ final class SourcesSettings extends Main.Part {
 
     // ---- the versions of a plugin its repository has ----
 
-    private void versions(String name, PluginIndex.Entry have) {
+    // back: what the Back key and a chosen version go to; null: the sheet closes.
+    void versions(PluginIndex.Entry have, Runnable back) {
         PluginIndex.Repo repo = PluginStore.repos(m).stream().filter(r -> r.key().equals(have.key())).findFirst().orElse(null);
         if (repo == null) {
             Toast.makeText(m, Lang.t("Its repository was removed"), Toast.LENGTH_LONG).show();
@@ -194,20 +215,22 @@ final class SourcesSettings extends Main.Part {
                 if (seen == null || PluginIndex.FOREIGN.equals(e.getMessage())) throw e;
                 return seen;
             }
-        }, i -> versions(name, have, i), () -> Toast.makeText(m, Lang.t("Couldn't reach the repository"), Toast.LENGTH_LONG).show());
+        }, i -> versions(have, i, back), () -> Toast.makeText(m, Lang.t("Couldn't reach the repository"), Toast.LENGTH_LONG).show());
     }
 
-    private void versions(String name, PluginIndex.Entry have, PluginIndex i) {
+    private void versions(PluginIndex.Entry have, PluginIndex i, Runnable back) {
         LinearLayout list = m.ux.sheet("Versions", have.name(), null);
-        m.overlayBack = () -> m.settingsScreen.openSource(name);
+        m.overlayBack = back;
         List<PluginIndex.Entry> all = PluginStore.versions(have, i);
         for (PluginIndex.Entry e : all) {
             boolean now = e.version() == have.version(), newest = e == all.get(0);
             String about = e.date().isEmpty() || e.about().isEmpty() ? e.date() + e.about() : e.date() + " · " + e.about();
             LinearLayout r = m.ux.sheetRow(Lang.f("Version {n}", "n", String.valueOf(e.version())), about, Ui.check(now), v -> {
-                if (now) m.settingsScreen.openSource(name);
-                else work("plugin " + e.id(), () -> PluginStore.choose(m, e, newest), () -> {
-                    if (list.isAttachedToWindow()) m.settingsScreen.openSource(name);
+                if (now) {
+                    if (back != null) back.run();
+                    else m.closeOverlay();
+                } else work("plugin " + e.id(), () -> PluginStore.choose(m, e, newest), () -> {
+                    if (list.isAttachedToWindow() && back != null) back.run();
                 });
             });
             list.addView(r);
@@ -236,7 +259,7 @@ final class SourcesSettings extends Main.Part {
             });
     }
 
-    private static String version(PluginIndex.Entry e) {
+    static String version(PluginIndex.Entry e) {
         return Lang.f("Plugin, version {n}", "n", String.valueOf(e.version()));
     }
 
@@ -244,9 +267,15 @@ final class SourcesSettings extends Main.Part {
 
     // sheet: opened from the Settings sheet (Back goes to it), else from the tab.
     void manage(boolean fromSheet) {
-        at = "add";
+        here.at = "add";
         draw(fromSheet);
-        for (PluginIndex.Repo r : PluginStore.repos(m)) { // what they offer now: asked when this opens, never by itself
+        refresh(this::open, () -> draw(fromSheet));
+    }
+
+    // What the repositories offer now: asked when a list of them opens, never by itself. redraw runs on the UI thread while open says
+    // the list is still there.
+    void refresh(BooleanSupplier open, Runnable redraw) {
+        for (PluginIndex.Repo r : PluginStore.repos(m)) {
             m.load(null, "plugins " + r.url(), () -> {
                 try {
                     PluginStore.read(r.url(), r.key());
@@ -256,9 +285,9 @@ final class SourcesSettings extends Main.Part {
                     throw e;
                 }
             }, why -> {
-                if (!open()) return;
+                if (!open.getAsBoolean()) return;
                 if (!why.isEmpty()) Toast.makeText(m, r.name() + ": " + Lang.t(why), Toast.LENGTH_LONG).show();
-                draw(fromSheet);
+                redraw.run();
             }, () -> { });
         }
     }
@@ -273,11 +302,11 @@ final class SourcesSettings extends Main.Part {
     }
 
     private void draw(boolean fromSheet) {
-        String focus = at;
+        String focus = here.at;
         LinearLayout list = m.ux.sheet("Manage sources", "Hold OK on a source: its settings and versions", null);
         sheet = list;
         m.overlayBack = fromSheet ? () -> m.settingsScreen.showSettings("Manage sources") : null;
-        row(list, focus, "add", "Add a repository", busy ? "Loading…" : "Plugins with sources, by its author's GitHub name", "", v -> askRepo(fromSheet));
+        row(here, list, focus, "add", "Add a repository", busy ? "Loading…" : ADD_ABOUT, "", v -> askRepo(here, () -> again(fromSheet)));
         List<PluginIndex.Entry> installed = PluginStore.installed(m);
         Set<String> removed = PluginStore.removed(m);
         List<Online.Provider> own = new ArrayList<>(Online.known());
@@ -285,7 +314,7 @@ final class SourcesSettings extends Main.Part {
         list.addView(m.ux.divider());
         for (Online.Provider p : own) {
             boolean on = !removed.contains(p.name());
-            row(list, focus, "own:" + p.name(), p.name(), on ? "Built in" : "Removed. OK brings it back", Ui.check(on), v -> {
+            row(here, list, focus, "own:" + p.name(), p.name(), on ? "Built in" : "Removed. OK brings it back", Ui.check(on), v -> {
                 PluginStore.keep(m, p.name(), !on);
                 again(fromSheet);
             }).setOnLongClickListener(v -> page(p.name(), "own:" + p.name(), fromSheet));
@@ -293,27 +322,37 @@ final class SourcesSettings extends Main.Part {
         for (PluginIndex.Entry e : installed) {
             String why = PluginStore.FAILED.get(e.id());
             if (why == null && PluginStore.bundled(e.id())) continue; // among the app's own above
-            row(list, focus, "plugin:" + e.id(), e.name(), why == null ? version(e) : why, Ui.check(why == null), v -> {
+            if (!e.kind().equals(PluginIndex.SOURCE)) continue;
+            row(here, list, focus, "plugin:" + e.id(), e.name(), why == null ? version(e) : why, Ui.check(why == null), v -> {
                 if (!PluginStore.bundled(e.id())) removePlugin(e, () -> again(fromSheet));
             }).setOnLongClickListener(v -> why == null && page(e.name(), "plugin:" + e.id(), fromSheet));
         }
+        repoRows(here, list, focus, PluginIndex.SOURCE, installed, "It comes with the app and can't be removed. Its sources are turned off one by one, above.", () -> again(fromSheet));
+    }
+
+    static final String ADD_ABOUT = "Plugins, by its author's GitHub name";
+
+    // The repositories and what each offers of one kind: one to install, one with a newer version, one that didn't start. Under
+    // each, its plugins that aren't among the installed ones above. redraw: the list again, on the row `here.at` names.
+    void repoRows(Focus f, LinearLayout list, String focus, String kind, List<PluginIndex.Entry> installed, String ownNote, Runnable redraw) {
         for (PluginIndex.Repo r : PluginStore.repos(m)) {
             list.addView(m.ux.divider());
-            if (r.url().equals(PluginIndex.OUR_URL)) row(list, focus, "repo:" + r.url(), "LampaX's plugins", "The app's own repository", "",
-                v -> Toast.makeText(m, Lang.t("It comes with the app and can't be removed. Its sources are turned off one by one, above."), Toast.LENGTH_LONG).show());
-            else row(list, focus, "repo:" + r.url(), r.name(), "Plugin repository. OK removes it", "", v -> confirm(r.name(), "Remove the repository? Its installed plugins stay, without updates.",
+            if (r.url().equals(PluginIndex.OUR_URL)) row(f, list, focus, "repo:" + r.url(), "LampaX's plugins", "The app's own repository", "",
+                v -> Toast.makeText(m, Lang.t(ownNote), Toast.LENGTH_LONG).show());
+            else row(f, list, focus, "repo:" + r.url(), r.name(), "Plugin repository. OK removes it", "", v -> confirm(r.name(), "Remove the repository? Its installed plugins stay, without updates.",
                 "Remove", () -> work("repository", () -> {
                     PluginStore.removeRepo(m, r);
                     return null;
-                }, "add", fromSheet)));
+                }, "add", f, redraw)));
             PluginIndex i = PluginStore.seen(r);
             if (i == null) continue; // not read yet, or it didn't answer
             for (PluginIndex.Entry e : i.plugins()) {
+                if (!e.kind().equals(kind)) continue;
                 PluginIndex.Entry have = installed.stream().filter(x -> x.id().equals(e.id()) && x.key().equals(e.key())).findFirst().orElse(null);
                 boolean newer = have != null && PluginIndex.updates(e, have), failed = have != null && PluginStore.FAILED.containsKey(e.id());
                 if (have != null && !newer && !failed) continue; // among the installed ones above
-                row(list, focus, "get:" + r.url() + e.id(), e.name(), version(e), Lang.t(have == null ? "Install" : newer ? "Update" : "Install again"),
-                    v -> work("plugin " + e.id(), () -> PluginStore.add(m, e), "plugin:" + e.id(), fromSheet));
+                row(f, list, focus, "get:" + r.url() + e.id(), e.name(), version(e), Lang.t(have == null ? "Install" : newer ? "Update" : "Install again"),
+                    v -> work("plugin " + e.id(), () -> PluginStore.add(m, e), "plugin:" + e.id(), f, redraw));
             }
         }
     }
@@ -322,16 +361,16 @@ final class SourcesSettings extends Main.Part {
     private boolean page(String name, String row, boolean fromSheet) {
         m.settingsScreen.openSource(name);
         m.overlayBack = () -> {
-            at = row;
+            here.at = row;
             draw(fromSheet);
         };
         return true;
     }
 
-    private LinearLayout row(LinearLayout list, String focus, String key, String title, String detail, CharSequence end, View.OnClickListener action) {
+    LinearLayout row(Focus f, LinearLayout list, String focus, String key, String title, String detail, CharSequence end, View.OnClickListener action) {
         LinearLayout r = m.ux.sheetRow(title, detail, end, action);
         r.setOnFocusChangeListener((v, focused) -> {
-            if (focused) at = key;
+            if (focused) f.at = key;
         });
         list.addView(r);
         if (key.equals(focus)) r.requestFocus();
@@ -340,20 +379,20 @@ final class SourcesSettings extends Main.Part {
 
     // Slow or someone else's work on a thread of its own; what it returns is why it didn't go, null: done, and the focus goes to
     // the row `then`.
-    private void work(String what, Callable<String> task, String then, boolean fromSheet) {
+    void work(String what, Callable<String> task, String then, Focus f, Runnable redraw) {
         boolean[] done = {false};
         work(what, () -> {
             String why = task.call();
             done[0] = why == null;
             return why;
         }, () -> {
-            if (done[0]) at = then;
-            again(fromSheet);
+            if (done[0]) f.at = then;
+            redraw.run();
         });
     }
 
     // after: on the UI thread, done or not.
-    private void work(String what, Callable<String> task, Runnable after) {
+    void work(String what, Callable<String> task, Runnable after) {
         if (busy) return;
         busy = true;
         Toast.makeText(m, Lang.t("Loading…"), Toast.LENGTH_SHORT).show();
@@ -377,12 +416,12 @@ final class SourcesSettings extends Main.Part {
         });
     }
 
-    private void confirm(String title, String text, String yes, Runnable action) {
+    void confirm(String title, String text, String yes, Runnable action) {
         new AlertDialog.Builder(m).setTitle(Lang.t(title)).setMessage(Lang.t(text)).setPositiveButton(Lang.t(yes), (d, w) -> action.run())
             .setNegativeButton(Lang.t("Cancel"), null).show();
     }
 
-    private void removePlugin(PluginIndex.Entry e, Runnable then) {
+    void removePlugin(PluginIndex.Entry e, Runnable then) {
         confirm(e.name(), "Remove the plugin and what was entered in its settings?", "Remove", () ->
             Main.thread("remove plugin", () -> {
                 PluginStore.remove(m, e);
@@ -392,7 +431,7 @@ final class SourcesSettings extends Main.Part {
             }));
     }
 
-    private void askRepo(boolean fromSheet) {
+    void askRepo(Focus f, Runnable redraw) {
         EditText input = new EditText(m);
         input.setSingleLine();
         input.setHint("owner/repo");
@@ -408,7 +447,7 @@ final class SourcesSettings extends Main.Part {
                     } catch (Net.Status e) {
                         return PluginIndex.BAD; // GitHub: no such repository, or no plugins.json in it
                     }
-                }, "repo:" + url, fromSheet); // what it offers is right under it
+                }, "repo:" + url, f, redraw); // what it offers is right under it
             }).setNegativeButton(Lang.t("Cancel"), null).show();
     }
 }

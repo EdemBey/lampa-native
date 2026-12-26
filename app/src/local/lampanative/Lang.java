@@ -1024,7 +1024,7 @@ final class Lang {
         "The app stops asking it. Manage sources brings it back.", "Приложение перестанет его опрашивать. Вернуть можно в «Управлении источниками».", // app
         "Plugin, version {n}", "Плагин, версия {n}", // app
         "Add a repository", "Добавить репозиторий", // app
-        "Plugins with sources, by its author's GitHub name", "Плагины с источниками, по адресу на GitHub", // app
+        "Plugins, by its author's GitHub name", "Плагины, по адресу на GitHub", // app
         "Removed. OK brings it back", "Удалён. OK вернёт его", // app
         "Plugin repository. OK removes it", "Репозиторий плагинов. OK удалит его", // app
         "Remove the repository? Its installed plugins stay, without updates.", "Удалить репозиторий? Установленные из него плагины останутся, но без обновлений.", // app
@@ -1059,6 +1059,17 @@ final class Lang {
         "Bring the source back", "Вернуть источник", // app
         "Hold OK on a source: its settings and versions", "Удерживайте OK на источнике: его настройки и версии", // app
         "It comes with the app and can't be removed. Its sources are turned off one by one, above.", "Он идёт вместе с приложением, удалить его нельзя. Источники из него отключаются по одному, выше.", // app
+        "Interface plugins", "Плагины интерфейса", // app
+        "Ratings, collections, snow and garland: turn one off, bring it back, or add your own from a plugin repository.", "Рейтинги, подборки, снег и гирлянда: отключите лишнее, верните обратно или добавьте своё из репозитория плагинов.", // app
+        "Kinopoisk and IMDb", "Кинопоиск и IMDb", // app
+        "Shikimori", "Шикимори", // app
+        "Disable", "Отключить", // app
+        "Turn on", "Включить", // app
+        "The app stops asking it. Its settings stay.", "Приложение перестаёт к нему обращаться. Его настройки остаются.", // app
+        "Remove plugin", "Удалить плагин", // app
+        "Hold OK on a plugin: its settings and versions", "Удерживайте OK на плагине: его настройки и версии", // app
+        "It comes with the app and can't be removed.", "Он идёт вместе с приложением, удалить его нельзя.", // app
+        "There is a plugin with this name already", "Плагин с таким названием уже есть", // app
         };
         for (int i = 0; i < rows.length; i += 2) RU.put(rows[i], rows[i + 1]);
     }

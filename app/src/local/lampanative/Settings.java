@@ -66,7 +66,7 @@ final class Settings extends Main.Part {
     // Reference's .settings: the sheet lists folders; OK opens one in the same sheet (rebuilt: it is built when opened),
     // Back goes up one level, then closes. at: a row (its folder opens, focused on it) or a folder (the list, on it).
     static final String[][] FOLDERS = {
-        {"Interface", "Interface language", "Interface size", "Where to watch", "Hide anime and cartoons in Movies and Series", "Block LGBT content", "Collections", "Drawing", "Appearance", "Background", "Background color", "Cards in a row", "Snow", "Garland", "Stats overlay"},
+        {"Interface", "Interface language", "Interface size", "Where to watch", "Hide anime and cartoons in Movies and Series", "Block LGBT content", "Drawing", "Appearance", "Background", "Background color", "Cards in a row", "Interface plugins", "Stats overlay"},
         {"Player", "Default video quality", "Play picks", "Playlist size", "Reset default player", "Audio languages"},
         {"Sources", "Manage sources", "Prefer stream over HTTP", "Prefer MP4 stream"}, // and a link to each source's own page
         {"Account", "CUB account", "Profile", "Google Drive", "Synchronize"},
@@ -226,9 +226,6 @@ final class Settings extends Main.Part {
                 m.settings().edit().putBoolean(LgbtBlock.KEY, !Prefs.flag(LgbtBlock.KEY, false)).apply();
                 again();
             });
-        setting(list, help, "Collections", MenuScreens.traktCollections() ? "Trakt" : "CUB",
-            "Where the left menu's Collections come from: CUB, as in Lampa (Russian), or Trakt's popular lists (English titles). OK picks.",
-            v -> showCollectionsSource(sheet ? () -> showSettings("Collections") : null));
         setting(list, help, "Drawing", drawing(), "GPU (default): smoothest scrolling, ~10% of a core on the UI thread. Software: about a third of the "
             + "memory, but ~90% of a core while scrolling. OK switches and restarts the app.", v -> {
                 //noinspection ApplySharedPref: on disk now, this process ends below
@@ -253,9 +250,8 @@ final class Settings extends Main.Part {
         setting(list, help, "Cards in a row", perRow == 0 ? "Auto" : String.valueOf(perRow),
             "How many posters fit across the screen. Auto: as the appearance sizes them. OK picks, and the app starts again with it.",
             v -> showPerRow());
-        for (Decor d : DECOR) {
-            setting(list, help, d.title, d.state(m.settings()), d.about, v -> decorSheet(d, sheet ? () -> showSettings(d.title) : null));
-        }
+        setting(list, help, "Interface plugins", String.valueOf(m.interfaceSettings.count()), "Ratings, collections, snow and garland: turn one off, bring it back, "
+            + "or add your own from a plugin repository.", v -> m.interfaceSettings.manage(sheet));
         setting(list, help, "Manage sources", String.valueOf(Online.all().size()), "Which sources the app asks: remove one, bring it back, or add your own from a plugin repository.",
             v -> m.sourcesSettings.manage(sheet));
         m.sourcesSettings.links(list, help);
@@ -588,22 +584,6 @@ final class Settings extends Main.Part {
         SIZES.put("bigger", "Bigger");
     }
 
-    // Settings → Collections (the owner's ask, not Lampa's): CUB or Trakt in any interface language.
-    void showCollectionsSource(Runnable back) {
-        String now = MenuScreens.traktCollections() ? "trakt" : "cub";
-        LinearLayout list = m.ux.sheet("Collections", null, null);
-        for (String k : new String[] {"cub", "trakt"}) {
-            LinearLayout row = m.ux.sheetRow(k.equals("cub") ? "CUB" : "Trakt", null, Ui.check(k.equals(now)), v -> {
-                m.settings().edit().putString("collections_source", k).apply();
-                m.closeOverlay();
-                if (back != null) back.run(); // the sheet again, on this row
-                else settingsAgain();
-            });
-            list.addView(row);
-            if (k.equals(now)) row.requestFocus();
-        }
-    }
-
     // Settings → Background color (the owner's ask, 2026-12-09; not Lampa's): the window's ground at once, no restart
     void showGrounds(Runnable back) {
         String now = Grounds.of(m.settings().getString("ground", null)).key();
@@ -872,7 +852,7 @@ final class Settings extends Main.Part {
                 "Auto", "Low", "Medium", "High"))};
 
     // A sheet of options: OK on one flips it or takes the next value; the focused one's text at the foot.
-    private void decorSheet(Decor d, Runnable back) {
+    void decorSheet(Decor d, Runnable back) {
         LinearLayout list = m.ux.sheet(d.title, null, null);
         fade(list);
         TextView foot = m.ux.footer(list);
