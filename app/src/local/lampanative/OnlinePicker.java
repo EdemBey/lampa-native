@@ -237,7 +237,7 @@ final class OnlinePicker extends Main.Part {
         similars = null;
         Online.Candidate direct = chosen;
         chosen = null;
-        m.load(root, "online " + name, () -> {
+        m.load(p, root, "online " + name, () -> {
             List<Online.Row> got;
             Film askF = asked(film);
             Home.Card askC = asked(card);
@@ -426,7 +426,7 @@ final class OnlinePicker extends Main.Part {
     // copylink: the row's link, a choice among its qualities (selectQuality, "Links") when it has them, to the clipboard.
     private void copyLink(Online.Row row) {
         Online.Provider p = provider;
-        m.async(() -> {
+        m.async(p, () -> {
             String url = null;
             List<Online.Track> qualities = List.of();
             try {
@@ -815,11 +815,36 @@ final class OnlinePicker extends Main.Part {
 
     // Continue: the balancer's rows again, the voice played last (the first when it is gone), at the saved quality (getDefaultQuality).
     void replay(Film f, Home.Card c, int season, int episode, String provider, String voice, View level) {
+        replay(f, c, season, episode, provider, voice, level, false);
+    }
+
+    // plugins: they are all loaded.
+    private void replay(Film f, Home.Card c, int season, int episode, String provider, String voice, View level, boolean plugins) {
         Online.Provider p = Online.all().stream().filter(x -> x.name().equals(provider)).findFirst().orElse(null);
-        if (p == null || m.asking) return;
+        if (m.asking) return;
+        if (p == null && !plugins) { // a plugin still loading: the app restarted behind the player
+            m.asking = true;
+            Toast.makeText(m, Lang.t("Getting the link…"), Toast.LENGTH_SHORT).show();
+            m.async(() -> {
+                try {
+                    PluginStore.load(m);
+                } finally {
+                    m.ui.post(() -> {
+                        m.asking = false;
+                        if (m.alive(level)) replay(f, c, season, episode, provider, voice, level, true);
+                    });
+                }
+            });
+            return;
+        }
+        if (p == null) { // removed (Manage sources), or a plugin this device lacks (Drive brings the record): what there is
+            Toast.makeText(m, Lang.f("Nothing found on {name}.", "name", provider), Toast.LENGTH_LONG).show();
+            new WhereScreen(m).show(f, c, season, episode, null);
+            return;
+        }
         m.asking = true;
         Toast.makeText(m, Lang.t("Getting the link…"), Toast.LENGTH_SHORT).show();
-        m.async(() -> {
+        m.async(p, () -> {
             List<OnlineList.Group> gs = List.of();
             try {
                 gs = OnlineList.group(p.find(f, c, season, episode));
@@ -901,7 +926,7 @@ final class OnlinePicker extends Main.Part {
         boolean own = f == film && c == card; // this screen's list: its clarified title is what the other episodes are found by
         Film askF = own ? asked(f) : f;
         Home.Card askC = own ? asked(c) : c;
-        m.async(() -> {
+        m.async(p, () -> {
             long[] skipMs = {0};
             Resolved first = null;
             try {

@@ -90,6 +90,8 @@ public class Main extends Activity {
     final ExecutorService pool = Executors.newFixedThreadPool(3); // one core left for the UI thread
     // Lookups that can wait on a slow server (the billboard's card, ratings, badges: lookup(), lookupLoad()): their own two
     // threads, so poster decoding on the pool never queues behind them.
+    // The user's plugins are waited for here: one that hangs holds none of the pool's threads. No thread while none is asked.
+    private final ExecutorService plugins = Executors.newCachedThreadPool();
     final ExecutorService lookups = Executors.newFixedThreadPool(2, r -> {
         Thread th = new Thread(r, "lookup");
         th.setPriority(Thread.NORM_PRIORITY - 1);
@@ -104,6 +106,7 @@ public class Main extends Activity {
     });
     final Handler ui = new Handler(Looper.getMainLooper());
     final History historyScreen = new History(this); // Continue browsing's History tile and the History page
+    final SourcesSettings sourcesSettings = new SourcesSettings(this);
     final Settings settingsScreen = new Settings(this); // the Settings tab, its sheets and the stats meter
     final Updater updater = new Updater(this); // Settings' Update row: GitHub's latest release, downloaded and installed
     final SourcesScreen sourcesScreen = new SourcesScreen(this); // a film's or episode's source list
@@ -227,6 +230,15 @@ public class Main extends Activity {
     // try, post and alive() again.
     <T> void load(View level, String what, Callable<T> work, Consumer<T> ok, Runnable fail) {
         load(pool, level, what, work, ok, fail);
+    }
+
+    // async() and load() for what asks a source.
+    void async(Online.Provider p, Runnable task) {
+        run(p instanceof PluginSource ? plugins : pool, task);
+    }
+
+    <T> void load(Online.Provider p, View level, String what, Callable<T> work, Consumer<T> ok, Runnable fail) {
+        load(p instanceof PluginSource ? plugins : pool, level, what, work, ok, fail);
     }
 
     // load() on the lookups' threads.
@@ -391,6 +403,7 @@ public class Main extends Activity {
                     FanCdn.install(FilmixPrefs.of(settings()));
                     Prefs.install((k, d) -> settings().getBoolean(k, d), k -> settings().getString(k, null));
                     Turbo.install(Main.this);
+                    thread("plugins", () -> PluginStore.load(Main.this)); // the user's own sources (Manage sources)
                     updater.check(); // asks GitHub only when its kept answer is old; off the UI thread
                 });
                 return true;
@@ -399,6 +412,7 @@ public class Main extends Activity {
         // the user's own TorBox key: before a restore below opens its source list (after the first draw,
         // a restored TorBox list found no key and opened the online picker, Kodik, in its place)
         TorBoxDirect.install(FilmixPrefs.of(settings()));
+        PluginStore.install(this); // the sources the user removed: before a restore opens a list of them
         TmdbProxy.install(() -> { // vpn task$4: geo.<CUB>, 8 s
             HttpURLConnection c = Net.open(TmdbProxy.GEO, 8000);
             c.setConnectTimeout(8000);
@@ -526,6 +540,7 @@ public class Main extends Activity {
         ui.removeCallbacksAndMessages(null);
         pool.shutdownNow();
         lookups.shutdownNow();
+        plugins.shutdownNow();
         background.shutdownNow();
         super.onDestroy();
     }
@@ -1065,9 +1080,13 @@ public class Main extends Activity {
         String source = last.hash().substring(Playback.ONLINE.length());
         for (Online.Provider p : Online.all()) {
             if (!p.name().equals(source)) continue;
-            List<String> voices = new ArrayList<>();
-            for (Online.Row r : p.find(f, c, ep[0], ep[1])) voices.add(r.voice());
-            if (LocalMine.inVoice(voices, last.name())) Workerless.voiced(c, ep[0], ep[1], last.name());
+            Runnable ask = () -> {
+                List<String> voices = new ArrayList<>();
+                for (Online.Row r : p.find(f, c, ep[0], ep[1])) voices.add(r.voice());
+                if (LocalMine.inVoice(voices, last.name())) Workerless.voiced(c, ep[0], ep[1], last.name());
+            };
+            if (p instanceof PluginSource) async(p, ask); // not waited for on this thread: the mark shows the next time
+            else ask.run();
         }
     }
 

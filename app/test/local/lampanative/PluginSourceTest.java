@@ -1,0 +1,202 @@
+package local.lampanative;
+
+import java.util.Arrays;
+import java.util.List;
+import java.util.Map;
+
+class PluginSourceTest {
+    private static final Film FILM = new Film("Iron Man", "", "", "", List.of(), List.of(), "tt0371746", List.of(), "", List.of(), "", List.of());
+    private static final Home.Card CARD = new Home.Card(1726, "movie", "Iron Man", "2008", "", 0, "");
+
+    private interface Find {
+        List<Plugin.Item> find(Plugin.Title t) throws Exception;
+    }
+
+    private interface Open {
+        Plugin.Stream open(Plugin.Item i) throws Exception;
+    }
+
+    private static Plugin plugin(Find find) {
+        return new Plugin() {
+            @Override public List<Plugin.Item> find(Plugin.Title title) throws Exception {
+                return find.find(title);
+            }
+        };
+    }
+
+    private static Plugin opener(Open open) {
+        return new Plugin() {
+            @Override public List<Plugin.Item> find(Plugin.Title title) {
+                return List.of();
+            }
+
+            @Override public Plugin.Stream open(Plugin.Item item) throws Exception {
+                return open.open(item);
+            }
+        };
+    }
+
+    private static Online.Row row(String url) {
+        return new Online.Row("P", "Iron Man", "Дубляж", "1080p", "", url, "page", Map.of("R", "1"));
+    }
+
+    // Whatever a plugin throws, an Error too, ends as an empty list and a problem, not a crash.
+    void testThrowsAndErrorsBecomeProblem() {
+        PluginSource a = new PluginSource("P", plugin(t -> { throw new IllegalStateException("boom"); }), 200);
+        assert a.find(FILM, CARD, 0, 0).isEmpty() && a.problem() != null;
+        PluginSource b = new PluginSource("P", plugin(t -> { throw new StackOverflowError(); }), 200);
+        assert b.find(FILM, CARD, 0, 0).isEmpty() && b.problem() != null;
+        PluginSource c = new PluginSource("P", plugin(t -> { throw new NoClassDefFoundError("x"); }), 200);
+        assert c.find(FILM, CARD, 0, 0).isEmpty() && c.problem() != null;
+    }
+
+    // A null list, null items and null fields are tolerated; only a real url becomes a row.
+    void testNullsAreTolerated() {
+        PluginSource nullList = new PluginSource("P", plugin(t -> null), 200);
+        assert nullList.find(FILM, CARD, 0, 0).isEmpty();
+        PluginSource nullItems = new PluginSource("P", plugin(t -> Arrays.asList(null,
+            new Plugin.Item(null, null, "https://cdn/x", null),
+            new Plugin.Item("v", "q", null, Map.of()),
+            new Plugin.Item("v", "q", "", Map.of()))), 200);
+        List<Online.Row> rows = nullItems.find(FILM, CARD, 0, 0);
+        assert rows.size() == 1 : rows;
+        Online.Row r = rows.get(0);
+        assert r.voice().equals("") && r.quality().equals("") && r.headers().equals(Map.of()) && r.url().equals("https://cdn/x") : r;
+    }
+
+    // A plugin that never answers gives up after the wait and says so.
+    void testHangReturnsInTime() {
+        PluginSource hang = new PluginSource("P", plugin(t -> {
+            Thread.sleep(60_000);
+            return List.of();
+        }), 200);
+        long t0 = System.nanoTime();
+        List<Online.Row> rows = hang.find(FILM, CARD, 0, 0);
+        long ms = (System.nanoTime() - t0) / 1_000_000;
+        assert rows.isEmpty() && hang.problem() != null : hang.problem();
+        assert ms < 1500 : "took " + ms + "ms";
+    }
+
+    // A good answer after a failed one clears the problem.
+    void testGoodAnswerClearsProblem() {
+        boolean[] fail = {true};
+        PluginSource s = new PluginSource("P", plugin(t -> {
+            if (fail[0]) throw new IllegalStateException("down");
+            return List.of(new Plugin.Item("Дубляж", "1080p", "https://cdn/x", Map.of("A", "b")));
+        }), 200);
+        assert s.find(FILM, CARD, 0, 0).isEmpty() && s.problem() != null;
+        fail[0] = false;
+        List<Online.Row> rows = s.find(FILM, CARD, 0, 0);
+        assert rows.size() == 1 && s.problem() == null : s.problem();
+        assert rows.get(0).headers().equals(Map.of("A", "b")) : rows.get(0);
+    }
+
+    // link gives the url, headers, qualities and subtitles; only web addresses reach the player.
+    void testLinkAndTracks() {
+        PluginSource s = new PluginSource("P", opener(item -> new Plugin.Stream("https://cdn/x.m3u8", Map.of("Referer", "https://site"),
+            List.of(new Plugin.Track("1080p", "https://cdn/1080.m3u8"), new Plugin.Track("bad", "file:///x")),
+            List.of(new Plugin.Track("Русский", "https://cdn/ru.vtt")))), 200);
+        Online.Row row = row("https://page/x");
+        assert s.link(row).equals("https://cdn/x.m3u8");
+        assert s.headers(row).equals(Map.of("Referer", "https://site"));
+        assert s.qualities(row).equals(List.of(new Online.Track("1080p", "https://cdn/1080.m3u8"))) : s.qualities(row);
+        assert s.subtitles(row).equals(List.of(new Online.Track("Русский", "https://cdn/ru.vtt"))) : s.subtitles(row);
+        for (String bad : new String[] {"file:///etc/passwd", "content://x/y"}) {
+            PluginSource refused = new PluginSource("P", opener(item -> new Plugin.Stream(bad, Map.of(), List.of(), List.of())), 200);
+            assert refused.link(row("https://page/x")) == null : bad;
+        }
+    }
+
+    // A failed link leaves no stream of an earlier successful one behind.
+    void testFailedLinkClearsEarlierStream() {
+        boolean[] fail = {false};
+        PluginSource s = new PluginSource("P", opener(item -> {
+            if (fail[0]) throw new IllegalStateException("down");
+            return new Plugin.Stream("https://cdn/x", Map.of("Referer", "https://site"),
+                List.of(new Plugin.Track("1080p", "https://cdn/1080.m3u8")), List.of(new Plugin.Track("ru", "https://cdn/ru.vtt")));
+        }), 200);
+        Online.Row row = row("https://page/x");
+        assert s.link(row).equals("https://cdn/x");
+        assert s.headers(row).equals(Map.of("Referer", "https://site"));
+        fail[0] = true;
+        assert s.link(row) == null && s.problem() != null;
+        assert s.headers(row).equals(row.headers()) : s.headers(row);
+        assert s.qualities(row).isEmpty() && s.subtitles(row).isEmpty();
+    }
+
+    // specials() and options() are asked once when the source is made; a throwing one still gives a source.
+    void testSpecialsAndOptionsReadOnce() {
+        int[] calls = new int[2];
+        PluginSource s = new PluginSource("P", new Plugin() {
+            @Override public List<Plugin.Item> find(Plugin.Title title) {
+                return List.of();
+            }
+
+            @Override public boolean specials() {
+                calls[0]++;
+                return true;
+            }
+
+            @Override public List<Plugin.Option> options() {
+                calls[1]++;
+                return List.of(new Plugin.Option("token", "Token", "about"), new Plugin.Option(null, "NoKey", "x"));
+            }
+        }, 200);
+        assert calls[0] == 1 && calls[1] == 1 : calls[0] + "," + calls[1];
+        assert s.specials() && s.options.size() == 1 && s.options.get(0).key().equals("token") : s.options;
+        assert calls[0] == 1 && calls[1] == 1;
+
+        PluginSource broken = new PluginSource("P", new Plugin() {
+            @Override public List<Plugin.Item> find(Plugin.Title title) {
+                return List.of();
+            }
+
+            @Override public boolean specials() {
+                throw new IllegalStateException("specials");
+            }
+
+            @Override public List<Plugin.Option> options() {
+                throw new IllegalStateException("options");
+            }
+        }, 200);
+        assert !broken.specials() && broken.options.isEmpty() && broken.problem() == null : broken.problem();
+
+        PluginSource badOptions = new PluginSource("P", new Plugin() {
+            @Override public List<Plugin.Item> find(Plugin.Title title) {
+                return List.of();
+            }
+
+            @Override public boolean specials() {
+                return true;
+            }
+
+            @Override public List<Plugin.Option> options() {
+                throw new StackOverflowError();
+            }
+        }, 200);
+        assert badOptions.specials() && badOptions.options.isEmpty() && badOptions.problem() == null;
+    }
+
+    // An answer without end would freeze the screen that draws a tile a voice, or outgrow the player's intent.
+    void testHugeAnswersAreCut() {
+        List<Plugin.Item> many = java.util.Collections.nCopies(5000, new Plugin.Item("v".repeat(5000), "1080p", "https://cdn/x", Map.of("R", "x".repeat(100_000))));
+        List<Online.Row> rows = new PluginSource("P", plugin(t -> many), 2000).find(FILM, CARD, 0, 0);
+        assert rows.size() == 300 && rows.get(0).voice().length() == 200 && rows.get(0).headers().isEmpty() : rows.size();
+        PluginSource p = new PluginSource("P", opener(i -> new Plugin.Stream("https://cdn/x", Map.of(),
+            java.util.Collections.nCopies(5000, new Plugin.Track("720p", "https://cdn/y")), List.of())), 2000);
+        assert "https://cdn/x".equals(p.link(row("x"))) && p.qualities(row("x")).size() == 50;
+    }
+
+    // One empty header is no reason to lose the voices; many long links together outgrow the player's intent as one does.
+    void testNullHeadersAndLongLinks() {
+        Map<String, String> h = new java.util.HashMap<>();
+        h.put("R", "1");
+        h.put("Cookie", null);
+        List<Online.Row> rows = new PluginSource("P", plugin(t -> List.of(new Plugin.Item("v", "q", "https://cdn/x", h))), 2000).find(FILM, CARD, 0, 0);
+        assert rows.size() == 1 && rows.get(0).headers().equals(Map.of("R", "1")) : rows;
+        String link = "https://cdn/" + "x".repeat(8000);
+        PluginSource p = new PluginSource("P", opener(i -> new Plugin.Stream("https://cdn/x", Map.of(), java.util.Collections.nCopies(50, new Plugin.Track("q", link)), List.of())), 2000);
+        p.link(row("x"));
+        assert p.qualities(row("x")).size() == 6 : p.qualities(row("x")).size();
+    }
+}

@@ -336,7 +336,9 @@ final class Episodes extends Main.Part {
     // An anime season's episode 0 (online_mod.js's Kodik and Alloha pages list it as the season's first episode, often an OVA):
     // its row goes above episode 1 when either source has rows for it
     private void zeroOf(Film.Season s) {
-        m.load(level, "zero " + c.id() + "/" + s.number(), () -> {
+        // a plugin among them: not on the pool's threads
+        Online.Provider plugin = Online.of(s.number(), 0).stream().filter(p -> p instanceof PluginSource).findFirst().orElse(null);
+        m.load(plugin, level, "zero " + c.id() + "/" + s.number(), () -> {
             for (Online.Provider p : Online.of(s.number(), 0)) if (!p.find(f, c, s.number(), 0).isEmpty()) return Boolean.TRUE;
             return Boolean.FALSE;
         }, has -> {

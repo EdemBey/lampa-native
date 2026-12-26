@@ -1,8 +1,10 @@
 package local.lampanative;
 
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.function.Supplier;
 
 /**
@@ -180,6 +182,11 @@ public final class Online {
             return 0;
         }
 
+        // Whether it answers a season's episode 0: Kodik's and Alloha's lists have them, a plugin says for itself.
+        default boolean specials() {
+            return ZERO.contains(name());
+        }
+
         // The row's direct link, null when it can't be had (the picker says so and stays where it was).
         String link(Row row);
     }
@@ -191,7 +198,20 @@ public final class Online {
         if (p != null && ALL.stream().noneMatch(x -> x.name().equals(p.name()))) ALL.add(p);
     }
 
-    // The reference plugin's balancer order (online_mod.js); a provider it does not name keeps its place before them.
+    // A plugin removed, or replaced by its new version (PluginStore).
+    static synchronized void unregister(String name) {
+        ALL.removeIf(p -> p.name().equals(name));
+    }
+
+    // The app's own balancers the user removed (Settings → Sources → Manage sources). They stay registered, only out of
+    // all(): Kodik's episode numbers, Alloha's ids for the ratings and the player's local routes go on without them.
+    private static volatile Set<String> removed = Set.of();
+
+    static void removed(Collection<String> names) {
+        removed = Set.copyOf(names);
+    }
+
+    // The reference plugin's balancer order (online_mod.js); a user's plugin comes after them.
     private static final List<String> ORDER = List.of("Alloha", "Kodik", "HDrezka", "Collaps", "Collaps (DASH)", "Filmix", "FanCDN", "FanSerials", "CDNVideoHub",
         "AniLibria.top", "Naruto Based", "Turbo");
 
@@ -207,23 +227,32 @@ public final class Online {
         register(new Collaps(true));
     }
 
-    // The sources that answer a season's episode 0 or an OVA (Kodik's and Alloha's lists have them); the others know none.
-    // A film (season 0) or any other episode: all.
-    static final List<String> ZERO = List.of(KodikRows.NAME, "Alloha");
+    private static final List<String> ZERO = List.of(KodikRows.NAME, "Alloha");
 
+    // The sources to ask: for a season's episode 0 those that know it (specials), for an OVA Kodik and Alloha; for a film
+    // (season 0) or any other episode all.
     static List<Provider> of(int season, int episode) {
         return of(season, episode, false);
     }
 
     static List<Provider> of(int season, int episode, boolean ova) {
         List<Provider> out = all();
-        if (ova || season > 0 && episode == 0) out.removeIf(p -> !ZERO.contains(p.name()));
+        if (ova) out.removeIf(p -> !ZERO.contains(p.name())); // told which one apart from the card (Kodik.openOn, Alloha.openOn): a plugin can't know
+        else if (season > 0 && episode == 0) out.removeIf(p -> !p.specials());
         return out;
     }
 
-    public static synchronized List<Provider> all() {
+    // The sources the user has, in the plugin's order.
+    public static List<Provider> all() {
+        List<Provider> out = known();
+        out.removeIf(p -> removed.contains(p.name()));
+        return out;
+    }
+
+    // Those and the removed ones.
+    static synchronized List<Provider> known() {
         List<Provider> sorted = new ArrayList<>(ALL);
-        sorted.sort(java.util.Comparator.comparingInt(p -> ORDER.indexOf(p.name())));
+        sorted.sort(java.util.Comparator.comparingInt(p -> ORDER.contains(p.name()) ? ORDER.indexOf(p.name()) : ORDER.size()));
         return sorted;
     }
 }

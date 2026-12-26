@@ -218,6 +218,7 @@ final class WhereScreen extends Main.Part {
         resume.setVisibility(rec() == null ? View.GONE : View.VISIBLE);
         summary();
         if (resume.getVisibility() == View.VISIBLE) resume.requestFocus(); // else the first voice once one is found (voiceList)
+        else if (srcs.isEmpty()) top.requestFocus(); // episode 0 or an OVA with Alloha and Kodik removed: Torrents and the mark
         else if (!byVoice) byName(order.get(0)).head.requestFocus();
         // back from a playback: the mark and the voice played are new
         top.addOnAttachStateChangeListener(new View.OnAttachStateChangeListener() {
@@ -600,7 +601,7 @@ final class WhereScreen extends Main.Part {
         Timeline.Last l = Timeline.Last.of(m.kept("last").getString(Timeline.card(card), ""));
         if (l == null || !l.hash().startsWith(Playback.ONLINE)) return null;
         String n = l.hash().substring(Playback.ONLINE.length());
-        return srcs.isEmpty() || srcs.stream().anyMatch(s -> s.name.equals(n)) ? l : null;
+        return srcs.stream().anyMatch(s -> s.name.equals(n)) ? l : null;
     }
 
     private boolean mine(Src s, OnlineList.Group g, Timeline.Last l) {
@@ -1368,7 +1369,7 @@ final class WhereScreen extends Main.Part {
                 for (WhereCache.Row r : hit.rows()) rows.add(new Online.Row(s.p.name(), film.name(), r.voice(), r.quality(), "", "", "", Map.of()));
                 s.groups = OnlineList.group(rows);
                 // the kept answer has no links: the source is asked now, so a voice pressed later plays without asking it again
-                m.async(() -> {
+                m.async(s.p, () -> {
                     List<Online.Row> live;
                     try {
                         synchronized (s.p) {
@@ -1390,7 +1391,7 @@ final class WhereScreen extends Main.Part {
             return;
         }
         fill(s);
-        m.load(root, "where " + s.name, () -> find(s, fresh), a -> {
+        m.load(s.p, root, "where " + s.name, () -> find(s, fresh), a -> {
             if (mine != s.gen) return;
             s.answered = true;
             s.groups = OnlineList.group(a.rows());
@@ -1448,7 +1449,7 @@ final class WhereScreen extends Main.Part {
             return;
         }
         Toast.makeText(m, Lang.t("Looking for the voice…"), Toast.LENGTH_SHORT).show();
-        m.load(root, "where play " + s.name, () -> {
+        m.load(s.p, root, "where play " + s.name, () -> {
             synchronized (s.p) {
                 Answer a = find(s, false);
                 for (OnlineList.Group x : OnlineList.group(a.rows())) if (x.voice().equals(g.voice())) return x;

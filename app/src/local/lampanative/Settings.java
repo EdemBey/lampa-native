@@ -68,11 +68,21 @@ final class Settings extends Main.Part {
     static final String[][] FOLDERS = {
         {"Interface", "Interface language", "Interface size", "Where to watch", "Hide anime and cartoons in Movies and Series", "Block LGBT content", "Collections", "Drawing", "Appearance", "Background", "Background color", "Cards in a row", "Snow", "Garland", "Stats overlay"},
         {"Player", "Default video quality", "Play picks", "Playlist size", "Reset default player", "Audio languages"},
-        {"Sources", "HDrezka", "Mirror for HDrezka", "Cookie for HDrezka", "Show Premium voices", "Fix video stream for HDrezka",
-            "Proxy video stream (Ukr)", "Proxy server for HDrezka (Ukr)", "Prefer stream over HTTP", "Prefer MP4 stream",
-            "Cookie for FanSerials", "Fill cookie for FanSerials", "Filmix", "Alloha token", "Turbo domain", "Turbo id", "TorBox", "TorBox key", "Torrent parsers"},
+        {"Sources", "Manage sources", "Prefer stream over HTTP", "Prefer MP4 stream"}, // and a link to each source's own page
         {"Account", "CUB account", "Profile", "Google Drive", "Synchronize"},
         {"Other", "Speed test", "About", "Country", "Update"}}; // Update: the sheet shows only its folder's rows
+    // A source's own page (the owner's call, 2026-12-26: a section each), opened by its link in Sources: its settings, then its
+    // Remove row. A page's key is SRC and the source's name; a row that is only there, that key, a line feed and its own.
+    static final String SRC = "src:";
+    static final String[][] SECTIONS = {
+        {SRC + "HDrezka", "HDrezka", "Mirror for HDrezka", "Cookie for HDrezka", "Show Premium voices", "Fix video stream for HDrezka",
+            "Proxy video stream (Ukr)", "Proxy server for HDrezka (Ukr)"},
+        {SRC + "FanCDN", "Cookie for FanSerials", "Fill cookie for FanSerials"},
+        {SRC + "Filmix", "Filmix"},
+        {SRC + "Alloha", "Alloha token"},
+        {SRC + "Turbo", "Turbo domain", "Turbo id"},
+        {SRC + OnlinePicker.TORBOX, "TorBox", "TorBox key", "Torrent parsers", "Comet"}};
+    private View panel; // the sheet showing sheetPage
     String sheetPage; // the folder the sheet shows, null: the tab's rows (all of them)
 
     // Rows scrolled up under the title fade out instead of being cut at its baseline.
@@ -83,16 +93,38 @@ final class Settings extends Main.Part {
     }
 
     private static String folderOf(String row) {
-        for (String[] f : FOLDERS) if (List.of(f).subList(1, f.length).contains(row)) return f[0];
+        if (row.startsWith(SRC)) return row.indexOf('\n') < 0 ? "Sources" : row.substring(0, row.indexOf('\n'));
+        for (String[][] all : new String[][][] {FOLDERS, SECTIONS}) {
+            for (String[] f : all) if (List.of(f).subList(1, f.length).contains(row)) return f[0];
+        }
         return null;
     }
 
+    // A plugin is gone: its page, if it is still the one shown, gives way to the list it was in.
+    void removed(String name) {
+        if (m.overlay != null && m.overlay == panel && (SRC + name).equals(sheetPage)) showSettings("Manage sources");
+        else again();
+    }
+
+    // A source's page, on its first row.
+    void openSource(String name) {
+        String first = SRC + name + "\n" + SourcesSettings.first(name);
+        for (String[] f : SECTIONS) if (f[0].equals(SRC + name)) first = f[1];
+        showSettings(first);
+    }
+
+    // The tab's rows are under what is shown.
+    private boolean onTab() {
+        return settingsList != null && settingsList.isAttachedToWindow();
+    }
+
     void showSettings(String at) {
-        settingsAt = at;
         String folder = at == null ? null : folderOf(at);
         if (folder != null) {
+            LinearLayout rows = m.ux.sheet(folder.startsWith(SRC) ? folder.substring(SRC.length()) : folder, null, null);
+            panel = m.overlay;
+            settingsAt = at; // after the sheet: the one it closes draws the tab's rows again, which sets both
             sheetPage = folder;
-            LinearLayout rows = m.ux.sheet(folder, null, null);
             fade(rows);
             TextView foot = m.ux.footer(rows); // what the focused row does: the rows stay title + value, 6 to a screen
             foot.setTextSize(13);
@@ -100,11 +132,12 @@ final class Settings extends Main.Part {
             foot.setMaxLines(7);
             foot.setEllipsize(TextUtils.TruncateAt.END);
             settingsRows(rows, foot, true);
-            m.overlayBack = () -> showSettings(folder);
+            m.overlayBack = onTab() ? null : () -> showSettings(folder); // the tab has the links itself
             return;
         }
-        sheetPage = null;
         LinearLayout list = m.ux.sheet("Settings", null, null);
+        settingsAt = at;
+        sheetPage = null;
         fade(list);
         for (int i = 0; i < FOLDERS.length; i++) {
             String[] f = FOLDERS[i];
@@ -147,15 +180,25 @@ final class Settings extends Main.Part {
 
     // The Settings tab shown again (a sheet over it closed, a level over it went): its values may have changed.
     void settingsAgain() {
-        if (settingsList == null || !settingsList.isAttachedToWindow()) return;
+        if (!onTab()) return;
+        String page = sheetPage, at = settingsAt;
+        String folder = at == null ? null : folderOf(at);
+        if (folder != null && folder.startsWith(SRC)) settingsAt = folder; // a source's page was open: its link
+        String link = settingsAt; // the link of a source just removed is no more: the list it was in
+        if (link != null && link.startsWith(SRC) && !link.equals(SRC + OnlinePicker.TORBOX)
+            && Online.all().stream().noneMatch(p -> link.equals(SRC + p.name()))) settingsAt = "Manage sources";
         settingsList.removeAllViews();
         settingsRows(settingsList, settingsHelp, false); // focus on the row it had (settingsAt)
+        if (m.overlay != null) { // a sheet's page is still over them
+            sheetPage = page;
+            settingsAt = at;
+        }
     }
 
     // A value OK changed, drawn at once: ≡'s sheet is built when it opens, so it opens again on this row; the tab's rows
     // are drawn again. settingsAgain alone left the sheet's value as it was until the sheet was opened again.
-    private void again() {
-        if (sheetPage != null && m.overlay != null) showSettings(settingsAt);
+    void again() {
+        if (sheetPage != null && m.overlay != null && m.overlay == panel) showSettings(settingsAt); // another sheet meanwhile: it stays
         else settingsAgain();
     }
 
@@ -215,13 +258,17 @@ final class Settings extends Main.Part {
         for (Decor d : DECOR) {
             setting(list, help, d.title, d.state(m.settings()), d.about, v -> decorSheet(d, sheet ? () -> showSettings(d.title) : null));
         }
+        setting(list, help, "Manage sources", String.valueOf(Online.all().size()), "Which sources the app asks: remove one, bring it back, or add your own from a plugin repository.",
+            v -> m.sourcesSettings.manage(sheet));
+        m.sourcesSettings.links(list, help);
+        if (sheetPage != null && sheetPage.startsWith(SRC)) m.sourcesSettings.options(list, help, sheetPage.substring(SRC.length()));
         setting(list, help, "HDrezka", Rezka.signedIn() ? "Signed in" : "Not signed in",
             Rezka.signedIn() ? "The HDrezka account its sources play with: the site asks for one. OK signs out."
                 : "The HDrezka account its sources play with: the site asks for one. OK asks for the login and password.", v -> {
                 if (Rezka.signedIn()) {
                     m.async(() -> { // the site's /logout/ is a request
                         Rezka.signOut();
-                        m.ui.post(this::settingsAgain);
+                        m.ui.post(this::again);
                     });
                 } else askRezka();
             });
@@ -281,6 +328,7 @@ final class Settings extends Main.Part {
         setting(list, help, "Turbo id", tId.isEmpty() ? "Not specified" : "Set", "Your own obrut id as it stands in your link "
             + "(.../embed/<id>/content/...). OK enters it; empty forgets it.",
             v -> askRezkaText("Turbo id", tId, t -> turbo.edit().putString(Turbo.ID_KEY, t.trim()).apply()));
+        if (sheetPage != null && sheetPage.startsWith(SRC)) m.sourcesSettings.remove(list, help, sheetPage.substring(SRC.length())); // the page's last row
         setting(list, help, "Stats overlay", stats(), "Memory, CPU and frames in the top right corner.", v -> {
             boolean on = !m.settings().getBoolean("stats", false);
             m.settings().edit().putBoolean("stats", on).apply();
@@ -420,7 +468,7 @@ final class Settings extends Main.Part {
                 showCountries();
                 if (sheet) m.overlayBack = () -> showSettings("Country");
             });
-        if (sheetPage != null && !sheetPage.equals("Sources")) return; // its row isn't shown
+        if (!(SRC + OnlinePicker.TORBOX).equals(sheetPage)) return; // its row isn't shown
         long now = SystemClock.elapsedRealtime();
         if (now - torboxAt < 60_000) return; // the tab's rows drawn again after a sub-sheet: no new request, no "…"
         torboxAt = now;
@@ -428,7 +476,7 @@ final class Settings extends Main.Part {
         Consumer<String> show = line -> {
             torboxLine = line;
             if (torbox.isAttachedToWindow()) ((TextView) torbox.getChildAt(1)).setText(Lang.t(line));
-            else settingsAgain(); // the tab's rows drawn again meanwhile
+            else again(); // the page drawn again meanwhile
         };
         m.load(null, "torbox", () -> {
             Answer t = m.ask("/torbox", null);
@@ -632,6 +680,18 @@ final class Settings extends Main.Part {
     // A setting's row: its name and value on one line; focused, what it does at the sheet's foot.
     LinearLayout setting(LinearLayout list, TextView help, String title, CharSequence value, CharSequence does,
                                  View.OnClickListener action) {
+        return setting(list, help, title, title, value, does, action);
+    }
+
+    // Whether the row is on what is being drawn: the sheet's page, or the tab, which has no source's own rows but their links.
+    private boolean shown(String key) {
+        String folder = folderOf(key);
+        return sheetPage == null ? folder == null || !folder.startsWith(SRC) : sheetPage.equals(folder);
+    }
+
+    // key: what the row is found by (settingsAt, folderOf), its title unless another row has the same.
+    LinearLayout setting(LinearLayout list, TextView help, String key, String title, CharSequence value, CharSequence does,
+                                 View.OnClickListener action) {
         boolean sheet = sheetPage != null; // the reference's .settings-param: name, value grey under it, then what it does
         LinearLayout r = sheet ? m.ux.sheetRow(title, value, null, action) : m.ux.sheetRow(title, null, value, action);
         r.setPadding(m.dp(sheet ? 18 : 12), m.dp(sheet ? 14 : 10), m.dp(sheet ? 18 : 12), m.dp(sheet ? 14 : 10));
@@ -646,10 +706,10 @@ final class Settings extends Main.Part {
         r.setOnFocusChangeListener((v, focused) -> {
             if (!focused) return;
             if (help != null) help.setText(sheet && title.equals("About") ? "" : does instanceof String w ? Lang.t(w) : does);
-            settingsAt = title; // the tab's rows drawn again keep it
+            settingsAt = key; // the tab's rows drawn again keep it
         });
-        if (!sheet || sheetPage.equals(folderOf(title))) list.addView(r);
-        if (r.getParent() != null && title.equals(settingsAt)) r.requestFocus();
+        if (shown(key)) list.addView(r);
+        if (r.getParent() != null && key.equals(settingsAt)) r.requestFocus();
         return r;
     }
 
@@ -678,7 +738,7 @@ final class Settings extends Main.Part {
                 String error = Rezka.signIn(l, p);
                 m.ui.post(() -> {
                     Toast.makeText(m, error == null ? Lang.t("Signed in to HDrezka") : error, Toast.LENGTH_LONG).show();
-                    settingsAgain();
+                    again();
                 });
             });
         }).setNegativeButton(Lang.t("Cancel"), null).show();
@@ -707,7 +767,7 @@ final class Settings extends Main.Part {
                 String error = FanCdn.fillCookie(l, p);
                 m.ui.post(() -> {
                     Toast.makeText(m, error == null ? Lang.t("Cookie for FanSerials filled") : error, Toast.LENGTH_LONG).show();
-                    settingsAgain();
+                    again();
                 });
             });
         }).setNegativeButton(Lang.t("Cancel"), null).show();
@@ -728,14 +788,14 @@ final class Settings extends Main.Part {
                 m.ui.post(() -> {
                     Toast.makeText(m, error == null ? Lang.t(k.isEmpty() ? "TorBox key forgotten" : "TorBox key saved") : error, Toast.LENGTH_LONG).show();
                     torboxAt = 0; // the TorBox line asks again
-                    settingsAgain();
+                    again();
                 });
             });
         }).setNegativeButton(Lang.t("Cancel"), null).show();
     }
 
     // One text of HDrezka's settings in a dialog (the system keyboard); OK keeps it, empty clears it.
-    private void askRezkaText(String title, String current, Consumer<String> keep) {
+    void askRezkaText(String title, String current, Consumer<String> keep) {
         EditText input = new EditText(m);
         input.setSingleLine();
         input.setText(current);
