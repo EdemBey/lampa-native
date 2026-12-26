@@ -88,7 +88,7 @@ final class PluginSource implements Online.Provider {
             try {
                 return new Got<>(work.run(), null);
             } catch (Plugin.Problem p) {
-                return new Got<>(null, text(p.getMessage()));
+                return new Got<>(null, text(Lang.t(p.getMessage()))); // what the app has words for is in its language
             }
         });
         problem = got == null ? Lang.f(DOWN, "name", name) : got.problem;

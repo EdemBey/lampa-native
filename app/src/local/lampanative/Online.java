@@ -100,6 +100,9 @@ public final class Online {
         }
     }
 
+    // online_mod_blockedlink: a source that says so (HDrezka's page, a plugin's Problem) says it in these words, Lang has them
+    static final String BLOCKED = "Sorry, this video is not available in your region";
+
     public interface Provider {
         String name();
 

@@ -343,6 +343,8 @@ final class Rezka implements Online.Provider {
 
     // One row per voice for the asked episode, from the page alone: the CDN call the row leads to is built here (the
     // plugin asks the CDN only in getStream, when a row is played).
+    private static final java.util.Set<String> BLOCKED = java.util.concurrent.ConcurrentHashMap.newKeySet(); // the site's ids of titles closed in the user's region
+
     private List<Online.Row> rows(Film film, String link, String body, int season, int episode) {
         String title = film.name();
         List<Online.Row> rows = new ArrayList<>();
@@ -353,6 +355,8 @@ final class Rezka implements Online.Provider {
         if (isSeries) filmId = series.group(1);
         else if (movie.find()) filmId = movie.group(1);
         else return rows;
+        if (RezkaSite.blocked(body)) BLOCKED.add(filmId);
+        else BLOCKED.remove(filmId);
         // A film the app asked no season of: the page's own season and episode stand for the numbers.
         String seasonId = String.valueOf(isSeries && season < 1 ? series.group(3) : season);
         String episodeId = String.valueOf(isSeries && season < 1 ? series.group(4) : episode);
@@ -430,6 +434,9 @@ final class Rezka implements Online.Provider {
             for (String[] i : items) i[1] = RezkaSite.proxyStream(i[1], flag("rezka_stream_proxy"), flag("rezka_fix_stream"),
                 prefs.getString("rezka_prx_ukr", "prx.ukrtelcdn.net"));
             if (items.isEmpty() && !all.isEmpty()) problem = RezkaSite.PREMIUM; // every quality is the placeholder
+            Matcher film = Pattern.compile("[?&]id=(\\d+)").matcher(url);
+            String filmId = film.find() ? film.group(1) : "";
+            if (all.isEmpty() && BLOCKED.contains(filmId)) problem = Online.BLOCKED; // line 6003
             String picked = best(items, null); // the row's quality is a range for the list, no ceiling
             List<String> shown = new ArrayList<>();
             for (String[] i : items) shown.add(i[0]);
@@ -437,8 +444,7 @@ final class Rezka implements Online.Provider {
             if (!items.isEmpty()) {
                 List<String> offered = new ArrayList<>();
                 for (String[] i : all) offered.add(i[0]);
-                Matcher film = Pattern.compile("[?&]id=(\\d+)").matcher(url);
-                if (film.find()) prefs.edit().putString("rezka_titles", RezkaSite.saveTitle(prefs.getString("rezka_titles", ""), film.group(1), RezkaSite.offered(offered))).apply();
+                if (!filmId.isEmpty()) prefs.edit().putString("rezka_titles", RezkaSite.saveTitle(prefs.getString("rezka_titles", ""), filmId, RezkaSite.offered(offered))).apply();
             }
             if (learned > 0 && learned != accountBest) { // a title without premium tiers leaves it alone
                 accountBest = learned;

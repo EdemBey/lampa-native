@@ -80,7 +80,7 @@ class RezkaSiteTest {
         String anubis = RezkaSite.problem("<script id=\"anubis_challenge\" type=\"application/json\">");
         assert anubis != null && anubis.contains("Anubis");
         String blocked = RezkaSite.problem("<div class=\"b-player__restricted__block_message\">");
-        assert blocked != null && blocked.contains("blocked");
+        assert Online.BLOCKED.equals(blocked) && !RezkaSite.blocked("<p>");
         assert RezkaSite.problem("<html>fine</html>") == null && RezkaSite.problem(null) == null;
     }
 

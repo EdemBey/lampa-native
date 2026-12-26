@@ -630,7 +630,7 @@ final class LangBe {
         "HDrezka needs sign-in: Settings → HDrezka", "Патрэбны ўваход у HDrezka: Налады → HDrezka", // app
         "HDrezka: this voice needs Premium", "HDrezka: гэты пераклад даступны толькі з Premium", // app
         "HDrezka's bot check (Anubis) can't be passed by the app", "Праверку HDrezka на бота (Anubis) праграма прайсці не можа", // app
-        "HDrezka blocked this title for your region", "HDrezka закрыў гэту назву ў вашым рэгіёне", // app
+        "Sorry, this video is not available in your region", "Нажаль, гэта відэа не даступна ў вашым рэгіёне", // online_mod online_mod_blockedlink
         "Turbo asks to confirm you are human. Choose Pass the check.", "Turbo просіць пацвердзіць, што вы чалавек. Выберыце «Прайсці праверку».", // app
         "Move the cursor with the remote and press OK on the checkbox. Back closes.", "Навядзіце курсор пультам і націсніце OK на сцяжку. «Назад» закрывае.", // app
         "Turbo: done", "Turbo: гатова", // app

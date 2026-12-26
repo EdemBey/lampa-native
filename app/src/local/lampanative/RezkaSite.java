@@ -172,8 +172,12 @@ final class RezkaSite {
         Matcher e = ERROR_FORM.matcher(body);
         if (e.find()) return ("HDrezka: " + e.group(1).trim() + " " + e.group(2).trim() + " " + e.group(3).trim()).replaceAll("\\s+", " ");
         if (body.contains("<script id=\"anubis_challenge\"")) return "HDrezka's bot check (Anubis) can't be passed by the app";
-        if (body.contains("b-player__restricted__block_message")) return "HDrezka blocked this title for your region";
-        return null;
+        return blocked(body) ? Online.BLOCKED : null;
+    }
+
+    // extract.blocked (line 5466): the page lists its voices all the same, and gives no link for them.
+    static boolean blocked(String body) {
+        return body.contains("b-player__restricted__block_message");
     }
 
     // A site's placeholder quality: the shared video it serves without Premium (the plugin's dropPremiumStubs).
