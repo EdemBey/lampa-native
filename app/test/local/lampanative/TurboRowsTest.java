@@ -142,12 +142,12 @@ class TurboRowsTest {
 
     // The owner's link: by the Kinopoisk id, else the IMDb id; nothing without a setting or an id.
     void testOwnEmbed() {
-        assert TurboRows.ownEmbed("148624aa", "4YjM", 6712328, "tt1").equals("https://148624aa.obrut.show/embed/4YjM/kinopoisk/6712328");
-        assert TurboRows.ownEmbed("https://148624aa.obrut.show/", "4YjM", 0, "tt0944947")
-            .equals("https://148624aa.obrut.show/embed/4YjM/imdb/tt0944947");
-        assert TurboRows.ownEmbed("148624aa", "", 6712328, null).isEmpty();
-        assert TurboRows.ownEmbed("148624aa", "4YjM", 0, "").isEmpty();
-        assert TurboRows.trusted(TurboRows.ownEmbed("148624aa", "4YjM", 1, null));
+        assert TurboRows.ownEmbed("1a2b3c4d", "4YjM", 6712328, "tt1").equals("https://1a2b3c4d.obrut.show/embed/4YjM/kinopoisk/6712328");
+        assert TurboRows.ownEmbed("https://1a2b3c4d.obrut.show/", "4YjM", 0, "tt0944947")
+            .equals("https://1a2b3c4d.obrut.show/embed/4YjM/imdb/tt0944947");
+        assert TurboRows.ownEmbed("1a2b3c4d", "", 6712328, null).isEmpty();
+        assert TurboRows.ownEmbed("1a2b3c4d", "4YjM", 0, "").isEmpty();
+        assert TurboRows.trusted(TurboRows.ownEmbed("1a2b3c4d", "4YjM", 1, null));
     }
 
     // A kinobox Turbo iframe fills the user's fields: host and id out, null when the url is not that shape.

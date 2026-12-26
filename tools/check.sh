@@ -11,6 +11,7 @@ JSON=tools/lib/json-20260814.jar
 JSON_SHA256=7dd2de1533e766e2b6c07d8194da85145ad313a167a4760050f5c9b6839604fe
 
 shellcheck tools/*.sh .githooks/* app/build.sh
+tools/secrets.sh
 
 # No `trap … EXIT` cleanup: in macOS's bash 3.2 an unset-variable error then exits with status 0 and the
 # hook would pass a broken check. A scratch dir of its own per run (parallel runs wiped each other's), left to the

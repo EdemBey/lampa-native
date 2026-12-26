@@ -323,7 +323,7 @@ final class Settings extends Main.Part {
         SharedPreferences turbo = m.getSharedPreferences("turbo", android.content.Context.MODE_PRIVATE);
         String tDomain = turbo.getString(Turbo.DOMAIN_KEY, ""), tId = turbo.getString(Turbo.ID_KEY, "");
         setting(list, help, "Turbo domain", tDomain.isEmpty() ? "Not specified" : tDomain, "Your own obrut subdomain, for example "
-            + "148624aa. With Turbo id set, Turbo opens titles on your own link by their Kinopoisk or IMDb id. OK enters it; empty forgets it.",
+            + "1a2b3c4d. With Turbo id set, Turbo opens titles on your own link by their Kinopoisk or IMDb id. OK enters it; empty forgets it.",
             v -> askRezkaText("Turbo domain", tDomain, t -> turbo.edit().putString(Turbo.DOMAIN_KEY, t.trim()).apply()));
         setting(list, help, "Turbo id", tId.isEmpty() ? "Not specified" : "Set", "Your own obrut id as it stands in your link "
             + "(.../embed/<id>/content/...). OK enters it; empty forgets it.",
