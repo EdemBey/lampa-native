@@ -38,11 +38,16 @@ public abstract class Plugin {
     /**
      * What the player gets. qualities: its quality menu, the best first, may be empty; subtitles may be empty. skips: the source's own
      * skip marks, one X-DDD-Segments entry as JSON text, "" none. voices: the path the player lists and switches the voices at, asked
-     * at the link's own address (X-DDD-Voiceover-Path), "" none.
+     * at the link's own address (X-DDD-Voiceover-Path), "" none. key: the player's own key for the item, which it keeps its resume
+     * point and its voice by (X-DDD-Item-Keys), "" none.
      */
-    public record Stream(String url, Map<String, String> headers, List<Track> qualities, List<Track> subtitles, String skips, String voices) {
+    public record Stream(String url, Map<String, String> headers, List<Track> qualities, List<Track> subtitles, String skips, String voices, String key) {
+        public Stream(String url, Map<String, String> headers, List<Track> qualities, List<Track> subtitles, String skips, String voices) {
+            this(url, headers, qualities, subtitles, skips, voices, "");
+        }
+
         public Stream(String url, Map<String, String> headers, List<Track> qualities, List<Track> subtitles) {
-            this(url, headers, qualities, subtitles, "", "");
+            this(url, headers, qualities, subtitles, "", "", "");
         }
     }
 
@@ -188,7 +193,8 @@ public abstract class Plugin {
     // From here to close(): made for the app's own plugins (Alloha, Turbo). Not in the plugins' README and not promised to stay, so
     // another author's plugin does without them.
 
-    /** An answer as it comes: of ask(), and what serve() gives. headers: of ask(), by lower-case name. body: never null, closed by whoever reads it. */
+    /** An answer as it comes: of ask(), and what serve() gives. headers: of ask(), by lower-case name, several of one name joined by ", "
+     * except set-cookie, one cookie a line ("\n"). body: never null, closed by whoever reads it. */
     public record Answer(int code, Map<String, String> headers, InputStream body) {}
 
     /**

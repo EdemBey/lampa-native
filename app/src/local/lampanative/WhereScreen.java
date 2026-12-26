@@ -1307,9 +1307,10 @@ final class WhereScreen extends Main.Part {
         });
     }
 
-    // A source's badge cap: HDrezka's plain 1080p is 720p (Where.rezkaCap); the others say what they serve.
-    private static int cap(String source) {
-        return source.equals("HDrezka") ? Where.rezkaCap(Rezka.accountBest()) : 0;
+    // A source's badge cap: HDrezka's plain 1080p is 720p (Where.rezkaCap, from what its plugin learned of the account, kept in the
+    // settings as rezka_best); the others say what they serve.
+    private int cap(String source) {
+        return source.equals("HDrezka") ? Where.rezkaCap(m.settings().getInt("rezka_best", 0)) : 0;
     }
 
     private static boolean isIn(View v, View parent) {

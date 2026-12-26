@@ -480,7 +480,6 @@ final class LangBe {
         "{plan} · {n} torrents", "{plan} · торэнтаў: {n}", // app
         "{code} · {n} releases", "{code} · раздач: {n}", // app
         "{n} Mbps", "{n} Мбіт/с", // app
-        "Signing in…", "Уваходзім…", // app
         "Signed in to HDrezka", "Уваход у HDrezka выкананы", // app
         "Cookie for FanSerials filled", "Кукі для FanSerials запоўнены", // app
         "TorBox key forgotten", "Ключ TorBox выдалены", // app

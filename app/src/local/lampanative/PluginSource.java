@@ -284,7 +284,8 @@ final class PluginSource implements Online.Provider {
         Plugin.Stream s = ask(() -> {
             Plugin.Stream got = plugin.open(item(row), later);
             return got == null ? null : new Plugin.Stream(web(got.url()) ? got.url() : null, headers(got.headers()), tracks(got.qualities()), tracks(got.subtitles()),
-                skips(got.skips()), VOICES.matcher(String.valueOf(got.voices())).matches() ? got.voices() : "");
+                skips(got.skips()), VOICES.matcher(String.valueOf(got.voices())).matches() ? got.voices() : "",
+                got.key() != null && KEY.matcher(got.key()).matches() ? got.key() : "");
         });
         last = s;
         if (problem == null && (s == null || s.url() == null)) problem = Lang.f(NO_LINK, "name", name);
@@ -292,6 +293,7 @@ final class PluginSource implements Online.Provider {
     }
 
     private static final Pattern VOICES = Pattern.compile("/[\\w./-]{0,100}"); // a path, as the player appends it to the link's address
+    private static final Pattern KEY = Pattern.compile("[\\w:.@-]{0,200}"); // the player's key of the item: one token, as the plugin's ddd_key makes it
 
     // One X-DDD-Segments entry: an object of JSON, or nothing.
     private static String skips(String s) {
@@ -306,6 +308,12 @@ final class PluginSource implements Online.Provider {
     public String skips(Online.Row row) {
         Plugin.Stream s = last;
         return s == null ? "" : s.skips();
+    }
+
+    @Override
+    public String itemKey(Online.Row row) {
+        Plugin.Stream s = last;
+        return s == null ? "" : s.key();
     }
 
     @Override

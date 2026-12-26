@@ -483,6 +483,7 @@ final class PluginStore {
     // Where the app's own sources kept theirs before they were plugins: a sign-in and a token stay as they are, in any version.
     private static final Map<String, String> FILES = Map.of("own_domain", "turbo", "own_id", "turbo", "approval", "turbo", "alloha_token", "settings");
     private static final Set<String> SWITCHES = Set.of("rezka_show_premium", "rezka_fix_stream", "rezka_stream_proxy", "narutobased_quality_proxy");
+    private static final Set<String> NUMBERS = Set.of("rezka_best"); // an int there: "" is 0, and Where to watch reads it as one
 
     // null: with the plugins' things.
     private static SharedPreferences old(Context c, PluginIndex.Entry e, String key) {
@@ -493,6 +494,7 @@ final class PluginStore {
     static String option(Context c, PluginIndex.Entry e, String key) {
         SharedPreferences old = old(c, e, key);
         if (old == null) return prefs(c).getString(option(e.id(), key), "");
+        if (NUMBERS.contains(key)) return old.getInt(key, 0) > 0 ? String.valueOf(old.getInt(key, 0)) : "";
         return SWITCHES.contains(key) ? old.getBoolean(key, false) ? "1" : "" : old.getString(key, "");
     }
 
@@ -501,6 +503,7 @@ final class PluginStore {
         SharedPreferences.Editor to = (old == null ? prefs(c) : old).edit();
         String at = old == null ? option(e.id(), key) : key;
         if (old != null && SWITCHES.contains(key)) to.putBoolean(at, !value.isEmpty());
+        else if (old != null && NUMBERS.contains(key) && !value.isEmpty()) to.putInt(at, value.matches("\\d{1,9}") ? Integer.parseInt(value) : 0);
         else if (value.isEmpty()) to.remove(at);
         else to.putString(at, value);
         to.apply();

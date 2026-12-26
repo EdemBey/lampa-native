@@ -122,7 +122,7 @@ step 08-search "Жанры" 15
 start; settings_tab
 if [ $LIGHT = 1 ]; then # one flat list: the language, the look, then the sources' rows
   step 09-settings "Язык интерфейса" 15
-  step 11-sources "Зеркало для HDrezka" 5
+  step 11-sources "HDrezka" 5 # a source's link; its settings are on its own page
 else
   step 09-settings "Настройки" 15
   k 23

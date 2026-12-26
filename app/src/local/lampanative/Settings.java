@@ -262,37 +262,6 @@ final class Settings extends Main.Part {
             v -> m.sourcesSettings.manage(sheet));
         m.sourcesSettings.links(list, help);
         if (sheetPage != null && sheetPage.startsWith(SRC)) m.sourcesSettings.options(list, help, sheetPage.substring(SRC.length()));
-        setting(list, help, "HDrezka", Rezka.signedIn() ? "Signed in" : "Not signed in",
-            Rezka.signedIn() ? "The HDrezka account its sources play with: the site asks for one. OK signs out."
-                : "The HDrezka account its sources play with: the site asks for one. OK asks for the login and password.", v -> {
-                if (Rezka.signedIn()) {
-                    m.async(() -> { // the site's /logout/ is a request
-                        Rezka.signOut();
-                        m.ui.post(this::again);
-                    });
-                } else askRezka();
-            });
-        // HDrezka's other settings (rezka2.initSettings): mirror, cookie, premium voices, the stream's host. The plugin's proxy
-        // switches (online_mod_proxy_rezka2*) are not here: the app has no proxy of the plugin's kind.
-        setting(list, help, "Mirror for HDrezka", Rezka.mirror().isEmpty() ? "Not specified" : Rezka.mirror(), "",
-            v -> askRezkaText("Mirror for HDrezka", Rezka.mirror(), Rezka::setMirror));
-        setting(list, help, "Cookie for HDrezka", Rezka.cookie().isEmpty() ? "Not specified" : "Set", "",
-            v -> askRezkaText("Cookie for HDrezka", Rezka.cookie(), Rezka::setCookie));
-        for (String[] f : new String[][] {{"Show Premium voices", "rezka_show_premium"}, {"Fix video stream for HDrezka", "rezka_fix_stream"},
-            {"Proxy video stream (Ukr)", "rezka_stream_proxy"}}) {
-            setting(list, help, f[0], m.settings().getBoolean(f[1], false) ? "On" : "Off", "", v -> {
-                m.settings().edit().putBoolean(f[1], !m.settings().getBoolean(f[1], false)).apply();
-                again();
-            });
-        }
-        setting(list, help, "Proxy server for HDrezka (Ukr)", m.settings().getString("rezka_prx_ukr", "prx.ukrtelcdn.net"), "", v -> {
-            String[] hosts = {"prx.ukrtelcdn.net", "prx-cogent.ukrtelcdn.net", "prx2-cogent.ukrtelcdn.net", "prx3-cogent.ukrtelcdn.net",
-                "prx4-cogent.ukrtelcdn.net", "prx-ams.ukrtelcdn.net", "prx2-ams.ukrtelcdn.net"};
-            new AlertDialog.Builder(m).setTitle(Lang.t("Proxy server for HDrezka (Ukr)")).setItems(hosts, (d, i) -> {
-                m.settings().edit().putString("rezka_prx_ukr", hosts[i]).apply();
-                again();
-            }).show();
-        });
         // The plugin's general settings (initSettings): the stream's scheme and container. The others have no counterpart here
         // (full episode title, last balancer, proxy, secret password).
         for (String[] f : new String[][] {{"Prefer stream over HTTP", "prefer_http", "0"}, {"Prefer MP4 stream", "prefer_mp4", "1"}}) {
@@ -713,38 +682,7 @@ final class Settings extends Main.Part {
         return r;
     }
 
-    // HDrezka's login and password in a dialog (the system keyboard: the search one has no symbols). The cookies
-    // the site sets are kept; the password goes to the site once and is not stored.
-    private void askRezka() {
-        LinearLayout box = new LinearLayout(m);
-        box.setOrientation(LinearLayout.VERTICAL);
-        box.setPadding(m.dp(24), m.dp(8), m.dp(24), 0);
-        EditText login = new EditText(m);
-        login.setSingleLine();
-        login.setHint(Lang.t("Login"));
-        login.setInputType(InputType.TYPE_CLASS_TEXT);
-        EditText pass = new EditText(m);
-        pass.setSingleLine();
-        pass.setHint(Lang.t("Password"));
-        pass.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_PASSWORD);
-        box.addView(login, new LinearLayout.LayoutParams(-1, -2));
-        box.addView(pass, new LinearLayout.LayoutParams(-1, -2));
-        new AlertDialog.Builder(m).setTitle("HDrezka").setView(box).setPositiveButton(Lang.t("Sign in"), (d, w) -> {
-            String l = login.getText().toString().trim();
-            String p = pass.getText().toString();
-            if (l.isEmpty() || p.isEmpty()) return;
-            Toast.makeText(m, Lang.t("Signing in…"), Toast.LENGTH_SHORT).show();
-            m.async(() -> {
-                String error = Rezka.signIn(l, p);
-                m.ui.post(() -> {
-                    Toast.makeText(m, error == null ? Lang.t("Signed in to HDrezka") : error, Toast.LENGTH_LONG).show();
-                    again();
-                });
-            });
-        }).setNegativeButton(Lang.t("Cancel"), null).show();
-    }
-
-    // Fill cookie for FanSerials: login and password in a dialog, as askRezka; only the cookie the site gives is kept.
+    // Fill cookie for FanSerials: login and password in a dialog, the way the sources' sign-ins are asked (SourcesSettings.action); only the cookie the site gives is kept.
     private void askFanCdn() {
         LinearLayout box = new LinearLayout(m);
         box.setOrientation(LinearLayout.VERTICAL);
@@ -871,7 +809,7 @@ final class Settings extends Main.Part {
         });
     }
 
-    // The token typed with the system keyboard, as askRezka's; never logged. Empty signs out (setToken's rule).
+    // The token typed with the system keyboard, as the other sign-ins; never logged. Empty signs out (setToken's rule).
     private void askFilmix(Runnable back) {
         EditText token = new EditText(m);
         token.setSingleLine();

@@ -37,7 +37,7 @@ Rules that follow from it:
 
 - **Device:** Fire TV Stick 4K, Android 11 (API 30, `targetSdk` 30; `minSdk` 28 so Android 9 boxes install it too; 23 in the legacy APK), 1.7 GB RAM, 4 slow cores,
   PowerVR GE9215, 1920×1080 at density 2.0. Every API you call must exist on API 28: Android Lint fails the push
-  otherwise (`Url`, `Body` and the regex counting in `Rezka` exist because of that).
+  otherwise (`Url` and `Body` exist because of that, and so does the regex counting in HDrezka's plugin).
 - **Budgets:** ≤ 80 MB in menus, ≤ 40 MB in the background while DDD plays, ~0 % CPU idle, < 5 % dropped frames.
 - **No libraries** beyond okhttp 3.12.13 and okio 1.17.5 (for Alloha's player socket). No Kotlin, Compose,
   androidx, Gradle. `app/build.sh` builds with plain SDK tools. One exception, the owner's call (2026-12-04): a
@@ -79,7 +79,7 @@ grows, a screen moves out into its own Part.
 JVM: `Home`, `Film`, `Sources`, `Timeline`, `Search`, `Where`, `EpisodePlan`, `Layout`… Balancers follow the
 same split: `Kodik` (network, Android) + `KodikRows` (pure: requests, parsing, the plugin's choices, tested). Same for
 `Filmix/FilmixRows`, `FanCdn/FanCdnRows`,
-`AniLibria/…Rows`, `NarutoBased/…Rows`, `Turbo/TurboRows`, `Rezka/RezkaSite`. New logic
+`AniLibria/…Rows`, `NarutoBased/…Rows`, `Turbo/TurboRows`. HDrezka is a plugin of the app's own (`lampax-plugins`, `src/hdrezka`: `Hdrezka` for the network, `Site` for the pure part, `HdrezkaTest`); the app keeps only the Where-to-watch badge cap it learned (`rezka_best` in the settings). New logic
 goes into the pure class, with its test first.
 
 **Data.** LampaX is for ordinary users: nothing may need a server of ours (the owner's call, 2026-12-08). The TV asks

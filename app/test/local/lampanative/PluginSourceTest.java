@@ -290,6 +290,23 @@ class PluginSourceTest {
         assert "https://cdn/y".equals(old.link(row)) && old.skips(row).isEmpty() && old.voiceoverPath(row).isEmpty();
     }
 
+    // The player's own key of an item (X-DDD-Item-Keys) is one token: what a plugin gives reaches the player, anything else is dropped.
+    void testItemKey() {
+        String[] key = {"rezka:806:56:1:2"};
+        PluginSource s = new PluginSource("P", opener(i -> new Plugin.Stream("https://cdn/x", Map.of(), List.of(), List.of(), "", "", key[0])), 2000);
+        Online.Row row = row("https://page/x");
+        assert s.itemKey(row).isEmpty(); // nothing opened yet
+        assert s.link(row) != null && s.itemKey(row).equals("rezka:806:56:1:2") : s.itemKey(row);
+        for (String bad : new String[] {"a b", "a\nb", "x".repeat(201), "a\"b"}) {
+            key[0] = bad;
+            assert s.link(row) != null && s.itemKey(row).isEmpty() : bad;
+        }
+        key[0] = null;
+        assert s.link(row) != null && s.itemKey(row).isEmpty();
+        // an older plugin's stream has none
+        assert new PluginSource("P", opener(i -> new Plugin.Stream("https://cdn/y", Map.of(), List.of(), List.of())), 2000).itemKey(row).isEmpty();
+    }
+
     // A row made by a source built in keeps its page apart from its url: the plugin gets the page.
     void testPageWhenNoUrl() {
         String[] got = {""};

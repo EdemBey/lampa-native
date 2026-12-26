@@ -398,7 +398,6 @@ public class Main extends Activity {
                     root.getViewTreeObserver().removeOnPreDrawListener(this);
                     Alloha.install(Main.this);
                     PlayProxy.start(Main.this); // its own port, once per process: the player's segments go through Alloha's signatures
-                    Rezka.install(settings());
                     Filmix.install(FilmixPrefs.of(settings()));
                     FanCdn.install(FilmixPrefs.of(settings()));
                     Prefs.install((k, d) -> settings().getBoolean(k, d), k -> settings().getString(k, null));
