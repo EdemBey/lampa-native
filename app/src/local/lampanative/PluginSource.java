@@ -1,0 +1,180 @@
+package local.lampanative;
+
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.concurrent.ExecutionException;
+import java.util.concurrent.FutureTask;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.TimeoutException;
+
+/**
+ * A plugin as a balancer. Someone else's code: whatever it throws (an Error too), returns or hangs on ends here as "doesn't
+ * answer", on a thread of its own, so the other sources and the app's pool go on. No android.* here.
+ */
+final class PluginSource implements Online.Provider {
+    static final String DOWN = "{name} doesn't answer";
+    private final String name;
+    private final Plugin plugin;
+    private final boolean specials; // asked once, when it is loaded: the screens read them on the UI thread
+    final List<Plugin.Option> options = new ArrayList<>();
+    private final long wait;
+    private volatile String problem;
+    private volatile Plugin.Stream last; // what the last link() opened
+
+    PluginSource(String name, Plugin plugin, long waitMs) {
+        this.name = name;
+        this.plugin = plugin;
+        wait = waitMs;
+        specials = Boolean.TRUE.equals(ask(plugin::specials));
+        List<Plugin.Option> o = ask(() -> List.copyOf(plugin.options()));
+        if (o != null) for (Plugin.Option x : o) if (x.key() != null && x.title() != null && options.size() < TRACKS) options.add(new Plugin.Option(x.key(), text(x.title()), text(x.about())));
+        problem = null;
+    }
+
+    interface Work<T> {
+        T run() throws Exception;
+    }
+
+    // On a thread of its own, for that long at most; null: it failed, the log says how.
+    static <T> T within(long wait, String name, Work<T> work) {
+        FutureTask<T> task = new FutureTask<>(work::run);
+        Thread t = new Thread(task, "plugin " + name);
+        t.setDaemon(true);
+        t.start();
+        try {
+            return task.get(wait, TimeUnit.MILLISECONDS);
+        } catch (InterruptedException e) {
+            task.cancel(true);
+            Thread.currentThread().interrupt();
+        } catch (ExecutionException | TimeoutException e) {
+            task.cancel(true);
+            SearchTitles.log("plugin " + name + ": " + (e.getCause() == null ? "no answer in time" : e.getCause()));
+        }
+        return null;
+    }
+
+    private record Got<T>(T value) {}
+
+    // null: it answered so, or failed: problem says which.
+    private <T> T ask(Work<T> work) {
+        problem = null;
+        Got<T> got = within(wait, name, () -> new Got<>(work.run()));
+        if (got == null) problem = Lang.f(DOWN, "name", name);
+        return got == null ? null : got.value;
+    }
+
+    @Override
+    public String name() {
+        return name;
+    }
+
+    @Override
+    public String problem() {
+        return problem;
+    }
+
+    @Override
+    public boolean specials() {
+        return specials;
+    }
+
+    // A plugin searches by the card, not by a name alone.
+    @Override
+    public List<Online.Row> find(String title, int season, int episode) {
+        return List.of();
+    }
+
+    private record Found(List<Online.Row> rows, boolean kpUsed, Online.Similars kp) {}
+
+    @Override
+    public List<Online.Row> find(Film film, Home.Card card, int season, int episode) {
+        int year = card.year().matches("\\d{4}") ? Integer.parseInt(card.year()) : 0;
+        Plugin.Title title = new Plugin.Title(card.type(), card.id(), film.imdb() == null ? "" : film.imdb(), year == 0 ? "" : card.year(), season, episode,
+            () -> SearchTitles.of(card.type(), card.id(), film.name(), film.original()),
+            () -> KpId.resolve(card.type(), card.id(), film.name(), film.original(), year, film.imdb()));
+        Found f = ask(() -> {
+            List<Online.Row> rows = new ArrayList<>();
+            List<Plugin.Item> items = plugin.find(title);
+            if (items != null) for (Plugin.Item i : items) {
+                if (rows.size() == ROWS) break;
+                if (i != null && i.url() != null && !i.url().isEmpty() && i.url().length() <= URL) rows.add(new Online.Row(name, film.name(), text(i.voice()), text(i.quality()), "", i.url(), "", headers(i.headers())));
+            }
+            return new Found(rows, Online.kpUsed(), Online.kpLeft());
+        });
+        if (f == null) return new ArrayList<>();
+        // the Kinopoisk lookup leaves its list on the thread that asked: the plugin's, while the screen reads this one
+        if (f.kpUsed) Online.kpUsed(true);
+        if (f.kp != null) Online.leave(Similar.KP, f.kp);
+        return f.rows;
+    }
+
+    @Override
+    public String link(Online.Row row) {
+        last = null;
+        Plugin.Stream s = ask(() -> {
+            Plugin.Stream got = plugin.open(new Plugin.Item(row.voice(), row.quality(), row.url(), row.headers()));
+            return got == null ? null : new Plugin.Stream(web(got.url()) ? got.url() : null, headers(got.headers()), tracks(got.qualities()), tracks(got.subtitles()));
+        });
+        last = s;
+        return s == null ? null : s.url();
+    }
+
+    @Override
+    public Map<String, String> headers(Online.Row row) {
+        Plugin.Stream s = last;
+        return s == null ? row.headers() : s.headers();
+    }
+
+    @Override
+    public List<Online.Track> qualities(Online.Row row) {
+        Plugin.Stream s = last;
+        return s == null ? List.of() : online(s.qualities());
+    }
+
+    @Override
+    public List<Online.Track> subtitles(Online.Row row) {
+        Plugin.Stream s = last;
+        return s == null ? List.of() : online(s.subtitles());
+    }
+
+    private static final int ROWS = 300, TRACKS = 50, TEXT = 200, URL = 8192, LINKS = 50_000; // more freezes the screen, or outgrows the player's intent
+
+    private static String text(String s) {
+        return s == null ? "" : s.length() > TEXT ? s.substring(0, TEXT) : s;
+    }
+
+    // The player is another app: it gets addresses of the web only, never a file or a content: of this one.
+    private static boolean web(String url) {
+        return url != null && url.length() <= URL && (url.startsWith("https://") || url.startsWith("http://"));
+    }
+
+    // A copy, on the plugin's thread: its own map may throw or change later.
+    private static Map<String, String> headers(Map<String, String> h) {
+        if (h == null || h.size() > TRACKS || h.toString().length() > URL) return Map.of();
+        Map<String, String> out = new HashMap<>();
+        h.forEach((k, v) -> {
+            if (k != null && v != null) out.put(k, v);
+        });
+        return out;
+    }
+
+    private static List<Plugin.Track> tracks(List<Plugin.Track> list) {
+        List<Plugin.Track> out = new ArrayList<>();
+        int room = LINKS;
+        if (list != null) for (Plugin.Track t : list) {
+            if (t == null || !web(t.url())) continue;
+            room -= t.url().length();
+            if (room < 0 || out.size() == TRACKS) break;
+            out.add(new Plugin.Track(text(t.label()), t.url()));
+        }
+        return out;
+    }
+
+    private static List<Online.Track> online(List<Plugin.Track> list) {
+        List<Online.Track> out = new ArrayList<>();
+        for (Plugin.Track t : list) out.add(new Online.Track(t.label(), t.url()));
+        return out;
+    }
+}

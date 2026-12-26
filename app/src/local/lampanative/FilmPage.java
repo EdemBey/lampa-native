@@ -102,6 +102,7 @@ final class FilmPage extends Main.Part {
 
         m.load(null, "film " + c.id(), () -> {
             Film f = Film.parse(new String(read(Film.url(c)), StandardCharsets.UTF_8));
+            if (sources != null) PluginStore.load(m); // the source list opens again below: with the plugins in it
             Film.Extra x = Film.Extra.EMPTY; // the top's tagline and tags: the page is drawn without them when TMDB is out
             try {
                 x = Film.parseExtra(new String(read(Film.extraUrl(c)), StandardCharsets.UTF_8), c.type());

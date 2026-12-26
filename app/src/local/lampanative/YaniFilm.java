@@ -174,7 +174,10 @@ final class YaniFilm extends Main.Part {
                 return;
             }
             Online.Provider kodik = Online.all().stream().filter(x -> x.name().equals(KodikRows.NAME)).findFirst().orElse(null);
-            if (kodik == null) return;
+            if (kodik == null) { // removed (Manage sources)
+                Toast.makeText(m, "«" + p.title() + "» " + Lang.t("not found on Kodik"), Toast.LENGTH_LONG).show();
+                return;
+            }
             Alloha.openOn(null);
             List<String> parts = YaniOrder.around(y, e.item.url());
             Kodik.openOn(new Kodik.Only(Timeline.card(c), p.shikimori(), parts.indexOf(e.item.url()), parts, y.shikimori(), YaniScreen::read));
@@ -209,7 +212,7 @@ final class YaniFilm extends Main.Part {
             }
             return new Part(shiki, kp, title, orig, year, desc, kitsu);
         }, p -> {
-            if (Online.of(0, 0, true).isEmpty()) {
+            if (Online.of(0, 0, true).isEmpty() && p.kitsu() == 0) { // nothing to ask, no torrents either
                 kodik(f, c, y, e);
                 return;
             }

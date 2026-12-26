@@ -83,8 +83,8 @@ final class DddExtras {
     }
 
     /** One item of what DDD plays: its link, quality menu, resume ms (0 none), player key ("" none), skip entry ("" none),
-     *  X-DDD-Audio entry ("" none). */
-    record Item(String url, List<Online.Track> qualities, long positionMs, String key, String segments, String audio) {}
+     *  X-DDD-Audio entry ("" none), the address its qualities are asked at when it opens ("" none). */
+    record Item(String url, List<Online.Track> qualities, long positionMs, String key, String segments, String audio, String source) {}
 
     static final String SOURCES = "X-DDD-Quality-Sources", KEYS = "X-DDD-Item-Keys", POSITIONS = "X-DDD-Positions",
         SEGMENTS = "X-DDD-Segments", AUDIO = "X-DDD-Audio", VOICEOVER = "X-DDD-Voiceover-Path";
@@ -118,12 +118,15 @@ final class DddExtras {
                 }
                 String q = items.size() > 1 ? qualityJson(it.qualities(), it.url()) : null;
                 if (q != null) src.put(String.valueOf(i), new JSONArray(q));
+                else if (items.size() > 1 && !it.source().isEmpty()) src.put(String.valueOf(i), it.source());
                 if (!it.key().isEmpty()) keys.put(String.valueOf(i), it.key());
                 if (it.positionMs() > 0) pos.put(String.valueOf(i), it.positionMs());
             }
             if (seg.length() > 0) h.put(SEGMENTS, seg.toString());
             if (aud.length() > 0) h.put(AUDIO, ascii(aud.toString()));
-            if (src.length() > 0) h.put(SOURCES, src.toString());
+            String sources = src.toString();
+            // more doesn't fit the intent (~1 MB, two bytes a character) and closes the app: the item that starts keeps its menu above
+            if (src.length() > 0 && sources.length() <= 300_000) h.put(SOURCES, sources);
             if (keys.length() > 0) h.put(KEYS, keys.toString());
             if (pos.length() > 0) h.put(POSITIONS, pos.toString());
         } catch (JSONException e) {

@@ -937,6 +937,37 @@ final class LangUk {
         "Continued", "Далі буде", // LAMPA Android ch_continued
         "Thrown", "Скасований", // LAMPA Android ch_thrown
         "TV Series", "Серіал", // LAMPA Android series
+        "Manage sources", "Керування джерелами", // app
+        "Which sources the app asks: remove one, bring it back, or add your own from a plugin repository.", "Які джерела опитує застосунок: видаліть зайве, поверніть або додайте своє з репозиторію плагінів.", // app
+        "Plugin", "Плагін", // app
+        "Built in", "Вбудоване", // app
+        "The source's own settings. OK opens them.", "Налаштування цього джерела. OK відкриває їх.", // app
+        "Remove source", "Видалити джерело", // app
+        "The app stops asking it. Manage sources brings it back.", "Застосунок перестане його опитувати. Повернути можна в «Керуванні джерелами».", // app
+        "Plugin, version {n}", "Плагін, версія {n}", // app
+        "Add a repository", "Додати репозиторій", // app
+        "Plugins with sources, by its author's GitHub name", "Плагіни з джерелами, за адресою на GitHub", // app
+        "Removed. OK brings it back", "Видалено. OK поверне його", // app
+        "Plugin repository. OK removes it", "Репозиторій плагінів. OK видалить його", // app
+        "Remove the repository? Its installed plugins stay, without updates.", "Видалити репозиторій? Встановлені з нього плагіни залишаться, але без оновлень.", // app
+        "Remove", "Видалити", // app
+        "Install", "Встановити", // app
+        "Install again", "Встановити знову", // app
+        "Remove the plugin and what was entered in its settings?", "Видалити плагін і все, що введено в його налаштуваннях?", // app
+        "A plugin is someone else's program inside LampaX: it can read your TorBox key and your sign-ins. Add only a repository whose author you trust.", "Плагін — це чужа програма всередині LampaX: вона може прочитати ваш ключ TorBox і входи в акаунти. Додавайте репозиторій, лише якщо довіряєте його автору.", // app
+        "Write it as owner/repo", "Введіть у вигляді owner/repo", // app
+        "This isn't a plugin repository", "Це не репозиторій плагінів", // app
+        "The repository's signature has changed: it isn't trusted any more", "Підпис репозиторію змінився: довіряти йому більше не можна", // app
+        "This plugin needs a newer LampaX", "Плагіну потрібна новіша версія LampaX", // app
+        "This plugin is for an older LampaX", "Плагін зроблено для старішої версії LampaX", // app
+        "The same plugin from another repository is installed", "Такий плагін уже встановлено з іншого репозиторію", // app
+        "There is a source with this name already", "Джерело з такою назвою вже є", // app
+        "{name} doesn't answer", "{name} не відповідає", // app
+        "Stopped: it closed the app", "Зупинено: через нього закрився застосунок", // app
+        "Couldn't start", "Не вдалося запустити", // app
+        "The download doesn't match the repository's checksum", "Завантажений файл не збігся з контрольною сумою репозиторію", // app
+        "Couldn't download the plugin. Try again later.", "Не вдалося завантажити плагін. Спробуйте пізніше.", // app
+        "Couldn't reach the repository", "Репозиторій не відповідає", // app
         };
         for (int i = 0; i < rows.length; i += 2) TEXT.put(rows[i], rows[i + 1]);
     }

@@ -104,7 +104,14 @@ final class OnlinePicker extends Main.Part {
         both.setPadding(m.dp(19), m.hero.headH() + m.dp(4), 0, 0); // under the head bar
         List<ImageView> pics = new ArrayList<>();
         both.addView(infoPanel(f, c, pics), new LinearLayout.LayoutParams((int) (screenW * 0.27f) - m.dp(19), -1));
-        LinearLayout right = Ui.trapped(m); // Left and Right never leave it
+        LinearLayout right = new LinearLayout(m) { // Left and Right never leave it, Up goes to the head bar (as WhereScreen's column)
+            @Override
+            public View focusSearch(View focused, int direction) {
+                View next = super.focusSearch(focused, direction);
+                boolean out = direction == View.FOCUS_UP && Theme.hero();
+                return next != null && (out || Ui.inside(next, this)) ? next : focused;
+            }
+        };
         right.setOrientation(LinearLayout.VERTICAL);
         right.setPadding(m.dp(EM * 1.5f), 0, m.dp(EM * 1.5f), 0);
         LinearLayout controls = new LinearLayout(m);
@@ -237,7 +244,7 @@ final class OnlinePicker extends Main.Part {
         similars = null;
         Online.Candidate direct = chosen;
         chosen = null;
-        m.load(root, "online " + name, () -> {
+        m.load(p, root, "online " + name, () -> {
             List<Online.Row> got;
             Film askF = asked(film);
             Home.Card askC = asked(card);
@@ -426,7 +433,7 @@ final class OnlinePicker extends Main.Part {
     // copylink: the row's link, a choice among its qualities (selectQuality, "Links") when it has them, to the clipboard.
     private void copyLink(Online.Row row) {
         Online.Provider p = provider;
-        m.async(() -> {
+        m.async(p, () -> {
             String url = null;
             List<Online.Track> qualities = List.of();
             try {
@@ -815,11 +822,36 @@ final class OnlinePicker extends Main.Part {
 
     // Continue: the balancer's rows again, the voice played last (the first when it is gone), at the saved quality (getDefaultQuality).
     void replay(Film f, Home.Card c, int season, int episode, String provider, String voice, View level) {
+        replay(f, c, season, episode, provider, voice, level, false);
+    }
+
+    // plugins: they are all loaded.
+    private void replay(Film f, Home.Card c, int season, int episode, String provider, String voice, View level, boolean plugins) {
         Online.Provider p = Online.all().stream().filter(x -> x.name().equals(provider)).findFirst().orElse(null);
-        if (p == null || m.asking) return;
+        if (m.asking) return;
+        if (p == null && !plugins) { // a plugin still loading: the app restarted behind the player
+            m.asking = true;
+            Toast.makeText(m, Lang.t("Getting the link…"), Toast.LENGTH_SHORT).show();
+            m.async(() -> {
+                try {
+                    PluginStore.load(m);
+                } finally {
+                    m.ui.post(() -> {
+                        m.asking = false;
+                        if (m.alive(level)) replay(f, c, season, episode, provider, voice, level, true);
+                    });
+                }
+            });
+            return;
+        }
+        if (p == null) { // removed (Manage sources), or a plugin this device lacks (Drive brings the record): what there is
+            Toast.makeText(m, Lang.f("Nothing found on {name}.", "name", provider), Toast.LENGTH_LONG).show();
+            new WhereScreen(m).show(f, c, season, episode, null);
+            return;
+        }
         m.asking = true;
         Toast.makeText(m, Lang.t("Getting the link…"), Toast.LENGTH_SHORT).show();
-        m.async(() -> {
+        m.async(p, () -> {
             List<OnlineList.Group> gs = List.of();
             try {
                 gs = OnlineList.group(p.find(f, c, season, episode));
@@ -841,7 +873,7 @@ final class OnlinePicker extends Main.Part {
 
     // What one row's link gave, read right after p.link(row) (valid only until the next link on that provider).
     private record Resolved(String url, Map<String, String> headers, List<Online.Track> qualities, List<Online.Track> subs,
-                            String key, String voiceover, String skips, String audio) {}
+                            String key, String voiceover, String skips, String audio, String source) {}
 
     private static final long SKIPS_MS = 4000; // animeSkip.prepare: the skip lookups of the whole playlist wait 4 s at most
     private static final long ITEM_MS = 15000; // resolveLazyPlaylist: an item that takes longer is dropped
@@ -869,7 +901,7 @@ final class OnlinePicker extends Main.Part {
                 skipMs[0] += System.currentTimeMillis() - t0;
             }
             return new Resolved(url, h == null ? Map.of() : h, new ArrayList<>(p.qualities(row)), subs, key == null ? "" : key,
-                voiceover == null ? "" : voiceover, skips == null ? "" : skips, p.audio(row) == null ? "" : p.audio(row));
+                voiceover == null ? "" : voiceover, skips == null ? "" : skips, p.audio(row) == null ? "" : p.audio(row), p.qualitySource(row));
         }
     }
 
@@ -901,7 +933,7 @@ final class OnlinePicker extends Main.Part {
         boolean own = f == film && c == card; // this screen's list: its clarified title is what the other episodes are found by
         Film askF = own ? asked(f) : f;
         Home.Card askC = own ? asked(c) : c;
-        m.async(() -> {
+        m.async(p, () -> {
             long[] skipMs = {0};
             Resolved first = null;
             try {
@@ -988,7 +1020,7 @@ final class OnlinePicker extends Main.Part {
                     // prepare: a list of more than 30 sends no {url} to an external player
                     String seg = total > 30 && !x.skips().isEmpty() ? OnlineSkips.withoutUrls(x.skips()) : x.skips();
                     items.add(new DddExtras.Item(x.url(), x.qualities(), at == null ? 0 : Timeline.resumeMs(at.time(), at.percent()),
-                        x.key(), seg, x.audio()));
+                        x.key(), seg, x.audio(), x.source()));
                 }
                 int at = numbers.indexOf(episode);
                 Map<String, String> headers = DddExtras.headers(head.headers(), items, at, head.voiceover());
