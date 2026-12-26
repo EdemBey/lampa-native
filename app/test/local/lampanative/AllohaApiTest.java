@@ -186,4 +186,12 @@ class AllohaApiTest {
         assert AllohaApi.names(body, "", 2026, "yani").length() == 3; // an OVA may be filed as either
         assert AllohaApi.names("", "", 2026, "tv").length() == 0 && AllohaApi.names("{\"data\":{}}", "", 2026, "tv").length() == 0;
     }
+
+    void testOvaKp() {
+        assert AllohaApi.ovaKp(5332447, 5332447, () -> 0) == 0; // filed under its show's id: the show is not the OVA
+        assert AllohaApi.ovaKp(5332447, 5332447, () -> 77) == 77; // its own, found by its title
+        assert AllohaApi.ovaKp(0, 5332447, () -> 5332447) == 0; // the title found the show
+        assert AllohaApi.ovaKp(88, 5332447, () -> 77) == 88;
+        assert AllohaApi.ovaKp(88, 0, () -> 77) == 88; // the show's id unknown
+    }
 }
