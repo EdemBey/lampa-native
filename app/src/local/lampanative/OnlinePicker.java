@@ -86,7 +86,7 @@ final class OnlinePicker extends Main.Part {
         card = c;
         this.season = season;
         this.episode = episode;
-        provider = p;
+        provider = asked = p;
         quality = m.kept("online").getString("quality", ""); // the plugin's video_quality_default: one for all titles
         voice = "";
         clarified = null;
@@ -285,13 +285,19 @@ final class OnlinePicker extends Main.Part {
         rows.addView(m.ux.text(why, 17, 0xffbbbbbb));
     }
 
+    // Set by "Where to watch" for the source it opens: once that one's check is passed, back there with its voices (the owner's ask, 2026-12-26).
+    Runnable passed;
+    private Online.Provider asked; // the source the page was opened for: another may be picked on it
+
     // A balancer that failed on a human check (Online.Provider.check): the button to pass it by hand, and the search again after.
     private void offerCheck() {
         Online.Check check = provider.check();
         if (check == null) return;
         TextView[] chip = new TextView[1];
         View b = pill("Pass the check", "", View.generateViewId(), chip, v -> TurboCheck.open(m, check, () -> {
-            if (m.alive(root)) load();
+            if (!m.alive(root)) return;
+            if (passed != null && provider == asked && m.pageTop == root) passed.run();
+            else load();
         }));
         chip[0].setVisibility(View.GONE);
         LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-2, -2);

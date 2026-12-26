@@ -1442,7 +1442,12 @@ final class WhereScreen extends Main.Part {
     // ---- doing ----
 
     private void open(Src s) {
-        new OnlinePicker(m).show(film, card, season, episode, s.name, s.p);
+        OnlinePicker page = new OnlinePicker(m);
+        page.passed = () -> {
+            m.popLevel(true);
+            again(s);
+        };
+        page.show(film, card, season, episode, s.name, s.p);
     }
 
     // The voice's row at the quality saved by the page's Filter, as OnlinePicker.fill picks it.
