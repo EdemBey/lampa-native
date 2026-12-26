@@ -104,7 +104,14 @@ final class OnlinePicker extends Main.Part {
         both.setPadding(m.dp(19), m.hero.headH() + m.dp(4), 0, 0); // under the head bar
         List<ImageView> pics = new ArrayList<>();
         both.addView(infoPanel(f, c, pics), new LinearLayout.LayoutParams((int) (screenW * 0.27f) - m.dp(19), -1));
-        LinearLayout right = Ui.trapped(m); // Left and Right never leave it
+        LinearLayout right = new LinearLayout(m) { // Left and Right never leave it, Up goes to the head bar (as WhereScreen's column)
+            @Override
+            public View focusSearch(View focused, int direction) {
+                View next = super.focusSearch(focused, direction);
+                boolean out = direction == View.FOCUS_UP && Theme.hero();
+                return next != null && (out || Ui.inside(next, this)) ? next : focused;
+            }
+        };
         right.setOrientation(LinearLayout.VERTICAL);
         right.setPadding(m.dp(EM * 1.5f), 0, m.dp(EM * 1.5f), 0);
         LinearLayout controls = new LinearLayout(m);
