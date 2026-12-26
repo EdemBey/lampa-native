@@ -106,7 +106,7 @@ by Kinopoisk or IMDb id, the original title and year, never by title alone.
 (`top.rootu.dddplayer`) by intent with the resume point, and read the position back when the player returns.
 `DddExtras` builds the plugin's `X-DDD-*` headers (qualities, other episodes' qualities, item keys and positions,
 skip segments, voiceover path). The owner's
-[DDD fork](https://github.com/fedossayenko/dddplayer/tree/feat/audio-lang-extra) reads them; stock DDD ignores them
+[DDD fork](https://github.com/EdemBey/dddplayer) reads them; stock DDD ignores them
 and still plays. Alloha's CDN needs every request signed, so its HLS goes through `PlayProxy` on 127.0.0.1 (with
 `HlsRewrite`, `AllohaSign`, `ChromeNet` for a Chrome-like TLS handshake) while `PlayService` keeps the process alive.
 `AllohaRoute` and `TurboRoute` serve the helper routes (`/sub.vtt`, `/voiceovers`…) that `server/` serves for the

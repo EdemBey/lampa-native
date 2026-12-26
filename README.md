@@ -2,7 +2,7 @@
 
 A native Android TV app in the spirit of [Lampa](https://github.com/yumata/lampa): browse films and series from
 TMDB, pick a release from TorBox or one of the online sources Lampa's plugins use, and play it in
-[DDD player](https://github.com/usmanec/dddplayer). Built for a Fire TV Stick 4K (Android 11, 1.7 GB RAM), so it
+[DDD Player Plus](https://github.com/EdemBey/dddplayer). Built for a Fire TV Stick 4K (Android 11, 1.7 GB RAM), so it
 uses as little memory and CPU as it can: plain Java views, no Gradle, and only two small libraries (okhttp and okio).
 
 > **Required: [DDD Player Plus](https://github.com/EdemBey/dddplayer/releases) 1.11.0 or later.** LampaX has no
