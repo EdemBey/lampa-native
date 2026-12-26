@@ -178,7 +178,7 @@ final class YaniFilm extends Main.Part {
                 Toast.makeText(m, "«" + p.title() + "» " + Lang.t("not found on Kodik"), Toast.LENGTH_LONG).show();
                 return;
             }
-            Alloha.openOn(null);
+            Online.only(null);
             List<String> parts = YaniOrder.around(y, e.item.url());
             Kodik.openOn(new Kodik.Only(Timeline.card(c), p.shikimori(), parts.indexOf(e.item.url()), parts, y.shikimori(), YaniScreen::read));
             new OnlinePicker(m).show(f, c, 0, 0, OnlinePicker.label(kodik), kodik);
@@ -218,7 +218,7 @@ final class YaniFilm extends Main.Part {
             }
             List<String> parts = YaniOrder.around(y, e.item.url());
             Kodik.openOn(new Kodik.Only(Timeline.card(c), p.shikimori(), parts.indexOf(e.item.url()), parts, y.shikimori(), YaniScreen::read));
-            Alloha.openOn(new Alloha.Only(Timeline.card(c), e.id, p.kp(), p.title(), p.original(), p.year()));
+            Online.only(new Online.Only(Timeline.card(c), e.id, p.kp(), p.title(), p.original(), p.year()));
             new WhereScreen(m).show(f, c, new WhereScreen.Ova(e.id, p.title(), e.poster, p.year(), e.item.score(), p.overview(), p.kitsu()));
         }, () -> Toast.makeText(m, Lang.t("YummyAnime: failed to load data"), Toast.LENGTH_LONG).show());
     }

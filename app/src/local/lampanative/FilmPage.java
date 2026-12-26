@@ -66,7 +66,7 @@ final class FilmPage extends Main.Part {
     void showFilm(Home.Card c, int[] sources) {
         long t = System.currentTimeMillis();
         Kodik.openOn(null); // a page of its own: Kodik and Alloha open as usual until an order/OVA pick says otherwise
-        Alloha.openOn(null);
+        Online.only(null);
         ScrollView sv = new ScrollView(m);
         sv.setSmoothScrollingEnabled(false);
         sv.setTag(c); // the film level of this film (backTo, where())
@@ -263,7 +263,7 @@ final class FilmPage extends Main.Part {
         TextView plays = Ui.shade(m.ux.text("", 15, 0xffdddddd));
         Runnable sources = () -> { // the film's chooser, as an episode's (Episodes.episodeRow)
             Kodik.openOn(null);
-            Alloha.openOn(null);
+            Online.only(null);
             if (!series && !Online.all().isEmpty()) new WhereScreen(m).show(f, c, 0, 0, null);
             else m.sourcesScreen.showSources(f, c, 0, 0, null, false);
         };
@@ -271,7 +271,7 @@ final class FilmPage extends Main.Part {
             Sources.Source[] best = new Sources.Source[1]; // ▶ Play's release, once the first sources are read
             Runnable episodes = () -> {
                 Kodik.openOn(null);
-                Alloha.openOn(null);
+                Online.only(null);
                 new Episodes(m, f, c, Timeline.resume(f.episodes(), (s, e) -> m.marks.get(Timeline.key(f, s, e)), last(c))).show();
             };
             TextView watch = cardUi.compact(m.ux.button(picks ? "▶  Play" : "▶  Watch", v -> {

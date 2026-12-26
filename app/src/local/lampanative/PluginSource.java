@@ -1,15 +1,27 @@
 package local.lampanative;
 
+import java.io.IOException;
+import java.io.InputStream;
+import java.io.OutputStream;
 import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Queue;
 import java.util.concurrent.ConcurrentLinkedQueue;
+import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ExecutionException;
+import java.util.concurrent.Executor;
 import java.util.concurrent.FutureTask;
+import java.util.concurrent.Semaphore;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
+import java.util.concurrent.atomic.AtomicReference;
+import java.util.function.IntSupplier;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 import org.json.JSONArray;
 import org.json.JSONException;
 import org.json.JSONObject;
@@ -25,10 +37,14 @@ final class PluginSource implements Online.Provider {
     final String id; // its plugin's
     final List<PluginSource> also = new ArrayList<>(); // the other sources of the same plugin
     private final boolean specials, bests; // asked once, when it is loaded: the screens read them on the UI thread
+    final boolean parts; // the same: whether an OVA is asked of it
+    final boolean main; // its plugin's own source, not one of its also()
+    volatile boolean ours; // signed by the app's own key (PluginStore): Alloha's paths at the local server's root are its plugin's alone
     final List<Plugin.Option> options = new ArrayList<>();
     private final long wait;
     private volatile String problem;
     private final Queue<Plugin.Title> forgotten = new ConcurrentLinkedQueue<>(); // titles to drop, told by the next find
+    private final AtomicReference<Online.Only> opened = new AtomicReference<>(); // the OVA it was last asked for
     private volatile Plugin.Stream last; // what the last link() opened
 
     PluginSource(String name, Plugin plugin, long waitMs) {
@@ -40,9 +56,13 @@ final class PluginSource implements Online.Provider {
         this.id = id;
         this.name = name;
         this.plugin = plugin;
+        main = more;
+        plugin.id = id;
+        plugin.name = name;
         wait = waitMs;
         specials = Boolean.TRUE.equals(ask(plugin::specials));
         bests = Boolean.TRUE.equals(ask(plugin::bests));
+        parts = Boolean.TRUE.equals(ask(plugin::parts));
         List<Plugin.Option> o = ask(() -> List.copyOf(plugin.options()));
         if (o != null) for (Plugin.Option x : o) if (x.key() != null && x.title() != null && options.size() < TRACKS) options.add(new Plugin.Option(x.key(), text(x.title()), text(x.about())));
         Map<String, Plugin> others = more ? ask(() -> Map.copyOf(plugin.also())) : null;
@@ -121,16 +141,21 @@ final class PluginSource implements Online.Provider {
     @Override
     public List<Online.Row> find(Film film, Home.Card card, int season, int episode) {
         int year = year(card);
-        Plugin.Title title = new Plugin.Title(card.type(), card.id(), film.imdb() == null ? "" : film.imdb(), year == 0 ? "" : card.year(), season, episode,
-            () -> SearchTitles.of(card.type(), card.id(), film.name(), film.original()),
-            () -> KpId.resolve(card.type(), card.id(), film.name(), film.original(), year, film.imdb()));
+        Online.Only part = part(card);
+        Plugin.Placer placer = (s, e, seasons) -> place(card, film, name, s, e, seasons);
+        Plugin.Title title = part != null ? title(part, card, season, episode, () -> KpId.resolve(card.type(), card.id(), film.name(), film.original(), year, film.imdb()), placer)
+            : new Plugin.Title(card.type(), card.id(), film.imdb() == null ? "" : film.imdb(), year == 0 ? "" : card.year(), season, episode,
+                () -> SearchTitles.of(card.type(), card.id(), film.name(), film.original()),
+                () -> KpId.resolve(card.type(), card.id(), film.name(), film.original(), year, film.imdb()), 0, placer);
+        String shown = part != null ? part.title() : film.name();
         Found f = ask(() -> {
             for (Plugin.Title t; (t = forgotten.poll()) != null; ) plugin.forget(t);
+            if (part != null && opened.getAndSet(part) != part) plugin.forget(title); // opened anew: searched anew
             List<Online.Row> rows = new ArrayList<>();
             List<Plugin.Item> items = plugin.find(title);
             if (items != null) for (Plugin.Item i : items) {
                 if (rows.size() == ROWS) break;
-                if (i != null && i.url() != null && !i.url().isEmpty() && i.url().length() <= URL) rows.add(new Online.Row(name, i.title() == null || i.title().isEmpty() ? film.name() : text(i.title()),
+                if (i != null && i.url() != null && !i.url().isEmpty() && i.url().length() <= URL) rows.add(new Online.Row(name, i.title() == null || i.title().isEmpty() ? shown : text(i.title()),
                     text(i.voice()), text(i.quality()), "", i.url(), "", headers(i.headers()), audio(i.audio())));
             }
             return new Found(rows, Online.kpUsed(), Online.kpLeft());
@@ -146,26 +171,92 @@ final class PluginSource implements Online.Provider {
         return card.year().matches("\\d{4}") ? Integer.parseInt(card.year()) : 0;
     }
 
+    // The OVA picked for the card (Online.only), when the plugin takes parts; null: the card itself is asked.
+    private Online.Only part(Home.Card card) {
+        Online.Only o = Online.only();
+        return parts && o != null && o.card().equals(TitleKept.key(card)) ? o : null;
+    }
+
+    // An OVA as a title of its own: its names and year, its Kinopoisk id (never its show's: partKp), no IMDb id.
+    private static Plugin.Title title(Online.Only o, Home.Card card, int season, int episode, IntSupplier show, Plugin.Placer placer) {
+        return new Plugin.Title(card.type(), card.id(), "", o.year() > 0 ? String.valueOf(o.year()) : "", season, episode,
+            () -> new SearchTitles.Titles(o.title(), o.original().isEmpty() ? List.of() : List.of(o.original())),
+            () -> {
+                int of = show.getAsInt();
+                Online.leave(Similar.KP, null); // the show's list of titles is not the OVA's
+                return partKp(o.kp(), of, () -> KpId.resolve("yani", o.id(), o.title(), o.original(), o.year(), ""));
+            }, o.id(), placer);
+    }
+
+    // The Kinopoisk id an OVA is asked by: its own (YummyAnime's remote_ids), else the one found by its title; 0: none. YummyAnime
+    // files some specials under their show's id (Mashle's "Mysterious Letter": 5332447), and a source answers that with the show,
+    // whose first episode played instead.
+    static int partKp(int own, int show, IntSupplier byTitle) {
+        int kp = own > 0 && own != show ? own : byTitle.getAsInt();
+        return kp == show ? 0 : kp;
+    }
+
+    // Title.place: the card's episode in a source's own list, as the sources built in place theirs (online_mod.js watch.hashOf):
+    // the card's TMDB seasons, Lampa's split of a single one, and for an anime its other season lists (watch.alt).
+    private static int[] place(Home.Card card, Film film, String name, int season, int episode, Map<Integer, List<Integer>> seasons) {
+        Map<Integer, List<WatchPlaceRow.Elt>> by = new LinkedHashMap<>();
+        for (Map.Entry<Integer, List<Integer>> s : seasons.entrySet()) {
+            List<WatchPlaceRow.Elt> list = new ArrayList<>();
+            for (Integer e : s.getValue()) list.add(new WatchPlaceRow.Elt(s.getKey(), e));
+            by.put(s.getKey(), list);
+        }
+        Workerless.Show show = Workerless.SHOWS.get(card.id());
+        boolean anime = show != null && show.anime();
+        return WatchPlaceRow.sourceOf(WatchPlaceStore.cardOf(card, film), name, by, new WatchPlace.Place(season, episode), anime ? Kodik.alt(card, film) : null, anime);
+    }
+
     // Reload, and a title picked or forgotten: the plugin's own, and the Kinopoisk id it was found by (as the app's sources do).
     // A click calls it, so the plugin is told by the next find, on its thread.
     @Override
     public void forget(Home.Card card) {
         KpId.forget(card.type(), card.id());
-        Plugin.Title title = new Plugin.Title(card.type(), card.id(), "", year(card) == 0 ? "" : card.year(), 0, 0,
-            () -> SearchTitles.of(card.type(), card.id(), card.name(), ""), () -> KpId.cached(card.type(), card.id()));
+        Online.Only part = part(card);
+        Plugin.Title title = part != null ? title(part, card, 0, 0, () -> KpId.cached(card.type(), card.id()), null)
+            : new Plugin.Title(card.type(), card.id(), "", year(card) == 0 ? "" : card.year(), 0, 0,
+                () -> SearchTitles.of(card.type(), card.id(), card.name(), ""), () -> KpId.cached(card.type(), card.id()));
         forgotten.add(title);
     }
 
     @Override
     public String link(Online.Row row) {
         last = null;
+        boolean later = "playlist".equals(Thread.currentThread().getName()); // OnlinePicker's thread for a playlist's other episodes
         Plugin.Stream s = ask(() -> {
-            Plugin.Stream got = plugin.open(item(row));
-            return got == null ? null : new Plugin.Stream(web(got.url()) ? got.url() : null, headers(got.headers()), tracks(got.qualities()), tracks(got.subtitles()));
+            Plugin.Stream got = plugin.open(item(row), later);
+            return got == null ? null : new Plugin.Stream(web(got.url()) ? got.url() : null, headers(got.headers()), tracks(got.qualities()), tracks(got.subtitles()),
+                skips(got.skips()), VOICES.matcher(String.valueOf(got.voices())).matches() ? got.voices() : "");
         });
         last = s;
         if (problem == null && (s == null || s.url() == null)) problem = Lang.f(NO_LINK, "name", name);
         return s == null ? null : s.url();
+    }
+
+    private static final Pattern VOICES = Pattern.compile("/[\\w./-]{0,100}"); // a path, as the player appends it to the link's address
+
+    // One X-DDD-Segments entry: an object of JSON, or nothing.
+    private static String skips(String s) {
+        try {
+            return s == null || s.isEmpty() || s.length() > URL ? "" : new JSONObject(s).toString();
+        } catch (JSONException e) {
+            return "";
+        }
+    }
+
+    @Override
+    public String skips(Online.Row row) {
+        Plugin.Stream s = last;
+        return s == null ? "" : s.skips();
+    }
+
+    @Override
+    public String voiceoverPath(Online.Row row) {
+        Plugin.Stream s = last;
+        return s == null ? "" : s.voices();
     }
 
     @Override
@@ -180,8 +271,160 @@ final class PluginSource implements Online.Provider {
         return h == null ? 0 : h;
     }
 
+    // A row kept from when its source was built in has its page apart from its url.
     private static Plugin.Item item(Online.Row row) {
-        return new Plugin.Item(row.voice(), row.quality(), row.url(), row.headers(), row.title(), null);
+        return new Plugin.Item(row.voice(), row.quality(), row.url().isEmpty() ? row.page() : row.url(), row.headers(), row.title(), null);
+    }
+
+    // It is being replaced or removed: its threads and sockets go.
+    void close() {
+        within(wait, name, () -> {
+            plugin.close();
+            return true;
+        });
+    }
+
+    // ---- the plugin's own paths on the local server (Plugin.local, Plugin.serve) ----
+
+    // alloha.mjs's paths: Lampa in LampaX Mobile asks them at the server's root, and so does a player that outlived an update.
+    private static final List<String> ROOT = List.of("/play.m3u8", "/stream.m3u8", "/seg", "/voiceovers", "/sub.vtt", "/skips", "/page", "/tracks", "/qualities", "/audios", "/subs");
+    private static final String ROOT_ID = "alloha";
+    private static final Pattern OWN = Pattern.compile("/p/([a-z0-9_]{1,40})(/.*)");
+
+    /** Whose a request's path is. root: one of ROOT, answered only by the app's own plugin of that id. */
+    record Route(String id, String path, boolean root) {}
+
+    // null: not a plugin's path.
+    static Route route(String path) {
+        if (ROOT.contains(path)) return new Route(ROOT_ID, path, true);
+        Matcher m = OWN.matcher(path);
+        return m.matches() ? new Route(m.group(1), m.group(2), false) : null;
+    }
+
+    // Where the local server has a plugin's own path.
+    static String at(String id, String path, boolean ours) {
+        return ours && ROOT_ID.equals(id) && ROOT.contains(path) ? path : "/p/" + id + path;
+    }
+
+    static final int SERVING = 24; // of the local server's 32 connections: a plugin that hangs leaves the other routes theirs
+    private final Semaphore serving = new Semaphore(SERVING);
+    private static final Pattern HEADER = Pattern.compile("[A-Za-z0-9-]{1,64}");
+
+    /**
+     * A request to one of the plugin's own paths, answered into out; the caller closes the connection after. The plugin's code runs
+     * on a thread of `on`. When it gives nothing for `wait` ms (no answer, or its body stops coming), the request is answered or
+     * cut without it and that thread is left to it: SERVING of them at most, then it is refused at once. A player that reads
+     * slowly is not the plugin's fault and is waited for as before.
+     */
+    void serve(String method, String path, Map<String, String> query, Map<String, String> headers, OutputStream out, Executor on, long wait) throws IOException {
+        HelperHttp.Reply w = new HelperHttp.Reply(out);
+        if (!serving.tryAcquire()) {
+            w.text(503, "busy");
+            return;
+        }
+        Object lock = new Object();
+        boolean[] cut = {false}, begun = {false}; // guarded by lock: the watcher gave up; the answer's head is going out
+        long[] since = {System.nanoTime()}; // guarded by lock: when the plugin's code was entered, 0 while the answer is being written
+        CountDownLatch done = new CountDownLatch(1);
+        Thread[] worker = new Thread[1]; // guarded by lock
+        try {
+            on.execute(() -> {
+                synchronized (lock) {
+                    worker[0] = Thread.currentThread();
+                }
+                InputStream body = null;
+                try {
+                    Plugin.Answer a = plugin.serve(method, path, query, headers);
+                    body = a == null ? null : a.body();
+                    Map<String, String> head = a == null ? Map.of() : sent(a.headers());
+                    if (a != null && (a.code() < 200 || a.code() > 599)) throw new IOException("status " + a.code());
+                    synchronized (lock) {
+                        if (cut[0]) return;
+                        begun[0] = true;
+                        since[0] = 0;
+                    }
+                    if (a == null) {
+                        w.text(404, "not found");
+                        return;
+                    }
+                    HelperHttp.head(out, a.code(), head, List.of(), true);
+                    byte[] b = new byte[16384];
+                    while (body != null) {
+                        synchronized (lock) {
+                            if (cut[0]) return;
+                            since[0] = System.nanoTime();
+                        }
+                        int r = body.read(b);
+                        synchronized (lock) {
+                            if (cut[0]) return;
+                            since[0] = 0;
+                        }
+                        if (r < 0) break;
+                        out.write(b, 0, r);
+                    }
+                    out.flush();
+                } catch (Throwable t) { // NOPMD: someone else's code, an Error too
+                    // The query carries the page's token, and so may the message: the path and the class alone are logged
+                    SearchTitles.log("plugin " + name + ": " + path + " " + t.getClass().getSimpleName());
+                    boolean first;
+                    synchronized (lock) {
+                        first = !cut[0] && !begun[0];
+                        begun[0] = true;
+                    }
+                    try {
+                        if (first) w.text(502, "failed"); // else the head is out: the connection ends
+                    } catch (IOException e) {
+                        // the player has gone
+                    }
+                } finally {
+                    try {
+                        if (body != null) body.close();
+                    } catch (Throwable t) { // NOPMD: the plugin's stream
+                        // nothing to do about it
+                    }
+                    serving.release();
+                    done.countDown();
+                }
+            });
+        } catch (RuntimeException e) { // no thread for it
+            serving.release();
+            w.text(503, "busy");
+            return;
+        }
+        try {
+            while (true) {
+                long in;
+                synchronized (lock) {
+                    in = since[0];
+                }
+                long left = in == 0 ? wait : wait - (System.nanoTime() - in) / 1_000_000;
+                if (left <= 0) break;
+                if (done.await(left, TimeUnit.MILLISECONDS)) return;
+            }
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+        }
+        boolean first;
+        Thread t;
+        synchronized (lock) {
+            cut[0] = true;
+            first = !begun[0];
+            t = worker[0];
+        }
+        if (t != null) t.interrupt();
+        SearchTitles.log("plugin " + name + ": " + path + ": no answer in time");
+        if (first) w.text(503, "no answer");
+    }
+
+    // What a plugin's answer may say of itself: plain names, values of one line; the connection and CORS headers are the server's.
+    private static Map<String, String> sent(Map<String, String> h) {
+        Map<String, String> out = new LinkedHashMap<>();
+        if (h != null && h.size() <= TRACKS) for (Map.Entry<String, String> e : h.entrySet()) {
+            String k = e.getKey(), v = e.getValue(), low = k == null ? "" : k.toLowerCase(Locale.ROOT);
+            if (v == null || !HEADER.matcher(low).matches() || v.length() > URL || v.indexOf('\r') >= 0 || v.indexOf('\n') >= 0) continue;
+            if (!low.equals("connection") && !low.equals("transfer-encoding") && !low.startsWith("access-control-")) out.put(k, v);
+        }
+        return out;
     }
 
     @Override

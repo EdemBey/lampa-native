@@ -8,7 +8,7 @@ import java.util.Set;
 import java.util.function.Supplier;
 
 /**
- * Our own balancers (Alloha and the ones to come): a search by title and the one link a row leads to. The sources
+ * Our own balancers (the ones built in and the plugins'): a search by title and the one link a row leads to. The sources
  * screen asks for the providers Online has, and a row asks for its link when OK is pressed. The other sources
  * (TorBox's) know nothing of it.
  */
@@ -193,13 +193,31 @@ public final class Online {
             return false;
         }
 
-        // Whether it answers a season's episode 0: Kodik's and Alloha's lists have them, a plugin says for itself.
+        // Whether it answers a season's episode 0: Kodik's list has them, a plugin says for itself (Alloha's does).
         default boolean specials() {
             return ZERO.contains(name());
         }
 
         // The row's direct link, null when it can't be had (the picker says so and stays where it was).
         String link(Row row);
+    }
+
+    /**
+     * An OVA picked from Episodes' OVA list, asked in its show's place of the plugins that take parts (Plugin.parts): by its own
+     * Kinopoisk id (YummyAnime's remote_ids, else the Kinopoisk lookup by its title and year), never by its show's ids. card:
+     * TitleKept.key of the show; id: YummyAnime's.
+     */
+    record Only(String card, int id, int kp, String title, String original, int year) {}
+
+    private static volatile Only only;
+
+    // The film page sets it right before "Where to watch" opens on the part and clears it for every other way in.
+    static void only(Only o) {
+        only = o;
+    }
+
+    static Only only() {
+        return only;
     }
 
     private static final List<Provider> ALL = new ArrayList<>();
@@ -214,8 +232,14 @@ public final class Online {
         ALL.removeIf(p -> p instanceof PluginSource s && s.id.equals(plugin));
     }
 
+    // A plugin's own source (not one of its also()), for what is asked of the plugin itself: its paths on the local server.
+    static synchronized PluginSource plugin(String id) {
+        for (Provider p : ALL) if (p instanceof PluginSource s && s.main && s.id.equals(id)) return s;
+        return null;
+    }
+
     // The app's own balancers the user removed (Settings → Sources → Manage sources). They stay registered, only out of
-    // all(): Kodik's episode numbers, Alloha's ids for the ratings and the player's local routes go on without them.
+    // all(): Kodik's episode numbers and the player's local routes (Alloha's plugin serves them) go on without them.
     private static volatile Set<String> removed = Set.of();
 
     static void removed(Collection<String> names) {
@@ -234,17 +258,17 @@ public final class Online {
         register(new NarutoBased());
     }
 
-    private static final List<String> ZERO = List.of(KodikRows.NAME, "Alloha");
+    private static final List<String> ZERO = List.of(KodikRows.NAME);
 
-    // The sources to ask: for a season's episode 0 those that know it (specials), for an OVA Kodik and Alloha; for a film
-    // (season 0) or any other episode all.
+    // The sources to ask: for a season's episode 0 those that know it (specials), for an OVA Kodik and the plugins that take
+    // parts (Alloha's); for a film (season 0) or any other episode all.
     static List<Provider> of(int season, int episode) {
         return of(season, episode, false);
     }
 
     static List<Provider> of(int season, int episode, boolean ova) {
         List<Provider> out = all();
-        if (ova) out.removeIf(p -> !ZERO.contains(p.name())); // told which one apart from the card (Kodik.openOn, Alloha.openOn): a plugin can't know
+        if (ova) out.removeIf(p -> p instanceof PluginSource s ? !s.parts : !ZERO.contains(p.name())); // told which one apart from the card: Kodik.openOn, Online.only
         else if (season > 0 && episode == 0) out.removeIf(p -> !p.specials());
         return out;
     }

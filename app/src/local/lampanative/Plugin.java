@@ -1,6 +1,8 @@
 package local.lampanative;
 
 import java.io.IOException;
+import java.io.InputStream;
+import java.util.Collection;
 import java.util.List;
 import java.util.Map;
 import java.util.function.IntSupplier;
@@ -15,7 +17,9 @@ import java.util.function.Supplier;
  * for one would not find them in the other.
  */
 public abstract class Plugin {
-    public static final int API = 2; // 2 (LampaX 1.9): Audio, Item's title and audio, also(), forget(), best(), Problem, fetch(), Kept, http()
+    // 2 (LampaX 1.9): Audio, Item's title and audio, also(), forget(), best(), Problem, fetch(), Kept, http(); open(item, later), parts(),
+    // Title's part and place(), Stream's skips and voices, option(key, value), quality(), players(), ask(), socket(), local(), serve(), close()
+    public static final int API = 2;
 
     /**
      * One voice in one quality ("1080p"). url: the link, or anything open() finds it by. headers: what the link's requests need.
@@ -33,8 +37,16 @@ public abstract class Plugin {
     /** A named link: a quality ("720p"), or a subtitle file ("Русский"). */
     public record Track(String label, String url) {}
 
-    /** What the player gets. qualities: its quality menu, the best first, may be empty; subtitles may be empty. */
-    public record Stream(String url, Map<String, String> headers, List<Track> qualities, List<Track> subtitles) {}
+    /**
+     * What the player gets. qualities: its quality menu, the best first, may be empty; subtitles may be empty. skips: the source's own
+     * skip marks, one X-DDD-Segments entry as JSON text, "" none. voices: the path the player lists and switches the voices at, asked
+     * at the link's own address (X-DDD-Voiceover-Path), "" none.
+     */
+    public record Stream(String url, Map<String, String> headers, List<Track> qualities, List<Track> subtitles, String skips, String voices) {
+        public Stream(String url, Map<String, String> headers, List<Track> qualities, List<Track> subtitles) {
+            this(url, headers, qualities, subtitles, "", "");
+        }
+    }
 
     /** A text the user enters in the plugin's section of Settings (a token, a mirror): option(key) reads it. */
     public record Option(String key, String title, String about) {}
@@ -46,10 +58,21 @@ public abstract class Plugin {
         public final String imdb; // "" when not known
         public final String year; // "" when not known
         public final int season, episode; // 0, 0: a film
+        // 0: the card's own title. Else one part of its franchise asked in its place (an OVA from an anime's list), of a plugin
+        // with parts(): the ids, the year and the names are that part's, type and tmdb still the card's.
+        public final long part;
         private final Supplier<SearchTitles.Titles> titles;
         private final IntSupplier kp;
+        private final Placer placer;
 
         Title(String type, int tmdb, String imdb, String year, int season, int episode, Supplier<SearchTitles.Titles> titles, IntSupplier kp) {
+            this(type, tmdb, imdb, year, season, episode, titles, kp, 0, null);
+        }
+
+        Title(String type, int tmdb, String imdb, String year, int season, int episode, Supplier<SearchTitles.Titles> titles, IntSupplier kp,
+              long part, Placer placer) {
+            this.part = part;
+            this.placer = placer;
             this.type = type;
             this.tmdb = tmdb;
             this.imdb = imdb;
@@ -74,6 +97,19 @@ public abstract class Plugin {
         public int kinopoisk() {
             return kp.getAsInt();
         }
+
+        /**
+         * Where an episode of the card is in the source's own list, as Lampa's online_mod places a balancer's list on TMDB's seasons
+         * (watch.hashOf). seasons: the source's seasons in its order, each with its episodes' numbers. {season, episode} as the
+         * source numbers them; null: it hasn't got that episode. May ask the network.
+         */
+        public int[] place(int season, int episode, Map<Integer, List<Integer>> seasons) {
+            return placer == null ? new int[] {season, episode} : placer.place(season, episode, seasons);
+        }
+    }
+
+    interface Placer {
+        int[] place(int season, int episode, Map<Integer, List<Integer>> seasons);
     }
 
     /** The voices it has for the title; empty: none. Not on the UI thread. What it throws is shown as "doesn't answer". */
@@ -82,6 +118,14 @@ public abstract class Plugin {
     /** The link of a chosen item; null: none. As given when url is the link already. */
     public Stream open(Item item) throws Exception {
         return new Stream(item.url(), item.headers(), List.of(), List.of());
+    }
+
+    /**
+     * later: one of a playlist's other episodes, which the player opens only when it reaches it: answer without the slow requests
+     * when the link can make them then.
+     */
+    public Stream open(Item item, boolean later) throws Exception {
+        return open(item);
     }
 
     /** The best height the item's voice really has (1080, 2160), for "Where to watch"; 0: it can't say. Only asked with bests(). */
@@ -105,6 +149,105 @@ public abstract class Plugin {
 
     /** An answer of fetch(): the status, an error's too, and the text. */
     public record Reply(int code, String body) {}
+
+    /** An answer as it comes: of ask(), and what serve() gives. headers: of ask(), by lower-case name. body: never null, closed by whoever reads it. */
+    public record Answer(int code, Map<String, String> headers, InputStream body) {}
+
+    /**
+     * A request with a method and a body (null: none), its answer not read yet; readMs: the longest wait for each part of it.
+     * Redirects are not followed. browser: as Chrome sends it, by the app's Chromium network stack where it has one (some sites
+     * refuse any other handshake): Chrome's User-Agent (in place of one given) and client hints, the headers in Chrome's order.
+     */
+    protected static Answer ask(String method, String url, Map<String, String> headers, byte[] body, int readMs, boolean browser) throws IOException {
+        App a = app;
+        if (a == null || !url.startsWith("https://") && !url.startsWith("http://")) throw new IOException("no address to ask");
+        return a.ask(method, url, headers, body, readMs, browser);
+    }
+
+    /** A websocket: send() false when the text did not go out; close(): with the closing handshake; cancel(): at once. */
+    public interface Socket {
+        boolean send(String text);
+
+        void close();
+
+        void cancel();
+    }
+
+    /** What a websocket hears, on a thread of its own. failed(): it ended by an error, why names it. */
+    public abstract static class Heard {
+        public void opened(Socket socket) {
+        }
+
+        public void text(Socket socket, String message) {
+        }
+
+        public void closed(Socket socket, int code) {
+        }
+
+        public void failed(Socket socket, String why) {
+        }
+    }
+
+    /** A websocket of the app's, opened as its browser would: the User-Agent given is replaced by the browser's. null: the app has none. */
+    protected static Socket socket(String url, Map<String, String> headers, Heard to) {
+        App a = app;
+        return a == null ? null : a.socket(url, headers, to);
+    }
+
+    /**
+     * kinobox's list of players for a title, asked by "kinopoisk=<id>" or "imdb=<id>": its JSON as it came, "" when it fails or
+     * refuses. One request a title for every source that asks, kept two hours; after a refusal it is not asked for six.
+     */
+    protected static String players(String query) {
+        App a = app;
+        return a == null ? "" : a.players(query);
+    }
+
+    /**
+     * Which of a link's qualities the player starts with: Settings → Player → Default video quality, as Lampa walks down from it.
+     * labels: as the link names them ("1080", "720p"); null: none of them is one it knows.
+     */
+    protected final String quality(Collection<String> labels) {
+        App a = app;
+        return a == null ? null : a.quality(name, labels);
+    }
+
+    /**
+     * The address of a path of its own ("/play.m3u8") on the app's local server, for the player on this device; serve() answers it.
+     * null: the server isn't running.
+     */
+    protected final String local(String path) {
+        App a = app;
+        return a == null ? null : a.local(id, path);
+    }
+
+    /**
+     * A request to local(path). query: its parameters, decoded; headers: by lower-case name. On a thread of the request's own:
+     * the answer may take its time, and its body is passed on as it comes. null: 404.
+     */
+    public Answer serve(String method, String path, Map<String, String> query, Map<String, String> headers) throws Exception {
+        return null;
+    }
+
+    /** It is being replaced or removed: stop its threads and close its sockets. */
+    public void close() {
+    }
+
+    /** What the app does for its plugins: set by PluginStore. */
+    interface App {
+        Answer ask(String method, String url, Map<String, String> headers, byte[] body, int readMs, boolean browser) throws IOException;
+
+        Socket socket(String url, Map<String, String> headers, Heard to);
+
+        String players(String query);
+
+        String quality(String source, Collection<String> labels);
+
+        String local(String plugin, String path);
+    }
+
+    static volatile App app;
+    String id = "", name = ""; // its plugin's id and its source's name: set by PluginSource
 
     /** A page or an API's answer, by GET, with the app's own connection; 10 seconds to connect and 10 to read. Never cached. */
     protected static Reply fetch(String url, Map<String, String> headers) throws IOException {
@@ -139,7 +282,7 @@ public abstract class Plugin {
         }
 
         private static String key(Title t) {
-            return t.type + "_" + t.tmdb;
+            return t.type + "_" + t.tmdb + (t.part == 0 ? "" : "#" + t.part);
         }
     }
 
@@ -160,15 +303,26 @@ public abstract class Plugin {
         return false;
     }
 
+    /** Whether it is asked for one part of a franchise too (an OVA picked from an anime's list): the Title then has its part set. */
+    public boolean parts() {
+        return false;
+    }
+
     /** The texts its section of Settings asks the user for. */
     public List<Option> options() {
         return List.of();
     }
 
-    /** What the user entered for an option, "" when nothing. */
+    /** What the user entered for an option, or what option(key, value) kept; "" when nothing. */
     protected final String option(String key) {
         Options o = kept;
         return o == null ? "" : o.get(key);
+    }
+
+    /** Keeps a text of its own (a token its site gave, what a restart of the app must not lose) for option(key); "": forgets it. */
+    protected final void option(String key, String value) {
+        Options o = kept;
+        if (o != null) o.put(key, value == null ? "" : value);
     }
 
     /** Settings → Prefer stream over HTTP: links go to the player as http://. */
@@ -178,6 +332,8 @@ public abstract class Plugin {
 
     interface Options {
         String get(String key);
+
+        void put(String key, String value);
     }
 
     Options kept; // set by PluginStore before the first call

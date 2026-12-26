@@ -201,7 +201,7 @@ final class Episodes extends Main.Part {
         b.setLayoutParams(lp);
         b.setOnClickListener(v -> {
             Kodik.openOn(null);
-            Alloha.openOn(null);
+            Online.only(null);
             int e = EpisodePlan.allSourcesEpisode(shown.episodes(), x -> Timeline.state(m.marks.get(Timeline.key(f, shown.number(), x))));
             // the last source picked, the torrents too (their list has a Balancer button back): the owner's call (2026-12-07);
             // online_mod.js allSources (~23240) opens Online Mod alone
@@ -392,7 +392,7 @@ final class Episodes extends Main.Part {
         r.setLayoutParams(rl);
         r.setOnClickListener(v -> {
             Kodik.openOn(null);
-            Alloha.openOn(null);
+            Online.only(null);
             if (Online.all().isEmpty()) {
                 m.sourcesScreen.showSources(f, c, s.number(), episode, null, false);
                 return;
