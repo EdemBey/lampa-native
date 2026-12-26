@@ -144,6 +144,12 @@ public final class Online {
             return List.of();
         }
 
+        // Where the player asks for the row's qualities itself when it opens the episode (the plugin's qualitySourceUrl →
+        // X-DDD-Quality-Sources); "": none, qualities() says them.
+        default String qualitySource(Row row) {
+            return "";
+        }
+
         // The row's subtitle files, valid right after link(row); empty when it has none.
         default List<Track> subtitles(Row row) {
             return List.of();

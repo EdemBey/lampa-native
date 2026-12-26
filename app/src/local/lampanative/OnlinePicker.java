@@ -866,7 +866,7 @@ final class OnlinePicker extends Main.Part {
 
     // What one row's link gave, read right after p.link(row) (valid only until the next link on that provider).
     private record Resolved(String url, Map<String, String> headers, List<Online.Track> qualities, List<Online.Track> subs,
-                            String key, String voiceover, String skips, String audio) {}
+                            String key, String voiceover, String skips, String audio, String source) {}
 
     private static final long SKIPS_MS = 4000; // animeSkip.prepare: the skip lookups of the whole playlist wait 4 s at most
     private static final long ITEM_MS = 15000; // resolveLazyPlaylist: an item that takes longer is dropped
@@ -894,7 +894,7 @@ final class OnlinePicker extends Main.Part {
                 skipMs[0] += System.currentTimeMillis() - t0;
             }
             return new Resolved(url, h == null ? Map.of() : h, new ArrayList<>(p.qualities(row)), subs, key == null ? "" : key,
-                voiceover == null ? "" : voiceover, skips == null ? "" : skips, p.audio(row) == null ? "" : p.audio(row));
+                voiceover == null ? "" : voiceover, skips == null ? "" : skips, p.audio(row) == null ? "" : p.audio(row), p.qualitySource(row));
         }
     }
 
@@ -1013,7 +1013,7 @@ final class OnlinePicker extends Main.Part {
                     // prepare: a list of more than 30 sends no {url} to an external player
                     String seg = total > 30 && !x.skips().isEmpty() ? OnlineSkips.withoutUrls(x.skips()) : x.skips();
                     items.add(new DddExtras.Item(x.url(), x.qualities(), at == null ? 0 : Timeline.resumeMs(at.time(), at.percent()),
-                        x.key(), seg, x.audio()));
+                        x.key(), seg, x.audio(), x.source()));
                 }
                 int at = numbers.indexOf(episode);
                 Map<String, String> headers = DddExtras.headers(head.headers(), items, at, head.voiceover());

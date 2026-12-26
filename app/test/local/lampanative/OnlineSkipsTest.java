@@ -55,6 +55,8 @@ class OnlineSkipsTest {
         assert a.getString(1).contains("/123/2?");
         assert !o.has("url") && !o.has("segments");
         assert new JSONObject(OnlineSkips.entry(film(""), card("tv", 5, false), 1, 4, P, ROW)).getJSONArray("aniskip").length() == 3;
+        OnlineSkips.ids = r -> new OnlineSkips.Ids("", "123", "", 1); // S1E12 is the second entry's first (Naruto Based)
+        assert new JSONObject(OnlineSkips.entry(film(""), card("tv", 5, false), 1, 12, P, ROW)).getJSONArray("aniskip").getString(0).contains("/123/1?");
         OnlineSkips.ids = null;
     }
 

@@ -201,6 +201,12 @@ final class NarutoBasedRows {
         return m.find() ? Url.dec(m.group(1)) : "";
     }
 
+    // The entry's own episode number beside it (episode=), 0 none.
+    static int malEpisode(String based) {
+        Matcher m = Pattern.compile("[&?]episode=(\\d+)").matcher(based == null ? "" : based);
+        return m.find() ? lead(m.group(1)) : 0;
+    }
+
     private static Online.Row row(JSONObject e, String language, String title) {
         List<JSONObject> own = new ArrayList<>();
         for (JSONObject m : mirrors(e)) if (playable(m) && language.equals(str(m, "language"))) own.add(m);
@@ -246,6 +252,48 @@ final class NarutoBasedRows {
         if (e == null) return rows;
         for (String l : languages) if (languages(e).contains(l)) rows.add(row(e, l, film));
         return rows;
+    }
+
+    // The series' list as the watch places it (filtred()'s watch_info): a site season is one MAL entry, numbered from 1, so
+    // its part is placed by arm's TMDB season (watch.nbParts, watch.armed); without a MAL id a row is never placed by it.
+    static Map<Integer, List<WatchPlaceRow.Elt>> elements(JSONObject payload) {
+        List<JSONObject> seasons = seasons(payload), all = episodes(payload);
+        List<WatchPlace.NbEpisode> ordered = new ArrayList<>();
+        for (JSONObject s : seasons) for (JSONObject e : all) if (inSeason(e, s)) ordered.add(new WatchPlace.NbEpisode(str(e, "malId"), str(e, "episodeNumber")));
+        Map<String, WatchPlace.Part> parts = WatchPlace.nbParts(ordered);
+        Map<Integer, List<WatchPlaceRow.Elt>> by = new LinkedHashMap<>();
+        for (int i = 0; i < seasons.size(); i++) {
+            List<WatchPlaceRow.Elt> list = new ArrayList<>();
+            for (JSONObject e : all) {
+                if (!inSeason(e, seasons.get(i)) || !hasSource(e) || !digits(str(e, "episodeNumber"))) continue;
+                WatchPlaceRow.Elt el = new WatchPlaceRow.Elt(i + 1, lead(str(e, "episodeNumber")));
+                WatchPlace.Part part = parts.get(str(e, "malId"));
+                el.src = part == null ? "naruto-based:" + str(e, "slug") : "shiki:" + str(e, "malId");
+                if (part != null) el.part = () -> part;
+                list.add(el);
+            }
+            by.put(i + 1, list);
+        }
+        return by;
+    }
+
+    // Lampa's episode as the site numbers it: {the n-th site season, episode}; null: the site has no such episode. The
+    // plugin's page lists every row; ours asks for one, so an episode arm proves nothing about is taken by the site's own
+    // numbers while they can be TMDB's (season 1, or as many seasons), never when it is proven to be another one or arm
+    // has its entry elsewhere (Placed.elsewhere). A site with TMDB's seasons and this one's length is believed over arm's
+    // season: arm's contradict each other for Jujutsu Kaisen.
+    static int[] siteOf(WatchPlaceStore.WatchCard card, WatchPlaceRow.Placed all, int siteSeasons, int season, int episode) {
+        int[] own = {season, episode};
+        if (card == null) return own;
+        int[] at = WatchPlaceRow.sourceOf(card, all, new WatchPlace.Place(season, episode), null);
+        if (at != null) return at;
+        if (all.placed.values().stream().anyMatch(x -> Arrays.equals(x, own))) return null;
+        Map<Integer, Integer> counts = WatchPlaceStore.counts(card);
+        boolean alike = siteSeasons == counts.size();
+        if (all.foreign(season)) return null;
+        if (alike && all.last(season) == counts.getOrDefault(season, 0)) return own;
+        if (siteSeasons > 1 && all.elsewhere(season)) return null;
+        return season == 1 || alike ? own : null;
     }
 
     private static int cmp(JSONObject a, JSONObject b) {

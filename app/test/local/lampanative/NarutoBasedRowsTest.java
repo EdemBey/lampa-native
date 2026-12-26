@@ -53,6 +53,73 @@ class NarutoBasedRowsTest {
         assert NarutoBasedRows.series(new JSONObject("{\"series\":{},\"episodes\":[]}")) == null;
     }
 
+    // Mushoku Tensei as the site has it: a season per MAL entry, a special between them; TMDB has 23, 24 and 14 episodes
+    private static final int[][] MUSHOKU = {{39535, 11}, {45576, 12}, {55818, 1}, {51179, 12}, {55888, 12}, {59193, 14}};
+
+    private static JSONObject mushoku() {
+        JSONArray seasons = new JSONArray(), eps = new JSONArray();
+        for (int[] s : MUSHOKU) {
+            seasons.put(new JSONObject().put("slug", "m" + s[0]));
+            for (int e = s[1]; e > 0; e--) eps.put(new JSONObject().put("slug", s[0] + "-" + e).put("seasonSlug", "m" + s[0]).put("episodeNumber", e)
+                .put("malId", s[0]).put("mirrors", new JSONArray("[{\"sourceCode\":26,\"token\":\"t\",\"language\":\"dub\"}]")));
+        }
+        return new JSONObject().put("series", new JSONObject().put("seasons", seasons)).put("episodes", eps);
+    }
+
+    private static WatchPlaceStore.WatchCard card(int... episodes) {
+        List<WatchPlaceStore.TmdbSeason> s = new java.util.ArrayList<>();
+        for (int i = 0; i < episodes.length; i++) s.add(new WatchPlaceStore.TmdbSeason(i + 1, episodes[i]));
+        return new WatchPlaceStore.WatchCard("tmdb_94664", 94664, "無職転生", true, s.size(), s, null);
+    }
+
+    private static String slug(WatchPlaceStore.WatchCard c, Map<Integer, Integer> arm, int season, int episode) {
+        JSONObject p = mushoku();
+        // 0: arm has no TMDB season for the entry; missing: the lookup failed
+        WatchPlaceRow.Placed all = WatchPlaceRow.placeAll(c, NarutoBasedRows.NAME, NarutoBasedRows.elements(p), null, true, mal -> {
+            Integer s = arm.get(Integer.parseInt(mal));
+            return s == null ? new WatchPlace.Arm(0, 0, 0, true, false) : s == 0 ? new WatchPlace.Arm(0, 0, 0, true, true) : new WatchPlace.Arm(0, 94664, s, false, false);
+        });
+        int[] at = NarutoBasedRows.siteOf(c, all, MUSHOKU.length, season, episode);
+        List<Online.Row> r = at == null ? List.of() : NarutoBasedRows.rows(p, at[0], at[1], "x");
+        return r.isEmpty() ? "" : r.get(0).url().replaceAll(".*/play/|\\?.*", "");
+    }
+
+    void testEpisodeIsPlacedByItsMalEntry() {
+        Map<Integer, Integer> arm = Map.of(39535, 1, 45576, 1, 55818, 0, 51179, 2, 55888, 2, 59193, 3);
+        WatchPlaceStore.WatchCard c = card(23, 24, 14);
+        assert slug(c, arm, 2, 11).equals("51179-11") : slug(c, arm, 2, 11); // was 45576-11, season 1's second part
+        assert slug(c, arm, 1, 11).equals("39535-11") && slug(c, arm, 1, 12).equals("45576-1") && slug(c, arm, 1, 23).equals("45576-12");
+        assert slug(c, arm, 2, 13).equals("55888-1") && slug(c, arm, 2, 24).equals("55888-12") && slug(c, arm, 3, 1).equals("59193-1");
+        assert slug(c, arm, 3, 15).isEmpty() && slug(c, arm, 4, 1).isEmpty();
+        // arm down: season 1 by the site's numbers, no guess at a season the site splits its own way
+        assert slug(c, Map.of(), 1, 3).equals("39535-3") && slug(c, Map.of(), 2, 11).isEmpty();
+        // nothing fills TMDB's seasons, yet arm says the site's first one is season 3: not played as season 1 (Attack on Titan)
+        assert slug(card(25, 25, 25), Map.of(39535, 3, 45576, 3, 55818, 0, 51179, 3, 55888, 3, 59193, 3), 1, 1).isEmpty();
+        // as many seasons and the same length: the site's own number stands against arm's (Jujutsu Kaisen's third)
+        assert slug(card(11, 9, 9, 9, 9, 14), Map.of(39535, 1, 45576, 1, 55818, 0, 51179, 1, 55888, 1, 59193, 1), 6, 2).equals("59193-2");
+        // as many seasons as TMDB, two of them in arm's one: the later is not that season (Attack on Titan's finale as S4E1)
+        assert slug(card(11, 9, 9, 9, 9, 28), Map.of(39535, 1, 45576, 6, 55818, 6, 51179, 6, 55888, 6, 59193, 6), 6, 1).isEmpty();
+        // the skip marks are asked by the entry's own number
+        String page = NarutoBasedRows.rows(mushoku(), 2, 1, "x").get(0).page();
+        assert NarutoBasedRows.malId(page).equals("45576") && NarutoBasedRows.malEpisode(page) == 1 && NarutoBasedRows.malEpisode("") == 0;
+        // as many seasons as TMDB: the site's own numbers; a page without the card: as asked
+        assert slug(card(11, 12, 1, 12, 12, 14), Map.of(), 4, 2).equals("51179-2") && slug(null, Map.of(), 1, 2).equals("39535-2");
+    }
+
+    // Naruto's list also has Boruto (arm: another show) and films without a MAL id: neither is a season of Naruto
+    void testForeignAndUnnamedSeasons() {
+        JSONObject p = new JSONObject().put("series", new JSONObject().put("seasons", new JSONArray("[{\"slug\":\"a\"},{\"slug\":\"b\"},{\"slug\":\"c\"}]")));
+        JSONArray m = new JSONArray("[{\"sourceCode\":26,\"token\":\"t\",\"language\":\"dub\"}]");
+        p.put("episodes", new JSONArray().put(new JSONObject().put("slug", "film").put("seasonSlug", "a").put("episodeNumber", 1).put("mirrors", m))
+            .put(new JSONObject().put("slug", "boruto").put("seasonSlug", "b").put("episodeNumber", 1).put("malId", 34566).put("mirrors", m))
+            .put(new JSONObject().put("slug", "own").put("seasonSlug", "c").put("episodeNumber", 1).put("malId", 20).put("mirrors", m)));
+        WatchPlaceStore.WatchCard c = card(52, 52, 54);
+        WatchPlaceRow.Placed all = WatchPlaceRow.placeAll(c, NarutoBasedRows.NAME, NarutoBasedRows.elements(p), null, true,
+            mal -> mal.equals("20") ? new WatchPlace.Arm(0, 94664, 0, false, false) : new WatchPlace.Arm(0, 70881, 1, false, false));
+        assert NarutoBasedRows.siteOf(c, all, 3, 1, 1) == null && NarutoBasedRows.siteOf(c, all, 3, 2, 1) == null;
+        assert NarutoBasedRows.siteOf(c, all, 3, 3, 1)[0] == 3;
+    }
+
     // The catalog's substring hits for a short alternative title are not the card's: only a name of the card's counts
     void testNamed() {
         JSONArray found = new JSONArray("[{\"slug\":\"orphen\",\"titleEnglish\":\"Sorcerous Stabber Orphen\"},"
