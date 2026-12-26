@@ -13,10 +13,11 @@ import org.json.JSONObject;
 final class AllohaApi {
     private AllohaApi() {}
 
-    private static final Pattern IFRAME_HOST = Pattern.compile("(.+\\.)?stravers\\.live", Pattern.CASE_INSENSITIVE);
+    private static final Pattern IFRAME_HOST = Pattern.compile("(.+\\.)?(stravers\\.live|standoffyc\\.com)", Pattern.CASE_INSENSITIVE);
     private static final Pattern SUBTITLE_HOST = Pattern.compile("(.+\\.)?userplay\\.live", Pattern.CASE_INSENSITIVE);
 
-    // isAllowedIframe(): https on stravers.live only.
+    // isAllowedIframe(): https on Alloha's own domains only (standoffyc.com since December 2026).
+    // shortcut: a list by hand, add the next domain when skip marks and subtitles of a playlist's later episodes go missing.
     static boolean isAllowedIframe(String u) {
         Web.Url x = u == null ? null : Web.parse(u);
         return x != null && x.scheme().equals("https") && IFRAME_HOST.matcher(x.host()).matches();
