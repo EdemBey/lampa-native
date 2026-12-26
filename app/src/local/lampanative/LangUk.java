@@ -985,6 +985,7 @@ final class LangUk {
         "Remove plugin", "Видалити плагін", // app
         "Hold OK on a plugin: its settings and versions", "Утримуйте OK на плагіні: його налаштування та версії", // app
         "It comes with the app and can't be removed.", "Він іде разом із застосунком, видалити його не можна.", // app
+        "There is a plugin with this name already", "Плагін з такою назвою вже є", // app
         };
         for (int i = 0; i < rows.length; i += 2) TEXT.put(rows[i], rows[i + 1]);
     }

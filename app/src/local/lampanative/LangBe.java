@@ -985,6 +985,7 @@ final class LangBe {
         "Remove plugin", "Выдаліць плагін", // app
         "Hold OK on a plugin: its settings and versions", "Утрымлівайце OK на плагіне: яго налады і версіі", // app
         "It comes with the app and can't be removed.", "Ён ідзе разам з праграмай, выдаліць яго нельга.", // app
+        "There is a plugin with this name already", "Плагін з такой назвай ужо ёсць", // app
         };
         for (int i = 0; i < rows.length; i += 2) TEXT.put(rows[i], rows[i + 1]);
     }

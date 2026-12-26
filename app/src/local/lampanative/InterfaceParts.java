@@ -16,6 +16,16 @@ final class InterfaceParts {
 
     static final String KP = "app:kp", SHIKI = "app:shikimori";
 
+    // What a plugin of the interface may not be called: the app's own parts, in English and in the user's language.
+    static List<String> names() {
+        List<String> out = new ArrayList<>();
+        for (String n : new String[] {"CUB", "Trakt", "Snow", "Garland", "Kinopoisk and IMDb", "Shikimori"}) {
+            out.add(n);
+            out.add(Lang.t(n));
+        }
+        return out;
+    }
+
     static boolean on(Set<String> off, String id) {
         return !off.contains(id);
     }

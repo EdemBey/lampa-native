@@ -1073,6 +1073,7 @@ final class Lang {
         "Remove plugin", "Удалить плагин", // app
         "Hold OK on a plugin: its settings and versions", "Удерживайте OK на плагине: его настройки и версии", // app
         "It comes with the app and can't be removed.", "Он идёт вместе с приложением, удалить его нельзя.", // app
+        "There is a plugin with this name already", "Плагин с таким названием уже есть", // app
         };
         for (int i = 0; i < rows.length; i += 2) RU.put(rows[i], rows[i + 1]);
     }

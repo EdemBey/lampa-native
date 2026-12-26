@@ -235,4 +235,56 @@ class PluginIndexTest {
         // 2 closed the app and 1 works: an APK that brings 2 leaves 1
         assert PluginIndex.bundled(inside, List.of(ver("a", 1, "K")), e -> true, java.util.Set.of("a-2.jar")).isEmpty();
     }
+
+    private static JSONObject lists(String id, String name, Object data) throws Exception {
+        JSONObject o = new JSONObject().put("id", id).put("name", name).put("version", 1).put("api", 1).put("kind", "interface").put("part", "lists");
+        return data == null ? o : o.put("data", data);
+    }
+
+    // An interface plugin that is data has no class, file, size or sha256; its data is kept as text, whole.
+    void testInterfaceDataEntries() throws Exception {
+        KeyPair kp = pair();
+        List<PluginIndex.Entry> got = readOne(kp, lists("mine", "Мои подборки", new JSONObject().put("base", "https://example.com/lists/")));
+        assert got.size() == 1 : got;
+        PluginIndex.Entry e = got.get(0);
+        assert e.kind().equals("interface") && e.part().equals("lists") && !e.code() && e.cls().isEmpty() && e.url().isEmpty() && e.size() == 0 : e;
+        assert new JSONObject(e.data()).getString("base").equals("https://example.com/lists/");
+        // what is installed comes back the same, and a source's fields stay empty
+        List<PluginIndex.Entry> back = PluginIndex.installed(PluginIndex.save(got));
+        assert back.equals(got) : back;
+        assert readOne(kp, good()).get(0).kind().equals("source") && readOne(kp, good()).get(0).code();
+    }
+
+    // Unknown parts and kinds, a part without its data, a part with code that is data, and bad data are left out; the index stays whole.
+    void testInterfaceEntriesNotUnderstoodAreLeftOut() throws Exception {
+        KeyPair kp = pair();
+        JSONObject ok = new JSONObject().put("base", "https://example.com/lists/");
+        JSONObject[] bad = {
+            lists("a", "A", ok).put("part", "theme"), // a part a later LampaX knows
+            lists("a", "A", ok).put("part", ""), lists("a", "A", ok).put("kind", "theme"),
+            lists("a", "A", null), lists("a", "A", "text"), lists("a", "A", new JSONObject()),
+            lists("a", "A", new JSONObject().put("base", "http://example.com/lists/")),
+            lists("a", "A", new JSONObject().put("base", "https://example.com/lists")),
+            lists("a", "A", new JSONObject().put("base", "https://example.com/l ists/")),
+            lists("a", "A", new JSONObject().put("base", "https://user@example.com/lists/")),
+            lists("a", "A", new JSONObject().put("base", "https://example.com/lists/?x=1")),
+            lists("a", "A", ok).put("class", "p.Plugin").put("file", "p.jar").put("size", 100).put("sha256", SHA), // lists are data only
+            lists("a", "A", new JSONObject().put("base", "https://example.com/" + "x".repeat(300) + "/")),
+            lists("a", "A", ok).put("version", 0), lists("a", "A", ok).put("api", 0),
+        };
+        for (JSONObject e : bad) assert readOne(kp, e).isEmpty() : e;
+        // an entry LampaX doesn't understand doesn't spoil the ones next to it
+        String index = body("Repo", new JSONArray().put(good()).put(lists("a", "A", ok).put("part", "theme")).put(lists("b", "B", ok)));
+        assert PluginIndex.read(signed(kp, index), AT, null).plugins().stream().map(PluginIndex.Entry::id).toList().equals(List.of("good", "b"));
+    }
+
+    // Names are compared among the plugins of one kind: a source called Trakt doesn't keep a collections plugin Trakt out, nor the other way round.
+    void testNamesAreOfOneKind() {
+        PluginIndex.Entry source = new PluginIndex.Entry("s", "Trakt", 1, 1, "p.Plugin", "https://example.com/p.jar", 100L, SHA, "KEY");
+        PluginIndex.Entry list = new PluginIndex.Entry("l", "Trakt", 1, 1, "", "", 0L, "", "KEY", "", "", "interface", "lists", "{}");
+        assert PluginIndex.refusal(list, List.of(), List.of("Trakt")) != null; // the app's own list of that name
+        assert PluginIndex.refusal(list, List.of(), List.of("Other")) == null;
+        assert PluginIndex.refusal(source, List.of(), List.of("Other")) == null;
+        assert PluginIndex.refusal(list, List.of(source), List.of()) == null;
+    }
 }
