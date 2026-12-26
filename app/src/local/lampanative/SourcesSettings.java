@@ -28,7 +28,7 @@ final class SourcesSettings extends Main.Part {
     private boolean busy; // a plugin or a repository is being fetched (no second at once)
 
     private static PluginSource plugin(String name) {
-        for (Online.Provider p : Online.all()) if (p instanceof PluginSource s && p.name().equals(name)) return s;
+        for (Online.Provider p : Online.known()) if (p instanceof PluginSource s && p.name().equals(name)) return s; // one turned off has its page too
         return null;
     }
 
@@ -116,6 +116,13 @@ final class SourcesSettings extends Main.Part {
 
     void remove(LinearLayout list, TextView help, String name) {
         if (name.equals(OnlinePicker.TORBOX)) return;
+        if (PluginStore.removed(m).contains(name)) {
+            m.settingsScreen.setting(list, help, Settings.SRC + name + "\n" + REMOVE, "Bring the source back", "Removed", "The app asks it again.", v -> {
+                PluginStore.keep(m, name, true);
+                m.settingsScreen.again();
+            });
+            return;
+        }
         PluginSource p = plugin(name);
         PluginIndex.Entry e = p == null || PluginStore.bundled(p.id) ? null : PluginStore.installed(m, p); // null: one of the app's own, only turned off
         m.settingsScreen.setting(list, help, Settings.SRC + name + "\n" + REMOVE, "Remove source", e == null ? "Built in" : version(e),
@@ -166,7 +173,7 @@ final class SourcesSettings extends Main.Part {
 
     private void draw(boolean fromSheet) {
         String focus = at;
-        LinearLayout list = m.ux.sheet("Manage sources", null, null);
+        LinearLayout list = m.ux.sheet("Manage sources", "Hold OK on a source: its settings and versions", null);
         sheet = list;
         m.overlayBack = fromSheet ? () -> m.settingsScreen.showSettings("Manage sources") : null;
         row(list, focus, "add", "Add a repository", busy ? "Loading…" : "Plugins with sources, by its author's GitHub name", "", v -> askRepo(fromSheet));
@@ -180,14 +187,14 @@ final class SourcesSettings extends Main.Part {
             row(list, focus, "own:" + p.name(), p.name(), on ? "Built in" : "Removed. OK brings it back", Ui.check(on), v -> {
                 PluginStore.keep(m, p.name(), !on);
                 again(fromSheet);
-            });
+            }).setOnLongClickListener(v -> page(p.name(), "own:" + p.name(), fromSheet));
         }
         for (PluginIndex.Entry e : installed) {
             String why = PluginStore.FAILED.get(e.id());
             if (why == null && PluginStore.bundled(e.id())) continue; // among the app's own above
             row(list, focus, "plugin:" + e.id(), e.name(), why == null ? version(e) : why, Ui.check(why == null), v -> {
                 if (!PluginStore.bundled(e.id())) removePlugin(e, () -> again(fromSheet));
-            });
+            }).setOnLongClickListener(v -> why == null && page(e.name(), "plugin:" + e.id(), fromSheet));
         }
         for (PluginIndex.Repo r : PluginStore.repos(m)) {
             list.addView(m.ux.divider());
@@ -210,13 +217,24 @@ final class SourcesSettings extends Main.Part {
         }
     }
 
-    private void row(LinearLayout list, String focus, String key, String title, String detail, CharSequence end, View.OnClickListener action) {
+    // A source's page over the list; Back is to the list, on the same row.
+    private boolean page(String name, String row, boolean fromSheet) {
+        m.settingsScreen.openSource(name);
+        m.overlayBack = () -> {
+            at = row;
+            draw(fromSheet);
+        };
+        return true;
+    }
+
+    private LinearLayout row(LinearLayout list, String focus, String key, String title, String detail, CharSequence end, View.OnClickListener action) {
         LinearLayout r = m.ux.sheetRow(title, detail, end, action);
         r.setOnFocusChangeListener((v, focused) -> {
             if (focused) at = key;
         });
         list.addView(r);
         if (key.equals(focus)) r.requestFocus();
+        return r;
     }
 
     // Slow or someone else's work on a thread of its own; what it returns is why it didn't go, null: done, and the focus goes to
