@@ -707,10 +707,6 @@ final class Lang {
         "Filmix: no title there is the same as this one", "Filmix: нет подходящего названия", // app
         "Filmix: not available at the copyright holders' request", "Filmix: недоступно по запросу правообладателей", // online_mod online_mod_blockedlink_copyright
         "FanCDN doesn't answer", "FanCDN не отвечает", // app
-        "FanSerials doesn't answer", "FanSerials не отвечает", // app
-        "FanSerials: no link for this one", "FanSerials: не удалось извлечь ссылку", // online_mod online_mod_nolink
-        "CDNVideoHub doesn't answer", "CDNVideoHub не отвечает", // app
-        "CDNVideoHub: no link for this one", "CDNVideoHub: не удалось извлечь ссылку", // online_mod online_mod_nolink
         "AniLibria: not available at the copyright holders' request", "AniLibria: недоступно по запросу правообладателей", // online_mod online_mod_blockedlink_copyright
         "AniLibria doesn't answer", "AniLibria не отвечает", // app
         "AniLibria: not available in your region", "AniLibria: недоступно в вашем регионе", // online_mod online_mod_blockedlink
@@ -1048,6 +1044,7 @@ final class Lang {
         "The same plugin from another repository is installed", "Такой плагин уже установлен из другого репозитория", // app
         "There is a source with this name already", "Источник с таким названием уже есть", // app
         "{name} doesn't answer", "{name} не отвечает", // app
+        "{name}: no link for this one", "{name}: не удалось извлечь ссылку", // online_mod online_mod_nolink
         "Stopped: it closed the app", "Остановлен: из-за него закрылось приложение", // app
         "Couldn't start", "Не удалось запустить", // app
         "The download doesn't match the repository's checksum", "Загруженный файл не совпал с контрольной суммой репозитория", // app

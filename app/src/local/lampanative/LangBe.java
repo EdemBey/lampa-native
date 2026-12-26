@@ -616,10 +616,6 @@ final class LangBe {
         "Filmix: no title there is the same as this one", "Filmix: няма адпаведнай назвы", // app
         "Filmix: not available at the copyright holders' request", "Filmix: недаступна па запыце праваўладальнікаў", // app
         "FanCDN doesn't answer", "FanCDN не адказвае", // app
-        "FanSerials doesn't answer", "FanSerials не адказвае", // app
-        "FanSerials: no link for this one", "FanSerials: не ўдалося атрымаць спасылку", // app
-        "CDNVideoHub doesn't answer", "CDNVideoHub не адказвае", // app
-        "CDNVideoHub: no link for this one", "CDNVideoHub: не ўдалося атрымаць спасылку", // app
         "AniLibria: not available at the copyright holders' request", "AniLibria: недаступна па запыце праваўладальнікаў", // app
         "AniLibria doesn't answer", "AniLibria не адказвае", // app
         "AniLibria: not available in your region", "AniLibria: недаступна ў вашым рэгіёне", // app
@@ -960,6 +956,7 @@ final class LangBe {
         "The same plugin from another repository is installed", "Такі плагін ужо ўсталяваны з іншага рэпазіторыя", // app
         "There is a source with this name already", "Крыніца з такой назвай ужо ёсць", // app
         "{name} doesn't answer", "{name} не адказвае", // app
+        "{name}: no link for this one", "{name}: не ўдалося атрымаць спасылку", // online_mod online_mod_nolink
         "Stopped: it closed the app", "Спынены: праз яго закрылася праграма", // app
         "Couldn't start", "Не ўдалося запусціць", // app
         "The download doesn't match the repository's checksum", "Загружаны файл не супаў з кантрольнай сумай рэпазіторыя", // app

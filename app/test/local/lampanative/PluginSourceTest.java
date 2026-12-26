@@ -235,4 +235,32 @@ class PluginSourceTest {
         assert s.also.size() == 1 && s.also.get(0).name().equals("P (DASH)") && s.also.get(0).id.equals("p") : s.also;
         assert s.also.get(0).find(FILM, CARD, 0, 0).size() == 1;
     }
+
+    // Why there is nothing, in the plugin's words; no link says so by itself.
+    void testProblemAndNoLink() {
+        PluginSource s = new PluginSource("P", plugin(t -> { throw new Plugin.Problem("Not in your country"); }), 2000);
+        assert s.find(FILM, CARD, 0, 0).isEmpty() && s.problem().equals("Not in your country") : s.problem();
+        PluginSource none = new PluginSource("P", opener(i -> null), 2000);
+        assert none.link(row("x")) == null && none.problem().startsWith("P") && !none.problem().equals(Lang.f(PluginSource.DOWN, "name", "P")) : none.problem();
+    }
+
+    // best() is asked beside a find or a link: what it throws is 0 and their problem stays as it was.
+    void testBest() {
+        PluginSource s = new PluginSource("P", new Plugin() {
+            @Override public List<Plugin.Item> find(Plugin.Title title) {
+                return List.of();
+            }
+
+            @Override public boolean bests() {
+                return true;
+            }
+
+            @Override public int best(Plugin.Item item) {
+                if (item.url().equals("bad")) throw new IllegalStateException();
+                return 2160;
+            }
+        }, 2000);
+        assert s.bests() && s.best(row("x")) == 2160 && s.best(row("bad")) == 0 && s.problem() == null;
+        assert !new PluginSource("P", plugin(t -> null), 2000).bests();
+    }
 }

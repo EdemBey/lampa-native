@@ -38,6 +38,15 @@ final class KpId {
         return CIS.contains(type + id);
     }
 
+    // The card's year, 0 when it has none.
+    static int year(String text) {
+        try {
+            return Integer.parseInt(text.trim());
+        } catch (RuntimeException e) {
+            return 0;
+        }
+    }
+
     // What is known now, without asking.
     static int cached(String type, int id) {
         Integer g = GIVEN.get(type + id);

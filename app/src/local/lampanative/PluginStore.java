@@ -9,6 +9,7 @@ import java.io.File;
 import java.io.FileNotFoundException;
 import java.io.IOException;
 import java.io.InputStream;
+import java.net.HttpURLConnection;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.StandardCopyOption;
@@ -44,6 +45,12 @@ final class PluginStore {
     // At start, before any screen asks for the sources. The plugins themselves come with load().
     static void install(Context c) {
         Online.removed(removed(c));
+        Plugin.get = (url, headers) -> {
+            HttpURLConnection h = Net.open(url, 10_000);
+            headers.forEach(h::setRequestProperty);
+            Net.Answer a = Net.send(h, null, null);
+            return new Plugin.Reply(a.code(), a.body());
+        };
         if (watching) return;
         watching = true;
         Context app = c.getApplicationContext();

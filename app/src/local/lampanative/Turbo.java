@@ -190,7 +190,7 @@ final class Turbo implements Online.Provider {
     // "" when it names none.
     private static String search(Film film, Home.Card card) throws IOException {
         String imdb = film.imdb() == null ? "" : film.imdb().trim();
-        int year = CdnVideoHubRows.year(card.year());
+        int year = KpId.year(card.year());
         int kp = KpId.resolve(card.type(), card.id(), film.name(), film.original(), year, imdb);
         if (kp == 0 && imdb.isEmpty()) {
             Log.w(Main.TAG, "turbo: no ids for " + film.name());

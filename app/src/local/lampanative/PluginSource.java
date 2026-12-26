@@ -19,12 +19,12 @@ import org.json.JSONObject;
  * answer", on a thread of its own, so the other sources and the app's pool go on. No android.* here.
  */
 final class PluginSource implements Online.Provider {
-    static final String DOWN = "{name} doesn't answer";
+    static final String DOWN = "{name} doesn't answer", NO_LINK = "{name}: no link for this one";
     private final String name;
     private final Plugin plugin;
     final String id; // its plugin's
     final List<PluginSource> also = new ArrayList<>(); // the other sources of the same plugin
-    private final boolean specials; // asked once, when it is loaded: the screens read them on the UI thread
+    private final boolean specials, bests; // asked once, when it is loaded: the screens read them on the UI thread
     final List<Plugin.Option> options = new ArrayList<>();
     private final long wait;
     private volatile String problem;
@@ -42,6 +42,7 @@ final class PluginSource implements Online.Provider {
         this.plugin = plugin;
         wait = waitMs;
         specials = Boolean.TRUE.equals(ask(plugin::specials));
+        bests = Boolean.TRUE.equals(ask(plugin::bests));
         List<Plugin.Option> o = ask(() -> List.copyOf(plugin.options()));
         if (o != null) for (Plugin.Option x : o) if (x.key() != null && x.title() != null && options.size() < TRACKS) options.add(new Plugin.Option(x.key(), text(x.title()), text(x.about())));
         Map<String, Plugin> others = more ? ask(() -> Map.copyOf(plugin.also())) : null;
@@ -78,13 +79,19 @@ final class PluginSource implements Online.Provider {
         return null;
     }
 
-    private record Got<T>(T value) {}
+    private record Got<T>(T value, String problem) {}
 
     // null: it answered so, or failed: problem says which.
     private <T> T ask(Work<T> work) {
         problem = null;
-        Got<T> got = within(wait, name, () -> new Got<>(work.run()));
-        if (got == null) problem = Lang.f(DOWN, "name", name);
+        Got<T> got = within(wait, name, () -> {
+            try {
+                return new Got<>(work.run(), null);
+            } catch (Plugin.Problem p) {
+                return new Got<>(null, text(p.getMessage()));
+            }
+        });
+        problem = got == null ? Lang.f(DOWN, "name", name) : got.problem;
         return got == null ? null : got.value;
     }
 
@@ -153,11 +160,28 @@ final class PluginSource implements Online.Provider {
     public String link(Online.Row row) {
         last = null;
         Plugin.Stream s = ask(() -> {
-            Plugin.Stream got = plugin.open(new Plugin.Item(row.voice(), row.quality(), row.url(), row.headers(), row.title(), null));
+            Plugin.Stream got = plugin.open(item(row));
             return got == null ? null : new Plugin.Stream(web(got.url()) ? got.url() : null, headers(got.headers()), tracks(got.qualities()), tracks(got.subtitles()));
         });
         last = s;
+        if (problem == null && (s == null || s.url() == null)) problem = Lang.f(NO_LINK, "name", name);
         return s == null ? null : s.url();
+    }
+
+    @Override
+    public boolean bests() {
+        return bests;
+    }
+
+    // Asked for several voices at once, beside a find or a link: their problem is left alone.
+    @Override
+    public int best(Online.Row row) {
+        Integer h = within(wait, name, () -> plugin.best(item(row)));
+        return h == null ? 0 : h;
+    }
+
+    private static Plugin.Item item(Online.Row row) {
+        return new Plugin.Item(row.voice(), row.quality(), row.url(), row.headers(), row.title(), null);
     }
 
     @Override

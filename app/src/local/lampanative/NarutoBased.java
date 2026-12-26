@@ -263,6 +263,11 @@ final class NarutoBased implements Online.Provider {
         return row.page();
     }
 
+    @Override
+    public boolean bests() {
+        return true;
+    }
+
     // The best height the player route lists for "Where to watch"; the answer is kept for the play (qualityCache).
     @Override
     public int best(Online.Row row) {

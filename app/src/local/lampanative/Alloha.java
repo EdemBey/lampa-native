@@ -349,7 +349,7 @@ final class Alloha implements Online.Provider {
     // it answers browsers only), the same two ways.
     private static List<String[]> search(Film film, Home.Card card, Only ova) throws Exception {
         String title = ova != null ? ova.title() : film.name();
-        int year = CdnVideoHubRows.year(card.year());
+        int year = KpId.year(card.year());
         int kp = KpId.resolve(card.type(), card.id(), film.name(), film.original(), year, film.imdb());
         String imdb = film.imdb();
         if (ova != null) {
@@ -557,6 +557,11 @@ final class Alloha implements Online.Provider {
             if (url != null) out.add(new Online.Track(label.matches("\\d+") ? label + "p" : label, url));
         }
         return out;
+    }
+
+    @Override
+    public boolean bests() {
+        return true;
     }
 
     // qWatch's /qualities?real=1 of the plugin: the best resolution the voice really lists (the resolve is kept for the

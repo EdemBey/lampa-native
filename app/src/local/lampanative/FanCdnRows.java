@@ -21,17 +21,29 @@ final class FanCdnRows {
     private FanCdnRows() {}
 
     static final String NAME = "FanCDN";
-    static final String UA = CdnVideoHubRows.UA; // Utils.baseUserAgent
+    static final String UA = Web.UA; // Utils.baseUserAgent
     static final String QUALITY = "360p ~ 1080p"; // filtred(), lines 9871 and 9880
     static final String AUTH = "Authorization required FanSerials"; // online_mod_authorization_required + ' FanSerials'
     static final String DOWN = "FanCDN doesn't answer";
     static final String NO_LINK = "Failed to fetch link"; // online_mod_nolink
+    // Utils.salt (line 2219): the password's JS 32-bit hash, spelled in ten letters.
+    static String salt(String in) {
+        int hash = 0;
+        for (int i = 0; i < in.length(); i++) hash = (hash << 5) - hash + in.charAt(i);
+        StringBuilder r = new StringBuilder();
+        for (int i = 0, j = 29; j >= 0; i += 3, j -= 3) {
+            int x = (((hash >>> i) & 7) << 3) + ((hash >>> j) & 7);
+            r.append((char) (x < 26 ? 97 + x : x < 52 ? 39 + x : x - 4));
+        }
+        return r.toString();
+    }
+
     // Utils.fanserialsHost (line 2217): the same site as FanSerials' own page, its own byte array.
     private static final int[] HOST = {95, 57, 28, 42, 55, 125, 28, 124, 75, 83, 86, 35, 27, 63, 54, 46, 82, 63, 9, 27, 88, 63, 15};
     private static final String HOST_KEY = new String(Base64.getDecoder().decode("RnVja0Zhbg=="), StandardCharsets.UTF_8);
 
     static String host() {
-        StringBuilder h = new StringBuilder(FanSerialsRows.salt("123456789" + HOST_KEY));
+        StringBuilder h = new StringBuilder(salt("123456789" + HOST_KEY));
         while (h.length() < HOST.length) h.append(h);
         StringBuilder r = new StringBuilder();
         for (int i = 0; i < HOST.length; i++) r.append((char) (HOST[i] ^ h.charAt(i)));
@@ -387,7 +399,7 @@ final class FanCdnRows {
                     long h = Long.parseLong(alt.group(1));
                     if (h > q && h <= 4320) q = (int) h;
                 }
-                out.add(new Quality(q > 0 ? q + "p" : QUALITY, q, FanSerialsRows.fix(line, url)));
+                out.add(new Quality(q > 0 ? q + "p" : QUALITY, q, Web.fix(line, url)));
                 height = 0;
             }
         }
@@ -416,7 +428,7 @@ final class FanCdnRows {
     // parseSubs(), line 9766: the subtitles' text as named files, a relative one against url.
     static List<Online.Track> subtitles(String str, String url) {
         List<Online.Track> out = new ArrayList<>();
-        for (Item it : playlist(str)) out.add(new Online.Track(it.label(), FanSerialsRows.fix(protocol(it.links().get(0)), url)));
+        for (Item it : playlist(str)) out.add(new Online.Track(it.label(), Web.fix(protocol(it.links().get(0)), url)));
         return out;
     }
 }

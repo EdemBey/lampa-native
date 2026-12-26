@@ -147,7 +147,7 @@ final class SourcesScreen extends Main.Part {
             return;
         }
         Film f = req.f();
-        m.load(null, "kp id", () -> KpId.resolve(c.type(), c.id(), f.name(), f.original(), CdnVideoHubRows.year(c.year()), f.imdb()),
+        m.load(null, "kp id", () -> KpId.resolve(c.type(), c.id(), f.name(), f.original(), KpId.year(c.year()), f.imdb()),
             kp -> {
                 if (kp == 0) kpAsked.remove(c.type() + c.id()); // the API may only be silent now
                 searchSheet(req);

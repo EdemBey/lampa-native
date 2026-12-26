@@ -1,5 +1,6 @@
 package local.lampanative;
 
+import java.io.IOException;
 import java.util.List;
 import java.util.Map;
 import java.util.function.IntSupplier;
@@ -14,7 +15,7 @@ import java.util.function.Supplier;
  * for one would not find them in the other.
  */
 public abstract class Plugin {
-    public static final int API = 2; // 2 (LampaX 1.9): Audio, Item's title and audio, also(), forget(), http()
+    public static final int API = 2; // 2 (LampaX 1.9): Audio, Item's title and audio, also(), forget(), best(), Problem, fetch(), Kept, http()
 
     /**
      * One voice in one quality ("1080p"). url: the link, or anything open() finds it by. headers: what the link's requests need.
@@ -81,6 +82,65 @@ public abstract class Plugin {
     /** The link of a chosen item; null: none. As given when url is the link already. */
     public Stream open(Item item) throws Exception {
         return new Stream(item.url(), item.headers(), List.of(), List.of());
+    }
+
+    /** The best height the item's voice really has (1080, 2160), for "Where to watch"; 0: it can't say. Only asked with bests(). */
+    public int best(Item item) throws Exception {
+        return 0;
+    }
+
+    /** Whether best() can say more than the item's quality: it is then asked for every voice shown. */
+    public boolean bests() {
+        return false;
+    }
+
+    /** Thrown by find() or open(): why there is nothing, in words for the user (blocked in his country, a sign-in is needed). */
+    public static final class Problem extends Exception {
+        private static final long serialVersionUID = 1;
+
+        public Problem(String text) {
+            super(text);
+        }
+    }
+
+    /** An answer of fetch(): the status, an error's too, and the text. */
+    public record Reply(int code, String body) {}
+
+    /** A page or an API's answer, by GET, with the app's own connection; 10 seconds to connect and 10 to read. Never cached. */
+    protected static Reply fetch(String url, Map<String, String> headers) throws IOException {
+        Get w = get;
+        if (w == null || !url.startsWith("https://") && !url.startsWith("http://")) throw new IOException("no address to ask: " + url);
+        return w.get(url, headers);
+    }
+
+    interface Get {
+        Reply get(String url, Map<String, String> headers) throws IOException;
+    }
+
+    static volatile Get get; // set by PluginStore
+
+    /** What is kept of the last few titles between finds (a playlist asks every episode): 10 minutes, a failure or nothing for 5 seconds. */
+    public static final class Kept<T> {
+        private final TitleKeep<T> kept = new TitleKeep<>();
+
+        /** null: nothing kept, or it ran out. */
+        public T get(Title t) {
+            return kept.get(key(t));
+        }
+
+        /** good: false for a failure or an empty answer. */
+        public T put(Title t, T value, boolean good) {
+            kept.put(key(t), value, good ? TitleKeep.LIFE : TitleKeep.SHORT);
+            return value;
+        }
+
+        public void drop(Title t) {
+            kept.drop(key(t));
+        }
+
+        private static String key(Title t) {
+            return t.type + "_" + t.tmdb;
+        }
     }
 
     /** The user asked for this title anew (Reload): drop what is kept of it. Title's lookups are for find(), not for here. */

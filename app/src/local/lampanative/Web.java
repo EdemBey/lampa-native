@@ -18,6 +18,21 @@ import java.util.regex.Pattern;
 final class Web {
     private Web() {}
 
+    // line 2340: online_mod.js's Chrome user agent (Utils.baseUserAgent)
+    static final String UA = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/153.0.0.0 Safari/537.36";
+
+    // Utils.fixLink (line 2509): a link with a scheme stays, else it hangs off the referrer.
+    static String fix(String link, String referrer) {
+        if (link.isEmpty() || referrer == null || referrer.isEmpty() || link.contains("://")) return link;
+        java.net.URI u = java.net.URI.create(referrer);
+        String origin = u.getScheme() + "://" + u.getRawAuthority();
+        if (link.startsWith("//")) return u.getScheme() + ":" + link;
+        if (link.startsWith("/")) return origin + link;
+        String path = u.getRawPath() == null ? "" : u.getRawPath();
+        if (link.startsWith("?")) return origin + path + link;
+        return origin + path.substring(0, path.lastIndexOf('/') + 1) + link;
+    }
+
     // shortcut: http(s) only and no IDNA/IPv4 forms; every host the helper accepts is a plain ASCII name.
     record Url(String scheme, String userinfo, String host, String port, String path, String search, String hash) {
         // url.origin: no credentials.

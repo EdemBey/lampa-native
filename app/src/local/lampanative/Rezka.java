@@ -515,7 +515,7 @@ final class Rezka implements Online.Provider {
         // rezka2.search: the Russian title is the query, orig_titles every alternative title + the originals
         SearchTitles.Titles st = SearchTitles.of(card.type(), card.id(), film.name(), film.original());
         String title = st.shown();
-        int year = CdnVideoHubRows.year(card.year());
+        int year = KpId.year(card.year());
         String clean = RezkaSite.cleanTitle(title);
         Answer a = fetch(search(), "q=" + encode(clean), XHR);
         searchProblem = RezkaSite.problem(a.body());

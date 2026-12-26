@@ -897,7 +897,7 @@ final class WhereScreen extends Main.Part {
     private final Map<String, LinearLayout> qTile = new HashMap<>(); // the voice's tile drawn last, where the answer goes
 
     private static boolean probes(Src s) {
-        return s.p instanceof Alloha || s.p instanceof CdnVideoHub || s.p instanceof NarutoBased;
+        return s.p.bests();
     }
 
     // CDNVideoHub's rows share the playlist's vt as their page: the video id tells its voices apart.

@@ -616,10 +616,6 @@ final class LangUk {
         "Filmix: no title there is the same as this one", "Filmix: немає відповідної назви", // app
         "Filmix: not available at the copyright holders' request", "Filmix: недоступно на запит правовласників", // app
         "FanCDN doesn't answer", "FanCDN не відповідає", // app
-        "FanSerials doesn't answer", "FanSerials не відповідає", // app
-        "FanSerials: no link for this one", "FanSerials: неможливо отримати посилання", // app
-        "CDNVideoHub doesn't answer", "CDNVideoHub не відповідає", // app
-        "CDNVideoHub: no link for this one", "CDNVideoHub: неможливо отримати посилання", // app
         "AniLibria: not available at the copyright holders' request", "AniLibria: недоступно на запит правовласників", // app
         "AniLibria doesn't answer", "AniLibria не відповідає", // app
         "AniLibria: not available in your region", "AniLibria: недоступно у вашому регіоні", // app
@@ -960,6 +956,7 @@ final class LangUk {
         "The same plugin from another repository is installed", "Такий плагін уже встановлено з іншого репозиторію", // app
         "There is a source with this name already", "Джерело з такою назвою вже є", // app
         "{name} doesn't answer", "{name} не відповідає", // app
+        "{name}: no link for this one", "{name}: неможливо отримати посилання", // online_mod online_mod_nolink
         "Stopped: it closed the app", "Зупинено: через нього закрився застосунок", // app
         "Couldn't start", "Не вдалося запустити", // app
         "The download doesn't match the repository's checksum", "Завантажений файл не збігся з контрольною сумою репозиторію", // app

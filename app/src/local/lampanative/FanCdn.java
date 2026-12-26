@@ -95,7 +95,7 @@ final class FanCdn implements Online.Provider {
                     if (auth) problem = FanCdnRows.AUTH;
                     return new ArrayList<>();
                 }
-                FanCdnRows.Card hit = FanCdnRows.pick(cards, t.originals(), t.shown(), CdnVideoHubRows.year(card.year()));
+                FanCdnRows.Card hit = FanCdnRows.pick(cards, t.originals(), t.shown(), KpId.year(card.year()));
                 if (hit == null) {
                     Online.leave(name(), new Online.Similars(FanCdnRows.candidates(cards), null)); // component.similars(items)
                     return new ArrayList<>();
@@ -103,7 +103,7 @@ final class FanCdn implements Online.Provider {
                 link = hit.link();
             }
             // getPage()
-            Net.Answer page = ask(FanSerialsRows.fix(link, FanCdnRows.ref()), null, headers(FanCdnRows.ref(), cookie));
+            Net.Answer page = ask(Web.fix(link, FanCdnRows.ref()), null, headers(FanCdnRows.ref(), cookie));
             if (page.code() >= 400) throw new IOException("HTTP " + page.code());
             FanCdnRows.Player player = FanCdnRows.player(page.body());
             if (player == null) {
@@ -113,7 +113,7 @@ final class FanCdn implements Online.Provider {
             String token = FanCdnRows.token(player);
             if (!token.isEmpty() && p != null) p.put("fancdn_token", token);
             // line 9535: the player's request carries no cookie (the plugin puts it on the page's headers by mistake)
-            Net.Answer json = ask(FanCdnRows.playerUrl(player), null, headers(FanSerialsRows.fix(player.src(), FanCdnRows.ref()), null));
+            Net.Answer json = ask(FanCdnRows.playerUrl(player), null, headers(Web.fix(player.src(), FanCdnRows.ref()), null));
             if (json.code() >= 400) throw new IOException("HTTP " + json.code());
             JSONArray list = FanCdnRows.list(json.body());
             LAST.set(list);

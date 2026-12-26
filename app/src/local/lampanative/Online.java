@@ -188,6 +188,11 @@ public final class Online {
             return 0;
         }
 
+        // Whether best() is worth a request a voice.
+        default boolean bests() {
+            return false;
+        }
+
         // Whether it answers a season's episode 0: Kodik's and Alloha's lists have them, a plugin says for itself.
         default boolean specials() {
             return ZERO.contains(name());
@@ -225,10 +230,8 @@ public final class Online {
         register(new AniLibria());
         register(new Kodik());
         register(new Filmix());
-        register(new CdnVideoHub());
         register(new FanCdn());
         register(new NarutoBased());
-        register(new FanSerials());
     }
 
     private static final List<String> ZERO = List.of(KodikRows.NAME, "Alloha");
