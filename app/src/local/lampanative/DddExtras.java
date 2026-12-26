@@ -123,7 +123,9 @@ final class DddExtras {
             }
             if (seg.length() > 0) h.put(SEGMENTS, seg.toString());
             if (aud.length() > 0) h.put(AUDIO, ascii(aud.toString()));
-            if (src.length() > 0) h.put(SOURCES, src.toString());
+            String sources = src.toString();
+            // more doesn't fit the intent (~1 MB, two bytes a character) and closes the app: the item that starts keeps its menu above
+            if (src.length() > 0 && sources.length() <= 300_000) h.put(SOURCES, sources);
             if (keys.length() > 0) h.put(KEYS, keys.toString());
             if (pos.length() > 0) h.put(POSITIONS, pos.toString());
         } catch (JSONException e) {

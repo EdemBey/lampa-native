@@ -71,4 +71,14 @@ class DddExtrasTest {
             new DddExtras.Item("https://a/1", List.of(), 0, "", "", "{\"names\":[\"Рус.\"],\"pick\":0}")), 0, "");
         assert ru.get("X-DDD-Audio").equals("{\"0\":{\"names\":[\"\\u0420\\u0443\\u0441.\"],\"pick\":0}}") : ru;
     }
+
+    // A playlist whose quality links outgrow the player's intent plays without the other episodes' menus, not at all otherwise.
+    void testHugeQualityListsAreLeftOut() {
+        String q = "x".repeat(5000);
+        List<DddExtras.Item> items = new java.util.ArrayList<>();
+        for (int i = 0; i < 100; i++) items.add(item("https://a/" + i, 0, "", "", t("1080p", "https://a/" + i), t("720p", "https://b/" + q)));
+        Map<String, String> h = DddExtras.headers(Map.of(), items, 0, "");
+        assert !h.containsKey("X-DDD-Quality-Sources") && h.containsKey("X-DDD-Quality");
+        assert DddExtras.headers(Map.of(), items.subList(0, 25), 0, "").containsKey("X-DDD-Quality-Sources");
+    }
 }

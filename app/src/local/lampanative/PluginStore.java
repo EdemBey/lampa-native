@@ -65,7 +65,8 @@ final class PluginStore {
     private static void blame(Context c, Throwable x) {
         STARTED.forEach((id, last) -> {
             String file = last.file;
-            for (Throwable y = x; y != null; y = y.getCause()) for (StackTraceElement s : y.getStackTrace()) {
+            int deep = 0; // causes may go round
+            for (Throwable y = x; y != null && deep++ < 20; y = y.getCause()) for (StackTraceElement s : y.getStackTrace()) {
                 if (BLAMED.contains(file) || !of(last.loader, s.getClassName())) continue;
                 BLAMED.add(file);
                 mark(c, file, true);
@@ -176,6 +177,7 @@ final class PluginStore {
         String why = PluginIndex.refusal(e, all, names);
         if (why != null) return why;
         File part = new File(c.getCacheDir(), "plugin.jar"), to = file(c, e);
+        Started before = STARTED.get(e.id());
         try {
             if (!Net.download(e.url(), part, e.size(), u -> u.startsWith("https://")).equals(e.sha256())) return "The download doesn't match the repository's checksum";
             Files.createDirectories(to.getParentFile().toPath());
@@ -198,6 +200,7 @@ final class PluginStore {
             return "Couldn't download the plugin. Try again later.";
         } catch (Throwable t) { // NOPMD: someone else's code, a LinkageError too
             Log.w(Main.TAG, "plugin " + e.id(), t);
+            if (before != null) STARTED.put(e.id(), before); // the older version goes on
             if (old == null || !old.file().equals(e.file())) delete(to);
             return "Couldn't start";
         } finally {
