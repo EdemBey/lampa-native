@@ -76,7 +76,8 @@ interface Upstream extends AutoCloseable {
                 code();
                 Map<String, String> answer = new LinkedHashMap<>();
                 for (Map.Entry<String, List<String>> e : c.getHeaderFields().entrySet()) {
-                    if (e.getKey() != null) answer.put(e.getKey().toLowerCase(Locale.ROOT), String.join(", ", e.getValue()));
+                    // one cookie a line: a cookie's own Expires has ", " in it, so the joined ones can't be told apart (Plugin.Answer)
+                    if (e.getKey() != null) answer.put(e.getKey().toLowerCase(Locale.ROOT), String.join(e.getKey().equalsIgnoreCase("set-cookie") ? "\n" : ", ", e.getValue()));
                 }
                 return answer;
             }

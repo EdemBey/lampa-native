@@ -478,7 +478,6 @@ final class LangUk {
         "{plan} · {n} torrents", "{plan} · торентів: {n}", // app
         "{code} · {n} releases", "{code} · роздач: {n}", // app
         "{n} Mbps", "{n} Мбіт/с", // app
-        "Signing in…", "Входимо…", // app
         "Signed in to HDrezka", "Вхід у HDrezka виконано", // app
         "Cookie for FanSerials filled", "Кукі для FanSerials заповнено", // app
         "TorBox key forgotten", "Ключ TorBox видалено", // app

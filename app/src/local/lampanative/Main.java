@@ -399,7 +399,6 @@ public class Main extends Activity {
                     root.getViewTreeObserver().removeOnPreDrawListener(this);
                     Alloha.install(Main.this);
                     PlayProxy.start(Main.this); // its own port, once per process: the player's segments go through Alloha's signatures
-                    Rezka.install(settings());
                     Prefs.install((k, d) -> settings().getBoolean(k, d), k -> settings().getString(k, null));
                     Turbo.install(Main.this);
                     thread("plugins", () -> { // sources that are plugins: the app's own and the user's (Manage sources)
