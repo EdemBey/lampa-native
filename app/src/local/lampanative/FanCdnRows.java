@@ -140,7 +140,7 @@ final class FanCdnRows {
             if (t == null || t.isEmpty()) continue;
             for (String s : strings) {
                 if (s == null || s.isEmpty()) continue;
-                String a = AniLibriaRows.norm(s), b = AniLibriaRows.norm(t);
+                String a = TitleNorm.norm(s), b = TitleNorm.norm(t);
                 if (exact ? a.equals(b) : a.contains(b)) return true;
             }
         }

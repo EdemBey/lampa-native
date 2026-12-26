@@ -104,7 +104,7 @@ final class FilmixRows {
             if (t.isEmpty()) continue;
             for (String s : strings) {
                 if (s.isEmpty()) continue;
-                if (whole ? AniLibriaRows.norm(s).equals(AniLibriaRows.norm(t)) : AniLibriaRows.norm(s).contains(AniLibriaRows.norm(t))) return true;
+                if (whole ? TitleNorm.norm(s).equals(TitleNorm.norm(t)) : TitleNorm.norm(s).contains(TitleNorm.norm(t))) return true;
             }
         }
         return false;

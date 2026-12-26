@@ -95,7 +95,7 @@ final class KodikRows {
             for (String k : new String[] {"title_orig", "title", "other_title"}) {
                 String s = c.optString(k, "");
                 if (s.isEmpty()) continue;
-                String a = AniLibriaRows.norm(s), b = AniLibriaRows.norm(t);
+                String a = TitleNorm.norm(s), b = TitleNorm.norm(t);
                 if (exact ? a.equals(b) : a.contains(b)) return true;
             }
         }

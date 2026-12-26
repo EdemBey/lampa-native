@@ -230,7 +230,6 @@ public final class Online {
         "AniLibria.top", "Naruto Based", "Turbo");
 
     static {
-        register(new AniLibria());
         register(new Kodik());
         register(new Filmix());
         register(new FanCdn());
