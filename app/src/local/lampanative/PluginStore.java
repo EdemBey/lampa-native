@@ -524,8 +524,12 @@ final class PluginStore {
     }
 
     // Where the app's own sources kept theirs before they were plugins: a sign-in and a token stay as they are, in any version.
-    private static final Map<String, String> FILES = Map.of("own_domain", "turbo", "own_id", "turbo", "approval", "turbo", "alloha_token", "settings");
-    private static final Set<String> SWITCHES = Set.of("rezka_show_premium", "rezka_fix_stream", "rezka_stream_proxy", "narutobased_quality_proxy");
+    private static final Map<String, String> FILES = Map.of("own_domain", "turbo", "own_id", "turbo", "approval", "turbo", "alloha_token", "settings",
+        "torbox_key", "settings", "torbox_parsers", "settings", "torbox_comet", "settings");
+    private static final Set<String> SWITCHES = Set.of("rezka_show_premium", "rezka_fix_stream", "rezka_stream_proxy", "narutobased_quality_proxy",
+        "torbox_parsers", "torbox_comet");
+    // A switch never set before it was a plugin: on by default (Comet), as the app had it.
+    private static final Map<String, String> ON_BY_DEFAULT = Map.of("torbox_comet", "1");
     private static final Set<String> NUMBERS = Set.of("rezka_best"); // an int there: "" is 0, and Where to watch reads it as one
 
     // null: with the plugins' things.
@@ -538,7 +542,8 @@ final class PluginStore {
         SharedPreferences old = old(c, e, key);
         if (old == null) return prefs(c).getString(option(e.id(), key), "");
         if (NUMBERS.contains(key)) return old.getInt(key, 0) > 0 ? String.valueOf(old.getInt(key, 0)) : "";
-        return SWITCHES.contains(key) ? old.getBoolean(key, false) ? "1" : "" : old.getString(key, "");
+        if (SWITCHES.contains(key)) return old.contains(key) ? old.getBoolean(key, false) ? "1" : "" : ON_BY_DEFAULT.getOrDefault(key, "");
+        return old.getString(key, "");
     }
 
     static void option(Context c, PluginIndex.Entry e, String key, String value) {
