@@ -970,6 +970,7 @@ final class LangUk {
         "Its repository was removed", "Його репозиторій видалено", // app
         "LampaX's plugins", "Плагіни LampaX", // app
         "The app's own repository", "Репозиторій застосунку", // app
+        "It comes with the app and can't be removed. Its sources are turned off one by one, above.", "Він іде разом із застосунком, видалити його не можна. Джерела з нього вимикаються по одному, вище.", // app
         };
         for (int i = 0; i < rows.length; i += 2) TEXT.put(rows[i], rows[i + 1]);
     }

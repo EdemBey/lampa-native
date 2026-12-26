@@ -191,7 +191,8 @@ final class SourcesSettings extends Main.Part {
         }
         for (PluginIndex.Repo r : PluginStore.repos(m)) {
             list.addView(m.ux.divider());
-            if (r.url().equals(PluginIndex.OUR_URL)) row(list, focus, "repo:" + r.url(), "LampaX's plugins", "The app's own repository", "", v -> { });
+            if (r.url().equals(PluginIndex.OUR_URL)) row(list, focus, "repo:" + r.url(), "LampaX's plugins", "The app's own repository", "",
+                v -> Toast.makeText(m, Lang.t("It comes with the app and can't be removed. Its sources are turned off one by one, above."), Toast.LENGTH_LONG).show());
             else row(list, focus, "repo:" + r.url(), r.name(), "Plugin repository. OK removes it", "", v -> confirm(r.name(), "Remove the repository? Its installed plugins stay, without updates.",
                 "Remove", () -> work("repository", () -> {
                     PluginStore.removeRepo(m, r);

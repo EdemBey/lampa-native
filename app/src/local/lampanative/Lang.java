@@ -1058,6 +1058,7 @@ final class Lang {
         "Its repository was removed", "Его репозиторий удалён", // app
         "LampaX's plugins", "Плагины LampaX", // app
         "The app's own repository", "Репозиторий приложения", // app
+        "It comes with the app and can't be removed. Its sources are turned off one by one, above.", "Он идёт вместе с приложением, удалить его нельзя. Источники из него отключаются по одному, выше.", // app
         };
         for (int i = 0; i < rows.length; i += 2) RU.put(rows[i], rows[i + 1]);
     }

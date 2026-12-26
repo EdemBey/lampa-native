@@ -970,6 +970,7 @@ final class LangBe {
         "Its repository was removed", "Яго рэпазіторый выдалены", // app
         "LampaX's plugins", "Плагіны LampaX", // app
         "The app's own repository", "Рэпазіторый праграмы", // app
+        "It comes with the app and can't be removed. Its sources are turned off one by one, above.", "Ён ідзе разам з праграмай, выдаліць яго нельга. Крыніцы з яго адключаюцца па адной, вышэй.", // app
         };
         for (int i = 0; i < rows.length; i += 2) TEXT.put(rows[i], rows[i + 1]);
     }
