@@ -239,6 +239,13 @@ final class AllohaApi {
         }
     }
 
+    // The Kinopoisk id an OVA is asked by: its own, else the one found by its title; 0: none. YummyAnime files some specials under their
+    // show's id (Mashle's "Mysterious Letter": 5332447), and Alloha answers that with the show, whose first episode played instead.
+    static int ovaKp(int own, int show, java.util.function.IntSupplier byTitle) {
+        int kp = own > 0 && own != show ? own : byTitle.getAsInt();
+        return kp == show ? 0 : kp;
+    }
+
     // The titles of a search by name (list=1) in the shape KpRatings.decide reads (alloha.mjs nameCards and the plugin's
     // filter): another IMDb id, or a film for a series, is another title of that name.
     static JSONArray names(String body, String imdb, int year, String type) {
