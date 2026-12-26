@@ -31,8 +31,8 @@ final class OnlineSkips {
 
     // One X-DDD-Segments entry (JSON text) for the row about to play, "" when there is none. Blocking: off the UI thread.
     static String entry(Film f, Home.Card c, int season, int episode, Online.Provider p, Online.Row row) {
-        String own = p.skips(row); // Alloha's {url} replaces TheIntroDB (prepare's done wrapper, l.1839-1847)
-        if (own != null && !own.isEmpty()) return own;
+        String own = p.skips(row); // Alloha's own marks first, TheIntroDB only for the opening they lack
+        if (own != null && !own.isEmpty()) return withFallback(own, f, c, season, episode, row);
         if (episode <= 0) return ""; // skipOf: no episode, no anime_skip (a film)
         try {
             Function<Online.Row, Ids> h = ids;
@@ -47,6 +47,30 @@ final class OnlineSkips {
             return series(f, c, season, episode);
         } catch (JSONException e) {
             return "";
+        }
+    }
+
+    // DDD keeps {segments} over what {url} answers, and asks a {url} list in order up to the first with an opening.
+    private static String withFallback(String own, Film f, Home.Card c, int season, int episode, Online.Row row) {
+        try {
+            JSONObject o = new JSONObject(own);
+            JSONArray marks = o.optJSONArray("segments");
+            for (int i = 0; marks != null && i < marks.length(); i++) if ("op".equals(marks.getJSONObject(i).optString("type"))) return own;
+            Function<Online.Row, Ids> h = ids;
+            Ids id = h == null ? null : h.apply(row);
+            if (episode <= 0 || id != null && (!id.shikimori().isEmpty() || !id.mal().isEmpty())) return own; // a film, anime
+            SearchTitles.Titles t = c == null ? null : SearchTitles.of(c.type(), c.id(), f == null ? "" : f.name(), f == null ? "" : f.original());
+            if (t != null && t.anime()) return own; // anime without an id: TheIntroDB marks another cut
+            String more = series(f, c, season, episode);
+            if (more.isEmpty()) return own;
+            JSONArray urls = new JSONArray();
+            for (Object from : new Object[] {o.opt("url"), new JSONObject(more).opt("url")}) {
+                if (from instanceof JSONArray a) for (int i = 0; i < a.length(); i++) urls.put(a.get(i));
+                else if (from instanceof String) urls.put(from);
+            }
+            return o.put("url", urls).toString();
+        } catch (JSONException e) {
+            return own;
         }
     }
 

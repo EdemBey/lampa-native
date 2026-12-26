@@ -33,6 +33,8 @@ import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
 import java.util.concurrent.FutureTask;
 import java.util.concurrent.TimeUnit;
+import java.util.function.Function;
+import java.util.stream.Collectors;
 import java.util.function.IntFunction;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
@@ -383,7 +385,54 @@ final class TorBoxDirect {
         } catch (NumberFormatException e) {
             from = 0;
         }
-        return new LocalMine.Result(200, page(all, wanted, from, TorBoxDirect::cached));
+        Function<List<String>, Set<String>> has = TorBoxDirect::cached;
+        if (p[2].equals("series")) {
+            // the first page asks, the second reads the same answer: both must cut the same list, and the files are large
+            Stock stock = from > 0 ? STOCK.get(id) : null;
+            if (stock == null) STOCK.put(id, stock = stock(all.stream().map(Entry::hash).collect(Collectors.toList())));
+            all = TorBoxRows.withEpisode(all, stock.files(), Integer.parseInt(p[4]), Integer.parseInt(p[5]));
+            Set<String> known = stock.has();
+            has = h -> known;
+        }
+        return new LocalMine.Result(200, page(all, wanted, from, has));
+    }
+
+    // What TorBox has of an episode's releases: the cached hashes (null: it can't say) and the files of those with a list.
+    private record Stock(Set<String> has, Map<String, List<TFile>> files) {}
+
+    private static final Map<String, Stock> STOCK = new ConcurrentHashMap<>(); // per series id, for its second page
+
+    private static Stock stock(List<String> hashes) {
+        if (!hasKey()) return new Stock(null, Map.of());
+        Set<String> has = new HashSet<>();
+        Map<String, List<TFile>> files = new HashMap<>();
+        try {
+            for (int i = 0; i < hashes.size(); i += 100) {
+                JSONObject o = api("torrents/checkcached?hash=" + String.join(",", hashes.subList(i, Math.min(hashes.size(), i + 100)))
+                    + "&format=list&list_files=true", null);
+                JSONArray data = o.optJSONArray("data");
+                if (data == null) return new Stock(cached(hashes), Map.of());
+                for (int j = 0; j < data.length(); j++) {
+                    JSONObject t = data.optJSONObject(j);
+                    String hash = text(t, "hash").toLowerCase(Locale.ROOT);
+                    has.add(hash);
+                    List<TFile> of = files(t == null ? null : t.optJSONArray("files"));
+                    if (!of.isEmpty()) files.put(hash, of);
+                }
+            }
+            return new Stock(has, files);
+        } catch (IOException | JSONException e) {
+            return new Stock(cached(hashes), Map.of()); // the answer with files is large: at least what is cached
+        }
+    }
+
+    private static List<TFile> files(JSONArray fs) throws JSONException {
+        List<TFile> files = new ArrayList<>();
+        for (int i = 0; fs != null && i < fs.length(); i++) {
+            JSONObject f = fs.getJSONObject(i);
+            files.add(new TFile(f.optInt("id", -1), text(f, "name"), text(f, "short_name"), f.optLong("size")));
+        }
+        return files;
     }
 
     // The hashes TorBox has cached; null when it can't say (the rows then read unknown).
@@ -452,12 +501,7 @@ final class TorBoxDirect {
         if (!t.optBoolean("download_present")) {
             return Got.stop(202, new JSONObject().put("progress", Math.round(t.optDouble("progress", 0) * 100)).toString());
         }
-        List<TFile> files = new ArrayList<>();
-        JSONArray fs = t.optJSONArray("files");
-        for (int i = 0; fs != null && i < fs.length(); i++) {
-            JSONObject f = fs.getJSONObject(i);
-            files.add(new TFile(f.optInt("id", -1), text(f, "name"), text(f, "short_name"), f.optLong("size")));
-        }
+        List<TFile> files = files(t.optJSONArray("files"));
         TFile file = season > 0 ? pickEpisode(files, season, episode, name) : pick(files, fileIdx, name);
         if (file == null) return Got.stop(404, season > 0 ? Lang.f("No S{s}E{e} in this release.", "s", String.valueOf(season), "e", String.valueOf(episode)) : Lang.t("No video in it."));
         String link = download(id, file.id());

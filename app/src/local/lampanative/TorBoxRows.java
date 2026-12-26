@@ -436,6 +436,53 @@ final class TorBoxRows {
         Pattern.compile("\\bS(\\d{1,2}) - (\\d{1,3})(?![\\w-])", Pattern.CASE_INSENSITIVE),
     };
 
+    private static final int ANY_CASE = Pattern.CASE_INSENSITIVE | Pattern.UNICODE_CASE;
+    private static final Pattern NEXT_SEASON = Pattern.compile("s\\d{1,2}[\\s._]?e\\d{1,3}\\s*[-–]\\s*s\\d", ANY_CASE);
+    private static final Pattern OTHER = Pattern.compile("(?:сезон|season|диск|disc|dvd|част)[a-zа-яё]*\\s*:?\\s*$", ANY_CASE); // «Сезоны: 1-3 из 5»
+    private static final Pattern OTHER_AFTER = Pattern.compile("\\d*\\s*(?:сезон|season|диск|disc|dvd|част)", ANY_CASE);
+    private static final Pattern[] RANGES = { // group 1 the first episode (may be empty), group 2 the last
+        Pattern.compile("s\\d{1,2}[\\s._]?e(\\d{1,3})(?:\\s*[-–]\\s*e|[-–])(\\d{1,3})(?![\\da-zа-яё])", ANY_CASE),
+        Pattern.compile("(\\d{1,3})\\s*[-–]\\s*(\\d{1,3})\\s*(?:сери[яий]\\s*)?(?:из|of)\\s*(?=\\d)", ANY_CASE),
+        Pattern.compile("(?:серии|серия|эпизоды)\\s*:?\\s*(\\d{1,3})\\s*[-–]\\s*(\\d{1,3})(?!\\d)\\s*", ANY_CASE),
+        Pattern.compile("\\[\\s*\\+()\\s*(\\d{1,3})\\s*серия\\s*\\]", ANY_CASE),
+    };
+    private static final Pattern SXXEYY = Pattern.compile("s\\d{1,2}[\\s._]?e(\\d{1,3})", ANY_CASE);
+    private static final Pattern SECOND = Pattern.compile("[\\s._+&,-]*e\\d|\\s*[+&,]\\s*\\d{1,3}(?!\\d)", ANY_CASE);
+
+    // The release's own name says it ends before this episode or is another single one (the plugin's lacksEpisode).
+    // Anything unclear is not said: a release wrongly hidden is worse than one that fails to open.
+    static boolean lacksEpisode(String name, int episode) {
+        String title = name.split("\n", 2)[0];
+        if (episode < 1 || NEXT_SEASON.matcher(title).find()) return false;
+        int last = 0;
+        for (Pattern range : RANGES) {
+            Matcher m = range.matcher(title);
+            while (m.find()) {
+                if (OTHER.matcher(title.substring(0, m.start())).find() || OTHER_AFTER.matcher(title.substring(m.end())).lookingAt()) continue;
+                int from = m.group(1).isEmpty() ? 0 : Integer.parseInt(m.group(1)), to = Integer.parseInt(m.group(2));
+                if (to >= from) last = Math.max(last, to);
+            }
+        }
+        if (last > 0) return last < episode;
+        Matcher one = SXXEYY.matcher(title);
+        if (!one.find()) return false;
+        int only = Integer.parseInt(one.group(1)), end = one.end();
+        return !one.find() && !SECOND.matcher(title.substring(end)).lookingAt() && only != episode;
+    }
+
+    // A series' releases that can play this episode: by the files where TorBox has them cached (the same pick as on
+    // opening), else by what the name admits. A row Torrentio named a file for is this episode's whatever its name says.
+    static List<Entry> withEpisode(List<Entry> all, Map<String, List<TFile>> files, int season, int episode) {
+        if (season < 1) return all;
+        List<Entry> has = new ArrayList<>();
+        for (Entry e : all) {
+            List<TFile> f = files == null ? null : files.get(e.hash());
+            if (f != null ? pickEpisode(f, season, episode, e.filename()) != null
+                : !e.filename().isEmpty() || e.fileIdx() >= 0 || !lacksEpisode(e.title(), episode)) has.add(e);
+        }
+        return has;
+    }
+
     // {season, episode} the file name says (the worker's episodeOf), null when none.
     static int[] episodeOf(String name) {
         for (Pattern p : EPISODE) {
