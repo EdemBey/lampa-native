@@ -17,21 +17,14 @@ import org.json.JSONObject;
 final class Filmix implements Online.Provider {
     private static final SecureRandom RANDOM = new SecureRandom();
     private static volatile String problem;
-    private static volatile Store prefs;
+    private static volatile SettingsStore prefs;
     private static volatile int cap = FilmixRows.FREE; // the ceiling the profile of capToken gave
     private static volatile String capToken = "";
     private static final String DEV_ID = randomHex(); // one device for a sign-in's request and its polls (line 8705)
     private static volatile String pending; // the token a device request handed out, until the site accepts it
 
-    // The app's private settings (FilmixPrefs wraps them): this class stays free of android.* for the host tests.
-    interface Store {
-        String get(String key); // null: none
-
-        void put(String key, String value); // null: forget it
-    }
-
     // Once at start, with the app's settings; without it the app plays as the free tier.
-    static void install(Store settings) {
+    static void install(SettingsStore settings) {
         prefs = settings;
     }
 
@@ -44,7 +37,7 @@ final class Filmix implements Online.Provider {
     }
 
     private static String token() {
-        Store p = prefs;
+        SettingsStore p = prefs;
         String t = p == null ? null : p.get("filmix_token");
         return t == null ? "" : t;
     }
@@ -233,7 +226,7 @@ final class Filmix implements Online.Provider {
 
     // The settings page's status line.
     static String status() {
-        Store p = prefs;
+        SettingsStore p = prefs;
         String kept = p == null ? null : p.get("filmix_status");
         try {
             return FilmixRows.status(kept == null ? null : new JSONObject(kept));
@@ -290,7 +283,7 @@ final class Filmix implements Online.Provider {
     static void signOut() {
         pending = null;
         capToken = "";
-        Store p = prefs;
+        SettingsStore p = prefs;
         if (p != null) {
             p.put("filmix_token", null);
             p.put("filmix_status", null);
@@ -306,7 +299,7 @@ final class Filmix implements Online.Provider {
                 lastError = FilmixRows.REFUSED;
                 return false;
             }
-            Store p = prefs;
+            SettingsStore p = prefs;
             if (p != null) {
                 p.put("filmix_token", token);
                 p.put("filmix_status", u.toString());

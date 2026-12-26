@@ -120,7 +120,7 @@ final class WhereScreen extends Main.Part {
         }
 
         boolean asks() {
-            return p.check() != null || message.equals(FanCdnRows.AUTH) || message.equals(Lang.t(FanCdnRows.AUTH));
+            return p.check() != null || message.equals(Online.AUTH) || message.equals(Lang.t(Online.AUTH));
         }
 
         String badge() {

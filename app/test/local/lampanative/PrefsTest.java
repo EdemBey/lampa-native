@@ -1,9 +1,5 @@
 package local.lampanative;
 
-import java.util.LinkedHashMap;
-import java.util.List;
-import java.util.Map;
-
 class PrefsTest {
     private static void with(boolean http, Runnable body) {
         Prefs.install((k, d) -> k.equals("prefer_http") ? http : d, k -> null);
@@ -27,17 +23,5 @@ class PrefsTest {
             assert RezkaSite.subtitles("[A]https://a/x.vtt").get(0).url().equals("http://a/x.vtt");
         });
         assert !Prefs.playable("http://h/a");
-    }
-
-    void testFanCdnLogin() {
-        assert FanCdnRows.loginForm("a b", "p&q").equals("login_name=a+b&login_password=p%26q&login=submit");
-        assert FanCdnRows.formError("<div class=\"berrors-inner\">\n<b class=\"berrors-title\">Error</b> Wrong password</div>").equals("Error Wrong password");
-        assert FanCdnRows.formError("<p>ok</p>") == null;
-        Map<String, String> v = new LinkedHashMap<>();
-        FanCdnRows.keepCookies(v, List.of("PHPSESSID=abc; path=/", "dle_user_id=7; path=/", "x=deleted; path=/", "__cf=1", "t=a=b"));
-        assert FanCdnRows.cookieText(v, false).equals("dle_user_id=7; __cf=1; t=a");
-        assert FanCdnRows.cookieText(v, true).equals("dle_user_id=7; t=a");
-        FanCdnRows.keepCookies(v, List.of("dle_user_id=deleted"));
-        assert FanCdnRows.cookieText(v, true).equals("t=a");
     }
 }

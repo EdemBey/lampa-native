@@ -77,7 +77,6 @@ final class Settings extends Main.Part {
     static final String[][] SECTIONS = {
         {SRC + "HDrezka", "HDrezka", "Mirror for HDrezka", "Cookie for HDrezka", "Show Premium voices", "Fix video stream for HDrezka",
             "Proxy video stream (Ukr)", "Proxy server for HDrezka (Ukr)"},
-        {SRC + "FanCDN", "Cookie for FanSerials", "Fill cookie for FanSerials"},
         {SRC + "Filmix", "Filmix"},
         {SRC + "Alloha", "Alloha token"},
         {SRC + "Turbo", "Turbo domain", "Turbo id"},
@@ -302,12 +301,6 @@ final class Settings extends Main.Part {
                 again();
             });
         }
-        // The cookie FanCDN plays with (online_mod_fancdn_cookie) and the plugin's login that fills it: the login and
-        // password are asked in a dialog and not kept (online_mod_fancdn_name / _password are not rows).
-        String fanCookie = m.settings().getString("fancdn_cookie", "");
-        setting(list, help, "Cookie for FanSerials", fanCookie.isEmpty() ? "Not specified" : "Set", "",
-            v -> askRezkaText("Cookie for FanSerials", fanCookie, t -> m.settings().edit().putString("fancdn_cookie", t.trim()).apply()));
-        setting(list, help, "Fill cookie for FanSerials", "", "The site's login and password are asked and sent once, not stored.", v -> askFanCdn());
         setting(list, help, "Filmix", Filmix.status(), "The Filmix account its sources play with; without one they play at "
             + "480p. The token is sent without encryption: the service only speaks plain http. "
             + "OK adds a device by a code, or a token, or signs out.", v -> {
@@ -738,35 +731,6 @@ final class Settings extends Main.Part {
                 String error = Rezka.signIn(l, p);
                 m.ui.post(() -> {
                     Toast.makeText(m, error == null ? Lang.t("Signed in to HDrezka") : error, Toast.LENGTH_LONG).show();
-                    again();
-                });
-            });
-        }).setNegativeButton(Lang.t("Cancel"), null).show();
-    }
-
-    // Fill cookie for FanSerials: login and password in a dialog, as askRezka; only the cookie the site gives is kept.
-    private void askFanCdn() {
-        LinearLayout box = new LinearLayout(m);
-        box.setOrientation(LinearLayout.VERTICAL);
-        box.setPadding(m.dp(24), m.dp(8), m.dp(24), 0);
-        EditText login = new EditText(m);
-        login.setSingleLine();
-        login.setHint(Lang.t("Login"));
-        login.setInputType(InputType.TYPE_CLASS_TEXT);
-        EditText pass = new EditText(m);
-        pass.setSingleLine();
-        pass.setHint(Lang.t("Password"));
-        pass.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_PASSWORD);
-        box.addView(login, new LinearLayout.LayoutParams(-1, -2));
-        box.addView(pass, new LinearLayout.LayoutParams(-1, -2));
-        new AlertDialog.Builder(m).setTitle(Lang.t("Fill cookie for FanSerials")).setView(box).setPositiveButton(Lang.t("Sign in"), (d, w) -> {
-            String l = login.getText().toString().trim();
-            String p = pass.getText().toString();
-            if (l.isEmpty() || p.isEmpty()) return;
-            m.async(() -> {
-                String error = FanCdn.fillCookie(l, p);
-                m.ui.post(() -> {
-                    Toast.makeText(m, error == null ? Lang.t("Cookie for FanSerials filled") : error, Toast.LENGTH_LONG).show();
                     again();
                 });
             });
