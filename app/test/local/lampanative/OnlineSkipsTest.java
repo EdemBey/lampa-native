@@ -63,6 +63,18 @@ class OnlineSkipsTest {
         OnlineSkips.ids = r -> new OnlineSkips.Ids("", "123", "");
         assert OnlineSkips.entry(film("tt1"), card("tv", 5, false), 1, 1, P, ROW).equals(skips);
         OnlineSkips.ids = null;
+        // TheIntroDB after the balancer's own marks, and only where they have no opening
+        JSONArray urls = new JSONObject(OnlineSkips.entry(film("tt1"), card("tv", 5, false), 1, 2, P, ROW)).getJSONArray("url");
+        assert urls.length() == 3 && urls.getString(0).equals("https://h/skips") && urls.getString(1).contains("theintrodb") : urls;
+        assert OnlineSkips.entry(film("tt1"), card("movie", 5, false), 0, 0, P, ROW).equals(skips) : "a film";
+        SearchTitles.fetch = url -> "{\"name\":\"n\",\"original_language\":\"ja\",\"genres\":[{\"id\":16}]}";
+        assert OnlineSkips.entry(film("tt1"), card("tv", 918273, false), 1, 2, P, ROW).equals(skips) : "anime the balancer has no id for";
+        SearchTitles.fetch = null;
+        skips = "{\"segments\":[{\"type\":\"ed\",\"startTime\":2443,\"endTime\":2515}]}";
+        JSONObject o = new JSONObject(OnlineSkips.entry(film(""), card("tv", 5, false), 1, 2, P, ROW));
+        assert o.getJSONArray("segments").length() == 1 && o.getJSONArray("url").getString(0).contains("theintrodb") : o;
+        skips = "{\"segments\":[{\"type\":\"op\",\"startTime\":1,\"endTime\":60}]}";
+        assert OnlineSkips.entry(film("tt1"), card("tv", 5, false), 1, 2, P, ROW).equals(skips) : "its own opening is enough";
         skips = "";
         OnlineSkips.forget();
     }

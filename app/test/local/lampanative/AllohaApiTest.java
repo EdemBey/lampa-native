@@ -69,6 +69,7 @@ class AllohaApiTest {
 
     void testIframeAndSubtitleHostRules() {
         assert AllohaApi.isAllowedIframe("https://lutheran-as.stravers.live/?token=t");
+        assert AllohaApi.isAllowedIframe("https://sansa.standoffyc.com/?token=t") && !AllohaApi.isAllowedIframe("https://evilstandoffyc.com/");
         assert !AllohaApi.isAllowedIframe("http://x.stravers.live/") && !AllohaApi.isAllowedIframe("https://stravers.live.evil.com/");
         assert !AllohaApi.isAllowedIframe(null) && !AllohaApi.isAllowedIframe("junk");
         assert AllohaApi.isSubtitleHost("https://cdn.userplay.live/a.vtt");
