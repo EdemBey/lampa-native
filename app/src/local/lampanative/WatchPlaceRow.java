@@ -117,18 +117,54 @@ final class WatchPlaceRow {
         private final Map<Integer, List<Elt>> bySeason;
         private final Alt alt;
         private final boolean anime;
+        private final Function<String, Arm> armOf;
         private final java.util.Iterator<List<Elt>> seasons;
         private List<Elt> items;
         private int next;
         private final List<Elt> loose = new ArrayList<>(); // pending entries of a source's own release (Kodik's shiki:)
 
-        Placed(WatchCard card, String balancer, Map<Integer, List<Elt>> bySeason, Alt alt, boolean anime) {
+        Placed(WatchCard card, String balancer, Map<Integer, List<Elt>> bySeason, Alt alt, boolean anime, Function<String, Arm> armOf) {
             this.card = card;
             this.balancer = balancer;
             this.bySeason = bySeason;
             this.alt = alt;
             this.anime = anime;
+            this.armOf = armOf;
             this.seasons = bySeason.values().iterator();
+        }
+
+        // the highest episode of the source's n-th season, 0 without one
+        int last(int n) {
+            return bySeason.getOrDefault(n, List.of()).stream().mapToInt(e -> e.episode == null ? 0 : e.episode).max().orElse(0);
+        }
+
+        // arm has the source's n-th season in another show (Boruto in Naruto's list)
+        boolean foreign(int n) {
+            Arm a = arm(n);
+            return a != null && a.d() != 0 && a.d() != card.tmdbId();
+        }
+
+        // the source's n-th season is not known to be TMDB's n-th: it has no MAL id, arm has it in another season, or an
+        // earlier one is in the same season. A season Lampa splits is one to arm: nothing is said by its number.
+        boolean elsewhere(int n) {
+            if (bySeason.getOrDefault(n, List.of()).stream().noneMatch(e -> SHIKI.matcher(e.src).matches())) return true;
+            Arm a = arm(n);
+            if (WatchPlaceStore.isSplit(card) || a == null || a.s() < 1) return false;
+            if (a.s() != n) return true;
+            for (int k = 1; k < n; k++) {
+                Arm b = arm(k);
+                if (b != null && b.d() == a.d() && b.s() == a.s()) return true;
+            }
+            return false;
+        }
+
+        // arm's answer for the source's n-th season (its first entry with a MAL id); null: none
+        private Arm arm(int n) {
+            for (Elt el : bySeason.getOrDefault(n, List.of())) {
+                Matcher m = SHIKI.matcher(el.src);
+                if (m.matches()) return armOf.apply(m.group(1));
+            }
+            return null;
         }
 
         // places elements in the list's order until pin is placed or the list ends (hashOf is slow on a long list: a
@@ -141,12 +177,12 @@ final class WatchPlaceRow {
                     next = 0;
                 }
                 Elt el = items.get(next++);
-                Place p = hashOf(card, balancer, el, items, bySeason.size(), null, alt, anime, mal -> null);
+                Place p = hashOf(card, balancer, el, items, bySeason.size(), null, alt, anime, armOf);
                 if (el.season == null || el.episode == null) continue;
                 int[] own = {el.season, el.episode};
                 if (p != null) placed.putIfAbsent(p, own);
                 else if (el.src.isEmpty()) raw.putIfAbsent(new Place(el.season, el.episode), own);
-                else if (el.pending) loose.add(el);
+                else if (el.pending && SHIKI.matcher(el.src).matches()) loose.add(el); // Naruto Based's without a MAL id: siteOf
             }
             return placed.get(pin);
         }
@@ -175,7 +211,12 @@ final class WatchPlaceRow {
 
     // sourceOf's pass over the list, kept by a caller whose list is asked for many pins (a playlist's every episode)
     static Placed placeAll(WatchCard card, String balancer, Map<Integer, List<Elt>> bySeason, Alt alt, boolean anime) {
-        return new Placed(card, balancer, bySeason, alt, anime);
+        return new Placed(card, balancer, bySeason, alt, anime, mal -> null);
+    }
+
+    // the same with arm's answers known (Naruto Based's parts)
+    static Placed placeAll(WatchCard card, String balancer, Map<Integer, List<Elt>> bySeason, Alt alt, boolean anime, Function<String, Arm> armOf) {
+        return new Placed(card, balancer, bySeason, alt, anime, armOf);
     }
 
     static int[] sourceOf(WatchCard card, Placed all, Place pin, Alt alt) {

@@ -19,8 +19,13 @@ import org.json.JSONObject;
 final class OnlineSkips {
     private OnlineSkips() {}
 
-    // What a balancer's row knows of the title's anime ids (the plugin's skipOf: shikimori, malId, kodik_voice); "" unknown.
-    record Ids(String shikimori, String mal, String voice) {}
+    // What a balancer's row knows of the title's anime ids (the plugin's skipOf: shikimori, malId, kodik_voice); "" unknown. episode: its number in that
+    // anime entry when the row says it (Naruto Based: a TMDB season may be two entries, each from 1), 0: the asked one.
+    record Ids(String shikimori, String mal, String voice, int episode) {
+        Ids(String shikimori, String mal, String voice) {
+            this(shikimori, mal, voice, 0);
+        }
+    }
 
     // Installed by the balancer that has them (Kodik): the ids of the row's element. null/absent: no anime ids.
     static volatile Function<Online.Row, Ids> ids;
@@ -42,7 +47,7 @@ final class OnlineSkips {
             SearchTitles.Titles t = c == null ? null : SearchTitles.of(c.type(), c.id(), f == null ? "" : f.name(), f == null ? "" : f.original());
             if (known || t != null && t.anime()) {
                 int kp = c == null ? 0 : KpId.cached(c.type(), c.id()); // card.kinopoisk_id: what the card has, no waiting
-                return anime(id == null ? new Ids("", "", "") : id, episode, season, kp, t == null ? Map.of() : t.seasons());
+                return anime(id == null ? new Ids("", "", "") : id, id != null && id.episode() > 0 ? id.episode() : episode, season, kp, t == null ? Map.of() : t.seasons());
             }
             return series(f, c, season, episode);
         } catch (JSONException e) {
