@@ -107,6 +107,7 @@ public class Main extends Activity {
     final Handler ui = new Handler(Looper.getMainLooper());
     final History historyScreen = new History(this); // Continue browsing's History tile and the History page
     final SourcesSettings sourcesSettings = new SourcesSettings(this);
+    final InterfaceSettings interfaceSettings = new InterfaceSettings(this);
     final Settings settingsScreen = new Settings(this); // the Settings tab, its sheets and the stats meter
     final Updater updater = new Updater(this); // Settings' Update row: GitHub's latest release, downloaded and installed
     final SourcesScreen sourcesScreen = new SourcesScreen(this); // a film's or episode's source list

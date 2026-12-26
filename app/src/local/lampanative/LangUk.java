@@ -940,7 +940,7 @@ final class LangUk {
         "The app stops asking it. Manage sources brings it back.", "Застосунок перестане його опитувати. Повернути можна в «Керуванні джерелами».", // app
         "Plugin, version {n}", "Плагін, версія {n}", // app
         "Add a repository", "Додати репозиторій", // app
-        "Plugins with sources, by its author's GitHub name", "Плагіни з джерелами, за адресою на GitHub", // app
+        "Plugins, by its author's GitHub name", "Плагіни, за адресою на GitHub", // app
         "Removed. OK brings it back", "Видалено. OK поверне його", // app
         "Plugin repository. OK removes it", "Репозиторій плагінів. OK видалить його", // app
         "Remove the repository? Its installed plugins stay, without updates.", "Видалити репозиторій? Встановлені з нього плагіни залишаться, але без оновлень.", // app
@@ -975,6 +975,16 @@ final class LangUk {
         "Bring the source back", "Повернути джерело", // app
         "Hold OK on a source: its settings and versions", "Утримуйте OK на джерелі: його налаштування та версії", // app
         "It comes with the app and can't be removed. Its sources are turned off one by one, above.", "Він іде разом із застосунком, видалити його не можна. Джерела з нього вимикаються по одному, вище.", // app
+        "Interface plugins", "Плагіни інтерфейсу", // app
+        "Ratings, collections, snow and garland: turn one off, bring it back, or add your own from a plugin repository.", "Рейтинги, добірки, сніг і гірлянда: вимкніть зайве, поверніть назад або додайте своє з репозиторію плагінів.", // app
+        "Kinopoisk and IMDb", "Кінопошук і IMDb", // app
+        "Shikimori", "Шікімори", // app
+        "Disable", "Вимкнути", // app
+        "Turn on", "Увімкнути", // app
+        "The app stops asking it. Its settings stay.", "Застосунок перестає до нього звертатися. Його налаштування залишаються.", // app
+        "Remove plugin", "Видалити плагін", // app
+        "Hold OK on a plugin: its settings and versions", "Утримуйте OK на плагіні: його налаштування та версії", // app
+        "It comes with the app and can't be removed.", "Він іде разом із застосунком, видалити його не можна.", // app
         };
         for (int i = 0; i < rows.length; i += 2) TEXT.put(rows[i], rows[i + 1]);
     }

@@ -161,11 +161,11 @@ final class ExtraScores extends Main.Part {
         String k = type + "_" + id;
         List<Film.Score> out = new ArrayList<>();
         ScoreCache.Entry e = kp().get(k), s = shiki().get(k);
-        if (e != null) {
+        if (e != null && PluginStore.on(m, InterfaceParts.KP)) {
             add(out, "КП", e.a());
             add(out, "IMDb", e.b());
         }
-        if (s != null) add(out, "SHIKI", s.a());
+        if (s != null && PluginStore.on(m, InterfaceParts.SHIKI)) add(out, "SHIKI", s.a());
         return out;
     }
 
@@ -186,7 +186,7 @@ final class ExtraScores extends Main.Part {
         String explicitKey = m.settings().getString(KEY_SETTING, "");
         String key = explicitKey.isEmpty() ? kpKeyLoader.get() : explicitKey;
         boolean tv = "tv".equals(type);
-        if (key != null && !key.isEmpty() && !kp().containsKey(k) && (!title.isEmpty() || !imdb.isEmpty()) && active < PARALLEL
+        if (key != null && !key.isEmpty() && PluginStore.on(m, InterfaceParts.KP) && !kp().containsKey(k) && (!title.isEmpty() || !imdb.isEmpty()) && active < PARALLEL
             && asked.add("kp" + k)) {
             active++;
             m.lookup(() -> {
@@ -216,7 +216,7 @@ final class ExtraScores extends Main.Part {
                 });
             });
         }
-        if ((anime || animeCards.contains(k)) && !shiki().containsKey(k) && queue.size() < QUEUE && asked.add("sh" + k)) {
+        if ((anime || animeCards.contains(k)) && PluginStore.on(m, InterfaceParts.SHIKI) && !shiki().containsKey(k) && queue.size() < QUEUE && asked.add("sh" + k)) {
             shikiAsk(k, Shikimori.names(original, title), 0, tv, year, () -> shown.accept(known(type, id)));
         }
     }
@@ -424,7 +424,7 @@ final class ExtraScores extends Main.Part {
     // Plugin default mode "shiki": an anime poster's Shikimori score "SH 8.3" takes the TMDB star's place.
     void posterChip(FrameLayout frame, Home.Card c) {
         ScoreCache.Entry s = shiki().get(c.type() + "_" + c.id());
-        if (s == null || s.a() <= 0) return;
+        if (s == null || s.a() <= 0 || !PluginStore.on(m, InterfaceParts.SHIKI)) return;
         SpannableStringBuilder t = new SpannableStringBuilder("SH" + ScoreCache.text(s.a()));
         t.setSpan(new Mark(m.dp(1)), 0, 2, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
         m.chip(frame, Gravity.BOTTOM | Gravity.END, t, 0xffffffff, 0xb3000000);
@@ -476,6 +476,7 @@ final class ExtraScores extends Main.Part {
             || card(t) == null) return;
         Home.Card c = card(t);
         String k = c.type() + "_" + c.id();
+        if (!PluginStore.on(m, InterfaceParts.SHIKI)) return; // turned off: not even TMDB's details are read for it
         if (Boolean.TRUE.equals(c.anime())) animeCards.add(k); // the billboard (Hero asks with anime false) follows
         if (detailing >= 2 || queue.size() >= QUEUE) return;
         if (shiki().containsKey(k) || !asked.add("po" + k)) return;

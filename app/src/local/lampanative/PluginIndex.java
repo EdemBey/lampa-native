@@ -32,10 +32,26 @@ record PluginIndex(String key, String name, List<PluginIndex.Entry> plugins, Lis
     static final String OUR_URL = "https://raw.githubusercontent.com/EdemBey/lampax-plugins/HEAD/plugins.json";
     static final String OUR_KEY = "MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEJ6NUv8Q3WYmkBneCzUzjzaIXrJEbZF6uXQtSlyqD4wkSKuvsF7usrETHCTW/+u8Owvnaei095vnOlUXtjsbQww==";
 
-    /** A plugin the repository offers, or one installed. url: its jar; cls: the class that extends Plugin; date, about: of this version, "" none. */
-    record Entry(String id, String name, int version, int api, String cls, String url, long size, String sha256, String key, String date, String about) {
+    static final String SOURCE = "source", INTERFACE = "interface";
+
+    /**
+     * A plugin the repository offers, or one installed. url: its jar; cls: the class that extends Plugin; date, about: of this version,
+     * "" none. kind: SOURCE or INTERFACE; part: which part of the interface it is (ratings, lists), "" for a source; data: the JSON of a
+     * plugin that is data and has no class, file, size or sha256 (plan-interface.md §3.1), "" none.
+     */
+    record Entry(String id, String name, int version, int api, String cls, String url, long size, String sha256, String key, String date, String about,
+                 String kind, String part, String data) {
         Entry(String id, String name, int version, int api, String cls, String url, long size, String sha256, String key) {
             this(id, name, version, api, cls, url, size, sha256, key, "", "");
+        }
+
+        Entry(String id, String name, int version, int api, String cls, String url, long size, String sha256, String key, String date, String about) {
+            this(id, name, version, api, cls, url, size, sha256, key, date, about, SOURCE, "", "");
+        }
+
+        // Data has no jar to download or load.
+        boolean code() {
+            return data.isEmpty();
         }
 
         boolean ours() {
@@ -45,7 +61,8 @@ record PluginIndex(String key, String name, List<PluginIndex.Entry> plugins, Lis
         String json() {
             try {
                 return new JSONObject().put("id", id).put("name", name).put("version", version).put("api", api).put("class", cls)
-                    .put("file", url).put("size", size).put("sha256", sha256).put("key", key).put("date", date).put("about", about).toString();
+                    .put("file", url).put("size", size).put("sha256", sha256).put("key", key).put("date", date).put("about", about)
+                    .put("kind", kind).put("part", part).put("data", data).toString();
             } catch (JSONException e) {
                 throw new IllegalStateException(e); // strings and numbers only
             }

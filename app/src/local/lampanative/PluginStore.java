@@ -30,7 +30,7 @@ import java.util.concurrent.ConcurrentHashMap;
 final class PluginStore {
     private PluginStore() {}
 
-    private static final String REPOS = "repos", INSTALLED = "installed", REMOVED = "removed", LOADING = "loading", CHECKED = "checked", AGAIN = "again";
+    private static final String REPOS = "repos", INSTALLED = "installed", REMOVED = "removed", LOADING = "loading", CHECKED = "checked", AGAIN = "again", OFF = "off";
     private static final long WAIT = 15_000; // a plugin's longest answer: what the playlist gives an episode
     private static final long OWN_WAIT = 45_000; // the app's own: a slow Kinopoisk lookup and a second host fit, as when they were built in
     private static final Set<String> LOADED = new HashSet<>(); // files, once a process: Main may be made anew
@@ -117,6 +117,22 @@ final class PluginStore {
         else r.add(name);
         prefs(c).edit().putStringSet(REMOVED, r).apply();
         Online.removed(r);
+    }
+
+    // ---- the parts of the interface turned off (plan-interface.md §5) ----
+
+    // By id: a plugin's, or a part of the app's (InterfaceParts). Nothing here but turn() writes it: an update, an install and the
+    // APK's plugins leave what was turned off as it is.
+    static Set<String> off(Context c) {
+        return new HashSet<>(prefs(c).getStringSet(OFF, Set.of()));
+    }
+
+    static boolean on(Context c, String id) {
+        return InterfaceParts.on(prefs(c).getStringSet(OFF, Set.of()), id);
+    }
+
+    static void turn(Context c, String id, boolean on) {
+        prefs(c).edit().putStringSet(OFF, InterfaceParts.turned(off(c), id, on)).apply();
     }
 
     // ---- plugins ----
@@ -409,7 +425,7 @@ final class PluginStore {
     static synchronized void remove(Context c, PluginIndex.Entry e) {
         List<PluginIndex.Entry> all = installed(c);
         all.removeIf(x -> x.id().equals(e.id()));
-        SharedPreferences.Editor edit = prefs(c).edit().putString(INSTALLED, PluginIndex.save(all));
+        SharedPreferences.Editor edit = prefs(c).edit().putString(INSTALLED, PluginIndex.save(all)).putStringSet(OFF, InterfaceParts.turned(off(c), e.id(), true));
         for (String key : prefs(c).getAll().keySet()) if (key.startsWith(option(e.id(), "")) || key.equals(auto(e.id()))) edit.remove(key);
         edit.apply();
         mark(c, e.file(), false);
