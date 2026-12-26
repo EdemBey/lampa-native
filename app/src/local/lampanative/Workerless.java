@@ -36,15 +36,15 @@ final class Workerless {
 
     static final String API = "https://api.themoviedb.org/3/";
     // Lampa's own TMDB key, fetched at run time (KpKeyLoader); "" while none is known (TMDB then answers 401).
-    private static volatile Kodik.Keys keys;
+    private static volatile PluginKeys.Loader keys;
 
-    static void install(Kodik.Keys loader) {
+    static void install(PluginKeys.Loader loader) {
         keys = loader;
     }
 
     // Off the UI thread only: the first call may download it.
     static String key() {
-        Kodik.Keys k = keys;
+        PluginKeys.Loader k = keys;
         String v = k == null ? null : k.await();
         return v == null ? "" : v;
     }

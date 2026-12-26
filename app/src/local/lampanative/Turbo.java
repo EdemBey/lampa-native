@@ -180,7 +180,7 @@ final class Turbo implements Online.Provider {
         }
         Workerless.Show show = Workerless.SHOWS.get(card.id());
         boolean anime = show != null && show.anime();
-        WatchPlace.Alt alt = anime ? Kodik.alt(card, film) : null;
+        WatchPlace.Alt alt = anime ? WatchAlt.alt(card, film) : null;
         int[] at = WatchPlaceRow.sourceOf(WatchPlaceStore.cardOf(card, film), "turbo", by, new WatchPlace.Place(season, episode), alt, anime);
         Log.i(Main.TAG, "turbo: S" + season + "E" + episode + " is " + (at == null ? "not listed" : "its S" + at[0] + "E" + at[1]));
         return at;

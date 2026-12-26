@@ -271,7 +271,7 @@ final class PluginSource implements Online.Provider {
         }
         Workerless.Show show = Workerless.SHOWS.get(card.id());
         boolean anime = show != null && show.anime();
-        return WatchPlaceRow.sourceOf(WatchPlaceStore.cardOf(card, film), name, by, new WatchPlace.Place(season, episode), anime ? Kodik.alt(card, film) : null, anime);
+        return WatchPlaceRow.sourceOf(WatchPlaceStore.cardOf(card, film), name, by, new WatchPlace.Place(season, episode), anime ? WatchAlt.alt(card, film) : null, anime);
     }
 
     // Reload, and a title picked or forgotten: the plugin's own, and the Kinopoisk id it was found by (as the app's sources do).

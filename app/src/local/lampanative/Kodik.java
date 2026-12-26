@@ -19,23 +19,10 @@ import org.json.JSONObject;
 final class Kodik implements Online.Provider {
     private static final String UA = "Mozilla/5.0";
     private static volatile String problem;
-    private static volatile Keys keys;
     // The player script and the links path last seen (the plugin's last_player/last_info).
     private static volatile String lastPlayer = "", lastInfo = "";
     // Each row's qualities (by the row's url), for the player's menu; one search's rows replace the last.
     private static final Map<String, List<Online.Track>> KEPT = new ConcurrentHashMap<>();
-
-    // The token's source (KpKeyLoader): this class stays free of android.* for the host tests.
-    interface Keys {
-        String await(); // the token, off the UI thread; null: none
-
-        void invalidate(); // the service refused it
-    }
-
-    // Once at start (KpKeyLoader): without it the balancer says its token is missing.
-    static void install(Keys loader) {
-        keys = loader;
-    }
 
     @Override
     public String name() {
@@ -52,7 +39,7 @@ final class Kodik implements Online.Provider {
     // candidates left; a find for another episode or season only filters it (filtred) and asks nothing.
     private static final TitleKept<List<JSONObject>> HELD = new TitleKept<>();
     private static final ThreadLocal<List<JSONObject>> LAST = new ThreadLocal<>(); // the title the last 5-argument find on this thread ended with
-    // The skip marks' anime ids of the rows made lately (by the row's link), for OnlineSkips.ids; bounded.
+    // The skip marks' anime ids of the rows made lately (by the row's link), for anime(); bounded.
     private static final Map<String, OnlineSkips.Ids> IDS = java.util.Collections.synchronizedMap(new java.util.LinkedHashMap<>() {
         @Override
         protected boolean removeEldestEntry(Map.Entry<String, OnlineSkips.Ids> e) {
@@ -60,47 +47,22 @@ final class Kodik implements Online.Provider {
         }
     });
 
-    static {
-        // animeSkip.prepare / skipOf: {shikimori: el.shikimori, mal: el.malId, voice: el.kodik_voice} of the Kodik element
-        OnlineSkips.ids = row -> KodikRows.NAME.equals(row.provider()) ? IDS.get(row.url()) : null;
+    // animeSkip.prepare / skipOf: {shikimori: el.shikimori, mal: el.malId, voice: el.kodik_voice} of the Kodik element
+    @Override
+    public OnlineSkips.Ids anime(Online.Row row) {
+        return IDS.get(row.url());
     }
 
-    /**
-     * A pick of the film page's "Порядок просмотра" (yummyani.js openKodik, l.469): Kodik opens on that one part of the franchise.
-     * card: TitleKept.key of the film; shikimori: the part's id; part: its place in the order (yani_part_index); urls / own: the
-     * order's urls and the page's own Shikimori ids (yani_order_urls / yani_shikimori), which the neighbouring part is found by;
-     * yani: reads YummyAnime (from the mirror).
-     */
-    record Only(String card, long shikimori, int part, List<String> urls, List<String> own, Yani.Fetch yani) {}
-
-    private static volatile Only only;
-
-    /** The film page's YummyAnime order (yani_order_urls, yani_shikimori): with urls, Kodik opens the whole franchise (mode MERGED). */
-    record Order(List<String> urls, List<String> own) {}
-
-    private static final Map<String, Order> ORDERS = new ConcurrentHashMap<>();
     private static final Map<String, KodikParts.Merged> MERGED = new ConcurrentHashMap<>();
-    private static volatile Yani.Fetch yani;
+    private static final java.util.concurrent.atomic.AtomicReference<Online.Part> OPENED = new java.util.concurrent.atomic.AtomicReference<>(); // the part last asked for
 
-    // The film page, once its YummyAnime rows came (card: TitleKept.key of the film); f reads YummyAnime (YaniScreen.read)
-    static void order(String card, List<String> urls, List<String> own, Yani.Fetch f) {
-        yani = f;
-        ORDERS.put(card, new Order(urls, own));
-    }
-
-    // The film page sets it right before the picker opens on the part and clears it for every other way in.
-    static void openOn(Only o) {
-        only = o;
-        if (o != null) HELD.forget(heldKey(o.card()));
-    }
-
-    private static boolean single(Only o, Home.Card card) {
+    private static boolean single(Online.Part o, Home.Card card) {
         return o != null && o.card().equals(TitleKept.key(card)) && KodikParts.mode(false, !o.urls().isEmpty(), o.part(), o.shikimori()) == KodikParts.Mode.SINGLE;
     }
 
     // The part's own find is kept apart from the card's usual one
     private static String heldKey(String card) {
-        Only o = only;
+        Online.Part o = Online.part();
         return o != null && o.card().equals(card) ? card + "#" + o.shikimori() + "@" + o.part() : card;
     }
 
@@ -112,6 +74,8 @@ final class Kodik implements Online.Provider {
     @Override
     public List<Online.Row> find(Film film, Home.Card card, int season, int episode) {
         String key = heldKey(TitleKept.key(card));
+        Online.Part o = Online.part();
+        if (o != null && OPENED.getAndSet(o) != o) HELD.forget(heldKey(o.card())); // opened anew: searched anew
         TitleKept.Held<List<JSONObject>> h = HELD.take(key, this);
         if (h != null) {
             problem = h.problem();
@@ -126,7 +90,7 @@ final class Kodik implements Online.Provider {
     private static List<Online.Row> rowsOf(List<JSONObject> items, Film film, Home.Card card, int season, int episode) {
         // episode 0 (an OVA kept there): Kodik's season is the one the season's episode 1 is placed in
         int first = episode == 0 && season > 0 ? 1 : episode;
-        int[] at = single(only, card) ? new int[] {season, first} : placed(items, film, card, season, first);
+        int[] at = single(Online.part(), card) ? new int[] {season, first} : placed(items, film, card, season, first);
         if (at == null) return new ArrayList<>();
         List<Online.Row> rows = first != episode ? KodikRows.zero(items, at[0], film.name()) : KodikRows.rows(items, at[0], at[1], film.name());
         IDS.putAll(KodikRows.idsOf(items, rows));
@@ -146,7 +110,7 @@ final class Kodik implements Online.Provider {
                 problem = KodikRows.NO_KEY;
                 return rows;
             }
-            Only o = only;
+            Online.Part o = Online.part();
             if (pick == null && o != null && o.card().equals(TitleKept.key(card)) && o.shikimori() == 0) {
                 return rows; // OVA with no Shikimori id: do not fall back to the parent show
             }
@@ -158,9 +122,9 @@ final class Kodik implements Online.Provider {
                     return rowsOf(one, film, card, season, episode);
                 }
             }
-            Order order = pick == null && !part ? ORDERS.get(TitleKept.key(card)) : null;
+            WatchAlt.Order order = pick == null && !part ? WatchAlt.order(TitleKept.key(card)) : null;
             if (order != null && !order.urls().isEmpty()) { // l.15529: the franchise's parts as seasons (mergeParts)
-                long[] ids = YaniOrder.shikimoriIds(order.urls(), order.own(), yani, 3000);
+                long[] ids = YaniOrder.shikimoriIds(order.urls(), order.own(), WatchAlt.yani, 3000);
                 long own = order.own().isEmpty() || !order.own().get(0).matches("\\d+") ? 0 : Long.parseLong(order.own().get(0));
                 List<KodikParts.Fetched> parts = fetchParts(token, ids);
                 SearchTitles.log("kodik: franchise " + java.util.Arrays.toString(ids) + ", own " + own);
@@ -193,7 +157,7 @@ final class Kodik implements Online.Provider {
                 if (found.length() == 0 && kp > 0 && !imdb.isEmpty()) found = results(KodikRows.byImdbUrl(token, imdb));
                 KodikRows.Pick got = KodikRows.pick(found, imdb, kp, originals, t.shown(), year);
                 // the card's own Shikimori id names one title: its first result, before the title search (KodikRows.byShikimoriUrl)
-                Order own = part ? null : ORDERS.get(TitleKept.key(card));
+                WatchAlt.Order own = part ? null : WatchAlt.order(TitleKept.key(card));
                 String shiki = own == null || own.own().isEmpty() ? "" : KodikRows.byShikimoriUrl(token, own.own().get(0));
                 if (got.media() == null && !got.similars() && !shiki.isEmpty()) {
                     JSONArray byShiki = results(shiki);
@@ -233,7 +197,7 @@ final class Kodik implements Online.Provider {
 
     // l.15497-15527: the part by its Shikimori id; Kodik has no such entry (a special inside a season): the next part of the order, where
     // it usually sits as episode 0, else the nearest before. null: neither has rows (the title search follows).
-    private static List<JSONObject> onePart(String token, Only o) throws JSONException {
+    private static List<JSONObject> onePart(String token, Online.Part o) throws JSONException {
         JSONArray one = new JSONArray();
         try {
             one = results(KodikRows.detailUrl(token, new JSONObject().put("shikimori_id", o.shikimori())));
@@ -284,7 +248,7 @@ final class Kodik implements Online.Provider {
 
     private static int[] placed(List<JSONObject> items, Film film, Home.Card card, int season, int episode) {
         WatchPlaceStore.WatchCard wc = WatchPlaceStore.cardOf(card, film);
-        WatchPlace.Alt alt = wc == null || season <= 0 ? null : alt(card, film);
+        WatchPlace.Alt alt = wc == null || season <= 0 ? null : WatchAlt.alt(card, film);
         if (alt == null) return new int[] {season, episode};
         KodikParts.Merged mg = MERGED.get(TitleKept.key(card));
         KodikParts.Merged m = mg != null && mg.items() == items ? mg : null;
@@ -328,83 +292,8 @@ final class Kodik implements Online.Provider {
         return at;
     }
 
-    // watch.alt (l.908): the card's other season lists, kept for the run: YummyAnime's TV parts (yummy) and TMDB's episode
-    // groups, "Seasons" (g) and Absolute (a). null: none known. Alloha and Turbo place their lists by it too.
-    private static final Map<String, WatchPlace.Alt> ALTS = new ConcurrentHashMap<>();
-
-    // the card's alt if it was loaded already (no fetch): what a screen can show without asking
-    static WatchPlace.Alt altKept(Home.Card card) {
-        return ALTS.get(TitleKept.key(card));
-    }
-
-    static WatchPlace.Alt alt(Home.Card card, Film film) {
-        String key = TitleKept.key(card);
-        WatchPlace.Alt have = ALTS.get(key);
-        if (have != null) return have;
-        WatchPlace.Alt alt = yummy(card, film);
-        if (alt == null) alt = new WatchPlace.Alt();
-        WatchPlaceStore.WatchCard wc = WatchPlaceStore.cardOf(card, film);
-        if (wc != null) {
-            // the card's episode group list is asked once for both (groups, runs)
-            try {
-                JSONArray all = Workerless.tmdb("tv/" + card.id() + "/episode_groups", "").optJSONArray("results");
-                String g = WatchPlaceStore.groupsPick(all), r = WatchPlaceStore.runsPick(wc.seasons(), all);
-                alt.g = g == null ? null : WatchPlaceStore.groupsOf(wc.seasons(), Workerless.tmdb("tv/episode_group/" + g, ""));
-                alt.a = r == null ? null : WatchPlaceStore.runsOf(Workerless.tmdb("tv/episode_group/" + r, ""));
-                alt.aKnown = true;
-            } catch (IOException | JSONException e) {
-                // no groups: YummyAnime's parts alone
-            }
-        }
-        if (alt.y == null && alt.g == null && alt.a == null) return null;
-        SearchTitles.log("alt: YummyAnime " + java.util.Arrays.toString(alt.y) + " groups " + java.util.Arrays.toString(alt.g)
-            + " absolute runs " + (alt.a == null ? 0 : alt.a.length));
-        ALTS.put(key, alt);
-        return alt;
-    }
-
-    // yummy (l.1053): YummyAnime's TV parts of the franchise in viewing order (episodes each, their Shikimori ids), by the Kinopoisk id,
-    // else by the order's first page. null: not known (no reader yet, or YummyAnime has none).
-    private static WatchPlace.Alt yummy(Home.Card card, Film film) {
-        Yani.Fetch f = yani;
-        if (f == null) return null;
-        String key = TitleKept.key(card);
-        try {
-            int year = 0;
-            try {
-                year = Integer.parseInt(card.year().trim());
-            } catch (RuntimeException e) {
-                // no year
-            }
-            int kp = KpId.resolve(card.type(), card.id(), film.name(), film.original(), year, film.imdb());
-            Order order = ORDERS.get(key);
-            JSONObject first;
-            if (kp > 0) {
-                JSONArray list = new JSONObject(f.get(YaniOrder.kpUrl(kp))).optJSONArray("response");
-                first = list == null ? null : list.optJSONObject(0);
-            } else {
-                first = order == null || order.urls().isEmpty() ? null : new JSONObject().put("anime_url", order.urls().get(0));
-            }
-            if (first == null) return null;
-            JSONObject full = new JSONObject(f.get(WatchPlaceStore.yummyPath(first))).optJSONObject("response");
-            List<WatchPlaceStore.YummyPart> parts = new ArrayList<>();
-            for (JSONObject v : WatchPlaceStore.yummyTv(full, first)) {
-                JSONObject part = new JSONObject(f.get(WatchPlaceStore.yummyPath(v))).optJSONObject("response");
-                parts.add(part == null ? new WatchPlaceStore.YummyPart(0, "") : WatchPlaceStore.yummyPart(part));
-            }
-            WatchPlaceStore.Yummy y = WatchPlaceStore.yummyParts(parts);
-            if (y.parts() == null) return null;
-            WatchPlace.Alt alt = new WatchPlace.Alt();
-            alt.y = y.parts();
-            alt.ys = y.ids();
-            return alt;
-        } catch (IOException | JSONException e) {
-            return null;
-        }
-    }
-
     private static String token() {
-        Keys k = keys;
+        PluginKeys.Loader k = PluginKeys.kodik;
         return k == null ? null : k.await();
     }
 
@@ -418,6 +307,7 @@ final class Kodik implements Online.Provider {
     private static JSONArray results(String url) throws IOException, JSONException {
         Net.Answer a = ask(url, null, null, null);
         if (a.code() == 401 || a.code() == 403) {
+            PluginKeys.Loader keys = PluginKeys.kodik;
             if (keys != null) keys.invalidate();
             problem = Lang.f("Kodik refused its token (HTTP {code})", "code", String.valueOf(a.code()));
             throw new IOException("HTTP " + a.code());

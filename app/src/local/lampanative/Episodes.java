@@ -200,7 +200,7 @@ final class Episodes extends Main.Part {
         lp.setMargins(m.dp(4), 0, m.dp(4), m.dp(12));
         b.setLayoutParams(lp);
         b.setOnClickListener(v -> {
-            Kodik.openOn(null);
+            Online.part(null);
             Online.only(null);
             int e = EpisodePlan.allSourcesEpisode(shown.episodes(), x -> Timeline.state(m.marks.get(Timeline.key(f, shown.number(), x))));
             // the last source picked, the torrents too (their list has a Balancer button back): the owner's call (2026-12-07);
@@ -261,8 +261,8 @@ final class Episodes extends Main.Part {
             m.pix.updateWindow();
         }, () -> { });
         Workerless.Show show = Workerless.SHOWS.get(c.id());
-        if (show != null && show.anime() && Kodik.altKept(c) == null) { // TMDB's numbers beside ours (runOn) need the card's alt
-            m.load(level, "alt " + c.id(), () -> Kodik.alt(c, f), a -> {
+        if (show != null && show.anime() && WatchAlt.altKept(c) == null) { // TMDB's numbers beside ours (runOn) need the card's alt
+            m.load(level, "alt " + c.id(), () -> WatchAlt.alt(c, f), a -> {
                 if (shown == s) FilmPage.remarkView(episodes);
             }, () -> { });
         }
@@ -372,7 +372,7 @@ final class Episodes extends Main.Part {
     }
 
     static Integer runOn(Home.Card c, Film f, int season) {
-        WatchPlace.Alt alt = Kodik.altKept(c);
+        WatchPlace.Alt alt = WatchAlt.altKept(c);
         if (alt == null || alt.a == null) return null;
         java.util.Map<Integer, Integer> counts = new java.util.HashMap<>();
         for (Film.Season x : f.episodes()) counts.put(x.number(), x.episodes());
@@ -391,7 +391,7 @@ final class Episodes extends Main.Part {
         rl.setMargins(m.dp(4), 0, m.dp(4), m.dp(6));
         r.setLayoutParams(rl);
         r.setOnClickListener(v -> {
-            Kodik.openOn(null);
+            Online.part(null);
             Online.only(null);
             if (Online.all().isEmpty()) {
                 m.sourcesScreen.showSources(f, c, s.number(), episode, null, false);

@@ -13,7 +13,6 @@ import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
-import java.util.function.Function;
 import org.json.JSONArray;
 import org.json.JSONException;
 import org.json.JSONObject;
@@ -36,11 +35,10 @@ final class NarutoBased implements Online.Provider {
     private static final TitleKept<JSONObject> HELD = new TitleKept<>();
     private static final ThreadLocal<JSONObject> LAST = new ThreadLocal<>(); // the payload the last 5-argument find on this thread ended with
 
-    static {
-        // skipOf(): the episode's MAL id; chained after the one Kodik installs (the class loads before this one, see Online)
-        Function<Online.Row, OnlineSkips.Ids> before = OnlineSkips.ids;
-        OnlineSkips.ids = row -> NarutoBasedRows.NAME.equals(row.provider()) ? new OnlineSkips.Ids("", NarutoBasedRows.malId(row.page()), "", NarutoBasedRows.malEpisode(row.page()))
-            : before == null ? null : before.apply(row);
+    // skipOf(): the episode's MAL id
+    @Override
+    public OnlineSkips.Ids anime(Online.Row row) {
+        return new OnlineSkips.Ids("", NarutoBasedRows.malId(row.page()), "", NarutoBasedRows.malEpisode(row.page()));
     }
 
     @Override

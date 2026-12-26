@@ -17,7 +17,7 @@ import java.util.function.Function;
  * КП/IMDb key of rating.js (the explicit "kp_key" setting of ExtraScores always wins over it) and the Kodik token of
  * online_mod.js. The value is never logged and never leaves the app's preferences.
  */
-final class KpKeyLoader extends Main.Part implements Kodik.Keys {
+final class KpKeyLoader extends Main.Part implements PluginKeys.Loader {
     // One named key: where its plugin is, how big it may be, how the value is read out of the plugin's text.
     record Spec(String label, String url, int maxSize, String keyPref, Function<String, String> extract) {}
 
@@ -39,9 +39,8 @@ final class KpKeyLoader extends Main.Part implements Kodik.Keys {
 
     KpKeyLoader(Main m) {
         this(m, RATING);
-        // ExtraScores makes this one at start: the Kodik provider (a static, like Online's others) is given its own
-        // loader here, as Main is not this file's to edit.
-        Kodik.install(new KpKeyLoader(m, KODIK));
+        // ExtraScores makes this one at start: the Kodik token's loader is set here, as Main is not this file's to edit.
+        PluginKeys.kodik = new KpKeyLoader(m, KODIK);
         KpRetry.parts = new KpKeyLoader(m, KP_RETRY)::await;
         Workerless.install(new KpKeyLoader(m, TMDB));
         // Posted: this runs in Main's constructor, before its context is attached (settings() threw on a slow box)

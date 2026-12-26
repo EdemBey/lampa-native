@@ -188,6 +188,12 @@ public final class Online {
             return "";
         }
 
+        // The anime entry the row is of, for the skip marks OnlineSkips asks (the plugin's skipOf), valid right after link(row);
+        // null: it knows none.
+        default OnlineSkips.Ids anime(Row row) {
+            return null;
+        }
+
         // The best height the row's voice really has (1080, 2160), asked for each voice "Where to watch" draws: the
         // plugin's qWatch for Alloha, the owner's call for CDNVideoHub (2026-12-10). 0: the provider can't say.
         default int best(Row row) {
@@ -224,6 +230,25 @@ public final class Online {
 
     static Only only() {
         return only;
+    }
+
+    /**
+     * A pick of the film page's "Порядок просмотра" (yummyani.js openKodik, l.469): the source that opens a franchise by its parts
+     * (Kodik) opens on that one. card: TitleKept.key of the film; shikimori: the part's id; part: its place in the order
+     * (yani_part_index); urls / own: the order's urls and the page's own Shikimori ids (yani_order_urls / yani_shikimori), which the
+     * neighbouring part is found by; yani: reads YummyAnime (from the mirror).
+     */
+    record Part(String card, long shikimori, int part, List<String> urls, List<String> own, Yani.Fetch yani) {}
+
+    private static volatile Part part;
+
+    // The film page sets it right before the picker opens on the part and clears it for every other way in.
+    static void part(Part p) {
+        part = p;
+    }
+
+    static Part part() {
+        return part;
     }
 
     private static final List<Provider> ALL = new ArrayList<>();
@@ -271,7 +296,7 @@ public final class Online {
 
     static List<Provider> of(int season, int episode, boolean ova) {
         List<Provider> out = all();
-        if (ova) out.removeIf(p -> p instanceof PluginSource s ? !s.parts : !ZERO.contains(p.name())); // told which one apart from the card: Kodik.openOn, Online.only
+        if (ova) out.removeIf(p -> p instanceof PluginSource s ? !s.parts : !ZERO.contains(p.name())); // told which one apart from the card: Online.part, Online.only
         else if (season > 0 && episode == 0) out.removeIf(p -> !p.specials());
         return out;
     }
