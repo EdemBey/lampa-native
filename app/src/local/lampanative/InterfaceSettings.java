@@ -67,12 +67,14 @@ final class InterfaceSettings extends Main.Part {
         for (PluginIndex.Entry e : InterfaceParts.of(installed, "ratings")) plugin(list, focus, e, off, fromSheet);
         list.addView(m.ux.divider());
         // Collections: one source at a time
-        boolean trakt = MenuScreens.traktCollections();
+        ListSource now = m.menus.collectionSource();
         for (String k : new String[] {"cub", "trakt"}) {
-            m.sourcesSettings.row(here, list, focus, "list:" + k, k.equals("cub") ? "CUB" : "Trakt", kind("Collections") + Lang.t("Built in"), Ui.check(k.equals("trakt") == trakt), v -> {
-                m.settings().edit().putString("collections_source", k).apply();
-                redraw.run();
-            });
+            m.sourcesSettings.row(here, list, focus, "list:" + k, k.equals("cub") ? "CUB" : "Trakt", kind("Collections") + Lang.t("Built in"),
+                Ui.check(k.equals("trakt") ? now == ListSource.TRAKT : now == null), v -> pick(k, redraw));
+        }
+        for (PluginIndex.Entry e : InterfaceParts.of(installed, "lists")) {
+            m.sourcesSettings.row(here, list, focus, "plugin:" + e.id(), e.name(), kind("Collections") + SourcesSettings.version(e), Ui.check(now != null && now.id().equals(e.id())),
+                v -> pick("list:" + e.id(), redraw)).setOnLongClickListener(v -> page(e.id(), fromSheet));
         }
         list.addView(m.ux.divider());
         for (Settings.Decor d : Settings.DECOR) {
@@ -80,6 +82,11 @@ final class InterfaceSettings extends Main.Part {
                 v -> m.settingsScreen.decorSheet(d, () -> draw(fromSheet)));
         }
         m.sourcesSettings.repoRows(here, list, focus, PluginIndex.INTERFACE, installed, "It comes with the app and can't be removed.", redraw);
+    }
+
+    private void pick(String source, Runnable redraw) {
+        m.settings().edit().putString("collections_source", source).apply();
+        redraw.run();
     }
 
     // "Rating · ": the part a row belongs to, before what it is.
@@ -109,10 +116,12 @@ final class InterfaceSettings extends Main.Part {
         m.overlayBack = () -> draw(fromSheet);
         Runnable again = () -> page(id, fromSheet);
         boolean on = PluginStore.on(m, id);
-        row(list, foot, on ? "Disable" : "Turn on", SourcesSettings.version(e), "The app stops asking it. Its settings stay.", v -> {
-            PluginStore.turn(m, id, !on);
-            again.run();
-        }).requestFocus();
+        if (e.code()) { // data is on when it is the one chosen: there is nothing to stop
+            row(list, foot, on ? "Disable" : "Turn on", SourcesSettings.version(e), "The app stops asking it. Its settings stay.", v -> {
+                PluginStore.turn(m, id, !on);
+                again.run();
+            }).requestFocus();
+        }
         boolean auto = PluginStore.auto(m, e);
         row(list, foot, "Update automatically", auto ? "On" : "Off", SourcesSettings.AUTO_ABOUT, v -> m.sourcesSettings.auto(e, auto, again));
         row(list, foot, "Versions", SourcesSettings.version(e), SourcesSettings.VERSIONS_ABOUT, v -> m.sourcesSettings.versions(e, again));

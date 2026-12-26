@@ -25,4 +25,9 @@ class ListSourceTest {
     void testBadDataIsNull() {
         for (String bad : new String[] {"", "text", "[]", "{}", "{\"base\":5}", "{\"base\":\"http://a.io/\"}", "{\"base\":\"https://a.io/\""}) assert ListSource.of("a", "A", bad) == null : bad;
     }
+
+    // A file of a source is read to 64 KB at most.
+    void testLimits() {
+        assert ListSource.MAX_BYTES == 64 << 10 && ListSource.MAX_COLLECTIONS == 20 && ListSource.MAX_ITEMS == 20;
+    }
 }

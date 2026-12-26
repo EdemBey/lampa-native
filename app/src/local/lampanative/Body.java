@@ -13,14 +13,20 @@ final class Body {
     static final int MAX = 8 << 20; // a page or an image, never video: more is a wrong answer, not an OOM
 
     static byte[] read(InputStream in, int size) throws IOException {
-        byte[] b = new byte[size > 0 && size <= 4 << 20 ? size : 16384];
+        return read(in, size > MAX ? -1 : size, MAX); // a size said over the cap is no size: the body is read to the cap and refused there
+    }
+
+    // max: a cap of its own, for what comes from someone else's list; what is said to be larger is refused before it is read.
+    static byte[] read(InputStream in, int size, int max) throws IOException {
+        if (size > max) throw new IOException("body too large");
+        byte[] b = new byte[Math.min(max, size > 0 && size <= 4 << 20 ? size : 16384)];
         int n = 0;
         while (true) {
             if (n == b.length) {
                 int next = in.read();
                 if (next < 0) return b;
-                if (b.length >= MAX) throw new IOException("body too large");
-                b = Arrays.copyOf(b, b.length * 2);
+                if (b.length >= max) throw new IOException("body too large");
+                b = Arrays.copyOf(b, (int) Math.min((long) b.length * 2, max));
                 b[n++] = (byte) next;
             }
             int r = in.read(b, n, b.length - n);

@@ -13,6 +13,9 @@ record ListSource(String id, String name, String base) {
     // The owner's lampax-collections: Trakt's most popular lists, which the app has always had.
     static final ListSource TRAKT = new ListSource("app:trakt", "Trakt", TraktRows.BASE);
     static final int MAX_BASE = 200;
+    // What a source of others may give: a file of 64 KB, 20 lists to a page and 20 titles to a list (what build.py of lampax-collections
+    // writes: each title is a request to TMDB). The pages are asked as the user goes on, so their number needs no cap here.
+    static final int MAX_BYTES = 64 << 10, MAX_COLLECTIONS = 20, MAX_ITEMS = 20;
 
     String collections(int page) {
         return base + "collections/" + page + ".json";
@@ -31,6 +34,11 @@ record ListSource(String id, String name, String base) {
         } catch (JSONException e) {
             return null;
         }
+    }
+
+    // The source of a base the app's own route carries (Workerless); null: not one.
+    static ListSource at(String base) {
+        return validBase(base) ? new ListSource("", "", base) : null;
     }
 
     // https, a host, a path that ends with a slash, and no user, query or fragment: an address a file name can be put after.
