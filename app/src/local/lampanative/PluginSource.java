@@ -52,6 +52,8 @@ final class PluginSource implements Online.Provider {
     private volatile String service = "", key = "";
     private final long wait;
     private volatile String problem;
+    private volatile Plugin.Check check; // the last find/link's human check, when the plugin asked for one
+    private final List<String> checkHosts; // the hosts its check screen may show, read once at load
     private final Queue<Plugin.Title> forgotten = new ConcurrentLinkedQueue<>(); // titles to drop, told by the next find
     private final AtomicReference<Online.Only> opened = new AtomicReference<>(); // the OVA it was last asked for
     private volatile Plugin.Stream last; // what the last link() opened
@@ -74,6 +76,7 @@ final class PluginSource implements Online.Provider {
         specials = Boolean.TRUE.equals(ask(plugin::specials));
         bests = Boolean.TRUE.equals(ask(plugin::bests));
         parts = Boolean.TRUE.equals(ask(plugin::parts));
+        checkHosts = hosts(ask(plugin::checkHosts));
         List<Plugin.Option> o = ask(() -> List.copyOf(plugin.options()));
         if (o != null) for (Plugin.Option x : o) if (x.key() != null && x.title() != null && options.size() < TRACKS) options.add(new Plugin.Option(x.key(), text(x.title()), text(x.about()),
             x.kind() == null ? "" : x.kind(), x.list() == null ? List.of() : List.copyOf(x.list())));
@@ -124,9 +127,9 @@ final class PluginSource implements Online.Provider {
     <T> T call(long waitMs, Work<T> work) throws Plugin.Problem, IOException {
         Got<T> got = within(waitMs > 0 ? waitMs : wait, name, () -> {
             try {
-                return new Got<>(work.run(), null);
+                return new Got<>(work.run(), null, null);
             } catch (Plugin.Problem p) {
-                return new Got<>(null, p.getMessage() == null ? "" : text(p.getMessage()));
+                return new Got<>(null, p.getMessage() == null ? "" : text(p.getMessage()), null);
             }
         });
         if (got == null) throw new IOException(Lang.f(DOWN, "name", name));
@@ -180,20 +183,62 @@ final class PluginSource implements Online.Provider {
         return null;
     }
 
-    private record Got<T>(T value, String problem) {}
+    private record Got<T>(T value, String problem, Plugin.Check check) {}
 
     // null: it answered so, or failed: problem says which.
     private <T> T ask(Work<T> work) {
         problem = null;
         Got<T> got = within(wait, name, () -> {
             try {
-                return new Got<>(work.run(), null);
+                return new Got<>(work.run(), null, null);
             } catch (Plugin.Problem p) {
-                return new Got<>(null, text(Lang.t(p.getMessage()))); // what the app has words for is in its language
+                return new Got<>(null, text(Lang.t(p.getMessage())), null); // what the app has words for is in its language
+            } catch (Plugin.Check c) {
+                // only the app's own plugins may ask for a human check
+                if (!ours) throw new IllegalStateException("not ours");
+                return new Got<>(null, text(Lang.t(c.getMessage() == null ? "" : c.getMessage())), c);
             }
         });
         problem = got == null ? Lang.f(DOWN, "name", name) : got.problem;
+        check = got == null ? null : got.check;
         return got == null ? null : got.value;
+    }
+
+    private static List<String> hosts(List<String> raw) {
+        if (raw == null) return List.of();
+        List<String> out = new ArrayList<>();
+        for (String h : raw) {
+            if (h == null) continue;
+            String v = h.trim().toLowerCase(Locale.ROOT);
+            if (v.length() > 253 || !v.matches("[a-z0-9]([a-z0-9.-]*[a-z0-9])?") || out.contains(v)) continue;
+            if (out.size() == HOSTS) break;
+            out.add(v);
+        }
+        return out;
+    }
+
+    // The check screen may show this page over https and keep its main frame on it: a host the plugin named (subdomains too).
+    boolean checkAllowed(String url) {
+        if (!ours || url == null) return false;
+        java.net.URI u;
+        try {
+            u = java.net.URI.create(url);
+        } catch (IllegalArgumentException e) {
+            return false;
+        }
+        String host = u.getHost();
+        if (!"https".equals(u.getScheme()) || host == null) return false;
+        host = host.toLowerCase(Locale.ROOT);
+        for (String h : checkHosts) if (host.equals(h) || host.endsWith("." + h)) return true;
+        return false;
+    }
+
+    // What the app's check screen asks with the WebView's cookies and user agent. Only the app's own plugins may.
+    boolean checked(String url, String referer, String cookies, String userAgent) {
+        if (!checkAllowed(url)) return false;
+        Boolean ok = within(wait, name, () -> plugin.checked(url, referer == null ? "" : referer,
+            cookies == null ? "" : cookies, userAgent == null ? "" : userAgent));
+        return ok != null && ok;
     }
 
     @Override
@@ -209,6 +254,14 @@ final class PluginSource implements Online.Provider {
     @Override
     public boolean specials() {
         return specials;
+    }
+
+    @Override
+    public Online.Check check() {
+        Plugin.Check c = check;
+        if (c == null || !ours || c.url == null || c.referer == null || !c.referer.startsWith("https://")) return null;
+        if (!checkAllowed(c.url)) return null;
+        return new Online.Check(c.url, c.referer, id);
     }
 
     // A plugin searches by the card, not by a name alone.
@@ -227,6 +280,7 @@ final class PluginSource implements Online.Provider {
 
     @Override
     public List<Online.Row> find(Film film, Home.Card card, int season, int episode, Online.Candidate pick) {
+        check = null;
         Found f = ask(film, card, season, episode, pick == null ? "" : String.valueOf(pick.data()), 0);
         Online.leave(name, f == null ? null : f.left);
         if (f == null) return new ArrayList<>();
@@ -239,7 +293,7 @@ final class PluginSource implements Online.Provider {
     private Found ask(Film film, Home.Card card, int season, int episode, String picked, int page) {
         int year = year(card);
         Online.Only part = part(card);
-        Plugin.Placer placer = (s, e, seasons) -> place(card, film, name, s, e, seasons);
+        Plugin.Placer placer = (s, e, seasons) -> place(card, film, name, s, e, seasons, ours && "turbo".equals(id));
         IntSupplier kp = () -> KpId.resolve(card.type(), card.id(), film.name(), film.original(), year, film.imdb());
         Plugin.Title title = part != null ? title(part, card, season, episode, picked, page, kp, placer)
             : new Plugin.Title(card.type(), card.id(), film.imdb() == null ? "" : film.imdb(), year == 0 ? "" : card.year(), season, episode, film.name(), picked, page,
@@ -304,16 +358,38 @@ final class PluginSource implements Online.Provider {
 
     // Title.place: the card's episode in a source's own list, as the sources built in place theirs (online_mod.js watch.hashOf):
     // the card's TMDB seasons, Lampa's split of a single one, and for an anime its other season lists (watch.alt).
-    private static int[] place(Home.Card card, Film film, String name, int season, int episode, Map<Integer, List<Integer>> seasons) {
+    private static int[] place(Home.Card card, Film film, String name, int season, int episode, Map<Integer, List<Integer>> seasons, boolean turbo) {
         Map<Integer, List<WatchPlaceRow.Elt>> by = new LinkedHashMap<>();
+        // Turbo places its seasons by their episode spans (watch.hashOf's q.span, WatchPlace.chain): computed from its list alone.
+        int[][] span = turbo ? spans(seasons) : null;
         for (Map.Entry<Integer, List<Integer>> s : seasons.entrySet()) {
             List<WatchPlaceRow.Elt> list = new ArrayList<>();
-            for (Integer e : s.getValue()) list.add(new WatchPlaceRow.Elt(s.getKey(), e));
+            for (Integer e : s.getValue()) {
+                WatchPlaceRow.Elt el = new WatchPlaceRow.Elt(s.getKey(), e);
+                if (span != null) el.span = () -> span;
+                list.add(el);
+            }
             by.put(s.getKey(), list);
         }
         Workerless.Show show = Workerless.SHOWS.get(card.id());
         boolean anime = show != null && show.anime();
-        return WatchPlaceRow.sourceOf(WatchPlaceStore.cardOf(card, film), name, by, new WatchPlace.Place(season, episode), anime ? Kodik.alt(card, film) : null, anime);
+        return WatchPlaceRow.sourceOf(WatchPlaceStore.cardOf(card, film), turbo ? "turbo" : name, by, new WatchPlace.Place(season, episode), anime ? Kodik.alt(card, film) : null, anime);
+    }
+
+    // Each season's [min, max] episode number in the seasons map's order; null for a season with no episodes.
+    static int[][] spans(Map<Integer, List<Integer>> seasons) {
+        int[][] out = new int[seasons.size()][];
+        int i = 0;
+        for (List<Integer> s : seasons.values()) {
+            int min = Integer.MAX_VALUE, max = Integer.MIN_VALUE;
+            for (Integer e : s) {
+                if (e == null) continue;
+                min = Math.min(min, e);
+                max = Math.max(max, e);
+            }
+            out[i++] = min == Integer.MAX_VALUE ? null : new int[] {min, max};
+        }
+        return out;
     }
 
     // Reload, and a title picked or forgotten: the plugin's own, and the Kinopoisk id it was found by (as the app's sources do).
@@ -331,6 +407,7 @@ final class PluginSource implements Online.Provider {
     @Override
     public String link(Online.Row row) {
         last = null;
+        check = null;
         boolean later = "playlist".equals(Thread.currentThread().getName()); // OnlinePicker's thread for a playlist's other episodes
         Plugin.Stream s = ask(() -> {
             Plugin.Stream got = plugin.open(item(row), later);
@@ -402,22 +479,25 @@ final class PluginSource implements Online.Provider {
 
     // alloha.mjs's paths: Lampa in LampaX Mobile asks them at the server's root, and so does a player that outlived an update.
     private static final List<String> ROOT = List.of("/play.m3u8", "/stream.m3u8", "/seg", "/voiceovers", "/sub.vtt", "/skips", "/page", "/tracks", "/qualities", "/audios", "/subs");
-    private static final String ROOT_ID = "alloha";
+    private static final String ROOT_ID = "alloha", TURBO_ID = "turbo";
     private static final Pattern OWN = Pattern.compile("/p/([a-z0-9_]{1,40})(/.*)");
 
-    /** Whose a request's path is. root: one of ROOT, answered only by the app's own plugin of that id. */
+    /** Whose a request's path is. root: one of ROOT (or /turbo/…), answered only by the app's own plugin of that id. */
     record Route(String id, String path, boolean root) {}
 
     // null: not a plugin's path.
     static Route route(String path) {
         if (ROOT.contains(path)) return new Route(ROOT_ID, path, true);
+        if (path != null && path.startsWith("/turbo/")) return new Route(TURBO_ID, path, true);
         Matcher m = OWN.matcher(path);
         return m.matches() ? new Route(m.group(1), m.group(2), false) : null;
     }
 
     // Where the local server has a plugin's own path.
     static String at(String id, String path, boolean ours) {
-        return ours && ROOT_ID.equals(id) && ROOT.contains(path) ? path : "/p/" + id + path;
+        if (ours && ROOT_ID.equals(id) && ROOT.contains(path)) return path;
+        if (ours && TURBO_ID.equals(id) && path != null && path.startsWith("/turbo/")) return path;
+        return "/p/" + id + path;
     }
 
     static final int SERVING = 24; // of the local server's 32 connections: a plugin that hangs leaves the other routes theirs
@@ -430,7 +510,7 @@ final class PluginSource implements Online.Provider {
      * cut without it and that thread is left to it: SERVING of them at most, then it is refused at once. A player that reads
      * slowly is not the plugin's fault and is waited for as before.
      */
-    void serve(String method, String path, Map<String, String> query, Map<String, String> headers, OutputStream out, Executor on, long wait) throws IOException {
+    void serve(String method, String path, String search, Map<String, List<String>> query, Map<String, String> headers, OutputStream out, Executor on, long wait) throws IOException {
         HelperHttp.Reply w = new HelperHttp.Reply(out);
         if (!serving.tryAcquire()) {
             w.text(503, "busy");
@@ -448,7 +528,22 @@ final class PluginSource implements Online.Provider {
                 }
                 InputStream body = null;
                 try {
-                    Plugin.Answer a = plugin.serve(method, path, query, headers);
+                    Plugin.Answer a;
+                    try {
+                        a = plugin.serveAll(method, path, search, query, headers);
+                    } catch (Plugin.Check c) {
+                        // The plugin asks for its human check on a route (/turbo/verify of Lampa in LampaX Mobile): the
+                        // app opens the screen where it has one, and the answer is the empty page its frame showed.
+                        if (!ours || c.url == null || c.referer == null || !c.referer.startsWith("https://") || !checkAllowed(c.url)) {
+                            SearchTitles.log("plugin " + name + ": " + path + " Check");
+                            w.text(502, "failed");
+                            return;
+                        }
+                        java.util.function.Consumer<Online.Check> opener = Online.opener;
+                        if (opener != null) opener.accept(new Online.Check(c.url, c.referer, id));
+                        w.send(200, "text/html; charset=utf-8", "<!doctype html>");
+                        return;
+                    }
                     body = a == null ? null : a.body();
                     Map<String, String> head = a == null ? Map.of() : sent(a.headers());
                     if (a != null && (a.code() < 200 || a.code() > 599)) throw new IOException("status " + a.code());
@@ -559,7 +654,7 @@ final class PluginSource implements Online.Provider {
         return s == null ? List.of() : online(s.subtitles());
     }
 
-    private static final int ROWS = 300, TRACKS = 50, TEXT = 200, URL = 8192, LINKS = 50_000; // more freezes the screen, or outgrows the player's intent
+    private static final int ROWS = 300, TRACKS = 50, TEXT = 200, URL = 8192, LINKS = 50_000, HOSTS = 20; // more freezes the screen, or outgrows the player's intent
 
     private static String text(String s) {
         return s == null ? "" : s.length() > TEXT ? s.substring(0, TEXT) : s;

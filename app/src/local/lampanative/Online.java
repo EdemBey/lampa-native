@@ -34,8 +34,17 @@ public final class Online {
     // A named link: one quality of a voice ("1080p"), or one subtitle file ("Русский").
     public record Track(String label, String url) {}
 
-    // A page a person must pass by hand (a human check) before the balancer answers: where to open it and the Referer.
-    public record Check(String url, String referer) {}
+    // A page a person must pass by hand (a human check) before the balancer answers: where to open it and the Referer; source: the
+    // plugin that asked for it (only the app's own plugins may).
+    public record Check(String url, String referer, String source) {
+        public Check(String url, String referer) {
+            this(url, referer, "");
+        }
+    }
+
+    // An app screen that opens a plugin's human check when the plugin asks on one of its own routes (/turbo/verify of Lampa
+    // in LampaX Mobile sets it); null: the route still answers, no screen opens (the TV app brings its checks through find/link).
+    static volatile java.util.function.Consumer<Check> opener;
 
     // One title a source lists for the user to choose (the plugin's similars element). key: what similarTitles.key gives, the
     // saved choice; level: "src" (the source's own list) or "find" (the Kinopoisk lookup's); data: the source's own handle
