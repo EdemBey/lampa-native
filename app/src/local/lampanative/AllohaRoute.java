@@ -55,6 +55,7 @@ final class AllohaRoute {
                 String[] own = TurboRows.ownParts(turbo);
                 if (own != null) Turbo.setKeys(own[0], own[1]);
             }
+            Alloha.trust(alloha); // the plugin comes back with this page: /tracks, /play.m3u8
             if (alloha.isEmpty() && turbo.isEmpty()) w.text(503, "no ALLOHA_TOKEN");
             else w.send(200, JSON, AllohaApi.playersAnswer(alloha, turbo));
             return true;

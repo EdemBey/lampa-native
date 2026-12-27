@@ -16,11 +16,23 @@ final class AllohaApi {
     private static final Pattern IFRAME_HOST = Pattern.compile("(.+\\.)?(stravers\\.live|standoffyc\\.com)", Pattern.CASE_INSENSITIVE);
     private static final Pattern SUBTITLE_HOST = Pattern.compile("(.+\\.)?userplay\\.live", Pattern.CASE_INSENSITIVE);
 
-    // isAllowedIframe(): https on Alloha's own domains only (standoffyc.com since December 2026).
-    // shortcut: a list by hand, add the next domain when skip marks and subtitles of a playlist's later episodes go missing.
+    // A public host name: no address of the device or its network (127.0.0.1, localhost).
+    private static final Pattern PUBLIC_HOST = Pattern.compile("([a-z0-9-]+\\.)+[a-z]{2,}");
+    // The hosts the search's own answers named: Alloha moves (standoffyc.com in December 2026), and an app that knew only
+    // the domains above refused every link until its next release. Exact hosts, kept across starts by Alloha.trust.
+    static final java.util.Set<String> NAMED_HOSTS = java.util.concurrent.ConcurrentHashMap.newKeySet();
+
+    // Adds the host of a player page that Alloha's API or kinobox named; true when it is new.
+    static boolean trust(String page) {
+        Web.Url x = page == null ? null : Web.parse(page);
+        return x != null && x.scheme().equals("https") && x.port().isEmpty() && !isAllowedIframe(page)
+            && PUBLIC_HOST.matcher(x.host()).matches() && NAMED_HOSTS.add(x.host());
+    }
+
+    // isAllowedIframe(): https on Alloha's own domains, or on a host its search named.
     static boolean isAllowedIframe(String u) {
         Web.Url x = u == null ? null : Web.parse(u);
-        return x != null && x.scheme().equals("https") && IFRAME_HOST.matcher(x.host()).matches();
+        return x != null && x.scheme().equals("https") && (IFRAME_HOST.matcher(x.host()).matches() || NAMED_HOSTS.contains(x.host()));
     }
 
     // The /sub.vtt rule: only Alloha's CDN (https, no port, userplay.live), since the helper must not fetch arbitrary hosts.

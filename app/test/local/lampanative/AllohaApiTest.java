@@ -76,6 +76,22 @@ class AllohaApiTest {
         assert !AllohaApi.isSubtitleHost("https://cdn.userplay.live:8443/a.vtt") && !AllohaApi.isSubtitleHost("https://evil.com/a.vtt");
     }
 
+    void testHostNamedByTheSearch() {
+        String next = "https://Sansa.next-domain.com/?token=t";
+        assert !AllohaApi.isAllowedIframe(next);
+        try {
+            assert AllohaApi.trust(next) && !AllohaApi.trust(next) : "new once";
+            assert AllohaApi.isAllowedIframe(next) && AllohaApi.isAllowedIframe("https://sansa.next-domain.com/?token=t&season=2");
+            assert !AllohaApi.isAllowedIframe("http://sansa.next-domain.com/") && !AllohaApi.isAllowedIframe("https://other.next-domain.com/");
+            assert !AllohaApi.trust("https://a.stravers.live/") : "known already";
+            for (String bad : new String[] {null, "", "junk", "http://a.com/", "https://127.0.0.1/", "https://localhost/", "https://a.com:8443/", "https://[::1]/"}) {
+                assert !AllohaApi.trust(bad) && !AllohaApi.isAllowedIframe(bad) : bad;
+            }
+        } finally {
+            AllohaApi.NAMED_HOSTS.clear();
+        }
+    }
+
     void testBnsiReading() {
         var s = AllohaApi.sources(new JSONArray("[{\"label\":\"Dub\",\"audioId\":2,\"default\":true,\"quality\":{\"360\":\"u1 or u2\",\"720\":\"\"}},"
             + "{\"label\":\"\",\"quality\":{}},{\"quality\":{\"1080\":\"v\"}}]"));

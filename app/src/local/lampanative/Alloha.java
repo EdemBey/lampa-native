@@ -113,6 +113,7 @@ final class Alloha implements Online.Provider {
         settings = c.getSharedPreferences("settings", Context.MODE_PRIVATE);
         if (c instanceof Main main) wanted = () -> main.kept("online").getString("quality", "");
         pages = c.getSharedPreferences("alloha_pages", Context.MODE_PRIVATE);
+        AllohaApi.NAMED_HOSTS.addAll(pages.getStringSet("hosts", Set.of()));
         Online.register(new Alloha());
     }
 
@@ -121,6 +122,14 @@ final class Alloha implements Online.Provider {
     // and the ladder signs the episode again, as alloha.mjs's url parameter lets it.
     private static volatile SharedPreferences pages;
     private static final int PERSISTED = 20;
+
+    // The host of a player page the search named: the helper's routes and the player's links take it from now on.
+    static synchronized void trust(String page) {
+        if (!AllohaApi.trust(page)) return;
+        SharedPreferences p = pages;
+        if (p != null) p.edit().putStringSet("hosts", Set.copyOf(AllohaApi.NAMED_HOSTS)).apply();
+        Log.i(Main.TAG, "alloha: a new domain, " + Web.parse(page).host());
+    }
 
     private static synchronized void remember(String key, String src) {
         if (src.equals(PAGES.put(key, src)) || pages == null) return;
@@ -372,6 +381,7 @@ final class Alloha implements Online.Provider {
             found = own(token, query);
             if (found.isEmpty() && !again.isEmpty()) found = own(token, again);
         }
+        for (String[] x : found) trust(x[2]);
         if (found.isEmpty()) Log.w(Main.TAG, "alloha: nothing for " + title + (token.isEmpty() ? " (no own token)" : " (own token)"));
         return found;
     }
