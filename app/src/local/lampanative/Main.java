@@ -400,9 +400,9 @@ public class Main extends Activity {
                     Alloha.install(Main.this);
                     PlayProxy.start(Main.this); // its own port, once per process: the player's segments go through Alloha's signatures
                     Prefs.install((k, d) -> settings().getBoolean(k, d), k -> settings().getString(k, null));
-                    Turbo.install(Main.this);
                     thread("plugins", () -> { // sources that are plugins: the app's own and the user's (Manage sources)
                         PluginStore.load(Main.this);
+                        TorBoxDirect.ready = true;
                         PluginStore.update(Main.this);
                     });
                     updater.check(); // asks GitHub only when its kept answer is old; off the UI thread
@@ -413,6 +413,7 @@ public class Main extends Activity {
         // the user's own TorBox key: before a restore below opens its source list (after the first draw,
         // a restored TorBox list found no key and opened the online picker, Kodik, in its place)
         TorBoxDirect.install(SettingsPrefs.of(settings()));
+        TorBoxDirect.plugins = () -> PluginStore.load(getApplicationContext());
         PluginStore.install(this); // the sources the user removed: before a restore opens a list of them
         TmdbProxy.install(() -> { // vpn task$4: geo.<CUB>, 8 s
             HttpURLConnection c = Net.open(TmdbProxy.GEO, 8000);

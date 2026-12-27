@@ -96,21 +96,6 @@ final class PlayProxy {
         return base != null && url != null && url.startsWith(base + "/");
     }
 
-    // turbo.mjs /turbo/stream.m3u8: the CDN playlist of obrut's stream link u (e: its embed page; s, ep: the episode's
-    // place in it, from 0, -1 for a film), served from here so the player asks this address's /turbo/voiceovers, which
-    // re-reads the embed from these parameters alone (the helper's tail). Null while the proxy is not running.
-    static String turbo(String u, String embed, int s, int ep) {
-        String base = PlayProxy.base;
-        if (base == null) return null;
-        return base + "/turbo/stream.m3u8?u=" + encode(u) + "&e=" + encode(embed)
-            + (s < 0 || ep < 0 ? "" : "&s=" + s + "&ep=" + ep);
-    }
-
-    // encodeURIComponent: a space is %20, not a plus (a '+' in a signed url is its own).
-    private static String encode(String s) {
-        return Url.enc(s).replace("+", "%20");
-    }
-
     private static void serve(ServerSocket server) {
         try (server) {
             while (!server.isClosed()) {
@@ -189,12 +174,11 @@ final class PlayProxy {
             reply(out, 503, TEXT, Map.of(), "not ready".getBytes(StandardCharsets.UTF_8));
             return;
         }
-        Map<String, String> query = new LinkedHashMap<>(); // searchParams.get: a parameter's first value
-        Web.params(Web.search(request.target())).forEach((k, v) -> query.put(k, v.get(0)));
-        s.serve(request.method(), at.path(), query, request.headers(), out, WORKERS, PLUGIN_MS);
+        String search = Web.search(request.target());
+        s.serve(request.method(), at.path(), search, Web.params(search), request.headers(), out, WORKERS, PLUGIN_MS);
     }
 
-    // Of the Node helper's routes the app itself serves /search and /kp (Alloha.route), /turbo/stream.m3u8, /turbo/voiceovers;
+    // Of the Node helper's routes the app itself serves /search and /kp (Alloha.route);
     // and its own /torbox/<hash>/<file> (TorBoxRoute: a release playlist's lazy TorBox links).
     private static void helper(Socket client, OutputStream out, InputStream in, Request request) throws IOException {
         HelperHttp.Reply w = new HelperHttp.Reply(out);
@@ -208,7 +192,7 @@ final class PlayProxy {
         HelperHttp.Req req = new HelperHttp.Req(request.method(), target, path, search, Web.params(search),
             request.headers(), HelperHttp.base(request.headers().get("host"), client.getLocalPort()), in);
         try {
-            if (!Alloha.route(req, w) && !TurboRoute.info(req, w) && !TorBoxRoute.info(req, w)) w.text(404, "not found");
+            if (!Alloha.route(req, w) && !TorBoxRoute.info(req, w)) w.text(404, "not found");
         } catch (Exception e) {
             // The query string carries the iframe token: only the path is logged, and the caller gets no message.
             Log.w(Main.TAG, "playproxy: " + path + " " + e.getClass().getSimpleName());

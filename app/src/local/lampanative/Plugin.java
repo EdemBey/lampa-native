@@ -231,6 +231,38 @@ public abstract class Plugin {
         }
     }
 
+    /**
+     * Thrown by find(), open() or serve(): the site needs a person to pass its human check on url (referer is the page's Referer,
+     * text why in words for the user). The app's own check screen opens it and hands what the pass gave back through checked().
+     * The app's own plugins only.
+     */
+    public static final class Check extends Exception {
+        private static final long serialVersionUID = 1;
+        public final String url, referer;
+
+        public Check(String url, String referer, String text) {
+            super(text);
+            this.url = url;
+            this.referer = referer;
+        }
+    }
+
+    /**
+     * The hosts the app's check screen may show over https and keep its main frame on (a host covers its subdomains): the site's
+     * own. The app's own plugins only.
+     */
+    public List<String> checkHosts() {
+        return List.of();
+    }
+
+    /**
+     * Whether the person passed the check on url: the app's check screen asks this with the WebView's cookies and user agent and
+     * the page's referer as the page loads. true: the plugin keeps them and the screen closes. The app's own plugins only.
+     */
+    public boolean checked(String url, String referer, String cookies, String userAgent) throws Exception {
+        return false;
+    }
+
     /** An answer of fetch(): the status, an error's too, and the text. */
     public record Reply(int code, String body) {}
 
@@ -315,6 +347,18 @@ public abstract class Plugin {
      */
     public Answer serve(String method, String path, Map<String, String> query, Map<String, String> headers) throws Exception {
         return null;
+    }
+
+    /**
+     * As serve(), for a plugin that needs the request's raw query (search: "?a=b", "" none) and every value of a repeated
+     * parameter (query: all of them in order). The base serve() is called with each name's first value. The app's own plugins only.
+     */
+    public Answer serveAll(String method, String path, String search, Map<String, List<String>> query, Map<String, String> headers) throws Exception {
+        Map<String, String> first = new java.util.LinkedHashMap<>();
+        if (query != null) for (Map.Entry<String, List<String>> e : query.entrySet()) {
+            if (e.getValue() != null && !e.getValue().isEmpty()) first.put(e.getKey(), e.getValue().get(0));
+        }
+        return serve(method, path, first, headers);
     }
 
     /** It is being replaced or removed: stop its threads and close its sockets. */
