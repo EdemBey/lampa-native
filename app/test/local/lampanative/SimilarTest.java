@@ -150,14 +150,6 @@ class SimilarTest {
         assert KpRatings.decide(new JSONArray(), "", List.of(), "x", 0).left().isEmpty();
     }
 
-    void testKodikCandidates() {
-        JSONObject k = new JSONObject("{\"title\":\"Охотник\",\"title_orig\":\"Hunter\",\"year\":2011,\"kinopoisk_id\":\"647602\",\"episodes_count\":148}");
-        Online.Candidate kc = KodikRows.candidates(List.of(k)).get(0);
-        assert kc.key().equals("647602") && kc.original().equals("Hunter") && kc.year().equals("2011") && kc.info().equals("Hunter / Episodes: 148") && kc.data() == k : kc;
-        JSONObject noIds = new JSONObject("{\"title\":\"Охотник\",\"year\":2011,\"imdb_id\":\"tt0\"}");
-        assert KodikRows.candidates(List.of(noIds)).get(0).key().equals("tt0");
-    }
-
     void testClarifiedSearch() {
         Home.Card c = new Home.Card(603, "movie", "Матрица", "1999", "", 0, "");
         Film f = new Film("Матрица", "The Matrix", "1999", "", List.of(), List.of(), "tt0133093", List.of(), "", List.of(), "", List.of());

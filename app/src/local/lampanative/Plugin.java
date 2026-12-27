@@ -97,6 +97,15 @@ public abstract class Plugin {
      */
     public record Own(int season, String number, String src, String entry, boolean listed) {}
 
+    /** A pick of the film page's watch order (yummyani.js openKodik): the part's Shikimori id, its place in the order (-1 none), the order's pages and the page's own Shikimori ids. */
+    public record WatchOrder(long shikimori, int part, List<String> urls, List<String> own) {}
+
+    /** A season of a source's merged franchise list, as Title.place's part rules read it: its id, whether it is a single video, Kodik's own season key ("0" specials; null none). */
+    public record PartSeason(int id, boolean single, String kodikKey) {}
+
+    /** A row of a source's merged franchise list: its shikimori id ("" none) and the episode keys it has per merged season id. */
+    public record PartRow(String shiki, Map<Integer, List<String>> episodes) {}
+
     /** The film or episode asked for. The methods may ask the network the first time. */
     public static final class Title {
         public final String type; // "movie" or "tv"
@@ -106,10 +115,13 @@ public abstract class Plugin {
         public final int season, episode; // 0, 0: a film
         public final String card; // the title as the card shows it, in the interface language
         public final String original; // the film's original title as the card holds it, "" when not known
+        // The card's own show, even when a part (an OVA) is asked in its place: film name and original, IMDb id and card year.
+        public final String showName, showOriginal, showImdb, showYear;
         // 0: the card's own title. Else one part of its franchise asked in its place (an OVA from an anime's list), of a plugin
         // with parts(): the ids, the year and the names are that part's, type and tmdb still the card's.
         public final long part;
         private final Supplier<SearchTitles.Titles> titles;
+        private final Supplier<SearchTitles.Titles> filmTitles;
         private final IntSupplier kp;
         private final Placer placer;
 
@@ -117,6 +129,8 @@ public abstract class Plugin {
         private final int page;
         List<Choice> choices = List.of(); // what find() left
         boolean more;
+        WatchOrder watchOrder; // Online.part (the film page's watch-order pick), when it is this card's
+        List<String> orderUrls = List.of(), ownIds = List.of(); // WatchAlt.order of the card
 
         Title(String type, int tmdb, String imdb, String year, int season, int episode, String card, String picked, int page, Supplier<SearchTitles.Titles> titles, IntSupplier kp,
               long part, Placer placer) {
@@ -125,8 +139,18 @@ public abstract class Plugin {
 
         Title(String type, int tmdb, String imdb, String year, int season, int episode, String card, String original, String picked, int page,
               Supplier<SearchTitles.Titles> titles, IntSupplier kp, long part, Placer placer) {
+            this(type, tmdb, imdb, year, season, episode, card, original, picked, page, titles, kp, part, placer, card, original, imdb, year, titles);
+        }
+
+        Title(String type, int tmdb, String imdb, String year, int season, int episode, String card, String original, String picked, int page,
+              Supplier<SearchTitles.Titles> titles, IntSupplier kp, long part, Placer placer,
+              String showName, String showOriginal, String showImdb, String showYear, Supplier<SearchTitles.Titles> filmTitles) {
             this.card = card;
             this.original = original == null ? "" : original;
+            this.showName = showName == null ? "" : showName;
+            this.showOriginal = showOriginal == null ? "" : showOriginal;
+            this.showImdb = showImdb == null ? "" : showImdb;
+            this.showYear = showYear == null ? "" : showYear;
             this.picked = picked;
             this.page = page;
             this.part = part;
@@ -138,6 +162,7 @@ public abstract class Plugin {
             this.season = season;
             this.episode = episode;
             this.titles = titles;
+            this.filmTitles = filmTitles;
             this.kp = kp;
         }
 
@@ -149,6 +174,31 @@ public abstract class Plugin {
         /** The original title first, then the other known ones. */
         public List<String> originals() {
             return titles.get().originals();
+        }
+
+        /** The card's film name as its TMDB titles give it (the show's, even when a part is asked). */
+        public String filmName() {
+            return filmTitles.get().shown();
+        }
+
+        /** The card's film alternative titles as its TMDB titles give them. */
+        public List<String> filmOriginals() {
+            return filmTitles.get().originals();
+        }
+
+        /** The film page's watch-order pick for this card; null: none. */
+        public WatchOrder watchOrder() {
+            return watchOrder;
+        }
+
+        /** The card's YummyAnime viewing order: its pages (empty: not known). */
+        public List<String> order() {
+            return orderUrls;
+        }
+
+        /** The page's own Shikimori ids of that order (empty: not known). */
+        public List<String> own() {
+            return ownIds;
         }
 
         /** The id of the title the user chose from choices(), now or before; "": none, search. */
@@ -188,12 +238,23 @@ public abstract class Plugin {
         public int[] place(int season, int episode, List<Own> list) {
             return placer == null ? new int[] {season, episode} : placer.place(season, episode, list);
         }
+
+        /**
+         * The same for a source whose own list has entry ids and, when its franchise is merged, the seasons and rows the app's
+         * WatchPlace.kodikPart reads; balancer: the name the watch keeps its answers under ("Kodik"); empty seasons/rows: no
+         * merged parts. May ask the network.
+         */
+        public int[] place(int season, int episode, List<Own> list, String balancer, List<PartSeason> seasons, List<PartRow> rows) {
+            return placer == null ? new int[] {season, episode} : placer.place(season, episode, list, balancer, seasons, rows);
+        }
     }
 
     interface Placer {
         int[] place(int season, int episode, Map<Integer, List<Integer>> seasons);
 
         int[] place(int season, int episode, List<Own> list);
+
+        int[] place(int season, int episode, List<Own> list, String balancer, List<PartSeason> seasons, List<PartRow> rows);
     }
 
     /** The voices it has for the title; empty: none. Not on the UI thread. What it throws is shown as "doesn't answer". */

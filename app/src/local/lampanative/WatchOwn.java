@@ -67,6 +67,68 @@ final class WatchOwn {
         return at;
     }
 
+    // Built-in Kodik.placed: the list with each entry's own id (src), the card's other season lists (WatchAlt.alt) and, for a
+    // merged franchise, the part each season is (WatchPlace.kodikPart over the plugin's seasons and rows).
+    private record KodikPlacing(List<Plugin.Own> list, WatchPlaceStore.WatchCard card, WatchPlace.Alt alt, List<Plugin.PartSeason> seasons,
+                                List<Plugin.PartRow> rows, WatchPlaceRow.Placed all) {}
+
+    private static KodikPlacing kodikPlacing;
+
+    static synchronized int[] placeKodik(Home.Card card, Film film, int season, int episode, List<Plugin.Own> list, String balancer,
+                                         List<Plugin.PartSeason> seasons, List<Plugin.PartRow> rows) {
+        WatchPlaceStore.WatchCard wc = WatchPlaceStore.cardOf(card, film);
+        WatchPlace.Alt alt = wc == null || season <= 0 ? null : WatchAlt.alt(card, film);
+        if (alt == null) return new int[] {season, episode};
+        Workerless.Show show = Workerless.SHOWS.get(card.id());
+        List<Plugin.PartSeason> psrc = seasons == null ? List.of() : seasons;
+        List<Plugin.PartRow> rsrc = rows == null ? List.of() : rows;
+        KodikPlacing p = kodikPlacing;
+        boolean sameMeta = p != null && ((p.seasons() == psrc && p.rows() == rsrc) || psrc.isEmpty() && rsrc.isEmpty() && p.seasons().isEmpty() && p.rows().isEmpty());
+        if (p == null || p.list() != list || !p.card().equals(wc) || p.alt() != alt || !sameMeta) {
+            Map<Integer, List<WatchPlaceRow.Elt>> by = new LinkedHashMap<>();
+            for (Plugin.Own o : list) {
+                List<WatchPlaceRow.Elt> l = by.get(o.season());
+                if (l == null) {
+                    l = new ArrayList<>();
+                    by.put(o.season(), l);
+                }
+                String num = o.number() == null ? "" : o.number();
+                if (!o.listed() || !num.matches("\\d+")) continue;
+                WatchPlaceRow.Elt el = new WatchPlaceRow.Elt(o.season(), lead(num));
+                el.src = o.src() == null ? "" : o.src();
+                l.add(el);
+            }
+            if (!psrc.isEmpty()) {
+                List<WatchPlace.PartSeason> ps = new ArrayList<>();
+                for (Plugin.PartSeason s : psrc) ps.add(new WatchPlace.PartSeason(s.id(), s.single(), s.kodikKey()));
+                List<WatchPlace.PartRow> pr = new ArrayList<>();
+                for (Plugin.PartRow r : rsrc) {
+                    Map<Integer, java.util.Set<String>> eps = new LinkedHashMap<>();
+                    if (r.episodes() != null) for (Map.Entry<Integer, List<String>> e : r.episodes().entrySet()) {
+                        eps.put(e.getKey(), new java.util.LinkedHashSet<>(e.getValue() == null ? List.of() : e.getValue()));
+                    }
+                    pr.add(new WatchPlace.PartRow(r.shiki() == null ? "" : r.shiki(), eps));
+                }
+                Map<Integer, WatchPlace.Part> parts = new java.util.HashMap<>();
+                for (List<WatchPlaceRow.Elt> l : by.values()) for (WatchPlaceRow.Elt el : l) {
+                    WatchPlace.Part part = parts.get(el.season);
+                    if (part == null) {
+                        part = WatchPlace.kodikPart(ps, pr, alt.ys, el.season);
+                        parts.put(el.season, part);
+                    }
+                    final WatchPlace.Part fp = part;
+                    el.part = () -> fp;
+                }
+            }
+            WatchPlaceRow.Placed all = WatchPlaceRow.placeAll(wc, balancer, by, alt, show != null && show.anime());
+            p = new KodikPlacing(list, wc, alt, psrc, rsrc, all);
+            kodikPlacing = p;
+        }
+        int[] at = WatchPlaceRow.sourceOf(wc, p.all(), new WatchPlace.Place(season, episode), alt);
+        SearchTitles.log("kodik: S" + season + "E" + episode + " is " + (at == null ? "not listed" : "its S" + at[0] + "E" + at[1]) + (psrc.isEmpty() ? "" : " (parts merged)"));
+        return at;
+    }
+
     // The plugin's Own list as NarutoBasedRows.elements made its watch elements: a season key for every listed season,
     // each playable episode an Elt with its shikimori / naruto-based src and its MAL entry's part (nbParts over the whole list).
     private static Map<Integer, List<WatchPlaceRow.Elt>> bySeason(List<Plugin.Own> list) {

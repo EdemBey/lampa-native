@@ -441,15 +441,18 @@ class PluginSourceTest {
                 picked[0] = t.picked();
                 return List.of(new Plugin.Item("v", "q", "https://cdn/" + t.picked(), Map.of()));
             }
-            t.choices(List.of(new Plugin.Choice("", "Episode", "", "2021", 1, 1, "", "ep:1"), new Plugin.Choice("id1", "Title", "Orig", "2020", 2, 3, "custom", "data1")), false);
+            t.choices(List.of(new Plugin.Choice("", "Episode", "", "2021", 1, 1, "", "ep:1"), new Plugin.Choice("id1", "Title", "Orig", "2020", 2, 3, "custom", "data1"),
+                new Plugin.Choice("", "Охотник", "Hunter", "2011", 0, 148, null, "m0:id")), false);
             return List.of();
         }), 2000);
         assert s.find(FILM, CARD, 0, 0, null).isEmpty();
         Online.Similars left = s.similars();
-        assert left != null && left.items().size() == 2 : left;
-        Online.Candidate ep = left.items().get(0), one = left.items().get(1);
+        assert left != null && left.items().size() == 3 : left;
+        Online.Candidate ep = left.items().get(0), one = left.items().get(1), noId = left.items().get(2);
         assert ep.key().isEmpty() && ep.data().equals("ep:1") && ep.title().equals("Episode") : ep;
         assert one.key().equals("custom") && one.data().equals("data1") : one;
+        // an empty id with data is still a line: its key falls back to title/year (Similar.key), as Kodik's did
+        assert noId.key().equals("Охотник/2011") && noId.data().equals("m0:id") && noId.info().equals("Hunter / Episodes: 148") : noId;
         assert s.find(FILM, CARD, 0, 0, ep).get(0).url().equals("https://cdn/ep:1") && picked[0].equals("ep:1");
     }
 

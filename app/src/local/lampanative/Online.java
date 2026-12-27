@@ -214,9 +214,9 @@ public final class Online {
             return false;
         }
 
-        // Whether it answers a season's episode 0: Kodik's list has them, a plugin says for itself (Alloha's does).
+        // Whether it answers a season's episode 0: a plugin says for itself (Kodik's and Alloha's do).
         default boolean specials() {
-            return ZERO.contains(name());
+            return false;
         }
 
         // The row's direct link, null when it can't be had (the picker says so and stays where it was).
@@ -291,21 +291,15 @@ public final class Online {
     static final List<String> ORDER = List.of("Alloha", "Kodik", "HDrezka", "Collaps", "Collaps (DASH)", "Filmix", "FanCDN", "FanSerials", "CDNVideoHub",
         "AniLibria.top", "Naruto Based", "Turbo", "Torrents", "TorBox");
 
-    static {
-        register(new Kodik());
-    }
-
-    private static final List<String> ZERO = List.of(KodikRows.NAME);
-
-    // The sources to ask: for a season's episode 0 those that know it (specials), for an OVA Kodik and the plugins that take
-    // parts (Alloha's); for a film (season 0) or any other episode all.
+    // The sources to ask: for a season's episode 0 those that know it (specials), for an OVA those that take parts (Kodik,
+    // Alloha); for a film (season 0) or any other episode all.
     static List<Provider> of(int season, int episode) {
         return of(season, episode, false);
     }
 
     static List<Provider> of(int season, int episode, boolean ova) {
         List<Provider> out = all();
-        if (ova) out.removeIf(p -> p instanceof PluginSource s ? !s.parts : !ZERO.contains(p.name())); // told which one apart from the card: Online.part, Online.only
+        if (ova) out.removeIf(p -> !(p instanceof PluginSource s && s.parts)); // told which one apart from the card: Online.part, Online.only
         else if (season > 0 && episode == 0) out.removeIf(p -> !p.specials());
         return out;
     }

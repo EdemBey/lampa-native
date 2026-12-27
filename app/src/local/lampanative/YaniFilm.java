@@ -173,7 +173,7 @@ final class YaniFilm extends Main.Part {
                 Toast.makeText(m, "«" + p.title() + "» " + Lang.t("not found on Kodik"), Toast.LENGTH_LONG).show();
                 return;
             }
-            Online.Provider kodik = Online.all().stream().filter(x -> x.name().equals(KodikRows.NAME)).findFirst().orElse(null);
+            Online.Provider kodik = Online.all().stream().filter(x -> x.name().equals("Kodik")).findFirst().orElse(null);
             if (kodik == null) { // removed (Manage sources)
                 Toast.makeText(m, "«" + p.title() + "» " + Lang.t("not found on Kodik"), Toast.LENGTH_LONG).show();
                 return;
