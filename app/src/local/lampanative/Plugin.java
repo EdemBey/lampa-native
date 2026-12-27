@@ -36,18 +36,30 @@ public abstract class Plugin {
     public record Track(String label, String url) {}
 
     /**
+     * The anime entry of the item, for the public skip marks: its Shikimori and MyAnimeList ids ("" not known), the voice as
+     * Kodik names it, and the episode by the entry's own count (0: the asked one).
+     */
+    public record Anime(String shikimori, String mal, String voice, int episode) {}
+
+    /**
      * What the player gets. qualities: its quality menu, the best first, may be empty; subtitles may be empty. skips: the source's own
      * skip marks, one X-DDD-Segments entry as JSON text, "" none. voices: the path the player lists and switches the voices at, asked
      * at the link's own address (X-DDD-Voiceover-Path), "" none. key: the player's own key for the item, which it keeps its resume
-     * point and its voice by (X-DDD-Item-Keys), "" none.
+     * point and its voice by (X-DDD-Item-Keys), "" none. source: where the player asks the qualities itself when it opens the item
+     * (X-DDD-Quality-Sources), "" none. anime: the anime entry the public skip marks are asked by, null: none.
      */
-    public record Stream(String url, Map<String, String> headers, List<Track> qualities, List<Track> subtitles, String skips, String voices, String key) {
+    public record Stream(String url, Map<String, String> headers, List<Track> qualities, List<Track> subtitles, String skips, String voices, String key,
+                         String source, Anime anime) {
+        public Stream(String url, Map<String, String> headers, List<Track> qualities, List<Track> subtitles, String skips, String voices, String key) {
+            this(url, headers, qualities, subtitles, skips, voices, key, "", null);
+        }
+
         public Stream(String url, Map<String, String> headers, List<Track> qualities, List<Track> subtitles, String skips, String voices) {
-            this(url, headers, qualities, subtitles, skips, voices, "");
+            this(url, headers, qualities, subtitles, skips, voices, "", "", null);
         }
 
         public Stream(String url, Map<String, String> headers, List<Track> qualities, List<Track> subtitles) {
-            this(url, headers, qualities, subtitles, "", "", "");
+            this(url, headers, qualities, subtitles, "", "", "", "", null);
         }
     }
 
@@ -67,8 +79,23 @@ public abstract class Plugin {
     /** What act() answers. text: for the user, "" nothing; the app puts what it has words for in the user's language, a line at a time when not the whole. again: in so many seconds act() is called once more, with nothing entered, while the text stays on the screen (a code he types on a site); 0: done. */
     public record Done(String text, int again) {}
 
-    /** One title of a list the user chooses from. id: the source's own handle of it, kept as his choice. seasons, episodes: 0 not known. */
-    public record Choice(String id, String title, String original, String year, int seasons, int episodes) {}
+    /**
+     * One title of a list the user chooses from. id: the source's own handle of it, kept as his choice. seasons, episodes: 0 not known.
+     * key: the saved choice's key, null: Similar.key(id, title, year); "" is a choice never kept (an episode card). data: what
+     * picked() returns once chosen, null: id.
+     */
+    public record Choice(String id, String title, String original, String year, int seasons, int episodes, String key, String data) {
+        public Choice(String id, String title, String original, String year, int seasons, int episodes) {
+            this(id, title, original, year, seasons, episodes, null, null);
+        }
+    }
+
+    /**
+     * One episode of the source's own list as Title.place reads it: its season and number as the source gives them; src: the
+     * watch's entry id ("shiki:<id>", "naruto-based:<slug>", "" none); entry: the MyAnimeList entry its part belongs to ("" none);
+     * listed: whether the source has it playable.
+     */
+    public record Own(int season, String number, String src, String entry, boolean listed) {}
 
     /** The film or episode asked for. The methods may ask the network the first time. */
     public static final class Title {
@@ -78,6 +105,7 @@ public abstract class Plugin {
         public final String year; // "" when not known
         public final int season, episode; // 0, 0: a film
         public final String card; // the title as the card shows it, in the interface language
+        public final String original; // the film's original title as the card holds it, "" when not known
         // 0: the card's own title. Else one part of its franchise asked in its place (an OVA from an anime's list), of a plugin
         // with parts(): the ids, the year and the names are that part's, type and tmdb still the card's.
         public final long part;
@@ -92,7 +120,13 @@ public abstract class Plugin {
 
         Title(String type, int tmdb, String imdb, String year, int season, int episode, String card, String picked, int page, Supplier<SearchTitles.Titles> titles, IntSupplier kp,
               long part, Placer placer) {
+            this(type, tmdb, imdb, year, season, episode, card, "", picked, page, titles, kp, part, placer);
+        }
+
+        Title(String type, int tmdb, String imdb, String year, int season, int episode, String card, String original, String picked, int page,
+              Supplier<SearchTitles.Titles> titles, IntSupplier kp, long part, Placer placer) {
             this.card = card;
+            this.original = original == null ? "" : original;
             this.picked = picked;
             this.page = page;
             this.part = part;
@@ -146,10 +180,20 @@ public abstract class Plugin {
         public int[] place(int season, int episode, Map<Integer, List<Integer>> seasons) {
             return placer == null ? new int[] {season, episode} : placer.place(season, episode, seasons);
         }
+
+        /**
+         * The same for a source whose list carries each episode's own entry (Naruto Based: its MyAnimeList part and the arm
+         * lookups; the watch's hashOf and entry rules, as built in). list is in the source's order. May ask the network.
+         */
+        public int[] place(int season, int episode, List<Own> list) {
+            return placer == null ? new int[] {season, episode} : placer.place(season, episode, list);
+        }
     }
 
     interface Placer {
         int[] place(int season, int episode, Map<Integer, List<Integer>> seasons);
+
+        int[] place(int season, int episode, List<Own> list);
     }
 
     /** The voices it has for the title; empty: none. Not on the UI thread. What it throws is shown as "doesn't answer". */
@@ -403,6 +447,38 @@ public abstract class Plugin {
     protected static boolean mp4() {
         return Prefs.mp4();
     }
+
+    /**
+     * A key the reference plugin carries, fetched at run time by the app (PluginKeys): "kodik" only. null: none now, or this
+     * plugin is not one of the app's own. Never to be logged or kept. Not named key(name): Alloha's Player has key(String src).
+     */
+    protected final String appKey(String name) {
+        if (!ours || !"kodik".equals(name)) return null;
+        PluginKeys.Loader k = PluginKeys.kodik;
+        return k == null ? null : k.await();
+    }
+
+    /** The service refused the key: the next appKey(name) fetches it anew. */
+    protected final void badKey(String name) {
+        if (!ours || !"kodik".equals(name)) return;
+        PluginKeys.Loader k = PluginKeys.kodik;
+        if (k != null) k.invalidate();
+    }
+
+    /** A page of YummyAnime, read through the app's mirror. Only the app's own plugins may use it. */
+    protected final String yummy(String url) throws IOException {
+        Yummy y = yummyGet;
+        if (!ours || y == null) throw new IOException("not ours");
+        return y.get(url);
+    }
+
+    interface Yummy {
+        String get(String url) throws IOException;
+    }
+
+    static volatile Yummy yummyGet; // set by PluginStore
+
+    boolean ours; // one of the app's own: set by PluginStore before the plugin's first call
 
     interface Options {
         String get(String key);

@@ -284,7 +284,6 @@ public final class Online {
 
     static {
         register(new Kodik());
-        register(new NarutoBased());
     }
 
     private static final List<String> ZERO = List.of(KodikRows.NAME);

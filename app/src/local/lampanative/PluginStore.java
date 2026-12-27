@@ -52,6 +52,7 @@ final class PluginStore {
             return new Plugin.Reply(a.code(), a.body());
         };
         Plugin.app = new PluginHost(c);
+        Plugin.yummyGet = YaniScreen::read;
         if (watching) return;
         watching = true;
         Context app = c.getApplicationContext();
@@ -364,6 +365,7 @@ final class PluginStore {
             Plugin p = PluginSource.within(WAIT, e.name(), () -> (Plugin) loader.loadClass(e.cls()).getDeclaredConstructor().newInstance());
             if (p == null) throw new IllegalStateException("not started"); // the log says why
             p.kept = kept;
+            p.ours = e.ours(); // before the first call: its constructor options()/shown() run inside new PluginSource
             PluginSource s = new PluginSource(e.id(), e.name(), p, e.ours() ? OWN_WAIT : WAIT, true);
             s.ours = e.ours();
             s.also.removeIf(x -> !PluginIndex.allowed(x.name(), e.key()));
@@ -526,7 +528,7 @@ final class PluginStore {
     // Where the app's own sources kept theirs before they were plugins: a sign-in and a token stay as they are, in any version.
     private static final Map<String, String> FILES = Map.of("own_domain", "turbo", "own_id", "turbo", "approval", "turbo", "alloha_token", "settings",
         "torbox_key", "settings", "torbox_parsers", "settings", "torbox_comet", "settings");
-    private static final Set<String> SWITCHES = Set.of("rezka_show_premium", "rezka_fix_stream", "rezka_stream_proxy", "narutobased_quality_proxy",
+    private static final Set<String> SWITCHES = Set.of("rezka_show_premium", "rezka_fix_stream", "rezka_stream_proxy",
         "torbox_parsers", "torbox_comet");
     // A switch never set before it was a plugin: on by default (Comet), as the app had it.
     private static final Map<String, String> ON_BY_DEFAULT = Map.of("torbox_comet", "1");
