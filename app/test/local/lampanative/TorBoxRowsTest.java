@@ -37,15 +37,15 @@ class TorBoxRowsTest {
     }
 
     static Releases.Release rel(String hash, int file, String name, String title, String size, double bytes, int seeders, String tracker,
-                                 List<String> langs, boolean lacks, String link, String... badges) {
+                                 List<String> langs, boolean lacks, boolean cached, String... badges) {
         Releases.Tags tags = new Releases.Tags("4K", "4K", List.of(), "", false, "", "", langs, List.of(), List.of(), List.of(),
             List.of(), "", List.of(), false);
-        return new Releases.Release(hash, file, name, title, size, bytes, seeders, 0, tracker, "", langs, List.of(badges), tags, lacks, link);
+        return new Releases.Release(hash, file, name, title, size, bytes, seeders, 0, tracker, "", langs, List.of(badges), tags, lacks, cached);
     }
 
     void testWithEpisode() {
-        Releases.Release six = rel(A, -1, "", "Show (1 сезон) [+6 серия]", "", 0, 0, "", List.of(), false, "");
-        Releases.Release seven = rel(A, -1, "", "Show (1 сезон) [+6 серия]", "", 0, 0, "", List.of(), true, "");
+        Releases.Release six = rel(A, -1, "", "Show (1 сезон) [+6 серия]", "", 0, 0, "", List.of(), false, false);
+        Releases.Release seven = rel(A, -1, "", "Show (1 сезон) [+6 серия]", "", 0, 0, "", List.of(), true, false);
         assert TorBoxRows.withEpisode(List.of(seven), null, 1, 7).isEmpty() : "by the name";
         assert TorBoxRows.withEpisode(List.of(six), Map.of(), 1, 6).size() == 1;
         var files = List.of(new TorBoxRows.TFile(0, "Show/S01E06.mkv", "", 1), new TorBoxRows.TFile(1, "Show/S01E07.mkv", "", 1));
@@ -55,16 +55,15 @@ class TorBoxRowsTest {
 
     void testPageShape() throws Exception {
         Releases.Release a = rel(A, 4, "Other.mkv", "Dune.Part.Two.2160p.REMUX.HDR.Atmos.mkv", "69.35 GB", 0, 359, "Rutracker",
-            List.of("RU"), false, "https://torrentio.strem.fun/resolve/torbox/KEY/9c1cf8aa4f0a00fda70d149238e7d0fe0b352a00/x.mkv", "4K", "HDR");
-        Releases.Release b = rel(B, -1, "Dune.1080p.mp4", "Dune.1080p.WEB", "4.2 GB", 0, 12, "YTS", List.of("EN"), false, "", "1080p");
+            List.of("RU"), false, true, "4K", "HDR");
+        Releases.Release b = rel(B, -1, "Dune.1080p.mp4", "Dune.1080p.WEB", "4.2 GB", 0, 12, "YTS", List.of("EN"), false, false, "1080p");
         List<Releases.Release> e = List.of(b, a);
         String json = TorBoxRows.page(e, Set.of(), 0, h -> Set.of());
-        assert !json.contains("KEY") && !json.contains("/resolve/") : "the link holds the user's key: the screens never get it";
         Sources.Page p = Sources.parse(json); // the screens' own parser reads it
         assert p.total() == 2 && p.next() == 0 : p;
         assert p.streams().get(0).hash().equals(A) : "biggest first";
-        assert p.streams().get(0).cached() == 1 : "a row with Torrentio's link shows cached";
-        assert p.streams().get(1).cached() == 0 : "TorBox says no, and no link";
+        assert p.streams().get(0).cached() == 1 : "a row the finder knows is ready shows cached";
+        assert p.streams().get(1).cached() == 0 : "TorBox says no, and so does the finder";
         assert p.streams().get(1).title().equals("Dune.1080p.mp4") && p.streams().get(1).audio() == null;
         assert p.streams().get(1).release() != null && p.streams().get(1).release().tags().quality().equals("4K");
         assert p.languages().size() == 2;
@@ -153,12 +152,6 @@ class TorBoxRowsTest {
         List<TorBoxRows.Ep> eps = TorBoxRows.episodes(f, f.get(1));
         assert eps.size() == 3 && eps.get(0).episode() == 1 && eps.get(2).episode() == 3 : "earlier ones too: " + eps;
         assert TorBoxRows.episodes(f, f.get(4)).isEmpty() : "no episode in its name";
-    }
-
-    void testFilmPlaysTorrentiosLink() throws Exception {
-        Releases.Release a = rel(A, 0, "", "Dune", "4 GB", 0, 1, "x", List.of("EN"), false, "https://torrentio.strem.fun/resolve/torbox/KEY/9c1cf8aa4f0a00fda70d149238e7d0fe0b352a00/x.mkv");
-        TorBoxRows.page(List.of(a), Set.of(), 0, h -> null);
-        assert TorBoxRows.DIRECT.get(A).startsWith("https://torrentio.strem.fun/resolve/") : "what /play of a film hands to DDD";
     }
 
     void testRedact() {

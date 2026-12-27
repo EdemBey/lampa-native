@@ -36,7 +36,6 @@ final class TorBoxRows {
         return o == null || o.isNull(name) ? "" : o.optString(name, "");
     }
 
-    static final Map<String, String> DIRECT = new ConcurrentHashMap<>(); // hash → Torrentio's own link of that row (holds the key)
 
     static final int FIRST = 6, MAX = 1000; // the first page; the most listed (the app cuts to the plugin's 300 after sorting)
 
@@ -101,8 +100,7 @@ final class TorBoxRows {
         JSONArray rows = new JSONArray();
         for (Releases.Release e : batch) {
             // the plugin's cached = cached || a link of Torrentio's
-            int state = !e.link().isEmpty() || has != null && has.contains(e.hash()) ? 1 : has == null ? -1 : 0;
-            if (!e.link().isEmpty()) DIRECT.put(e.hash(), e.link());
+            int state = e.cached() || has != null && has.contains(e.hash()) ? 1 : has == null ? -1 : 0;
             rows.put(new JSONArray().put(e.hash()).put(e.file()).put(e.name().isEmpty() ? e.title() : e.name()).put(new JSONArray(e.badges())).put(e.size())
                 .put(e.seeders()).put(e.tracker()).put(new JSONArray(e.languages())).put(state)
                 .put(JSONObject.NULL).put(JSONObject.NULL).put(e.title()).put(Sources.meta(e)).put(Sources.encode(e)));

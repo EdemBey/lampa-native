@@ -1,6 +1,5 @@
 package local.lampanative;
 
-import static local.lampanative.TorBoxRows.DIRECT;
 import static local.lampanative.TorBoxRows.Ep;
 import static local.lampanative.TorBoxRows.Known;
 import static local.lampanative.TorBoxRows.TFile;
@@ -399,8 +398,8 @@ final class TorBoxDirect {
         }
         String series = param(query, "series");
         int season = number(param(query, "s")), episode = number(param(query, "e"));
-        // The plugin's onTorrentClick: a film's row with Torrentio's link plays it as it is (it holds the key; only DDD
-        // gets it); an episode goes through TorBox, as that link is tied to one file of a pack.
+        // The plugin's onTorrentClick gives the player a film's Torrentio link as it is; here a film goes through TorBox as an
+        // episode does: that link holds the user's key (the owner's call, 2026-12-27).
         String lower = hash.toLowerCase(Locale.ROOT), name = param(query, "name");
         // An episode that is a torrent of its own: its release's other episodes are looked for at once, beside the link
         // by: one deadline for the finder's own work (the chosen row, the lists) and for whoever waits on it
@@ -423,10 +422,6 @@ final class TorBoxDirect {
                 if (list.length() > 1) out.put("playlist", list);
             }
             return new LocalMine.Result(200, out.toString());
-        }
-        String direct = DIRECT.get(hash);
-        if (direct != null && series.isEmpty() && season < 1) {
-            return new LocalMine.Result(200, new JSONObject().put("url", direct).put("time", time).put("percent", percent).toString());
         }
         long t0 = System.currentTimeMillis();
         Got got;

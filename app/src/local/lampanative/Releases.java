@@ -67,11 +67,10 @@ public abstract class Releases extends Plugin {
      * tracker says them exactly, else 0 and size is read. tracker: its name, several by commas. date: when it came out, ISO 8601,
      * "" not known. languages: of its audio, as the list's language filter counts them ("RU", "EN"). badges: the list's chips, the
      * best picture first ("4K", "DV", "REMUX"; "Disc": a whole disc, which no player opens). tags: see Tags. lacks: its name
-     * says it has not the episode asked for. link: an address that plays it as it is, through the Query's service ("" none); it
-     * holds the user's key, so only the player gets it.
+     * says it has not the episode asked for. cached: the finder knows that the Query's service has it already; false: it can't say.
      */
     public record Release(String hash, int file, String name, String title, String size, double bytes, int seeders, int peers,
-                          String tracker, String date, List<String> languages, List<String> badges, Tags tags, boolean lacks, String link) {}
+                          String tracker, String date, List<String> languages, List<String> badges, Tags tags, boolean lacks, boolean cached) {}
 
     /** The releases there are, each torrent once; empty: none. Not on the UI thread. What it throws is shown as "unavailable". */
     public abstract List<Release> find(Query query) throws Exception;

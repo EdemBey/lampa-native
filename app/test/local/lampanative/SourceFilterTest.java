@@ -65,7 +65,7 @@ class SourceFilterTest {
             java.util.List.of("LostFilm", "HDRezka"), "h264", java.util.List.of("AC3", "EAC3"), false);
         Releases.Release release = new Releases.Release("h", -1, "", "Some Show S01E02 1080p WEB-DL | Dub (Rus) + Sub (Eng)",
             "1.40 GB", 1.5e9, 12, 4, "rutracker, kinozal", "2024-05-01T12:00:00Z", java.util.List.of(),
-            java.util.List.of("1080p"), tags, false, "");
+            java.util.List.of("1080p"), tags, false, false);
         Sources.Source s = new Sources.Source("h", -1, "Some Show S01E02 1080p WEB-DL | Dub (Rus) + Sub (Eng)",
             java.util.List.of("1080p"), "1.40 GB", 12, "rutracker, kinozal", java.util.List.of(), 0, null, null, "", "", release);
         SourceFilter.Facts f = SourceFilter.row(s).f();
