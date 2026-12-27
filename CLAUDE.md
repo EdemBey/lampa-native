@@ -76,10 +76,10 @@ Mod"), `SourcesScreen` (TorBox), `Settings`, `SearchScreen`, `Discover`, `Sectio
 grows, a screen moves out into its own Part.
 
 **Pure logic vs view glue.** Logic lives in classes that import nothing from `android.*` and are tested on the host
-JVM: `Home`, `Film`, `Sources`, `Timeline`, `Search`, `Where`, `EpisodePlan`, `Layout`… Balancers follow the
-same split: `Kodik` (network, Android) + `KodikRows` (pure: requests, parsing, the plugin's choices, tested). Same for
-`NarutoBased/…Rows`. Turbo is a plugin of the app's own (`lampax-plugins`, `src/turbo`: `Turbo` for the network, `Rows` for the pure part, `Approval`, `TurboTest`); the app keeps only the human-check screen `TurboCheck` (the only WebView). New logic
-goes into the pure class, with its test first.
+JVM: `Home`, `Film`, `Sources`, `Timeline`, `Search`, `Where`, `EpisodePlan`, `Layout`, `WatchPlace*`, `WatchOwn`…
+Each source's own code lives in its plugin (`lampax-plugins`, `src/<id>`), with its pure part and test beside the network
+part (for example `src/turbo`: `Turbo`, `Rows`, `Approval`, `TurboTest`); the app keeps only what a jar can't bring
+(`TurboCheck`, the human-check screen and the only WebView). New logic goes into the pure class, with its test first.
 
 **Data.** LampaX is for ordinary users: nothing may need a server of ours (the owner's call, 2026-12-08). The TV asks
 the services itself and draws one small JSON per screen:
@@ -98,12 +98,13 @@ the services itself and draws one small JSON per screen:
 (a voice and quality each), `link(row)` resolves one to a URL when OK is pressed, and optional hooks give the
 player its `qualities`, `subtitles`, `skips`, `voiceoverPath` and `itemKey`. `Online.all()` orders them as the plugin
 does (`Online.ORDER`). `OnlinePicker` draws one balancer's list; `WhereScreen` asks all of them at once.
-`WatchPlace*` places a source's own season and episode numbers onto TMDB's, as the plugin's `watch` blocks do;
-`KodikParts` joins a franchise's parts. `SearchTitles`, `KpId` and `Similar` are the plugin's title search and match:
+`WatchPlace*` places a source's own season and episode numbers onto TMDB's, as the plugin's `watch` blocks do (a plugin
+asks through `Plugin.Title.place`, with `WatchOwn` doing Naruto Based's arm lookups and Kodik's merged parts); a plugin's
+`Parts` joins a franchise's parts. `SearchTitles`, `KpId` and `Similar` are the plugin's title search and match:
 by Kinopoisk or IMDb id, the original title and year, never by title alone.
 
-**Source plugins** (the owner's calls, 2026-12-26: every source moves out into one; so far Alloha, Collaps, CDNVideoHub, FanSerials, AniLibria.top,
-FanCDN, Filmix, HDrezka, Turbo, TorBox, Torrents). A plugin is a jar with a
+**Source plugins** (the owner's calls, 2026-12-26: every source moves out into one: Alloha, Collaps, CDNVideoHub, FanSerials, AniLibria.top,
+FanCDN, Filmix, HDrezka, Kodik, Naruto Based, Turbo, TorBox, Torrents). A plugin is a jar with a
 `classes.dex` against `Plugin`, from a repository's signed `plugins.json` (`PluginIndex`, pure); `PluginStore` loads it, `PluginSource`
 makes an `Online.Provider` of it. The app's own come inside the APK (`app/assets/plugins`, copied by `tools/plugins.sh` from
 [lampax-plugins](https://github.com/EdemBey/lampax-plugins)), update by themselves, and are only turned off, never deleted. A plugin
@@ -124,7 +125,7 @@ each time the app leaves the screen (`Main.onStop`; the owner's call, 2026-12-25
 
 **Keys.** Third-party keys that the reference plugins carry (Kodik, Kinopoisk ratings…) are not ours. They are never
 written into the repository, tests, logs or files: `PluginKeys` and `KpKeyLoader` fetch them at run time from the
-same public plugin URL Lampa loads.
+same public plugin URL Lampa loads; `Plugin.appKey` gives the Kodik token only to the app's own signed plugins.
 
 ## How online_mod.js is laid out
 

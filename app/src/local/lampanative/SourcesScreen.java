@@ -269,7 +269,7 @@ final class SourcesScreen extends Main.Part {
         String mal = "";
         if (season > 0) {
             Workerless.Show show = Workerless.SHOWS.get(c.id());
-            WatchPlace.Alt alt = show != null && show.anime() ? Kodik.alt(c, f) : null;
+            WatchPlace.Alt alt = show != null && show.anime() ? WatchAlt.alt(c, f) : null;
             Map<Integer, Integer> counts = new java.util.HashMap<>();
             for (Film.Season s : f.episodes()) counts.put(s.number(), s.episodes());
             if (alt != null) mal = TorBoxRows.malFor(alt.y, alt.ys, counts, season);

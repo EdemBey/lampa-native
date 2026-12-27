@@ -65,7 +65,7 @@ final class FilmPage extends Main.Part {
     // from the worker's /card. A film of the collection goes on top as one more level; Back comes back here.
     void showFilm(Home.Card c, int[] sources) {
         long t = System.currentTimeMillis();
-        Kodik.openOn(null); // a page of its own: Kodik and Alloha open as usual until an order/OVA pick says otherwise
+        Online.part(null); // a page of its own: Kodik and Alloha open as usual until an order/OVA pick says otherwise
         Online.only(null);
         ScrollView sv = new ScrollView(m);
         sv.setSmoothScrollingEnabled(false);
@@ -145,7 +145,7 @@ final class FilmPage extends Main.Part {
             if (shown.yani() != null) yanis.put(Timeline.card(c), shown.yani());
             else yanis.remove(Timeline.card(c));
             YaniOrder.Data yo = shown.yani(); // Kodik opens the franchise by its order and places it by YummyAnime's parts
-            Kodik.order(Timeline.card(c), yo == null ? List.of() : YaniOrder.sameShow(yo), yo == null ? List.of() : yo.shikimori(), YaniScreen::read);
+            WatchAlt.order(Timeline.card(c), yo == null ? List.of() : YaniOrder.sameShow(yo), yo == null ? List.of() : yo.shikimori(), YaniScreen::read);
             fill(column, info, f, shown.x(), c, pics, true);
             // A card with no backdrop (CUB's rows, an anime's, a bookmark's): TMDB's own, once its details are in
             if (m.pageTop == sv && m.pageBackdropPath.isEmpty() && !shown.x().backdrop().isEmpty()) {
@@ -262,7 +262,7 @@ final class FilmPage extends Main.Part {
         boolean picks = !series && m.picks();
         TextView plays = Ui.shade(m.ux.text("", 15, 0xffdddddd));
         Runnable sources = () -> { // the film's chooser, as an episode's (Episodes.episodeRow)
-            Kodik.openOn(null);
+            Online.part(null);
             Online.only(null);
             if (!series && !Online.all().isEmpty()) new WhereScreen(m).show(f, c, 0, 0, null);
             else m.sourcesScreen.showSources(f, c, 0, 0, null, false);
@@ -270,7 +270,7 @@ final class FilmPage extends Main.Part {
         if (watchable) {
             Sources.Source[] best = new Sources.Source[1]; // ▶ Play's release, once the first sources are read
             Runnable episodes = () -> {
-                Kodik.openOn(null);
+                Online.part(null);
                 Online.only(null);
                 new Episodes(m, f, c, Timeline.resume(f.episodes(), (s, e) -> m.marks.get(Timeline.key(f, s, e)), last(c))).show();
             };

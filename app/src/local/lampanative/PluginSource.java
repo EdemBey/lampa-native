@@ -83,7 +83,10 @@ final class PluginSource implements Online.Provider {
         shown();
         Map<String, Plugin> others = more ? ask(() -> Map.copyOf(plugin.also())) : null;
         if (others != null) others.forEach((n, p) -> {
-            if (PluginIndex.name(n) && !n.equals(name) && also.size() < 5) also.add(new PluginSource(id, n, p, waitMs, false));
+            if (PluginIndex.name(n) && !n.equals(name) && also.size() < 5) {
+                p.ours = plugin.ours; // the same signed plugin's code
+                also.add(new PluginSource(id, n, p, waitMs, false));
+            }
         });
         problem = null;
     }
@@ -270,7 +273,7 @@ final class PluginSource implements Online.Provider {
         return List.of();
     }
 
-    private record Found(List<Online.Row> rows, boolean kpUsed, Online.Similars kp, Online.Similars left) {}
+    private record Found(List<Online.Row> rows, boolean kpUsed, Online.Similars kp, Online.Similars left, String problem) {}
 
     // The title chosen before from its list is found among it again (Online.replay), as for the app's own sources.
     @Override
@@ -284,26 +287,80 @@ final class PluginSource implements Online.Provider {
         Found f = ask(film, card, season, episode, pick == null ? "" : String.valueOf(pick.data()), 0);
         Online.leave(name, f == null ? null : f.left);
         if (f == null) return new ArrayList<>();
+        if (f.problem != null) problem = f.problem;
         // the Kinopoisk lookup leaves its list on the thread that asked: the plugin's, while the screen reads this one
         if (f.kpUsed) Online.kpUsed(true);
         if (f.kp != null) Online.leave(Similar.KP, f.kp);
         return f.rows;
     }
 
+    // The watch-order pick is the same object while the film page keeps it open: the plugin is told of a new pick only once.
+    private Online.Part seenPick;
+    private Plugin.WatchOrder seenOrder;
+
+    private Plugin.WatchOrder watchOrder(Online.Part o) {
+        if (o == null) {
+            seenPick = null;
+            seenOrder = null;
+            return null;
+        }
+        if (o != seenPick) {
+            seenPick = o;
+            seenOrder = new Plugin.WatchOrder(o.shikimori(), o.part(), o.urls() == null ? List.of() : List.copyOf(o.urls()),
+                o.own() == null ? List.of() : List.copyOf(o.own()));
+        }
+        return seenOrder;
+    }
+
+    // Online.part (a watch-order pick) and WatchAlt.order (the card's viewing order), for the plugin's Title.
+    private void attach(Plugin.Title title, Home.Card card) {
+        Online.Part o = Online.part();
+        if (o != null && o.card().equals(TitleKept.key(card))) title.watchOrder = watchOrder(o);
+        WatchAlt.Order wo = WatchAlt.order(TitleKept.key(card));
+        if (wo != null) {
+            title.orderUrls = wo.urls() == null ? List.of() : wo.urls();
+            title.ownIds = wo.own() == null ? List.of() : wo.own();
+        }
+    }
+
     private Found ask(Film film, Home.Card card, int season, int episode, String picked, int page) {
         int year = year(card);
         Online.Only part = part(card);
-        Plugin.Placer placer = (s, e, seasons) -> place(card, film, name, s, e, seasons, ours && "turbo".equals(id));
+        Plugin.Placer placer = new Plugin.Placer() {
+            @Override
+            public int[] place(int s, int e, Map<Integer, List<Integer>> seasons) {
+                return PluginSource.place(card, film, name, s, e, seasons, ours && "turbo".equals(id));
+            }
+
+            @Override
+            public int[] place(int s, int e, List<Plugin.Own> list) {
+                return WatchOwn.place(card, film, s, e, list);
+            }
+
+            @Override
+            public int[] place(int s, int e, List<Plugin.Own> list, String balancer, List<Plugin.PartSeason> seasons, List<Plugin.PartRow> rows) {
+                return WatchOwn.placeKodik(card, film, s, e, list, balancer, seasons, rows);
+            }
+        };
         IntSupplier kp = () -> KpId.resolve(card.type(), card.id(), film.name(), film.original(), year, film.imdb());
-        Plugin.Title title = part != null ? title(part, card, season, episode, picked, page, kp, placer)
-            : new Plugin.Title(card.type(), card.id(), film.imdb() == null ? "" : film.imdb(), year == 0 ? "" : card.year(), season, episode, film.name(), picked, page,
-                () -> SearchTitles.of(card.type(), card.id(), film.name(), film.original()), kp, 0, placer);
+        Plugin.Title title = part != null ? title(part, card, film, season, episode, picked, page, kp, placer)
+            : new Plugin.Title(card.type(), card.id(), film.imdb() == null ? "" : film.imdb(), year == 0 ? "" : card.year(), season, episode, film.name(),
+                film.original(), picked, page, () -> SearchTitles.of(card.type(), card.id(), film.name(), film.original()), kp, 0, placer,
+                film.name(), film.original() == null ? "" : film.original(), film.imdb() == null ? "" : film.imdb(), card.year(), 
+                () -> SearchTitles.of(card.type(), card.id(), film.name(), film.original()));
+        attach(title, card);
         String shown = part != null ? part.title() : film.name();
         return ask(() -> {
             for (Plugin.Title t; (t = forgotten.poll()) != null; ) plugin.forget(t);
             if (part != null && opened.getAndSet(part) != part) plugin.forget(title); // opened anew: searched anew
             List<Online.Row> rows = new ArrayList<>();
-            List<Plugin.Item> items = plugin.find(title);
+            List<Plugin.Item> items = null;
+            String fail = null;
+            try {
+                items = plugin.find(title);
+            } catch (Plugin.Problem p) {
+                fail = text(Lang.t(p.getMessage())); // its choices are still the list to choose from
+            }
             if (items != null) for (Plugin.Item i : items) {
                 if (rows.size() == ROWS) break;
                 if (i != null && i.url() != null && !i.url().isEmpty() && i.url().length() <= (ours ? 32 * URL : URL)) rows.add(new Online.Row(name, i.title() == null || i.title().isEmpty() ? shown : text(i.title()),
@@ -312,7 +369,7 @@ final class PluginSource implements Online.Provider {
             return new Found(rows, Online.kpUsed(), Online.kpLeft(), left(title, () -> {
                 Found next = ask(film, card, season, episode, picked, page + 1);
                 return next == null ? null : next.left;
-            }));
+            }), fail);
         });
     }
 
@@ -320,9 +377,14 @@ final class PluginSource implements Online.Provider {
     private static Online.Similars left(Plugin.Title t, java.util.function.Supplier<Online.Similars> next) {
         List<Online.Candidate> out = new ArrayList<>();
         if (t.choices != null) for (Plugin.Choice c : t.choices) {
-            if (c == null || c.id() == null || c.id().isEmpty() || out.size() == ROWS) continue;
+            if (c == null || out.size() == ROWS) continue;
+            String id = c.id() == null ? "" : c.id();
+            if (id.isEmpty() && c.key() == null && c.data() == null) continue; // as before: an empty id with no key or data is no line
             String name = text(c.title()), original = text(c.original()), year = text(c.year());
-            out.add(new Online.Candidate(name, original, year, Similar.info(name, original, c.seasons(), c.episodes()), Similar.key(c.id(), name, year), "src", c.id()));
+            String key = c.key() != null ? c.key() : Similar.key(id, name, year);
+            if (key.isEmpty() && name.isEmpty()) continue;
+            String data = c.data() != null && !c.data().isEmpty() ? c.data() : id;
+            out.add(new Online.Candidate(name, original, year, Similar.info(name, original, c.seasons(), c.episodes()), key, "src", data));
         }
         return out.isEmpty() ? null : new Online.Similars(out, t.more ? next : null);
     }
@@ -337,15 +399,20 @@ final class PluginSource implements Online.Provider {
         return parts && o != null && o.card().equals(TitleKept.key(card)) ? o : null;
     }
 
-    // An OVA as a title of its own: its names and year, its Kinopoisk id (never its show's: partKp), no IMDb id.
-    private static Plugin.Title title(Online.Only o, Home.Card card, int season, int episode, String picked, int page, IntSupplier show, Plugin.Placer placer) {
-        return new Plugin.Title(card.type(), card.id(), "", o.year() > 0 ? String.valueOf(o.year()) : "", season, episode, o.title(), picked, page,
-            () -> new SearchTitles.Titles(o.title(), o.original().isEmpty() ? List.of() : List.of(o.original())),
-            () -> {
-                int of = show.getAsInt();
-                Online.leave(Similar.KP, null); // the show's list of titles is not the OVA's
-                return partKp(o.kp(), of, () -> KpId.resolve("yani", o.id(), o.title(), o.original(), o.year(), ""));
-            }, o.id(), placer);
+    // An OVA as a title of its own: its names and year, its Kinopoisk id (never its show's: partKp), no IMDb id. film null:
+    // the click of forget, which only needs the card and the part.
+    private static Plugin.Title title(Online.Only o, Home.Card card, Film film, int season, int episode, String picked, int page, IntSupplier show, Plugin.Placer placer) {
+        IntSupplier kp = () -> {
+            int of = show.getAsInt();
+            Online.leave(Similar.KP, null); // the show's list of titles is not the OVA's
+            return partKp(o.kp(), of, () -> KpId.resolve("yani", o.id(), o.title(), o.original(), o.year(), ""));
+        };
+        java.util.function.Supplier<SearchTitles.Titles> titles = () -> new SearchTitles.Titles(o.title(), o.original().isEmpty() ? List.of() : List.of(o.original()));
+        if (film == null) return new Plugin.Title(card.type(), card.id(), "", o.year() > 0 ? String.valueOf(o.year()) : "", season, episode, o.title(), o.original(), picked, page,
+            titles, kp, o.id(), placer);
+        java.util.function.Supplier<SearchTitles.Titles> filmTitles = () -> SearchTitles.of(card.type(), card.id(), film.name(), film.original());
+        return new Plugin.Title(card.type(), card.id(), "", o.year() > 0 ? String.valueOf(o.year()) : "", season, episode, o.title(), o.original(), picked, page,
+            titles, kp, o.id(), placer, film.name(), film.original() == null ? "" : film.original(), film.imdb() == null ? "" : film.imdb(), card.year(), filmTitles);
     }
 
     // The Kinopoisk id an OVA is asked by: its own (YummyAnime's remote_ids), else the one found by its title; 0: none. YummyAnime
@@ -373,7 +440,7 @@ final class PluginSource implements Online.Provider {
         }
         Workerless.Show show = Workerless.SHOWS.get(card.id());
         boolean anime = show != null && show.anime();
-        return WatchPlaceRow.sourceOf(WatchPlaceStore.cardOf(card, film), turbo ? "turbo" : name, by, new WatchPlace.Place(season, episode), anime ? Kodik.alt(card, film) : null, anime);
+        return WatchPlaceRow.sourceOf(WatchPlaceStore.cardOf(card, film), turbo ? "turbo" : name, by, new WatchPlace.Place(season, episode), anime ? WatchAlt.alt(card, film) : null, anime);
     }
 
     // Each season's [min, max] episode number in the seasons map's order; null for a season with no episodes.
@@ -398,9 +465,10 @@ final class PluginSource implements Online.Provider {
     public void forget(Home.Card card) {
         KpId.forget(card.type(), card.id());
         Online.Only part = part(card);
-        Plugin.Title title = part != null ? title(part, card, 0, 0, "", 0, () -> KpId.cached(card.type(), card.id()), null)
-            : new Plugin.Title(card.type(), card.id(), "", year(card) == 0 ? "" : card.year(), 0, 0, card.name(), "", 0,
+        Plugin.Title title = part != null ? title(part, card, null, 0, 0, "", 0, () -> KpId.cached(card.type(), card.id()), null)
+            : new Plugin.Title(card.type(), card.id(), "", year(card) == 0 ? "" : card.year(), 0, 0, card.name(), "", "", 0,
                 () -> SearchTitles.of(card.type(), card.id(), card.name(), ""), () -> KpId.cached(card.type(), card.id()), 0, null);
+        attach(title, card);
         forgotten.add(title);
     }
 
@@ -413,7 +481,8 @@ final class PluginSource implements Online.Provider {
             Plugin.Stream got = plugin.open(item(row), later);
             return got == null ? null : new Plugin.Stream(web(got.url()) ? got.url() : null, headers(got.headers()), tracks(got.qualities()), tracks(got.subtitles()),
                 skips(got.skips()), VOICES.matcher(String.valueOf(got.voices())).matches() ? got.voices() : "",
-                got.key() != null && KEY.matcher(got.key()).matches() ? got.key() : "");
+                got.key() != null && KEY.matcher(got.key()).matches() ? got.key() : "",
+                web(got.source()) ? got.source() : "", anime(got.anime()));
         });
         last = s;
         if (problem == null && (s == null || s.url() == null)) problem = Lang.f(NO_LINK, "name", name);
@@ -422,6 +491,18 @@ final class PluginSource implements Online.Provider {
 
     private static final Pattern VOICES = Pattern.compile("/[\\w./-]{0,100}"); // a path, as the player appends it to the link's address
     private static final Pattern KEY = Pattern.compile("[\\w:.@-]{0,200}"); // the player's key of the item: one token, as the plugin's ddd_key makes it
+    private static final Pattern DIGITS = Pattern.compile("\\d{0,20}"); // an anime id: a number, up to 20 digits
+
+    private static String digits(String s) {
+        return s != null && DIGITS.matcher(s).matches() ? s : "";
+    }
+
+    // A plugin's anime entry, bounded as the others: numeric ids, one line of text, a sane episode number.
+    private static Plugin.Anime anime(Plugin.Anime a) {
+        if (a == null) return null;
+        int ep = Math.max(0, Math.min(a.episode(), 100000));
+        return new Plugin.Anime(digits(a.shikimori()), digits(a.mal()), text(a.voice()), ep);
+    }
 
     // One X-DDD-Segments entry: an object of JSON, or nothing.
     private static String skips(String s) {
@@ -448,6 +529,19 @@ final class PluginSource implements Online.Provider {
     public String voiceoverPath(Online.Row row) {
         Plugin.Stream s = last;
         return s == null ? "" : s.voices();
+    }
+
+    @Override
+    public String qualitySource(Online.Row row) {
+        Plugin.Stream s = last;
+        return s == null || !web(s.source()) ? "" : s.source();
+    }
+
+    @Override
+    public OnlineSkips.Ids anime(Online.Row row) {
+        Plugin.Stream s = last;
+        Plugin.Anime a = s == null ? null : s.anime();
+        return a == null ? null : new OnlineSkips.Ids(a.shikimori(), a.mal(), a.voice(), a.episode());
     }
 
     @Override

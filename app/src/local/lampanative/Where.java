@@ -285,7 +285,7 @@ final class Where {
             String name = f.voice().isEmpty() ? f.source() : label(f.voice());
             List<String> ks = f.voice().isEmpty() ? List.of("src:" + f.source()) : voiceKeys(f.voice());
             // Naruto Based names its own voice-over «Dub» (languageLabel): its own voice, not the dub (the owner's call, 2026-12-10)
-            if (f.source().equals(NarutoBasedRows.NAME) && ks.equals(List.of("dub"))) {
+            if (f.source().equals("Naruto Based") && ks.equals(List.of("dub"))) {
                 ks = List.of("src:" + f.source());
                 name = f.source();
             }

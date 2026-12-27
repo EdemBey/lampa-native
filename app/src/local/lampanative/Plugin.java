@@ -36,18 +36,30 @@ public abstract class Plugin {
     public record Track(String label, String url) {}
 
     /**
+     * The anime entry of the item, for the public skip marks: its Shikimori and MyAnimeList ids ("" not known), the voice as
+     * Kodik names it, and the episode by the entry's own count (0: the asked one).
+     */
+    public record Anime(String shikimori, String mal, String voice, int episode) {}
+
+    /**
      * What the player gets. qualities: its quality menu, the best first, may be empty; subtitles may be empty. skips: the source's own
      * skip marks, one X-DDD-Segments entry as JSON text, "" none. voices: the path the player lists and switches the voices at, asked
      * at the link's own address (X-DDD-Voiceover-Path), "" none. key: the player's own key for the item, which it keeps its resume
-     * point and its voice by (X-DDD-Item-Keys), "" none.
+     * point and its voice by (X-DDD-Item-Keys), "" none. source: where the player asks the qualities itself when it opens the item
+     * (X-DDD-Quality-Sources), "" none. anime: the anime entry the public skip marks are asked by, null: none.
      */
-    public record Stream(String url, Map<String, String> headers, List<Track> qualities, List<Track> subtitles, String skips, String voices, String key) {
+    public record Stream(String url, Map<String, String> headers, List<Track> qualities, List<Track> subtitles, String skips, String voices, String key,
+                         String source, Anime anime) {
+        public Stream(String url, Map<String, String> headers, List<Track> qualities, List<Track> subtitles, String skips, String voices, String key) {
+            this(url, headers, qualities, subtitles, skips, voices, key, "", null);
+        }
+
         public Stream(String url, Map<String, String> headers, List<Track> qualities, List<Track> subtitles, String skips, String voices) {
-            this(url, headers, qualities, subtitles, skips, voices, "");
+            this(url, headers, qualities, subtitles, skips, voices, "", "", null);
         }
 
         public Stream(String url, Map<String, String> headers, List<Track> qualities, List<Track> subtitles) {
-            this(url, headers, qualities, subtitles, "", "", "");
+            this(url, headers, qualities, subtitles, "", "", "", "", null);
         }
     }
 
@@ -67,8 +79,32 @@ public abstract class Plugin {
     /** What act() answers. text: for the user, "" nothing; the app puts what it has words for in the user's language, a line at a time when not the whole. again: in so many seconds act() is called once more, with nothing entered, while the text stays on the screen (a code he types on a site); 0: done. */
     public record Done(String text, int again) {}
 
-    /** One title of a list the user chooses from. id: the source's own handle of it, kept as his choice. seasons, episodes: 0 not known. */
-    public record Choice(String id, String title, String original, String year, int seasons, int episodes) {}
+    /**
+     * One title of a list the user chooses from. id: the source's own handle of it, kept as his choice. seasons, episodes: 0 not known.
+     * key: the saved choice's key, null: Similar.key(id, title, year); "" is a choice never kept (an episode card). data: what
+     * picked() returns once chosen, null: id.
+     */
+    public record Choice(String id, String title, String original, String year, int seasons, int episodes, String key, String data) {
+        public Choice(String id, String title, String original, String year, int seasons, int episodes) {
+            this(id, title, original, year, seasons, episodes, null, null);
+        }
+    }
+
+    /**
+     * One episode of the source's own list as Title.place reads it: its season and number as the source gives them; src: the
+     * watch's entry id ("shiki:<id>", "naruto-based:<slug>", "" none); entry: the MyAnimeList entry its part belongs to ("" none);
+     * listed: whether the source has it playable.
+     */
+    public record Own(int season, String number, String src, String entry, boolean listed) {}
+
+    /** A pick of the film page's watch order (yummyani.js openKodik): the part's Shikimori id, its place in the order (-1 none), the order's pages and the page's own Shikimori ids. */
+    public record WatchOrder(long shikimori, int part, List<String> urls, List<String> own) {}
+
+    /** A season of a source's merged franchise list, as Title.place's part rules read it: its id, whether it is a single video, Kodik's own season key ("0" specials; null none). */
+    public record PartSeason(int id, boolean single, String kodikKey) {}
+
+    /** A row of a source's merged franchise list: its shikimori id ("" none) and the episode keys it has per merged season id. */
+    public record PartRow(String shiki, Map<Integer, List<String>> episodes) {}
 
     /** The film or episode asked for. The methods may ask the network the first time. */
     public static final class Title {
@@ -78,10 +114,14 @@ public abstract class Plugin {
         public final String year; // "" when not known
         public final int season, episode; // 0, 0: a film
         public final String card; // the title as the card shows it, in the interface language
+        public final String original; // the film's original title as the card holds it, "" when not known
+        // The card's own show, even when a part (an OVA) is asked in its place: film name and original, IMDb id and card year.
+        public final String showName, showOriginal, showImdb, showYear;
         // 0: the card's own title. Else one part of its franchise asked in its place (an OVA from an anime's list), of a plugin
         // with parts(): the ids, the year and the names are that part's, type and tmdb still the card's.
         public final long part;
         private final Supplier<SearchTitles.Titles> titles;
+        private final Supplier<SearchTitles.Titles> filmTitles;
         private final IntSupplier kp;
         private final Placer placer;
 
@@ -89,10 +129,28 @@ public abstract class Plugin {
         private final int page;
         List<Choice> choices = List.of(); // what find() left
         boolean more;
+        WatchOrder watchOrder; // Online.part (the film page's watch-order pick), when it is this card's
+        List<String> orderUrls = List.of(), ownIds = List.of(); // WatchAlt.order of the card
 
         Title(String type, int tmdb, String imdb, String year, int season, int episode, String card, String picked, int page, Supplier<SearchTitles.Titles> titles, IntSupplier kp,
               long part, Placer placer) {
+            this(type, tmdb, imdb, year, season, episode, card, "", picked, page, titles, kp, part, placer);
+        }
+
+        Title(String type, int tmdb, String imdb, String year, int season, int episode, String card, String original, String picked, int page,
+              Supplier<SearchTitles.Titles> titles, IntSupplier kp, long part, Placer placer) {
+            this(type, tmdb, imdb, year, season, episode, card, original, picked, page, titles, kp, part, placer, card, original, imdb, year, titles);
+        }
+
+        Title(String type, int tmdb, String imdb, String year, int season, int episode, String card, String original, String picked, int page,
+              Supplier<SearchTitles.Titles> titles, IntSupplier kp, long part, Placer placer,
+              String showName, String showOriginal, String showImdb, String showYear, Supplier<SearchTitles.Titles> filmTitles) {
             this.card = card;
+            this.original = original == null ? "" : original;
+            this.showName = showName == null ? "" : showName;
+            this.showOriginal = showOriginal == null ? "" : showOriginal;
+            this.showImdb = showImdb == null ? "" : showImdb;
+            this.showYear = showYear == null ? "" : showYear;
             this.picked = picked;
             this.page = page;
             this.part = part;
@@ -104,6 +162,7 @@ public abstract class Plugin {
             this.season = season;
             this.episode = episode;
             this.titles = titles;
+            this.filmTitles = filmTitles;
             this.kp = kp;
         }
 
@@ -115,6 +174,31 @@ public abstract class Plugin {
         /** The original title first, then the other known ones. */
         public List<String> originals() {
             return titles.get().originals();
+        }
+
+        /** The card's film name as its TMDB titles give it (the show's, even when a part is asked). */
+        public String filmName() {
+            return filmTitles.get().shown();
+        }
+
+        /** The card's film alternative titles as its TMDB titles give them. */
+        public List<String> filmOriginals() {
+            return filmTitles.get().originals();
+        }
+
+        /** The film page's watch-order pick for this card; null: none. */
+        public WatchOrder watchOrder() {
+            return watchOrder;
+        }
+
+        /** The card's YummyAnime viewing order: its pages (empty: not known). */
+        public List<String> order() {
+            return orderUrls;
+        }
+
+        /** The page's own Shikimori ids of that order (empty: not known). */
+        public List<String> own() {
+            return ownIds;
         }
 
         /** The id of the title the user chose from choices(), now or before; "": none, search. */
@@ -146,10 +230,31 @@ public abstract class Plugin {
         public int[] place(int season, int episode, Map<Integer, List<Integer>> seasons) {
             return placer == null ? new int[] {season, episode} : placer.place(season, episode, seasons);
         }
+
+        /**
+         * The same for a source whose list carries each episode's own entry (Naruto Based: its MyAnimeList part and the arm
+         * lookups; the watch's hashOf and entry rules, as built in). list is in the source's order. May ask the network.
+         */
+        public int[] place(int season, int episode, List<Own> list) {
+            return placer == null ? new int[] {season, episode} : placer.place(season, episode, list);
+        }
+
+        /**
+         * The same for a source whose own list has entry ids and, when its franchise is merged, the seasons and rows the app's
+         * WatchPlace.kodikPart reads; balancer: the name the watch keeps its answers under ("Kodik"); empty seasons/rows: no
+         * merged parts. May ask the network.
+         */
+        public int[] place(int season, int episode, List<Own> list, String balancer, List<PartSeason> seasons, List<PartRow> rows) {
+            return placer == null ? new int[] {season, episode} : placer.place(season, episode, list, balancer, seasons, rows);
+        }
     }
 
     interface Placer {
         int[] place(int season, int episode, Map<Integer, List<Integer>> seasons);
+
+        int[] place(int season, int episode, List<Own> list);
+
+        int[] place(int season, int episode, List<Own> list, String balancer, List<PartSeason> seasons, List<PartRow> rows);
     }
 
     /** The voices it has for the title; empty: none. Not on the UI thread. What it throws is shown as "doesn't answer". */
@@ -447,6 +552,38 @@ public abstract class Plugin {
     protected static boolean mp4() {
         return Prefs.mp4();
     }
+
+    /**
+     * A key the reference plugin carries, fetched at run time by the app (PluginKeys): "kodik" only. null: none now, or this
+     * plugin is not one of the app's own. Never to be logged or kept. Not named key(name): Alloha's Player has key(String src).
+     */
+    protected final String appKey(String name) {
+        if (!ours || !"kodik".equals(name)) return null;
+        PluginKeys.Loader k = PluginKeys.kodik;
+        return k == null ? null : k.await();
+    }
+
+    /** The service refused the key: the next appKey(name) fetches it anew. */
+    protected final void badKey(String name) {
+        if (!ours || !"kodik".equals(name)) return;
+        PluginKeys.Loader k = PluginKeys.kodik;
+        if (k != null) k.invalidate();
+    }
+
+    /** A page of YummyAnime, read through the app's mirror. Only the app's own plugins may use it. */
+    protected final String yummy(String url) throws IOException {
+        Yummy y = yummyGet;
+        if (!ours || y == null) throw new IOException("not ours");
+        return y.get(url);
+    }
+
+    interface Yummy {
+        String get(String url) throws IOException;
+    }
+
+    static volatile Yummy yummyGet; // set by PluginStore
+
+    boolean ours; // one of the app's own: set by PluginStore before the plugin's first call
 
     interface Options {
         String get(String key);

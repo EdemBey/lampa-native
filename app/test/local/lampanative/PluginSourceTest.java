@@ -407,6 +407,55 @@ class PluginSourceTest {
         assert Arrays.equals(new Plugin.Title("tv", 1, "", "", 0, 0, "", "", 0, () -> null, () -> 0, 0, null).place(4, 5, seasons), new int[] {4, 5}); // made without the app
     }
 
+    // A stream's quality source (where the player asks qualities itself) and the anime ids reach the provider, bounded.
+    void testQualitySourceAndAnime() {
+        boolean[] bad = {false};
+        PluginSource s = new PluginSource("P", new Plugin() {
+            @Override public List<Plugin.Item> find(Plugin.Title title) {
+                return List.of();
+            }
+
+            @Override public Plugin.Stream open(Plugin.Item item) {
+                if (bad[0]) return new Plugin.Stream("https://cdn/x", Map.of(), List.of(), List.of(), "", "", "", "file:///etc/passwd",
+                    new Plugin.Anime("12a", "456", "AniDUB", -5));
+                return new Plugin.Stream("https://cdn/x", Map.of(), List.of(), List.of(), "", "", "", "https://quality/x?a=1",
+                    new Plugin.Anime("123", "456", "AniDUB", 7));
+            }
+        }, 2000);
+        Online.Row row = row("https://page/x");
+        assert s.qualitySource(row).isEmpty() && s.anime(row) == null; // nothing opened yet
+        assert "https://cdn/x".equals(s.link(row));
+        assert s.qualitySource(row).equals("https://quality/x?a=1") : s.qualitySource(row);
+        assert s.anime(row).equals(new OnlineSkips.Ids("123", "456", "AniDUB", 7)) : s.anime(row);
+        bad[0] = true;
+        assert "https://cdn/x".equals(s.link(row));
+        assert s.qualitySource(row).isEmpty();
+        assert s.anime(row).equals(new OnlineSkips.Ids("", "456", "AniDUB", 0)) : s.anime(row); // non-digits dropped, episode clamped
+    }
+
+    // A choice may keep its own key ("" never kept, as an episode card) and give picked() a handle apart from its key id.
+    void testChoiceKeyAndData() {
+        String[] picked = {""};
+        PluginSource s = new PluginSource("PChoices", plugin(t -> {
+            if (!t.picked().isEmpty()) {
+                picked[0] = t.picked();
+                return List.of(new Plugin.Item("v", "q", "https://cdn/" + t.picked(), Map.of()));
+            }
+            t.choices(List.of(new Plugin.Choice("", "Episode", "", "2021", 1, 1, "", "ep:1"), new Plugin.Choice("id1", "Title", "Orig", "2020", 2, 3, "custom", "data1"),
+                new Plugin.Choice("", "Охотник", "Hunter", "2011", 0, 148, null, "m0:id")), false);
+            return List.of();
+        }), 2000);
+        assert s.find(FILM, CARD, 0, 0, null).isEmpty();
+        Online.Similars left = s.similars();
+        assert left != null && left.items().size() == 3 : left;
+        Online.Candidate ep = left.items().get(0), one = left.items().get(1), noId = left.items().get(2);
+        assert ep.key().isEmpty() && ep.data().equals("ep:1") && ep.title().equals("Episode") : ep;
+        assert one.key().equals("custom") && one.data().equals("data1") : one;
+        // an empty id with data is still a line: its key falls back to title/year (Similar.key), as Kodik's did
+        assert noId.key().equals("Охотник/2011") && noId.data().equals("m0:id") && noId.info().equals("Hunter / Episodes: 148") : noId;
+        assert s.find(FILM, CARD, 0, 0, ep).get(0).url().equals("https://cdn/ep:1") && picked[0].equals("ep:1");
+    }
+
     // ---- a plugin's own paths on the local server ----
 
     void testRoutes() {

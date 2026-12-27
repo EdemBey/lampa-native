@@ -7,11 +7,13 @@ import org.json.JSONObject;
 
 class OnlineSkipsTest {
     static String skips = "";
+    static java.util.function.Function<Online.Row, OnlineSkips.Ids> ids; // what the provider says of its row's anime
     static final Online.Provider P = new Online.Provider() {
         public String name() { return "t"; }
         public List<Online.Row> find(String t, int s, int e) { return List.of(); }
         public String link(Online.Row r) { return ""; }
         public String skips(Online.Row r) { return skips; }
+        public OnlineSkips.Ids anime(Online.Row r) { return ids == null ? null : ids.apply(r); }
     };
     static final Online.Row ROW = new Online.Row("t", "x", "AniDUB", "", "", "u", "", Map.of());
 
@@ -26,7 +28,7 @@ class OnlineSkipsTest {
     void testSeriesEntry() throws Exception {
         skips = "";
         OnlineSkips.forget();
-        OnlineSkips.ids = null;
+        ids = null;
         JSONObject o = new JSONObject(OnlineSkips.entry(film("tt123"), card("tv", 5, false), 2, 3, P, ROW));
         JSONArray u = o.getJSONArray("url");
         assert u.getString(0).equals("https://api.theintrodb.org/v4/media?tmdb_id=5&season=2&episode=3") : u;
@@ -37,7 +39,7 @@ class OnlineSkipsTest {
     void testNoneCases() throws Exception {
         skips = "";
         OnlineSkips.forget();
-        OnlineSkips.ids = null;
+        ids = null;
         assert OnlineSkips.entry(film("tt1"), card("movie", 5, false), 0, 0, P, ROW).isEmpty();
         assert OnlineSkips.entry(film("tt1"), card("tv", 5, false), 0, 1, P, ROW).isEmpty() : "special";
         assert OnlineSkips.entry(film("tt1"), card("tv", 0, false), 1, 1, P, ROW).isEmpty() : "not a tmdb id";
@@ -47,7 +49,7 @@ class OnlineSkipsTest {
     void testAnimeAniskip() throws Exception {
         skips = "";
         OnlineSkips.forget();
-        OnlineSkips.ids = r -> new OnlineSkips.Ids("", "123", "");
+        ids = r -> new OnlineSkips.Ids("", "123", "");
         JSONObject o = new JSONObject(OnlineSkips.entry(film("tt1"), card("tv", 5, false), 1, 1, P, ROW));
         JSONArray a = o.getJSONArray("aniskip");
         assert a.length() == 2 : a; // episode 0 is dropped
@@ -55,16 +57,16 @@ class OnlineSkipsTest {
         assert a.getString(1).contains("/123/2?");
         assert !o.has("url") && !o.has("segments");
         assert new JSONObject(OnlineSkips.entry(film(""), card("tv", 5, false), 1, 4, P, ROW)).getJSONArray("aniskip").length() == 3;
-        OnlineSkips.ids = r -> new OnlineSkips.Ids("", "123", "", 1); // S1E12 is the second entry's first (Naruto Based)
+        ids = r -> new OnlineSkips.Ids("", "123", "", 1); // S1E12 is the second entry's first (Naruto Based)
         assert new JSONObject(OnlineSkips.entry(film(""), card("tv", 5, false), 1, 12, P, ROW)).getJSONArray("aniskip").getString(0).contains("/123/1?");
-        OnlineSkips.ids = null;
+        ids = null;
     }
 
     void testProviderWins() throws Exception {
         skips = "{\"url\":\"https://h/skips\"}";
-        OnlineSkips.ids = r -> new OnlineSkips.Ids("", "123", "");
+        ids = r -> new OnlineSkips.Ids("", "123", "");
         assert OnlineSkips.entry(film("tt1"), card("tv", 5, false), 1, 1, P, ROW).equals(skips);
-        OnlineSkips.ids = null;
+        ids = null;
         // TheIntroDB after the balancer's own marks, and only where they have no opening
         JSONArray urls = new JSONObject(OnlineSkips.entry(film("tt1"), card("tv", 5, false), 1, 2, P, ROW)).getJSONArray("url");
         assert urls.length() == 3 && urls.getString(0).equals("https://h/skips") && urls.getString(1).contains("theintrodb") : urls;
@@ -100,7 +102,7 @@ class OnlineSkipsTest {
     void testAnimeByShikimoriLooksUpYani() throws Exception {
         skips = "";
         OnlineSkips.forget();
-        OnlineSkips.ids = r -> new OnlineSkips.Ids("9", "", "AniDUB");
+        ids = r -> new OnlineSkips.Ids("9", "", "AniDUB");
         OnlineSkips.yaniFetch = url -> SearchTitles.fetch.get(url);
         SearchTitles.fetch = url -> url.endsWith("/videos")
             ? "{\"response\":[{\"number\":1,\"data\":{\"player\":\"Kodik\",\"dubbing\":\"AniDUB\"},\"skips\":{\"opening\":{\"time\":1,\"length\":89}}}]}"
@@ -112,7 +114,7 @@ class OnlineSkipsTest {
         SearchTitles.fetch = url -> { throw new java.io.IOException("down"); };
         assert OnlineSkips.entry(film(""), card("tv", 5, true), 1, 1, P, ROW).isEmpty();
         SearchTitles.fetch = null;
-        OnlineSkips.ids = null;
+        ids = null;
     }
 
     private static final String YANI_BASE = "{\"response\":[{\"anime_id\":77,\"anime_url\":\"slug\",\"remote_ids\":{\"myanimelist_id\":\"555\"}}]}";
@@ -121,7 +123,7 @@ class OnlineSkipsTest {
     static final List<String> seen = new java.util.ArrayList<>();
 
     static void net(String tmdb, String full) {
-        Workerless.install(new Kodik.Keys() {
+        Workerless.install(new PluginKeys.Loader() {
             public String await() { return "k"; }
             public void invalidate() {}
         });
@@ -143,7 +145,7 @@ class OnlineSkipsTest {
     void testAnimeTestIsPluginsRule() throws Exception {
         skips = "";
         OnlineSkips.forget();
-        OnlineSkips.ids = null;
+        ids = null;
         int id = 9100;
         for (Object[] c : new Object[][] {{"zh", true, true}, {"ko", true, true}, {"ja", false, false}, {"ko", false, false}}) {
             net(card((String) c[0], (Boolean) c[1], "[]"), "");
@@ -157,7 +159,7 @@ class OnlineSkipsTest {
     void testKinopoiskFallbackUrl() throws Exception {
         skips = "";
         OnlineSkips.forget();
-        OnlineSkips.ids = null;
+        ids = null;
         net(card("ja", true, "[]"), "");
         KpId.source = new KpId.Source() {
             public int cached(String t, int i) { return 4242; }
@@ -177,7 +179,7 @@ class OnlineSkipsTest {
     void testSeasonRule() throws Exception {
         skips = "";
         OnlineSkips.forget();
-        OnlineSkips.ids = null;
+        ids = null;
         KpId.source = new KpId.Source() {
             public int cached(String t, int i) { return 4242; }
             public int resolve(String t, int i, String a, String b, int y, String m) { return 0; }
@@ -205,19 +207,19 @@ class OnlineSkipsTest {
     void testYaniCacheKeepsEverything() throws Exception {
         skips = "";
         OnlineSkips.forget();
-        OnlineSkips.ids = r -> new OnlineSkips.Ids("9", "", "");
+        ids = r -> new OnlineSkips.Ids("9", "", "");
         int[] calls = {0};
         OnlineSkips.yaniFetch = url -> SearchTitles.fetch.get(url);
         SearchTitles.fetch = url -> { if (url.startsWith("/")) calls[0]++; return YANI_BASE; };
         for (int i = 0; i < 3; i++) OnlineSkips.entry(film(""), card("tv", 5, true), 1, 1, P, ROW);
         assert calls[0] == 1 : calls[0];
-        for (int i = 0; i < 60; i++) { OnlineSkips.ids = r -> new OnlineSkips.Ids(String.valueOf(calls[0]), "", ""); OnlineSkips.entry(film(""), card("tv", 5, true), 1, 1, P, ROW); }
+        for (int i = 0; i < 60; i++) { ids = r -> new OnlineSkips.Ids(String.valueOf(calls[0]), "", ""); OnlineSkips.entry(film(""), card("tv", 5, true), 1, 1, P, ROW); }
         int before = calls[0];
-        OnlineSkips.ids = r -> new OnlineSkips.Ids("9", "", "");
+        ids = r -> new OnlineSkips.Ids("9", "", "");
         OnlineSkips.entry(film(""), card("tv", 5, true), 1, 1, P, ROW);
         assert calls[0] == before : "the first path was forgotten";
         OnlineSkips.forget();
-        OnlineSkips.ids = null;
+        ids = null;
         SearchTitles.fetch = null;
     }
 }

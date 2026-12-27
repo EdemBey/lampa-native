@@ -14,6 +14,15 @@ import java.util.regex.Pattern;
 final class PluginKeys {
     private PluginKeys() {}
 
+    // A key's source at run time (KpKeyLoader): what asks for it stays free of android.* for the host tests.
+    interface Loader {
+        String await(); // the key, off the UI thread; null: none
+
+        void invalidate(); // the service refused it
+    }
+
+    static volatile Loader kodik; // the Kodik token's, set once at start (KpKeyLoader): without it the balancer says its token is missing
+
     // rating.js: headers: { 'X-API-KEY': decodeSecret([ints...], atob('...')) }
     private static final Pattern RATING_KEY = Pattern.compile(
         "'X-API-KEY'\\s*:\\s*decodeSecret\\(\\s*\\[([0-9,\\s]+)]\\s*,\\s*atob\\('([A-Za-z0-9+/=]+)'\\)\\)");

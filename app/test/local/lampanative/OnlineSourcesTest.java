@@ -31,25 +31,28 @@ class OnlineSourcesTest {
         return out;
     }
 
-    // A removed built-in is out of all() and of(), but stays known() and the other sources keep their order.
+    // A removed source is out of all() and of(), but stays known() and the other sources keep their order.
     void testRemovedHidesFromAllAndOf() {
+        String name = "TestRemoved";
         try {
+            Online.register(provider(name, true, true));
             List<String> known = names(Online.known());
-            assert known.contains("Kodik") : known;
-            Online.removed(List.of("Kodik"));
+            assert known.contains(name) : known;
+            Online.removed(List.of(name));
             List<String> all = names(Online.all());
-            assert !all.contains("Kodik") : all;
-            assert names(Online.known()).contains("Kodik");
-            assert !names(Online.of(1, 0)).contains("Kodik");
-            assert !names(Online.of(0, 0, true)).contains("Kodik");
+            assert !all.contains(name) : all;
+            assert names(Online.known()).contains(name);
+            assert !names(Online.of(1, 0)).contains(name);
+            assert !names(Online.of(0, 0, true)).contains(name);
             List<String> expected = new ArrayList<>(known);
-            expected.remove("Kodik");
+            expected.remove(name);
             assert all.equals(expected) : all + " vs " + expected;
             assert names(Online.of(0, 0)).equals(all);
             for (Online.Provider p : Online.of(1, 0)) assert p.specials() && all.contains(p.name());
-            for (Online.Provider p : Online.of(0, 0, true)) assert p.specials() && all.contains(p.name());
+            for (Online.Provider p : Online.of(0, 0, true)) assert p instanceof PluginSource && all.contains(p.name());
         } finally {
             Online.removed(List.of());
+            Online.unregister(name);
         }
     }
 
@@ -66,26 +69,27 @@ class OnlineSourcesTest {
         }
     }
 
-    // A plugin comes after the built-ins; a second with a taken name is ignored; unregister takes only it away.
+    // A second source with a taken name is ignored; unregister takes only it away; known keeps the reference's order.
     void testRegisteredPluginOrderAndDuplicate() {
-        String name = "TestPluginOrder";
+        String name = "TestPluginOrder", other = "TestPluginOrderOther";
         try {
             Online.Provider first = provider(name, false);
             Online.register(first);
+            Online.register(provider(other, false));
             List<Online.Provider> all = Online.all();
-            assert all.get(all.size() - 1) == first : names(all);
-            assert all.get(0).name().equals("Kodik") : names(all);
+            assert all.get(all.size() - 2) == first : names(all);
             int count = all.size();
             Online.register(provider(name, true));
             List<Online.Provider> again = Online.all();
             assert again.size() == count : names(again);
-            assert again.get(again.size() - 1) == first : "the first stays";
+            assert again.get(again.size() - 2) == first : "the first stays";
             Online.unregister(name);
             List<String> left = names(Online.all());
-            assert !left.contains(name) && left.contains("Kodik") : left;
+            assert !left.contains(name) && left.contains(other) : left;
             assert left.size() == count - 1 : left;
         } finally {
             Online.unregister(name);
+            Online.unregister(other);
         }
     }
 
@@ -101,7 +105,7 @@ class OnlineSourcesTest {
             assert !names(Online.of(1, 0)).contains(without) && !names(Online.of(1, 0)).contains(parts);
             assert !names(Online.of(0, 0, true)).contains(with);
             assert !names(Online.of(0, 0, true)).contains(without);
-            assert names(Online.of(0, 0, true)).contains(parts) && names(Online.of(0, 0, true)).contains("Kodik");
+            assert names(Online.of(0, 0, true)).contains(parts);
             assert names(Online.of(0, 0)).contains(with) && names(Online.of(0, 0)).contains(without);
             assert names(Online.of(1, 1)).contains(with) && names(Online.of(1, 1)).contains(without);
         } finally {
