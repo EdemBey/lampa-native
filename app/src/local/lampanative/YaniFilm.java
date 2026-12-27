@@ -211,7 +211,7 @@ final class YaniFilm extends Main.Part {
                 }
             }
             return new Part(shiki, kp, title, orig, year, desc, kitsu);
-        }, p -> {
+        }, p -> m.withSources(() -> {
             if (Online.of(0, 0, true).isEmpty() && p.kitsu() == 0) { // nothing to ask, no torrents either
                 kodik(f, c, y, e);
                 return;
@@ -220,7 +220,7 @@ final class YaniFilm extends Main.Part {
             Online.part(new Online.Part(Timeline.card(c), p.shikimori(), parts.indexOf(e.item.url()), parts, y.shikimori(), YaniScreen::read));
             Online.only(new Online.Only(Timeline.card(c), e.id, p.kp(), p.title(), p.original(), p.year()));
             new WhereScreen(m).show(f, c, new WhereScreen.Ova(e.id, p.title(), e.poster, p.year(), e.item.score(), p.overview(), p.kitsu()));
-        }, () -> Toast.makeText(m, Lang.t("YummyAnime: failed to load data"), Toast.LENGTH_LONG).show());
+        }), () -> Toast.makeText(m, Lang.t("YummyAnime: failed to load data"), Toast.LENGTH_LONG).show());
     }
 
     // l.456, 567-600: the part's own page; its TMDB title from the kept finds, else searched

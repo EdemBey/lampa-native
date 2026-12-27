@@ -228,7 +228,7 @@ class PluginIndexTest {
         assert PluginIndex.bundled(inside, List.of(ver("a", 1, "K")), e -> false, java.util.Set.of()).isEmpty(); // he keeps 1
         assert PluginIndex.bundled(inside, List.of(ver("a", 2, "K")), e -> true, java.util.Set.of()).isEmpty();
         assert PluginIndex.bundled(inside, List.of(ver("a", 3, "K")), e -> true, java.util.Set.of()).isEmpty(); // the repository's is newer
-        assert PluginIndex.bundled(inside, List.of(ver("a", 1, "OTHER")), e -> true, java.util.Set.of()).isEmpty();
+        assert PluginIndex.bundled(inside, List.of(ver("a", 9, "OTHER")), e -> true, java.util.Set.of()).equals(inside); // ours has the id
         // 3 closed the app: the APK's own is back, unless that one did too
         assert PluginIndex.bundled(inside, List.of(ver("a", 3, "K")), e -> true, java.util.Set.of("a-3.jar")).equals(inside);
         assert PluginIndex.bundled(inside, List.of(ver("a", 3, "K")), e -> true, java.util.Set.of("a-3.jar", "a-2.jar")).isEmpty();

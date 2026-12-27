@@ -390,7 +390,7 @@ final class Episodes extends Main.Part {
         LinearLayout.LayoutParams rl = new LinearLayout.LayoutParams(-1, -2);
         rl.setMargins(m.dp(4), 0, m.dp(4), m.dp(6));
         r.setLayoutParams(rl);
-        r.setOnClickListener(v -> {
+        r.setOnClickListener(v -> m.withSources(() -> {
             Online.part(null);
             Online.only(null);
             if (Online.all().isEmpty()) {
@@ -400,7 +400,7 @@ final class Episodes extends Main.Part {
             // every source asked at once, as the reference's "Where to watch"
             Film.Episode a = detail == null ? null : detail.episodes().stream().filter(x -> x.number() == episode).findFirst().orElse(null);
             new WhereScreen(m).show(f, c, s.number(), episode, a);
-        });
+        }));
         FrameLayout frame = new FrameLayout(m);
         Posters.Pic still = (Posters.Pic) m.pix.picture(null, stills, 10 * m.dp);
         still.shaded = true;

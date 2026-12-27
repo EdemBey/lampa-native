@@ -75,8 +75,6 @@ final class Settings extends Main.Part {
     // Remove row. A page's key is SRC and the source's name; a row that is only there, that key, a line feed and its own.
     static final String SRC = "src:";
     static final String[][] SECTIONS = {
-        {SRC + "HDrezka", "HDrezka", "Mirror for HDrezka", "Cookie for HDrezka", "Show Premium voices", "Fix video stream for HDrezka",
-            "Proxy video stream (Ukr)", "Proxy server for HDrezka (Ukr)"},
         {SRC + "Alloha", "Alloha token"},
         {SRC + OnlinePicker.TORBOX, "TorBox"}};
     private View panel; // the sheet showing sheetPage

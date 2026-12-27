@@ -185,7 +185,7 @@ record PluginIndex(String key, String name, List<PluginIndex.Entry> plugins, Lis
         for (Entry b : inside) {
             Entry have = installed.stream().filter(x -> x.id.equals(b.id)).findFirst().orElse(null);
             if (have == null) out.add(b);
-            else if (!have.key.equals(b.key)) continue; // someone else's of that id
+            else if (!have.key.equals(b.key)) out.add(b); // someone else's of that id, from before it was one of ours: the source would be gone
             else if (!fell.contains(b.file()) && (fell.contains(have.file()) || updates(b, have) && auto.test(have))) out.add(b);
         }
         return out;

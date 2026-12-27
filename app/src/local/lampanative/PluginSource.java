@@ -73,15 +73,18 @@ final class PluginSource implements Online.Provider {
         plugin.id = id;
         plugin.name = name;
         wait = waitMs;
-        specials = Boolean.TRUE.equals(ask(plugin::specials));
-        bests = Boolean.TRUE.equals(ask(plugin::bests));
-        parts = Boolean.TRUE.equals(ask(plugin::parts));
-        checkHosts = hosts(ask(plugin::checkHosts));
-        List<Plugin.Option> o = ask(() -> List.copyOf(plugin.options()));
+        // all of it in one wait: a plugin that hangs costs the start that once, not once a question
+        About a = within(wait, name, () -> new About(Boolean.TRUE.equals(said(plugin::specials)), Boolean.TRUE.equals(said(plugin::bests)),
+            Boolean.TRUE.equals(said(plugin::parts)), said(plugin::checkHosts), said(() -> List.copyOf(plugin.options())), more ? said(() -> Map.copyOf(plugin.also())) : null));
+        specials = a != null && a.specials;
+        bests = a != null && a.bests;
+        parts = a != null && a.parts;
+        checkHosts = hosts(a == null ? null : a.hosts);
+        List<Plugin.Option> o = a == null ? null : a.options;
         if (o != null) for (Plugin.Option x : o) if (x.key() != null && x.title() != null && options.size() < TRACKS) options.add(new Plugin.Option(x.key(), text(x.title()), text(x.about()),
             x.kind() == null ? "" : x.kind(), x.list() == null ? List.of() : List.copyOf(x.list())));
-        shown();
-        Map<String, Plugin> others = more ? ask(() -> Map.copyOf(plugin.also())) : null;
+        if (a != null) shown();
+        Map<String, Plugin> others = a == null ? null : a.also;
         if (others != null) others.forEach((n, p) -> {
             if (PluginIndex.name(n) && !n.equals(name) && also.size() < 5) {
                 p.ours = plugin.ours; // the same signed plugin's code
@@ -89,6 +92,18 @@ final class PluginSource implements Online.Provider {
             }
         });
         problem = null;
+    }
+
+    private record About(boolean specials, boolean bests, boolean parts, List<String> hosts, List<Plugin.Option> options, Map<String, Plugin> also) {}
+
+    // One question about it; null: it threw, and the others are asked all the same.
+    private <T> T said(Work<T> work) {
+        try {
+            return work.run();
+        } catch (Throwable t) { // NOPMD: someone else's code, an Error too
+            SearchTitles.log("plugin " + name + ": " + t);
+            return null;
+        }
     }
 
     final Map<String, String> shown = new ConcurrentHashMap<>(); // what the plugin says its options' rows show, by key

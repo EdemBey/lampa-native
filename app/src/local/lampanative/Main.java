@@ -1006,6 +1006,28 @@ public class Main extends Activity {
     }
 
     // Whether this level is still on the page (on top or under it): loaders check it before drawing.
+    // A screen of the sources, opened once they are all there: they are plugins, started after the first frame (PluginStore.load).
+    void withSources(Runnable open) {
+        if (PluginStore.loaded) {
+            open.run();
+            return;
+        }
+        if (asking) return;
+        asking = true;
+        View level = pageTop;
+        Toast.makeText(this, Lang.t("Loading…"), Toast.LENGTH_SHORT).show();
+        thread("plugins", () -> {
+            try {
+                PluginStore.load(this);
+            } finally {
+                ui.post(() -> {
+                    asking = false;
+                    if (!isDestroyed() && pageTop == level) open.run(); // else the user went elsewhere
+                });
+            }
+        });
+    }
+
     boolean alive(View level) {
         return level == pageTop || levels.stream().anyMatch(l -> l.view() == level);
     }

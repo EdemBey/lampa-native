@@ -261,12 +261,12 @@ final class FilmPage extends Main.Part {
         // for it (pickSource, under the buttons), Sources lists them all
         boolean picks = !series && m.picks();
         TextView plays = Ui.shade(m.ux.text("", 15, 0xffdddddd));
-        Runnable sources = () -> { // the film's chooser, as an episode's (Episodes.episodeRow)
+        Runnable sources = () -> m.withSources(() -> { // the film's chooser, as an episode's (Episodes.episodeRow)
             Online.part(null);
             Online.only(null);
             if (!series && !Online.all().isEmpty()) new WhereScreen(m).show(f, c, 0, 0, null);
             else m.sourcesScreen.showSources(f, c, 0, 0, null, false);
-        };
+        });
         if (watchable) {
             Sources.Source[] best = new Sources.Source[1]; // ▶ Play's release, once the first sources are read
             Runnable episodes = () -> {
@@ -1106,8 +1106,10 @@ final class FilmPage extends Main.Part {
             }
             new Episodes(m, f, c, new int[] {season, episode}).show();
         }
-        if (where && !Online.all().isEmpty()) new WhereScreen(m).show(f, c, season, episode, null);
-        else m.sourcesScreen.showSources(f, c, season, episode, prefer, autoplay);
-        m.playback.nextAfterReopen(f, c); // a torrent episode ended behind DDD while the app restarted
+        m.withSources(() -> {
+            if (where && !Online.all().isEmpty()) new WhereScreen(m).show(f, c, season, episode, null);
+            else m.sourcesScreen.showSources(f, c, season, episode, prefer, autoplay);
+            m.playback.nextAfterReopen(f, c); // a torrent episode ended behind DDD while the app restarted
+        });
     }
 }

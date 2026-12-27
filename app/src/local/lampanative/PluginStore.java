@@ -85,6 +85,7 @@ final class PluginStore {
                 if (BLAMED.contains(file) || !of(last.loader, s.getClassName())) continue;
                 BLAMED.add(file);
                 mark(c, file, true);
+                again(c, file, true); // no second try: it was its own code
             }
         });
     }
@@ -155,15 +156,18 @@ final class PluginStore {
     // (its file is still under LOADING) is left out until it is installed again: the app would never start otherwise.
     static synchronized void load(Context c) {
         movePages(c);
-        Set<String> fell = loading(c), files = new HashSet<>();
-        bundle(c, fell);
+        Set<String> fell = loading(c), files = new HashSet<>(), stopped = new HashSet<>(fell);
+        stopped.retainAll(prefs(c).getStringSet(AGAIN, Set.of())); // the others get their second try
+        bundle(c, stopped);
         for (PluginIndex.Entry e : installed(c)) if (e.code()) files.add(e.file());
         File[] there = new File(c.getFilesDir(), "plugins").listFiles((dir, n) -> n.endsWith(".jar") && !files.contains(n));
         if (there != null) for (File f : there) delete(f); // left by an install that closed the app
-        for (PluginIndex.Entry e : installed(c)) {
+        List<PluginIndex.Entry> all = installed(c);
+        all.sort((x, y) -> Boolean.compare(y.ours(), x.ours())); // someone else's may take its time, the app's own don't wait for it
+        for (PluginIndex.Entry e : all) {
             if (!e.code() || LOADED.contains(e.file())) continue; // data has nothing to start
             PluginIndex.Entry own = own(e);
-            if (fell.contains(e.file()) && !again(c, e, own)) {
+            if (fell.contains(e.file()) && !again(c, e.file(), true)) {
                 FAILED.put(e.id(), "Stopped: it closed the app");
                 continue;
             }
@@ -179,7 +183,10 @@ final class PluginStore {
             }
             FAILED.put(e.id(), "Couldn't start");
         }
+        loaded = true;
     }
+
+    static volatile boolean loaded; // once in this process: the sources there are now are all there are
 
     // The pages of the last episodes the built-in Alloha kept (prefs "alloha_pages") go once to where its plugin keeps them
     // (Plugin.option): a player that outlived the update still has its episode signed by key, and no file with tokens is left.
@@ -197,6 +204,7 @@ final class PluginStore {
             if (e.api() > Plugin.API) throw new IOException("api " + e.api());
             if (!whole(c, e)) throw new IOException("its file isn't whole");
             register(open(c, e));
+            again(c, e.file(), false);
             LOADED.add(e.file());
             FAILED.remove(e.id());
             return true;
@@ -206,13 +214,16 @@ final class PluginStore {
         }
     }
 
-    // The APK's own very version gets a second try: a power cut while it was starting looks like a crash of its own.
+    // A version that was starting when the app ended gets a second try: a power cut then looks like a crash of its own. on: it is
+    // being given (false: it has had it); not on: it started, the next power cut is another one.
     @SuppressLint("ApplySharedPref") // on disk before it starts
-    private static boolean again(Context c, PluginIndex.Entry e, PluginIndex.Entry own) {
-        Set<String> had = new HashSet<>(prefs(c).getStringSet(AGAIN, Set.of()));
-        if (own == null || !own.file().equals(e.file()) || !had.add(e.file())) return false;
-        prefs(c).edit().putStringSet(AGAIN, had).commit();
-        return true;
+    private static boolean again(Context c, String file, boolean on) {
+        synchronized (BLAMED) {
+            Set<String> had = new HashSet<>(prefs(c).getStringSet(AGAIN, Set.of()));
+            if (!(on ? had.add(file) : !BLAMED.contains(file) && had.remove(file))) return false;
+            prefs(c).edit().putStringSet(AGAIN, had).commit();
+            return true;
+        }
     }
 
     private static boolean whole(Context c, PluginIndex.Entry e) {
@@ -473,6 +484,7 @@ final class PluginStore {
             edit.commit(); // on disk before the older file goes
             if (old == null && how != How.ITSELF && e.kind().equals(PluginIndex.SOURCE)) keep(c, e.name(), true); // one of ours he had deleted is on again; one only turned off stays so
             if (e.code()) LOADED.add(e.file());
+            again(c, e.file(), false);
             FAILED.remove(e.id());
             if (old != null && old.code() && (!e.code() || !old.file().equals(e.file()))) delete(file(c, old));
             return null;

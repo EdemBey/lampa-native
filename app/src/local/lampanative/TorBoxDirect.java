@@ -223,12 +223,12 @@ final class TorBoxDirect {
         String asked = "", first = "";
         if (pq.startsWith("?")) first = pq.substring(1);
         else asked = pq;
-        PluginSource svc = service();
-        String svcName = svc == null ? "" : svc.service(), svcKey = svc == null ? "" : svc.key();
+        PluginSource f = finder(), svc = service();
+        if (f == null) throw new IOException("no torrents plugin");
+        boolean told = f.ours && svc != null; // the user's key is for the app's own finder alone (Releases.Query)
+        String svcName = told ? svc.service() : "", svcKey = told ? svc.key() : "";
         Releases.Query req = new Releases.Query(imdb, kitsu, season, episode, param(query, "q"), param(query, "y"), asked, first,
             svcName, svcKey, TorBoxDirect::names);
-        PluginSource f = finder();
-        if (f == null) throw new IOException("no torrents plugin");
         List<Releases.Release> all = f.call(0, () -> f.releases.find(req));
         if (all == null) all = List.of();
         Set<String> wanted = new HashSet<>();

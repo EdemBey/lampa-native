@@ -162,6 +162,7 @@ final class SourcesSettings extends Main.Part {
                 if (d.again() > 0) waiting(p, o, d);
                 else {
                     if (!d.text().isEmpty()) Toast.makeText(m, d.text(), Toast.LENGTH_LONG).show();
+                    m.settingsScreen.torboxAt = 0; // another key, another account
                     m.settingsScreen.again();
                 }
             });

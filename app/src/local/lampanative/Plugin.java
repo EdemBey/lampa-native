@@ -378,10 +378,11 @@ public abstract class Plugin {
     /**
      * kinobox's list of players for a title, asked by "kinopoisk=<id>" or "imdb=<id>": its JSON as it came, "" when it fails or
      * refuses. One request a title for every source that asks, kept two hours; after a refusal it is not asked for six.
+     * The app's own plugins only: "" for the others, who would spend what it allows a device.
      */
-    protected static String players(String query) {
+    protected final String players(String query) {
         App a = app;
-        return a == null ? "" : a.players(query);
+        return a == null || !ours ? "" : a.players(query);
     }
 
     /**
