@@ -413,7 +413,12 @@ class PluginSourceTest {
         assert PluginSource.route("/play.m3u8").equals(new PluginSource.Route("alloha", "/play.m3u8", true));
         assert PluginSource.route("/seg").equals(new PluginSource.Route("alloha", "/seg", true));
         assert PluginSource.route("/p/my_plugin/a/b.m3u8").equals(new PluginSource.Route("my_plugin", "/a/b.m3u8", false));
-        for (String other : new String[] {"/search", "/kp", "/turbo/stream.m3u8", "/torbox/x", "/p/", "/p/x", "/p/Bad Id/x", "/play.m3u8/x", ""}) assert PluginSource.route(other) == null : other;
+        for (String other : new String[] {"/search", "/kp", "/torbox/x", "/p/", "/p/x", "/p/Bad Id/x", "/play.m3u8/x", ""}) assert PluginSource.route(other) == null : other;
+        assert PluginSource.route("/turbo/stream.m3u8").equals(new PluginSource.Route("turbo", "/turbo/stream.m3u8", true));
+        assert PluginSource.route("/turbo/voiceovers").equals(new PluginSource.Route("turbo", "/turbo/voiceovers", true));
+        assert PluginSource.route("/turbo/cdn/z.superdupercdn.com/a/b.m3u8").equals(new PluginSource.Route("turbo", "/turbo/cdn/z.superdupercdn.com/a/b.m3u8", true));
+        assert PluginSource.at("turbo", "/turbo/verify", true).equals("/turbo/verify");
+        assert PluginSource.at("turbo", "/turbo/verify", false).equals("/p/turbo/turbo/verify");
         assert PluginSource.at("alloha", "/seg", true).equals("/seg") && PluginSource.at("alloha", "/new", true).equals("/p/alloha/new");
         assert PluginSource.at("alloha", "/seg", false).equals("/p/alloha/seg") : "someone else's plugin of that id gets no root path";
         assert PluginSource.at("other", "/seg", true).equals("/p/other/seg");
@@ -441,7 +446,7 @@ class PluginSourceTest {
 
     private static String served(PluginSource s, long wait) throws Exception {
         java.io.ByteArrayOutputStream out = new java.io.ByteArrayOutputStream();
-        s.serve("GET", "/x", Map.of("k", "v"), Map.of("range", "bytes=0-"), out, r -> new Thread(r, "served").start(), wait);
+        s.serve("GET", "/x", "?k=v", Map.of("k", List.of("v")), Map.of("range", "bytes=0-"), out, r -> new Thread(r, "served").start(), wait);
         return out.toString("UTF-8");
     }
 
@@ -619,6 +624,94 @@ class PluginSourceTest {
         assert s.shown.equals(Map.of("in", "no")) : s.shown;
         assert s.act("in", Map.of("Login", "me")).again() == 5 && s.shown.get("in").equals("me") : s.shown;
         assert s.act("in", Map.of()).text().equals("Nothing entered");
+    }
+
+    // Turbo's spans as its own span(): normal seasons, continuous absolute numbers (One Piece), a season with a gap, an empty one.
+    void testTurboSpans() {
+        Map<Integer, List<Integer>> a = new java.util.LinkedHashMap<>();
+        a.put(1, List.of(1, 2));
+        a.put(2, List.of(1, 2, 3));
+        assert Arrays.deepEquals(PluginSource.spans(a), new int[][] {{1, 2}, {1, 3}});
+        Map<Integer, List<Integer>> b = new java.util.LinkedHashMap<>();
+        b.put(1, List.of(1, 10));
+        b.put(2, List.of(11, 22));
+        assert Arrays.deepEquals(PluginSource.spans(b), new int[][] {{1, 10}, {11, 22}});
+        Map<Integer, List<Integer>> c = new java.util.LinkedHashMap<>();
+        c.put(1, List.of(1, 2, 5));
+        assert Arrays.deepEquals(PluginSource.spans(c), new int[][] {{1, 5}});
+        Map<Integer, List<Integer>> d = new java.util.LinkedHashMap<>();
+        d.put(1, List.of());
+        d.put(2, List.of(1, 4));
+        d.put(3, List.of());
+        assert Arrays.deepEquals(PluginSource.spans(d), new int[][] {null, {1, 4}, null});
+    }
+
+    // A human check: only the app's own plugins, https and a host the plugin named; the plugin is asked with the screen's cookies and agent.
+    void testHumanCheck() {
+        final String[] got = new String[1];
+        Plugin base = new Plugin() {
+            @Override public List<Plugin.Item> find(Plugin.Title title) throws Exception {
+                throw new Check("https://a.obrut.show/e", "https://on.kinohub.vip/", "Check now");
+            }
+            @Override public List<String> checkHosts() {
+                return List.of("obrut.show");
+            }
+            @Override public boolean checked(String url, String referer, String cookies, String ua) {
+                got[0] = url + "|" + referer + "|" + cookies + "|" + ua;
+                return "c=1".equals(cookies) && "ua".equals(ua);
+            }
+        };
+        PluginSource ours = new PluginSource("turbo", "Turbo", base, 2000, true);
+        ours.ours = true;
+        assert ours.find(FILM, CARD, 0, 0).isEmpty() && "Check now".equals(ours.problem());
+        Online.Check c = ours.check();
+        assert c != null && c.url().equals("https://a.obrut.show/e") && c.referer().equals("https://on.kinohub.vip/") && c.source().equals("turbo") : c;
+        assert ours.check() != null && ours.checkAllowed("https://a.obrut.show/e") && ours.checkAllowed("https://obrut.show/e");
+        assert !ours.checkAllowed("http://a.obrut.show/e") && !ours.checkAllowed("https://a.obrut.show.evil.com/e") && !ours.checkAllowed("https://evil.com/");
+        assert ours.checked("https://a.obrut.show/e", "https://on.kinohub.vip/", "c=1", "ua");
+        assert "https://a.obrut.show/e|https://on.kinohub.vip/|c=1|ua".equals(got[0]);
+        assert !ours.checked("https://a.obrut.show/e", "https://on.kinohub.vip/", "c=2", "ua");
+        PluginSource other = new PluginSource("someone", "Someone", base, 2000, true);
+        assert other.find(FILM, CARD, 0, 0).isEmpty() && other.check() == null && !other.checkAllowed("https://a.obrut.show/e");
+    }
+
+    // serveAll gives the raw query and every value of a repeated parameter; a Check thrown on a route opens the screen and answers the empty page.
+    void testServeAllAndRouteCheck() throws Exception {
+        PluginSource s = new PluginSource("turbo", "Turbo", new Plugin() {
+            @Override public List<Plugin.Item> find(Plugin.Title title) {
+                return List.of();
+            }
+            @Override public Answer serveAll(String method, String path, String search, Map<String, List<String>> query, Map<String, String> headers) {
+                return new Answer(200, Map.of(), bytes(path + "|" + search + "|" + query.get("a")));
+            }
+        }, 2000, true);
+        java.io.ByteArrayOutputStream out = new java.io.ByteArrayOutputStream();
+        s.serve("GET", "/turbo/x", "?a=1&a=2", Map.of("a", List.of("1", "2")), Map.of(), out, r -> r.run(), 2000);
+        assert out.toString("UTF-8").endsWith("/turbo/x|?a=1&a=2|[1, 2]") : out.toString("UTF-8");
+
+        PluginSource asking = new PluginSource("turbo", "Turbo", new Plugin() {
+            @Override public List<Plugin.Item> find(Plugin.Title title) {
+                return List.of();
+            }
+            @Override public List<String> checkHosts() {
+                return List.of("obrut.show");
+            }
+            @Override public Answer serveAll(String method, String path, String search, Map<String, List<String>> query, Map<String, String> headers) throws Exception {
+                throw new Check("https://a.obrut.show/e", "https://on.kinohub.vip/", "");
+            }
+        }, 2000, true);
+        asking.ours = true;
+        Online.Check[] opened = new Online.Check[1];
+        Online.opener = x -> opened[0] = x;
+        try {
+            java.io.ByteArrayOutputStream o2 = new java.io.ByteArrayOutputStream();
+            asking.serve("GET", "/turbo/verify", "?url=x", Map.of("url", List.of("x")), Map.of(), o2, r -> r.run(), 2000);
+            String resp = o2.toString("UTF-8");
+            assert resp.startsWith("HTTP/1.1 200 OK") && resp.endsWith("<!doctype html>") : resp;
+            assert opened[0] != null && opened[0].url().equals("https://a.obrut.show/e") && opened[0].source().equals("turbo") : opened[0];
+        } finally {
+            Online.opener = null;
+        }
     }
 
     // A text of an ACTION's answer: the app's words for the whole of it, else for each line (a code, then where to type it).

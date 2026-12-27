@@ -78,7 +78,6 @@ final class Settings extends Main.Part {
         {SRC + "HDrezka", "HDrezka", "Mirror for HDrezka", "Cookie for HDrezka", "Show Premium voices", "Fix video stream for HDrezka",
             "Proxy video stream (Ukr)", "Proxy server for HDrezka (Ukr)"},
         {SRC + "Alloha", "Alloha token"},
-        {SRC + "Turbo", "Turbo domain", "Turbo id"},
         {SRC + OnlinePicker.TORBOX, "TorBox"}};
     private View panel; // the sheet showing sheetPage
     String sheetPage; // the folder the sheet shows, null: the tab's rows (all of them)
@@ -270,15 +269,6 @@ final class Settings extends Main.Part {
         setting(list, help, "Alloha token", alloha.isEmpty() ? "Not specified" : "Set", "Your own Alloha API token: Alloha is "
             + "searched with it in Alloha's own API instead of the players list. It shows in the player's links. OK enters it; empty forgets it.",
             v -> askRezkaText("Alloha token", alloha, t -> m.settings().edit().putString(Alloha.TOKEN_KEY, t.trim()).apply()));
-        // Not in the plugin: the user's own obrut subdomain and id; Turbo then opens its own link by the Kinopoisk id.
-        SharedPreferences turbo = m.getSharedPreferences("turbo", android.content.Context.MODE_PRIVATE);
-        String tDomain = turbo.getString(Turbo.DOMAIN_KEY, ""), tId = turbo.getString(Turbo.ID_KEY, "");
-        setting(list, help, "Turbo domain", tDomain.isEmpty() ? "Not specified" : tDomain, "Your own obrut subdomain, for example "
-            + "1a2b3c4d. With Turbo id set, Turbo opens titles on your own link by their Kinopoisk or IMDb id. OK enters it; empty forgets it.",
-            v -> askRezkaText("Turbo domain", tDomain, t -> turbo.edit().putString(Turbo.DOMAIN_KEY, t.trim()).apply()));
-        setting(list, help, "Turbo id", tId.isEmpty() ? "Not specified" : "Set", "Your own obrut id as it stands in your link "
-            + "(.../embed/<id>/content/...). OK enters it; empty forgets it.",
-            v -> askRezkaText("Turbo id", tId, t -> turbo.edit().putString(Turbo.ID_KEY, t.trim()).apply()));
         if (sheetPage != null && sheetPage.startsWith(SRC)) m.sourcesSettings.remove(list, help, sheetPage.substring(SRC.length())); // the page's last row
         setting(list, help, "Stats overlay", stats(), "Memory, CPU and frames in the top right corner.", v -> {
             boolean on = !m.settings().getBoolean("stats", false);

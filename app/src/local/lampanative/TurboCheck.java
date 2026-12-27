@@ -32,7 +32,6 @@ import android.widget.FrameLayout;
 import android.widget.TextView;
 import android.widget.Toast;
 import java.io.ByteArrayInputStream;
-import java.net.HttpURLConnection;
 import java.security.cert.CertificateException;
 import java.security.cert.CertificateFactory;
 import java.security.cert.X509Certificate;
@@ -41,11 +40,12 @@ import java.util.Map;
 import java.util.concurrent.atomic.AtomicBoolean;
 
 /**
- * Obrut's "confirm you are human" check, passed by a person with the remote. The check is a JavaScript page that can
- * be shown no other way, so this screen (and only this one) holds a WebView: full screen, with a cursor the app draws
- * on top. The d-pad moves the cursor, OK taps once where it is (a real touch down and up sent to the WebView), Back
- * closes. The app never clicks, scripts or reads the page: it only fetches the embed again with the WebView's own
- * cookies (as turbo.mjs does) to see whether the player page now comes, then keeps those cookies and the user agent.
+ * The app's human check screen (obrut's "confirm you are human" for the Turbo plugin), passed by a person with the
+ * remote. The check is a JavaScript page that can be shown no other way, so this screen (and only this one) holds a
+ * WebView: full screen, with a cursor the app draws on top. The d-pad moves the cursor, OK taps once where it is (a real
+ * touch down and up sent to the WebView), Back closes. The app never clicks, scripts or reads the page: it asks the
+ * plugin that requested the check, with the WebView's own cookies and user agent, whether the person's pass is done
+ * (Plugin.checked), and only the plugin's own hosts over https may be shown here.
  */
 public class TurboCheck extends Activity {
     private static final Handler UI = new Handler(Looper.getMainLooper());
@@ -56,12 +56,14 @@ public class TurboCheck extends Activity {
     private WebView web;
     private Cursor cursor;
     private String url, referer, ua;
+    private PluginSource source;
     private boolean test, passed;
     private final AtomicBoolean asking = new AtomicBoolean();
 
     static void open(Activity from, Online.Check check, Runnable then) {
         done = then;
-        from.startActivity(new Intent(from, TurboCheck.class).putExtra("url", check.url()).putExtra("referer", check.referer()));
+        from.startActivity(new Intent(from, TurboCheck.class).putExtra("url", check.url()).putExtra("referer", check.referer())
+            .putExtra("source", check.source()));
     }
 
     // Debuggable builds only: `am start -n local.lampanative/.Main --ez turbo_check_test true` opens the screen on a
@@ -81,9 +83,13 @@ public class TurboCheck extends Activity {
         test = i.getBooleanExtra("test", false) && (getApplicationInfo().flags & ApplicationInfo.FLAG_DEBUGGABLE) != 0;
         url = i.getStringExtra("url");
         referer = i.getStringExtra("referer");
-        if (!test && (url == null || !TurboRows.trusted(url) || referer == null || !referer.startsWith("https://"))) {
-            finish();
-            return;
+        if (!test) {
+            String src = i.getStringExtra("source");
+            source = src == null ? null : Online.plugin(src);
+            if (source == null || url == null || referer == null || !referer.startsWith("https://") || !source.checkAllowed(url)) {
+                finish();
+                return;
+            }
         }
         float dp = getResources().getDisplayMetrics().density;
         root = new FrameLayout(this);
@@ -176,46 +182,29 @@ public class TurboCheck extends Activity {
         UI.postDelayed(this::poll, POLL_MS);
     }
 
-    private static boolean inside(Uri u) {
-        String host = u.getHost();
-        return "https".equals(u.getScheme()) && host != null && TurboRows.obrut(host.toLowerCase(java.util.Locale.ROOT));
+    private boolean inside(Uri u) {
+        return source != null && u != null && source.checkAllowed(u.toString());
     }
 
-    // turbo.mjs's signal: the embed page now holds the player. Read natively with the WebView's cookies and agent;
-    // nothing is injected into the page and nothing of it is touched.
+    // The plugin's signal (turbo.mjs's patch): the embed page now holds the player. It reads it with the WebView's cookies and
+    // agent and keeps what it needs; nothing is injected into the page and nothing of it is touched.
     private void probe() {
         if (test || passed || !asking.compareAndSet(false, true)) return;
         String cookies = CookieManager.getInstance().getCookie(url);
+        PluginSource src = source;
         new Thread(() -> {
-            boolean player = false;
-            try {
-                HttpURLConnection c = Net.open(url, 20000);
-                c.setRequestProperty("User-Agent", ua);
-                c.setRequestProperty("Referer", referer);
-                if (cookies != null) {
-                    c.setRequestProperty("Cookie", cookies);
-                    c.setInstanceFollowRedirects(false); // a redirect would carry the cookie to another host
-                }
-                Net.Answer a = Net.send(c, null, null);
-                // obrut has no such title: past the check its embed answers 404, not the player (turbo.mjs approves that too)
-                player = TurboApproval.isPlayer(a.body()) || a.code() == 404 && TurboApproval.hasApproval(cookies);
-            } catch (Exception e) {
-                Log.w(Main.TAG, "turbo check: probe", e);
-            }
+            boolean player = src != null && src.checked(url, referer, cookies, ua);
             boolean got = player;
             UI.post(() -> {
                 asking.set(false);
-                if (got) approved(cookies);
+                if (got) approved();
             });
         }, "turbo-check").start();
     }
 
-    private void approved(String cookies) {
+    private void approved() {
         if (passed || isDestroyed()) return;
-        TurboApproval.Approval a = TurboApproval.make(TurboRows.host(java.net.URI.create(url)), cookies, ua, System.currentTimeMillis());
-        if (a == null) return;
         passed = true;
-        Turbo.approve(a);
         CookieManager.getInstance().flush();
         Log.i(Main.TAG, "turbo check: passed");
         Toast.makeText(this, Lang.t("Turbo: done"), Toast.LENGTH_SHORT).show();

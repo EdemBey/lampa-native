@@ -21,13 +21,15 @@ final class Alloha {
     private static final String PARENT = "https://on.kinohub.vip"; // the site kinobox's Alloha links are issued to: its page sends this Origin and Referer
     // Settings → Alloha token: the user's own, for Alloha's API ("": none)
     static final String TOKEN_KEY = "alloha_token";
-    private static volatile SharedPreferences settings;
+    private static final String TURBO_DOMAIN = "own_domain", TURBO_ID = "own_id"; // Settings → Turbo (the turbo plugin's options)
+    private static volatile SharedPreferences settings, turbo;
     private static final String LANG = "ru-RU,ru;q=0.9,en-US;q=0.8,en;q=0.7";
 
     private Alloha() {}
 
     static void install(Context c) {
         settings = c.getSharedPreferences("settings", Context.MODE_PRIVATE);
+        turbo = c.getSharedPreferences("turbo", Context.MODE_PRIVATE);
     }
 
     // A request's answer: its status and its body.
@@ -103,7 +105,7 @@ final class Alloha {
         return fetch(AllohaApi.searchUrl(AllohaApi.MIRROR, token, query), "GET", h, null, timeout);
     }
 
-    // kinobox's players list for a query ("" when it fails or refuses): Alloha's plugin (Plugin.players) and Turbo ask it.
+    // kinobox's players list for a query ("" when it fails or refuses): Alloha's and Turbo's plugins (Plugin.players) ask it.
     // One at a time, so Turbo, asking right after Alloha, reads the kept answer instead of asking again.
     private static final Object PLAYERS_LOCK = new Object();
 
@@ -171,7 +173,7 @@ final class Alloha {
     static boolean route(HelperHttp.Req req, HelperHttp.Reply w) throws Exception {
         if ("/search".equals(req.path())) { // alloha.mjs /search; its ALLOHA_TOKEN is the token kinobox's answers carried
             setToken(req.get("token")); // the plugin's own field (online_mod_alloha_token), next to its server address
-            Turbo.setKeys(req.get("domain"), req.get("id")); // the plugin's Turbo fields, as its Settings → Turbo does
+            turboSetKeys(req.get("domain"), req.get("id")); // the plugin's Turbo fields, as its Settings → Turbo does
             String query = AllohaApi.searchQuery(req.get("kinopoisk"), req.get("imdb"));
             if (query.isEmpty()) {
                 w.text(400, "bad query");
@@ -179,26 +181,26 @@ final class Alloha {
             }
             // The plugin comes here when kinobox refused its page or named no player. The app asks kinobox as Chrome on
             // kinohub does (players); what that lacks comes from the user's own keys, as the app's own search takes
-            // them: Alloha's API by the token, Turbo's own obrut link first (Turbo.search).
+            // them: Alloha's API by the token, Turbo's own obrut link first (the turbo plugin's search).
             String kp = query.startsWith("kp=") ? query.substring(3) : "";
             String imdb = query.startsWith("imdb=") ? query.substring(5) : "";
             // As the app's own search: with the keys kinobox is not asked (it bans what asks too often); without them it is
-            // asked once, and the keys its answer carries are kept (setToken, Turbo.rememberOwn)
+            // asked once, and the keys its answer carries are kept (setToken, turboSetKeys)
             String body = ownSearch(query); // null: no Alloha token
             String alloha = body == null ? "" : AllohaApi.player(AllohaApi.searchAnswer(body), "Alloha");
-            String turbo = Turbo.ownEmbed(kp.length() > 0 && kp.length() < 10 ? Integer.parseInt(kp) : 0, imdb);
-            String players = body == null || turbo.isEmpty() ? players(kp.isEmpty() ? query : "kinopoisk=" + kp) : "";
+            String turboUrl = turboOwnEmbed(kp.length() > 0 && kp.length() < 10 ? Integer.parseInt(kp) : 0, imdb);
+            String players = body == null || turboUrl.isEmpty() ? players(kp.isEmpty() ? query : "kinopoisk=" + kp) : "";
             if (body == null) {
                 alloha = AllohaApi.player(players, "Alloha");
                 setToken(AllohaApi.token(players));
             }
-            if (turbo.isEmpty()) {
-                turbo = AllohaApi.player(players, "Turbo");
-                String[] own = TurboRows.ownParts(turbo);
-                if (own != null) Turbo.setKeys(own[0], own[1]);
+            if (turboUrl.isEmpty()) {
+                turboUrl = AllohaApi.player(players, "Turbo");
+                String[] own = turboOwnParts(turboUrl);
+                if (own != null) turboSetKeys(own[0], own[1]);
             }
-            if (alloha.isEmpty() && turbo.isEmpty()) w.text(503, "no ALLOHA_TOKEN");
-            else w.send(200, JSON, AllohaApi.playersAnswer(alloha, turbo));
+            if (alloha.isEmpty() && turboUrl.isEmpty()) w.text(503, "no ALLOHA_TOKEN");
+            else w.send(200, JSON, AllohaApi.playersAnswer(alloha, turboUrl));
             return true;
         }
         if ("/kp".equals(req.path())) { // server/kp.mjs: LampaX Mobile's plugin asks what our table of Kinopoisk ids lacks
@@ -219,6 +221,34 @@ final class Alloha {
             return true;
         }
         return false;
+    }
+
+    // The Turbo plugin's options (own_domain, own_id) in the "turbo" preferences it reads: the Turbo part of /search for Lampa in
+    // LampaX Mobile, which asks kinobox and fills them when they are empty.
+    private static void turboSetKeys(String domain, String id) {
+        SharedPreferences p = turbo;
+        if (p == null) return;
+        String d = domain == null ? "" : domain.trim(), i = id == null ? "" : id.trim();
+        if (!d.isEmpty()) p.edit().putString(TURBO_DOMAIN, d).apply();
+        if (!i.isEmpty()) p.edit().putString(TURBO_ID, i).apply();
+    }
+
+    private static String turboOwnEmbed(int kp, String imdb) {
+        SharedPreferences p = turbo;
+        if (p == null) return "";
+        String d = p.getString(TURBO_DOMAIN, "").trim().replaceFirst("^https?://", "").replaceAll("/.*", "");
+        String id = p.getString(TURBO_ID, "").trim();
+        String tt = imdb == null ? "" : imdb.trim();
+        if (d.isEmpty() || id.isEmpty()) return "";
+        if (!d.contains(".")) d += ".obrut.show";
+        if (kp > 0) return "https://" + d + "/embed/" + id + "/kinopoisk/" + kp;
+        return tt.matches("tt\\d+") ? "https://" + d + "/embed/" + id + "/imdb/" + tt : "";
+    }
+
+    private static String[] turboOwnParts(String embed) {
+        if (embed == null) return null;
+        java.util.regex.Matcher m = java.util.regex.Pattern.compile("^https://([^/]+\\.obrut\\.show)/embed/([^/]+)/").matcher(embed);
+        return m.find() ? new String[] {m.group(1), m.group(2)} : null;
     }
 
     // What Chrome sends from a page to another site's API; ChromeNet adds the user agent and puts the lot in Chrome's order.
