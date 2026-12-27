@@ -72,9 +72,23 @@ final class TorBoxDirect {
         return Online.service();
     }
 
+    // Loads the plugins (Main sets it): a list restored at start, or a player that outlived the app, asks before they are there.
+    static volatile Runnable plugins;
+    static volatile boolean ready; // they were loaded once: a finder or a service missing now is one turned off or broken
+
+    // Not on the UI thread.
+    private static void load() {
+        Runnable r = plugins;
+        if (ready || r == null) return;
+        r.run();
+        ready = true;
+    }
+
+    // No TorBox plugin once they are loaded: no key, so the player gets magnets.
     private static String key() {
         PluginSource s = service();
         if (s != null) return s.key();
+        if (ready) return "";
         SettingsStore p = prefs;
         String k = p == null ? null : p.get("torbox_key");
         return k == null ? "" : k;
@@ -82,16 +96,6 @@ final class TorBoxDirect {
 
     static boolean hasKey() {
         return !key().isEmpty();
-    }
-
-    // Empty forgets it; else checked once with TorBox and kept. null: done, else why not. Off the UI thread.
-    static String setKey(String k) {
-        PluginSource s = service();
-        if (s == null) return Lang.t("Not ready yet.");
-        Plugin.Done d = s.act("torbox_key", k.isEmpty() ? Map.of() : Map.of("", k));
-        if (d == null) return Lang.t("TorBox didn't answer.");
-        String ok = Lang.t(k.isEmpty() ? "TorBox key forgotten" : "TorBox key saved");
-        return ok.equals(d.text()) ? null : d.text().isEmpty() ? Lang.t("TorBox didn't answer.") : d.text();
     }
 
     // The TorBox plugin's own key (LampaX Mobile: its Lampa.Storage field, handed over as the Torrents button opens
@@ -109,10 +113,6 @@ final class TorBoxDirect {
         if (s != null) s.shown();
     }
 
-    // The settings changed: the Torrents plugin's kept lists are keyed by them, and the app keeps nothing to drop.
-    static void forget() {
-    }
-
     // The paths it answers. Without a key Torrentio still lists the releases and /play hands the player a magnet (the
     // owner's call, 2026-12-04); the account (/torbox) needs the key.
     static boolean serves(String path) {
@@ -121,6 +121,7 @@ final class TorBoxDirect {
 
     // The route's answer, built off the UI thread (Workerless.Local asks when the body is read).
     static LocalMine.Result answer(String url) {
+        load();
         int q = url.indexOf('?');
         String path = q < 0 ? url : url.substring(0, q), query = q < 0 ? "" : url.substring(q + 1);
         boolean list = path.startsWith("/streams/");
@@ -338,6 +339,7 @@ final class TorBoxDirect {
     // 302 with the CDN link as the body, or the code and a line of why. One ask per item at a time (the player opens a
     // file more than once). The key never leaves here: not in the address the player got, not in a log line.
     static LocalMine.Result lazyLink(String hash, String name, int season, int episode) {
+        load();
         String k = hash + "|" + name + "|" + season + "|" + episode;
         synchronized (LAZY_LOCKS.computeIfAbsent(k, x -> new Object())) {
             Lazy kept = LAZY.get(k);

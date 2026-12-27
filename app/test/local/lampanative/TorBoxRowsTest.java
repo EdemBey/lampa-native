@@ -59,6 +59,7 @@ class TorBoxRowsTest {
         Releases.Release b = rel(B, -1, "Dune.1080p.mp4", "Dune.1080p.WEB", "4.2 GB", 0, 12, "YTS", List.of("EN"), false, "", "1080p");
         List<Releases.Release> e = List.of(b, a);
         String json = TorBoxRows.page(e, Set.of(), 0, h -> Set.of());
+        assert !json.contains("KEY") && !json.contains("/resolve/") : "the link holds the user's key: the screens never get it";
         Sources.Page p = Sources.parse(json); // the screens' own parser reads it
         assert p.total() == 2 && p.next() == 0 : p;
         assert p.streams().get(0).hash().equals(A) : "biggest first";

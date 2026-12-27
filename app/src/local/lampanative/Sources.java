@@ -202,6 +202,7 @@ final class Sources {
     }
 
     // The plugin's release as JSON (row 13 of /streams), for the screens: its tags and facts come parsed once.
+    // Without its link: that holds the user's key, and only the player gets it (TorBoxRows.DIRECT).
     static JSONObject encode(Releases.Release r) throws JSONException {
         Releases.Tags t = r.tags();
         JSONObject tags = new JSONObject().put("quality", t.quality()).put("res", t.res()).put("hdr", new JSONArray(t.hdr()))
@@ -212,7 +213,7 @@ final class Sources {
         return new JSONObject().put("hash", r.hash()).put("file", r.file()).put("name", r.name()).put("title", r.title())
             .put("size", r.size()).put("bytes", r.bytes()).put("seeders", r.seeders()).put("peers", r.peers())
             .put("tracker", r.tracker()).put("date", r.date()).put("languages", new JSONArray(r.languages()))
-            .put("badges", new JSONArray(r.badges())).put("tags", tags).put("lacks", r.lacks()).put("link", r.link());
+            .put("badges", new JSONArray(r.badges())).put("tags", tags).put("lacks", r.lacks());
     }
 
     // The older reader's extra field for a plugin release (bytes, peers, date, quality, type, voices, no ffprobe).
@@ -236,7 +237,7 @@ final class Sources {
         return new Releases.Release(o.optString("hash"), o.optInt("file", -1), o.optString("name"), o.optString("title"),
             o.optString("size"), o.optDouble("bytes", 0), o.optInt("seeders"), o.optInt("peers"), o.optString("tracker"),
             o.optString("date"), list(o.optJSONArray("languages")), list(o.optJSONArray("badges")), tags,
-            o.optBoolean("lacks"), o.optString("link"));
+            o.optBoolean("lacks"), "");
     }
 
     private static List<String> strings(JSONArray a) throws JSONException {

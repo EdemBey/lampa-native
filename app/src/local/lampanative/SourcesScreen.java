@@ -171,7 +171,6 @@ final class SourcesScreen extends Main.Part {
         sheet.addView(m.ux.sheetRow("Open parsers (MaxVol, Jacred)", "More releases with dates and voices, sometimes other titles of the same name",
             Ui.check(parsers), r -> {
                 m.settings().edit().putBoolean(TorBoxDirect.PARSERS_KEY, !parsers).apply();
-                TorBoxDirect.forget();
                 ask(req, asked(req));
             }));
         boolean kpFirst = ParserQuery.autoOrder(f.imdb(), KpId.cached(req.c().type(), req.c().id()), KpId.cis(req.c().type(), req.c().id())).get(0).equals("kp");
