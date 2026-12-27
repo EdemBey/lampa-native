@@ -346,7 +346,7 @@ final class PluginSource implements Online.Provider {
         Plugin.Title title = part != null ? title(part, card, film, season, episode, picked, page, kp, placer)
             : new Plugin.Title(card.type(), card.id(), film.imdb() == null ? "" : film.imdb(), year == 0 ? "" : card.year(), season, episode, film.name(),
                 film.original(), picked, page, () -> SearchTitles.of(card.type(), card.id(), film.name(), film.original()), kp, 0, placer,
-                film.name(), film.original() == null ? "" : film.original(), film.imdb() == null ? "" : film.imdb(), card.year(), 
+                film.name(), film.original() == null ? "" : film.original(), film.imdb() == null ? "" : film.imdb(), card.year(),
                 () -> SearchTitles.of(card.type(), card.id(), film.name(), film.original()));
         attach(title, card);
         String shown = part != null ? part.title() : film.name();

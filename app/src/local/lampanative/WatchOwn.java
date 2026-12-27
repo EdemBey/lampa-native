@@ -74,12 +74,18 @@ final class WatchOwn {
 
     private static KodikPlacing kodikPlacing;
 
-    static synchronized int[] placeKodik(Home.Card card, Film film, int season, int episode, List<Plugin.Own> list, String balancer,
-                                         List<Plugin.PartSeason> seasons, List<Plugin.PartRow> rows) {
+    // Not under the lock: WatchAlt.alt reads YummyAnime and TMDB the first time, and Naruto Based places at the same moment.
+    static int[] placeKodik(Home.Card card, Film film, int season, int episode, List<Plugin.Own> list, String balancer,
+                            List<Plugin.PartSeason> seasons, List<Plugin.PartRow> rows) {
         WatchPlaceStore.WatchCard wc = WatchPlaceStore.cardOf(card, film);
         WatchPlace.Alt alt = wc == null || season <= 0 ? null : WatchAlt.alt(card, film);
         if (alt == null) return new int[] {season, episode};
         Workerless.Show show = Workerless.SHOWS.get(card.id());
+        return placeKodik(wc, alt, show != null && show.anime(), season, episode, list, balancer, seasons, rows);
+    }
+
+    private static synchronized int[] placeKodik(WatchPlaceStore.WatchCard wc, WatchPlace.Alt alt, boolean anime, int season, int episode,
+                                                 List<Plugin.Own> list, String balancer, List<Plugin.PartSeason> seasons, List<Plugin.PartRow> rows) {
         List<Plugin.PartSeason> psrc = seasons == null ? List.of() : seasons;
         List<Plugin.PartRow> rsrc = rows == null ? List.of() : rows;
         KodikPlacing p = kodikPlacing;
@@ -120,7 +126,7 @@ final class WatchOwn {
                     el.part = () -> fp;
                 }
             }
-            WatchPlaceRow.Placed all = WatchPlaceRow.placeAll(wc, balancer, by, alt, show != null && show.anime());
+            WatchPlaceRow.Placed all = WatchPlaceRow.placeAll(wc, balancer, by, alt, anime);
             p = new KodikPlacing(list, wc, alt, psrc, rsrc, all);
             kodikPlacing = p;
         }
