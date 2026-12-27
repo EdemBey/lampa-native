@@ -241,6 +241,7 @@ final class Alloha {
         String tt = imdb == null ? "" : imdb.trim();
         if (d.isEmpty() || id.isEmpty()) return "";
         if (!d.contains(".")) d += ".obrut.show";
+        if (!d.matches("(?i)([a-z0-9-]+\\.)*obrut\\.show")) return ""; // the page gets a link to obrut's own hosts only
         if (kp > 0) return "https://" + d + "/embed/" + id + "/kinopoisk/" + kp;
         return tt.matches("tt\\d+") ? "https://" + d + "/embed/" + id + "/imdb/" + tt : "";
     }
