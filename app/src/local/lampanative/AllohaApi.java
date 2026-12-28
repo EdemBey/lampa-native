@@ -51,16 +51,49 @@ final class AllohaApi {
             String sk = s.next();
             if (!sk.matches("\\d+")) continue;
             Map<Integer, java.util.Set<Integer>> eps = new java.util.TreeMap<>();
-            JSONObject byKey = all.optJSONObject(sk);
-            JSONArray byIndex = all.optJSONArray(sk);
-            if (byKey != null) {
-                for (java.util.Iterator<String> e = byKey.keys(); e.hasNext(); ) {
-                    String ek = e.next();
-                    if (ek.matches("\\d+")) episode(eps, Integer.parseInt(ek), byKey.optJSONObject(ek));
+            for (Map.Entry<String, JSONObject> e : children(all, sk).entrySet()) {
+                if (e.getKey().matches("\\d+")) episode(eps, Integer.parseInt(e.getKey()), e.getValue());
+            }
+            if (!eps.isEmpty()) out.put(Integer.parseInt(sk), eps);
+        }
+        return out;
+    }
+
+    // o[key]'s own objects by key: PHP writes keys 0..n (a season with an episode 0) as an array, whose index is the key.
+    private static Map<String, JSONObject> children(JSONObject o, String key) {
+        Map<String, JSONObject> out = new LinkedHashMap<>();
+        JSONObject byKey = o.optJSONObject(key);
+        JSONArray byIndex = o.optJSONArray(key);
+        for (java.util.Iterator<String> k = byKey == null ? java.util.Collections.emptyIterator() : byKey.keys(); k.hasNext(); ) {
+            String name = k.next();
+            out.put(name, byKey.optJSONObject(name));
+        }
+        for (int i = 0; byIndex != null && i < byIndex.length(); i++) out.put(String.valueOf(i), byIndex.optJSONObject(i));
+        return out;
+    }
+
+    // The uhd marks of fileList.all by episodeKey: serial all[season][episode][voice id], film all[type][voice name][quality],
+    // each a media with id_translation and the mark. src: the page the list was read from.
+    static Map<String, Boolean> uhdMarks(JSONObject fileList, String src) {
+        Map<String, Boolean> out = new LinkedHashMap<>();
+        JSONObject all = fileList.optJSONObject("all");
+        boolean serial = "serial".equals(fileList.optString("type"));
+        String base = src.replaceAll("&(translation|season|episode|audio)=[^&]*", "");
+        for (java.util.Iterator<String> a = all == null ? java.util.Collections.emptyIterator() : all.keys(); a.hasNext(); ) {
+            String top = a.next();
+            for (Map.Entry<String, JSONObject> b : children(all, top).entrySet()) {
+                JSONObject leaf = b.getValue();
+                if (leaf == null) continue;
+                for (java.util.Iterator<String> c = leaf.keys(); c.hasNext(); ) {
+                    JSONObject media = leaf.optJSONObject(c.next());
+                    if (media == null) continue;
+                    Object mark = media.opt("uhd");
+                    boolean uhd = truthy(mark) && !"0".equals(mark) && !"false".equals(mark);
+                    String key = AllohaSign.episodeKey(base + "&translation=" + media.optString("id_translation")
+                        + (serial ? "&season=" + top + "&episode=" + b.getKey() : ""));
+                    out.put(key, uhd || Boolean.TRUE.equals(out.get(key)));
                 }
             }
-            for (int i = 0; byIndex != null && i < byIndex.length(); i++) episode(eps, i, byIndex.optJSONObject(i));
-            if (!eps.isEmpty()) out.put(Integer.parseInt(sk), eps);
         }
         return out;
     }
