@@ -10,6 +10,7 @@ import android.content.pm.PackageInfo;
 import android.content.pm.PackageInstaller;
 import android.content.pm.PackageManager;
 import android.content.pm.Signature;
+import android.content.res.ColorStateList;
 import android.net.Uri;
 import android.os.Build;
 import android.text.SpannableStringBuilder;
@@ -17,6 +18,7 @@ import android.text.Spanned;
 import android.text.style.AbsoluteSizeSpan;
 import android.text.style.ForegroundColorSpan;
 import android.util.Log;
+import android.view.View;
 import android.widget.LinearLayout;
 import android.widget.TextView;
 import android.widget.Toast;
@@ -24,10 +26,12 @@ import java.io.File;
 import java.io.IOException;
 import java.io.OutputStream;
 import java.nio.file.Files;
+import java.util.Collections;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Objects;
 import java.util.Set;
+import java.util.WeakHashMap;
 import java.util.concurrent.atomic.AtomicBoolean;
 
 /**
@@ -49,6 +53,9 @@ final class Updater extends Main.Part {
 
     private Own own; // read once
     private boolean loading; // the row says "Downloading…" (no second at once)
+    private boolean waiting; // a newer release is known: the bar has its button
+    private final Set<TextView> buttons = Collections.newSetFromMap(new WeakHashMap<>()); // each page's bar has one
+    private TextView rowValue; // the row's, as last drawn
 
     private Own own() {
         if (own == null) own = own(m);
@@ -131,6 +138,7 @@ final class Updater extends Main.Part {
         if (!loading && !FETCHING.get()) apk().delete();
         SharedPreferences p = m.settings();
         long now = System.currentTimeMillis();
+        if (!asked) tell();
         if (!asked && !Update.due(now, p.getLong("update_at", 0))) return;
         p.edit().putLong("update_at", now).apply();
         if (asked) Toast.makeText(m, Lang.t("Checking for updates…"), Toast.LENGTH_SHORT).show();
@@ -143,11 +151,48 @@ final class Updater extends Main.Part {
             Update.Release before = latest();
             p.edit().putString("update", got == null ? "" : got.json()).apply();
             if (!Objects.equals(before, latest())) redraw();
+            if (asked && !m.stopped) p.edit().putString("update_told", latest() == null ? "" : latest().tag()).apply();
+            tell();
             if (asked && !m.stopped) Toast.makeText(m, latest() == null ? Lang.t("You have the latest version.")
-                : Lang.f("Update {v} found: it is at the top of Settings.", "v", latest().tag()), Toast.LENGTH_LONG).show();
+                : Lang.f("Update {v} is out: the Update button is beside Search.", "v", latest().tag()), Toast.LENGTH_LONG).show();
         }, () -> {
             if (asked && !m.stopped) Toast.makeText(m, Lang.t("Couldn't check for updates. Try again later."), Toast.LENGTH_LONG).show();
         });
+    }
+
+    // A newer release is said once, at start, and has a button beside Search until it is installed (asked for on 4PDA, the owner's
+    // call, 2026-12-28): the row at the top of Settings alone was seen by those who went there to look.
+    private void tell() {
+        Update.Release r = latest();
+        waiting = r != null;
+        show();
+        if (r == null || m.stopped || r.tag().equals(m.settings().getString("update_told", ""))) return;
+        m.settings().edit().putString("update_told", r.tag()).apply();
+        Toast.makeText(m, Lang.f("Update {v} is out: the Update button is beside Search.", "v", r.tag()), Toast.LENGTH_LONG).show();
+    }
+
+    // The bar's button, the same as OK on the row: nothing there while there is nothing newer.
+    TextView button() {
+        TextView b = m.ux.tab("Update", false, v -> {
+            Update.Release r = latest();
+            if (r != null) install(r);
+        });
+        buttons.add(b);
+        b.setTextColor(new ColorStateList(new int[][] {Main.FOCUSED, {}}, new int[] {0xff111111, Home.GREEN}));
+        show(b);
+        return b;
+    }
+
+    private void show(TextView button) {
+        button.setText(Lang.t(loading ? "Downloading…" : "Update"));
+        button.setVisibility(waiting ? View.VISIBLE : View.GONE);
+    }
+
+    // Every button and the row, on the screen or under another page: they say the same.
+    private void show() {
+        for (TextView b : buttons) show(b);
+        Update.Release r = latest();
+        if (rowValue != null && r != null) rowValue.setText(value(r));
     }
 
     // The tab's rows again, only while the focus is on them (drawing them takes it): on the tabs, or on a sheet over
@@ -170,7 +215,7 @@ final class Updater extends Main.Part {
             s.setSpan(new ForegroundColorSpan(0xfff39c12), from, s.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
             s.setSpan(new AbsoluteSizeSpan(15, true), from, s.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
         }
-        m.settingsScreen.setting(list, help, "Update", value(r), s, v -> install(r, (TextView) ((LinearLayout) v).getChildAt(1)));
+        rowValue = (TextView) m.settingsScreen.setting(list, help, "Update", value(r), s, v -> install(r)).getChildAt(1);
     }
 
     // text after a 10 dp gap (a small blank line), and where it starts.
@@ -190,24 +235,23 @@ final class Updater extends Main.Part {
 
     // OK on the row. Without the install permission Android's screen for it opens first (the process may end there; the
     // next OK carries on).
-    private void install(Update.Release r, TextView value) {
+    private void install(Update.Release r) {
         if (loading) return;
         if (!canInstall()) {
             allow();
             return;
         }
         loading = true;
-        value.setText(value(r));
+        show();
         Own o = own();
-        m.load(null, "update", () -> fetch(r, o), problem -> done(r, value, problem),
-            () -> done(r, value, Lang.t("Couldn't install the update. Try again later.")));
+        m.load(null, "update", () -> fetch(r, o), problem -> done(problem),
+            () -> done(Lang.t("Couldn't install the update. Try again later.")));
     }
 
-    private void done(Update.Release r, TextView value, String problem) {
+    private void done(String problem) {
         loading = false;
         if (problem != null && !m.stopped) Toast.makeText(m, problem, Toast.LENGTH_LONG).show();
-        if (value.isAttachedToWindow()) value.setText(value(r));
-        else redraw(); // the rows drawn again meanwhile
+        show();
     }
 
     // Playback's "Install DDD Player Plus": its latest release from GitHub, downloaded, checked and handed to the installer

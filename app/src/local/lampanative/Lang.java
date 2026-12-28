@@ -633,7 +633,7 @@ final class Lang {
         "Checking for updates…", "Проверяю обновления…", // app
         "Made by hand: it isn't updated from here (README, Updating).", "Сборка сделана вручную: она не обновляется отсюда (README, Updating).", // app
         "You have the latest version.", "У вас последняя версия.", // app
-        "Update {v} found: it is at the top of Settings.", "Найдено обновление {v}: оно в начале настроек.", // app
+        "Update {v} is out: the Update button is beside Search.", "Вышло обновление {v}: кнопка «Обновить» рядом с поиском.", // app
         "Couldn't check for updates. Try again later.", "Не удалось проверить обновления. Попробуйте позже.", // app
         " OK checks for an update now.", " OK — проверить обновления сейчас.", // app
         "Couldn't install the update. Try again later.", "Не удалось установить обновление. Попробуйте позже.", // app
