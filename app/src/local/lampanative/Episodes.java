@@ -266,7 +266,7 @@ final class Episodes extends Main.Part {
                 if (shown == s) FilmPage.remarkView(episodes);
             }, () -> { });
         }
-        if (show != null && show.anime()) zeroOf(s);
+        zeroOf(s);
         PrimitiveIterator.OfInt e = IntStream.rangeClosed(1, s.episodes()).iterator();
         next = () -> e.hasNext() ? episodeRow(s, e.nextInt()) : null;
         m.ux.addRows(episodes, next, 10);
@@ -333,8 +333,8 @@ final class Episodes extends Main.Part {
         return r;
     }
 
-    // An anime season's episode 0 (online_mod.js's Kodik and Alloha pages list it as the season's first episode, often an OVA):
-    // its row goes above episode 1 when either source has rows for it
+    // A season's episode 0 (online_mod.js's Kodik and Alloha pages list it as the season's first episode, often an OVA): its row goes
+    // above episode 1 when either source has rows for it. Any series, not anime alone as in the reference (the owner's call, 2026-12-28).
     private void zeroOf(Film.Season s) {
         // a plugin among them: not on the pool's threads
         Online.Provider plugin = Online.of(s.number(), 0).stream().filter(p -> p instanceof PluginSource).findFirst().orElse(null);
