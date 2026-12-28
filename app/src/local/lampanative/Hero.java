@@ -347,7 +347,14 @@ final class Hero extends Main.Part {
             m.homeTabs.put("Home", searchBtn);
             m.homeTabs.put("Search", searchBtn);
         }
-        headActions.addView(searchBtn);
+        TextView update = m.updater.button();
+        update.setTextSize(13);
+        update.setPadding(m.dp(12), 0, m.dp(12), 0);
+        update.setMinHeight(m.dp(34));
+        LinearLayout.LayoutParams ulp = Ui.wrap();
+        ulp.setMarginStart(m.dp(6));
+        headActions.addView(searchBtn); // before it: the bar's first focus stays on Search
+        headActions.addView(update, ulp);
 
         TextView bellBtn = headIcon(ICON_BELL, v -> {
             if (m.cub.news().isEmpty()) {

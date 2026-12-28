@@ -545,7 +545,7 @@ final class LangBe {
         "Checking for updates…", "Правяраю абнаўленні…", // app
         "Made by hand: it isn't updated from here (README, Updating).", "Зборка зроблена ўручную: яна не абнаўляецца адсюль (README, Updating).", // app
         "You have the latest version.", "У вас апошняя версія.", // app
-        "Update {v} found: it is at the top of Settings.", "Знойдзена абнаўленне {v}: яно ў пачатку налад.", // app
+        "Update {v} is out: the Update button is beside Search.", "Выйшла абнаўленне {v}: кнопка «Абнавіць» побач з пошукам.", // app
         "Couldn't check for updates. Try again later.", "Не ўдалося праверыць абнаўленні. Паспрабуйце пазней.", // app
         " OK checks for an update now.", " OK — праверыць абнаўленні зараз.", // app
         "Couldn't install the update. Try again later.", "Не ўдалося ўсталяваць абнаўленне. Паспрабуйце пазней.", // app

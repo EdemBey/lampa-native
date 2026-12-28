@@ -545,7 +545,7 @@ final class LangUk {
         "Checking for updates…", "Перевіряю оновлення…", // app
         "Made by hand: it isn't updated from here (README, Updating).", "Збірку зроблено вручну: вона не оновлюється звідси (README, Updating).", // app
         "You have the latest version.", "У вас остання версія.", // app
-        "Update {v} found: it is at the top of Settings.", "Знайдено оновлення {v}: воно на початку налаштувань.", // app
+        "Update {v} is out: the Update button is beside Search.", "Вийшло оновлення {v}: кнопка «Оновити» поруч із пошуком.", // app
         "Couldn't check for updates. Try again later.", "Не вдалося перевірити оновлення. Спробуйте пізніше.", // app
         " OK checks for an update now.", " OK — перевірити оновлення зараз.", // app
         "Couldn't install the update. Try again later.", "Не вдалося встановити оновлення. Спробуйте пізніше.", // app

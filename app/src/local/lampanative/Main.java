@@ -405,7 +405,7 @@ public class Main extends Activity {
                         TorBoxDirect.ready = true;
                         PluginStore.update(Main.this);
                     });
-                    updater.check(); // asks GitHub only when its kept answer is old; off the UI thread
+                    if (!sourcesOnly) updater.check(); // asks GitHub only when its kept answer is old; off the UI thread
                 });
                 return true;
             }
@@ -1454,6 +1454,7 @@ public class Main extends Activity {
             tabs.addView(t, lp);
             if (here.equals("Home")) homeTabs.put(name, t);
             if (name.equals(here)) tabs.setTag(t); // focused when the page has nothing else to focus
+            if (name.equals("Search")) tabs.addView(updater.button(), lp);
         }
         // Left and Right stay in the bar (the tabs, then What's new at its right end), as a row's cards (line())
         FrameLayout bar = new FrameLayout(this) {
