@@ -30,7 +30,7 @@ import java.util.concurrent.ConcurrentHashMap;
 final class PluginStore {
     private PluginStore() {}
 
-    private static final String REPOS = "repos", INSTALLED = "installed", REMOVED = "removed", LOADING = "loading", CHECKED = "checked", AGAIN = "again", OFF = "off";
+    private static final String REPOS = "repos", INSTALLED = "installed", REMOVED = "removed", LOADING = "loading", AGAIN = "again", OFF = "off";
     private static final long WAIT = 15_000; // a plugin's longest answer: what the playlist gives an episode
     private static final long OWN_WAIT = 45_000; // the app's own: a slow Kinopoisk lookup and a second host fit, as when they were built in
     private static final Set<String> LOADED = new HashSet<>(); // files, once a process: Main may be made anew
@@ -321,15 +321,12 @@ final class PluginStore {
     }
 
     static void auto(Context c, PluginIndex.Entry e, boolean on) {
-        prefs(c).edit().putBoolean(auto(e.id()), on).remove(CHECKED).apply(); // on again: update() asks at once
+        prefs(c).edit().putBoolean(auto(e.id()), on).apply();
     }
 
-    // What updates by itself, after load() and as rarely as the app asks for its own update. A version that closed the app isn't
-    // put back. Failures are only logged: the older version goes on.
+    // What updates by itself, after load(), each time the app is opened (the owner's call, 2026-12-28: no four hours between). A version
+    // that closed the app isn't put back. Failures are only logged: the older version goes on.
     static void update(Context c) {
-        long now = System.currentTimeMillis();
-        if (!Update.due(now, prefs(c).getLong(CHECKED, 0))) return;
-        prefs(c).edit().putLong(CHECKED, now).apply();
         List<PluginIndex.Entry> mine = installed(c);
         mine.removeIf(e -> !auto(c, e));
         for (PluginIndex.Repo r : repos(c)) {
