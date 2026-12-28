@@ -17,7 +17,6 @@ import org.json.JSONObject;
 final class Update {
     private Update() {}
 
-    static final long EVERY_MS = 4 * 3_600_000L; // Settings asks GitHub at most this often (60 requests an hour per address)
     static final String HAND = "Your build was made by hand (another signature), so it can't be updated from here. See README, Updating.";
     static final String ALLOW = "Let LampaX install apps (Fire TV: Settings > My Fire TV > Developer options > "
         + "Install unknown apps), then press OK on Update again.";
@@ -52,6 +51,18 @@ final class Update {
     // The build's releases: repo is its UPDATE_REPO, "owner/name".
     static String api(String repo) {
         return "https://api.github.com/repos/" + repo + "/releases/latest";
+    }
+
+    // The page of the latest release: it leads to .../releases/tag/<tag>. Asked first, at every start: the API answers only 60
+    // times an hour per address, which everyone behind one provider's address or a VPN shares.
+    static String page(String repo) {
+        return "https://github.com/" + repo + "/releases/latest";
+    }
+
+    // The tag in that page's Location, "" when there is none (no release yet).
+    static String tag(String location) {
+        int at = location == null ? -1 : location.indexOf("/releases/tag/");
+        return at < 0 ? "" : location.substring(at + "/releases/tag/".length());
     }
 
     // The release in releases/latest's answer: null unless its tag is a version and an asset lampa-native-*.apk has a
@@ -234,10 +245,6 @@ final class Update {
             case 6 -> Lang.t("Not enough free space for the update."); // STORAGE
             default -> message == null ? Lang.t("Couldn't install the update.") : Lang.f("Couldn't install the update: {m}", "m", message);
         };
-    }
-
-    static boolean due(long now, long at) {
-        return at <= 0 || now < at || now - at >= EVERY_MS;
     }
 
     static String hex(byte[] b) {

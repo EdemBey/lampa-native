@@ -25,6 +25,7 @@ import android.widget.Toast;
 import java.io.File;
 import java.io.IOException;
 import java.io.OutputStream;
+import java.net.HttpURLConnection;
 import java.nio.file.Files;
 import java.util.Collections;
 import java.util.HashSet;
@@ -35,7 +36,7 @@ import java.util.WeakHashMap;
 import java.util.concurrent.atomic.AtomicBoolean;
 
 /**
- * Settings' Update row: asks GitHub for the latest release when the Settings tab opens (at most every few hours, the answer
+ * Settings' Update row: asks GitHub for the latest release when the Settings tab opens (and at every start, the answer
  * kept in the settings file), and on OK downloads the APK, checks it (size, digest, package, signature, newer) and hands it
  * to Android's installer. Nothing runs between two presses and nothing depends on this process surviving: Android may end
  * it when the install permission changes and does when the update installs. The decisions are Update's.
@@ -122,13 +123,12 @@ final class Updater extends Main.Part {
         return apk(m);
     }
 
-    // The Settings tab opens: GitHub asked when the kept answer is old; the row comes (or goes) with its answer. A failed
-    // one keeps the last and isn't asked again at once.
+    // The app starts or the Settings tab opens: the row comes (or goes) with GitHub's answer. A failed one keeps the last.
     void check() {
         check(false);
     }
 
-    // now: OK on About asks GitHub at once, not waiting out EVERY_MS (the owner's call, 2026-12-16), and says what it found.
+    // asked: OK on About (the owner's call, 2026-12-16) says what it found, and reads the release again even when it is the kept one.
     void check(boolean asked) {
         if (byHand()) { // a build of one's own: GitHub's releases are signed with another key and can't go over it
             if (asked) Toast.makeText(m, Lang.t("Made by hand: it isn't updated from here (README, Updating)."), Toast.LENGTH_LONG).show();
@@ -137,12 +137,14 @@ final class Updater extends Main.Part {
         //noinspection ResultOfMethodCallIgnored: mostly not there; left when the process ended in a download
         if (!loading && !FETCHING.get()) apk().delete();
         SharedPreferences p = m.settings();
-        long now = System.currentTimeMillis();
         if (!asked) tell();
-        if (!asked && !Update.due(now, p.getLong("update_at", 0))) return;
-        p.edit().putLong("update_at", now).apply();
+        Update.Release kept = asked ? null : latest();
+        String have = own().version();
         if (asked) Toast.makeText(m, Lang.t("Checking for updates…"), Toast.LENGTH_SHORT).show();
         m.load(null, "update check", () -> {
+            String tag = latestTag(m.updateRepo);
+            if (!Update.newer(tag, have)) return null;
+            if (kept != null && kept.tag().equals(tag)) return kept;
             Net.Answer a = Net.send(Net.open(Update.api(m.updateRepo), 15000), null, null);
             if (a.code() != 200) throw new Net.Status(a.code());
             // Below Android 14 the box needs Chromium inside the APK (ChromeNet): the cronet build; below 9 the legacy one.
@@ -158,6 +160,21 @@ final class Updater extends Main.Part {
         }, () -> {
             if (asked && !m.stopped) Toast.makeText(m, Lang.t("Couldn't check for updates. Try again later."), Toast.LENGTH_LONG).show();
         });
+    }
+
+    // The latest release's tag, from where its page leads (Update.page); LampaX Mobile asks it too.
+    static String latestTag(String repo) throws IOException {
+        HttpURLConnection c = Net.open(Update.page(repo), 15000);
+        try {
+            c.setRequestMethod("HEAD");
+            c.setInstanceFollowRedirects(false);
+            c.setUseCaches(false);
+            int code = c.getResponseCode();
+            if (code < 300 || code >= 400) throw new Net.Status(code);
+            return Update.tag(c.getHeaderField("Location"));
+        } finally {
+            c.disconnect();
+        }
     }
 
     // A newer release is said once, at start, and has a button beside Search until it is installed (asked for on 4PDA, the owner's

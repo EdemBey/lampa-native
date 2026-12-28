@@ -405,7 +405,7 @@ public class Main extends Activity {
                         TorBoxDirect.ready = true;
                         PluginStore.update(Main.this);
                     });
-                    if (!sourcesOnly) updater.check(); // asks GitHub only when its kept answer is old; off the UI thread
+                    if (!sourcesOnly) updater.check(); // at every start (the owner's call, 2026-12-29); off the UI thread
                 });
                 return true;
             }
