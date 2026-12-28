@@ -1139,28 +1139,7 @@ final class Alloha implements Online.Provider {
     private static final Map<String, Boolean> UHD = new ConcurrentHashMap<>();
 
     private static void markUhd(JSONObject fileList, String src) {
-        JSONObject all = fileList.optJSONObject("all");
-        boolean serial = "serial".equals(fileList.optString("type"));
-        String base = src.replaceAll("&(translation|season|episode|audio)=[^&]*", "");
-        for (java.util.Iterator<String> a = all == null ? java.util.Collections.emptyIterator() : all.keys(); a.hasNext(); ) {
-            String top = a.next();
-            JSONObject mid = all.optJSONObject(top);
-            for (java.util.Iterator<String> b = mid == null ? java.util.Collections.emptyIterator() : mid.keys(); b.hasNext(); ) {
-                String second = b.next();
-                JSONObject leaf = mid.optJSONObject(second);
-                for (java.util.Iterator<String> c = leaf == null ? java.util.Collections.emptyIterator() : leaf.keys(); c.hasNext(); ) {
-                    String third = c.next();
-                    JSONObject media = leaf.optJSONObject(third);
-                    if (media == null) continue;
-                    Object mark = media.opt("uhd");
-                    boolean uhd = Boolean.TRUE.equals(mark) || mark instanceof Number n && n.doubleValue() != 0
-                        || mark instanceof String t && !t.isEmpty() && !t.equals("0") && !t.equals("false");
-                    String key = AllohaSign.episodeKey(base + "&translation=" + media.optString("id_translation")
-                        + (serial ? "&season=" + top + "&episode=" + second : ""));
-                    UHD.merge(key, uhd, Boolean::logicalOr);
-                }
-            }
-        }
+        AllohaApi.uhdMarks(fileList, src).forEach((key, uhd) -> UHD.merge(key, uhd, Boolean::logicalOr));
     }
 
     // The plugin's gate (getStream, allohaBest): 1440 and 2160 only where Alloha marks the voice or episode uhd.
