@@ -217,7 +217,7 @@ final class WhereScreen extends Main.Part {
         buildChips();
         resume.setVisibility(rec() == null ? View.GONE : View.VISIBLE);
         summary();
-        if (resume.getVisibility() == View.VISIBLE) resume.requestFocus(); // else the first voice once one is found (voiceList)
+        if (resume.getVisibility() == View.VISIBLE) resume.requestFocus(); // else the first voice, below
         else if (srcs.isEmpty()) top.requestFocus(); // episode 0 or an OVA with Alloha and Kodik removed: Torrents and the mark
         else if (!byVoice) byName(order.get(0)).head.requestFocus();
         // back from a playback: the mark and the voice played are new
@@ -234,6 +234,8 @@ final class WhereScreen extends Main.Part {
             public void onViewDetachedFromWindow(View v) { }
         });
         for (Src s : srcs) ask(s);
+        // opened with kept answers: the first voice; one that comes later never takes the focus (voiceList)
+        if (top.findFocus() == null && vlist.getChildCount() > 0) ((LinearLayout) vlist.getChildAt(0)).getChildAt(0).requestFocus();
     }
 
     record Level(Home.Card c, int season, int episode) {}
@@ -420,6 +422,11 @@ final class WhereScreen extends Main.Part {
             @Override
             public boolean dispatchKeyEvent(android.view.KeyEvent e) {
                 int code = e.getKeyCode();
+                // an answer has just redrawn the list: its rows have no place yet, and Up went down to "Episode not found"
+                if (e.getAction() == android.view.KeyEvent.ACTION_DOWN && isLayoutRequested() && getWidth() > 0) {
+                    measure(View.MeasureSpec.makeMeasureSpec(getWidth(), View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(getHeight(), View.MeasureSpec.EXACTLY));
+                    layout(getLeft(), getTop(), getRight(), getBottom());
+                }
                 if (e.getAction() == android.view.KeyEvent.ACTION_DOWN
                     && (code == android.view.KeyEvent.KEYCODE_DPAD_DOWN || code == android.view.KeyEvent.KEYCODE_DPAD_UP)) {
                     View f = findFocus();
@@ -791,7 +798,7 @@ final class WhereScreen extends Main.Part {
 
     // The row for the source's answer so far, and its voices as tiles, 3 to a line.
     private void fill(Src s) {
-        boolean had = s.box.hasFocus();
+        View on = s.box.findFocus();
         Where.State st = s.st();
         s.head.bar = switch (st) {
             case LOADING -> LOADING;
@@ -838,7 +845,10 @@ final class WhereScreen extends Main.Part {
         fold(s);
         dim(s);
         s.head.invalidate();
-        if (had) s.head.requestFocus();
+        if (on != null) { // the same voice drawn again, else the source's row
+            View again = s.box.findViewWithTag(on.getTag());
+            (again != null && again.isShown() ? again : s.head).requestFocus();
+        }
         place(s);
         summary();
     }
@@ -852,6 +862,7 @@ final class WhereScreen extends Main.Part {
     // A voice: its name, its quality chip, "you watched" when it is the voice last played.
     private View tile(Src s, OnlineList.Group g) {
         LinearLayout t = new LinearLayout(m);
+        t.setTag("voice " + g.voice()); // fill finds the focused one again
         t.setGravity(Gravity.CENTER_VERTICAL);
         t.setFocusable(true);
         StateListDrawable bg = new StateListDrawable();
@@ -1204,6 +1215,7 @@ final class WhereScreen extends Main.Part {
     private record Pick(Src s, OnlineList.Group g) {}
 
     private static final int VMAX = 24, VCOLS = 3;
+    private static final String MORE = "\nmore"; // the "more" button's tag beside the voices' keys
 
     private void voiceList() {
         if (vlist == null || !byVoice) return;
@@ -1226,6 +1238,7 @@ final class WhereScreen extends Main.Part {
         String keep = inside && f.getTag() instanceof String k ? k : null;
         vlist.removeAllViews();
         View again = null;
+        for (int i = VMAX; i < list.size(); i++) vAll |= list.get(i).key().equals(keep); // pushed under "more" by a new answer: shown still
         int n = vAll || list.size() <= VMAX + 1 ? list.size() : VMAX;
         LinearLayout grid = null;
         // tiles, VCOLS a line (the owner's call, 2026-12-09: a row a voice showed five voices on the TV): the voice and
@@ -1270,6 +1283,7 @@ final class WhereScreen extends Main.Part {
         for (int i = n; i % VCOLS != 0; i++) grid.addView(new View(m), new LinearLayout.LayoutParams(0, 1, 1)); // the last line's tiles keep their width
         if (n < list.size()) {
             TextView all = util(Lang.f("{n} more", "n", String.valueOf(list.size() - VMAX)));
+            all.setTag(MORE);
             all.setGravity(Gravity.CENTER);
             all.setOnClickListener(x -> {
                 vAll = true;
@@ -1279,6 +1293,7 @@ final class WhereScreen extends Main.Part {
             LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-1, -2);
             lp.bottomMargin = m.dp(EM * 0.5f);
             vlist.addView(all, lp);
+            if (MORE.equals(keep)) again = all;
         }
         if (n > 0) { // Down from «Continue» lands on the first voice, not the one under the middle
             View first = ((LinearLayout) vlist.getChildAt(0)).getChildAt(0);
@@ -1286,7 +1301,8 @@ final class WhereScreen extends Main.Part {
             resume.setNextFocusDownId(first.getId());
         }
         if (again != null) again.requestFocus();
-        else if ((inside || root != null && root.findFocus() == null) && vlist.getChildCount() > 0) ((LinearLayout) vlist.getChildAt(0)).getChildAt(0).requestFocus();
+        // nothing focused in the whole window, not just here: the head bar is outside root, and an answer took the focus off it
+        else if ((inside || root != null && root.getRootView().findFocus() == null) && vlist.getChildCount() > 0) ((LinearLayout) vlist.getChildAt(0)).getChildAt(0).requestFocus();
     }
 
     // Hold OK on a voice: its sources, each with the voice's own name there (merged here: «Дубляж», «Dub», «Полное
