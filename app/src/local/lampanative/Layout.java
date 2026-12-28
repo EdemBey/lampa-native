@@ -66,6 +66,15 @@ final class Layout {
         return (screenW - left) / n - gap;
     }
 
+    // inSampleSize for a picture (pw × ph) shown w × h: the largest power of two that leaves it as large as the view, never smaller.
+    // 1 when the view isn't laid out (0 × 0) or the picture has no size.
+    static int sample(int pw, int ph, int w, int h) {
+        int s = 1;
+        if (w <= 0 || h <= 0) return s;
+        while (pw / (s * 2) >= w && ph / (s * 2) >= h) s *= 2;
+        return s;
+    }
+
     // A picture (pw × ph) made the size it is shown (w × h), cropped like CENTER_CROP: {scale, dx, dy}.
     static float[] crop(int pw, int ph, int w, int h) {
         float scale = Math.max((float) w / pw, (float) h / ph);

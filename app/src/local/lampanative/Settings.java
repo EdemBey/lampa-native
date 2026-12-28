@@ -66,7 +66,7 @@ final class Settings extends Main.Part {
     // Reference's .settings: the sheet lists folders; OK opens one in the same sheet (rebuilt: it is built when opened),
     // Back goes up one level, then closes. at: a row (its folder opens, focused on it) or a folder (the list, on it).
     static final String[][] FOLDERS = {
-        {"Interface", "Interface language", "Interface size", "Where to watch", "Hide anime and cartoons in Movies and Series", "Block LGBT content", "Collections", "Drawing", "Appearance", "Background", "Background color", "Cards in a row", "Snow", "Garland", "Stats overlay"},
+        {"Interface", "Interface language", "Interface size", "Where to watch", "Hide anime and cartoons in Movies and Series", "Block LGBT content", "Drawing", "Appearance", "Background", "Background color", "Cards in a row", "Interface plugins", "Stats overlay"},
         {"Player", "Default video quality", "Play picks", "Playlist size", "Reset default player", "Audio languages"},
         {"Sources", "Manage sources", "Prefer stream over HTTP", "Prefer MP4 stream"}, // and a link to each source's own page
         {"Account", "CUB account", "Profile", "Google Drive", "Synchronize"},
@@ -75,13 +75,8 @@ final class Settings extends Main.Part {
     // Remove row. A page's key is SRC and the source's name; a row that is only there, that key, a line feed and its own.
     static final String SRC = "src:";
     static final String[][] SECTIONS = {
-        {SRC + "HDrezka", "HDrezka", "Mirror for HDrezka", "Cookie for HDrezka", "Show Premium voices", "Fix video stream for HDrezka",
-            "Proxy video stream (Ukr)", "Proxy server for HDrezka (Ukr)"},
-        {SRC + "FanCDN", "Cookie for FanSerials", "Fill cookie for FanSerials"},
-        {SRC + "Filmix", "Filmix"},
         {SRC + "Alloha", "Alloha token"},
-        {SRC + "Turbo", "Turbo domain", "Turbo id"},
-        {SRC + OnlinePicker.TORBOX, "TorBox", "TorBox key", "Torrent parsers", "Comet"}};
+        {SRC + OnlinePicker.TORBOX, "TorBox"}};
     private View panel; // the sheet showing sheetPage
     String sheetPage; // the folder the sheet shows, null: the tab's rows (all of them)
 
@@ -228,9 +223,6 @@ final class Settings extends Main.Part {
                 m.settings().edit().putBoolean(LgbtBlock.KEY, !Prefs.flag(LgbtBlock.KEY, false)).apply();
                 again();
             });
-        setting(list, help, "Collections", MenuScreens.traktCollections() ? "Trakt" : "CUB",
-            "Where the left menu's Collections come from: CUB, as in Lampa (Russian), or Trakt's popular lists (English titles). OK picks.",
-            v -> showCollectionsSource(sheet ? () -> showSettings("Collections") : null));
         setting(list, help, "Drawing", drawing(), "GPU (default): smoothest scrolling, ~10% of a core on the UI thread. Software: about a third of the "
             + "memory, but ~90% of a core while scrolling. OK switches and restarts the app.", v -> {
                 //noinspection ApplySharedPref: on disk now, this process ends below
@@ -255,44 +247,12 @@ final class Settings extends Main.Part {
         setting(list, help, "Cards in a row", perRow == 0 ? "Auto" : String.valueOf(perRow),
             "How many posters fit across the screen. Auto: as the appearance sizes them. OK picks, and the app starts again with it.",
             v -> showPerRow());
-        for (Decor d : DECOR) {
-            setting(list, help, d.title, d.state(m.settings()), d.about, v -> decorSheet(d, sheet ? () -> showSettings(d.title) : null));
-        }
+        setting(list, help, "Interface plugins", String.valueOf(m.interfaceSettings.count()), "Ratings, collections, snow and garland: turn one off, bring it back, "
+            + "or add your own from a plugin repository.", v -> m.interfaceSettings.manage(sheet));
         setting(list, help, "Manage sources", String.valueOf(Online.all().size()), "Which sources the app asks: remove one, bring it back, or add your own from a plugin repository.",
             v -> m.sourcesSettings.manage(sheet));
         m.sourcesSettings.links(list, help);
         if (sheetPage != null && sheetPage.startsWith(SRC)) m.sourcesSettings.options(list, help, sheetPage.substring(SRC.length()));
-        setting(list, help, "HDrezka", Rezka.signedIn() ? "Signed in" : "Not signed in",
-            Rezka.signedIn() ? "The HDrezka account its sources play with: the site asks for one. OK signs out."
-                : "The HDrezka account its sources play with: the site asks for one. OK asks for the login and password.", v -> {
-                if (Rezka.signedIn()) {
-                    m.async(() -> { // the site's /logout/ is a request
-                        Rezka.signOut();
-                        m.ui.post(this::again);
-                    });
-                } else askRezka();
-            });
-        // HDrezka's other settings (rezka2.initSettings): mirror, cookie, premium voices, the stream's host. The plugin's proxy
-        // switches (online_mod_proxy_rezka2*) are not here: the app has no proxy of the plugin's kind.
-        setting(list, help, "Mirror for HDrezka", Rezka.mirror().isEmpty() ? "Not specified" : Rezka.mirror(), "",
-            v -> askRezkaText("Mirror for HDrezka", Rezka.mirror(), Rezka::setMirror));
-        setting(list, help, "Cookie for HDrezka", Rezka.cookie().isEmpty() ? "Not specified" : "Set", "",
-            v -> askRezkaText("Cookie for HDrezka", Rezka.cookie(), Rezka::setCookie));
-        for (String[] f : new String[][] {{"Show Premium voices", "rezka_show_premium"}, {"Fix video stream for HDrezka", "rezka_fix_stream"},
-            {"Proxy video stream (Ukr)", "rezka_stream_proxy"}}) {
-            setting(list, help, f[0], m.settings().getBoolean(f[1], false) ? "On" : "Off", "", v -> {
-                m.settings().edit().putBoolean(f[1], !m.settings().getBoolean(f[1], false)).apply();
-                again();
-            });
-        }
-        setting(list, help, "Proxy server for HDrezka (Ukr)", m.settings().getString("rezka_prx_ukr", "prx.ukrtelcdn.net"), "", v -> {
-            String[] hosts = {"prx.ukrtelcdn.net", "prx-cogent.ukrtelcdn.net", "prx2-cogent.ukrtelcdn.net", "prx3-cogent.ukrtelcdn.net",
-                "prx4-cogent.ukrtelcdn.net", "prx-ams.ukrtelcdn.net", "prx2-ams.ukrtelcdn.net"};
-            new AlertDialog.Builder(m).setTitle(Lang.t("Proxy server for HDrezka (Ukr)")).setItems(hosts, (d, i) -> {
-                m.settings().edit().putString("rezka_prx_ukr", hosts[i]).apply();
-                again();
-            }).show();
-        });
         // The plugin's general settings (initSettings): the stream's scheme and container. The others have no counterpart here
         // (full episode title, last balancer, proxy, secret password).
         for (String[] f : new String[][] {{"Prefer stream over HTTP", "prefer_http", "0"}, {"Prefer MP4 stream", "prefer_mp4", "1"}}) {
@@ -302,32 +262,11 @@ final class Settings extends Main.Part {
                 again();
             });
         }
-        // The cookie FanCDN plays with (online_mod_fancdn_cookie) and the plugin's login that fills it: the login and
-        // password are asked in a dialog and not kept (online_mod_fancdn_name / _password are not rows).
-        String fanCookie = m.settings().getString("fancdn_cookie", "");
-        setting(list, help, "Cookie for FanSerials", fanCookie.isEmpty() ? "Not specified" : "Set", "",
-            v -> askRezkaText("Cookie for FanSerials", fanCookie, t -> m.settings().edit().putString("fancdn_cookie", t.trim()).apply()));
-        setting(list, help, "Fill cookie for FanSerials", "", "The site's login and password are asked and sent once, not stored.", v -> askFanCdn());
-        setting(list, help, "Filmix", Filmix.status(), "The Filmix account its sources play with; without one they play at "
-            + "480p. The token is sent without encryption: the service only speaks plain http. "
-            + "OK adds a device by a code, or a token, or signs out.", v -> {
-                Runnable back = sheet ? () -> showSettings("Filmix") : null;
-                filmixSheet(back);
-            });
         // Not in the plugin: the user's own Alloha API token; set, Alloha is searched in its own API, kinobox not asked; never logged.
         String alloha = m.settings().getString(Alloha.TOKEN_KEY, "");
         setting(list, help, "Alloha token", alloha.isEmpty() ? "Not specified" : "Set", "Your own Alloha API token: Alloha is "
             + "searched with it in Alloha's own API instead of the players list. It shows in the player's links. OK enters it; empty forgets it.",
             v -> askRezkaText("Alloha token", alloha, t -> m.settings().edit().putString(Alloha.TOKEN_KEY, t.trim()).apply()));
-        // Not in the plugin: the user's own obrut subdomain and id; Turbo then opens its own link by the Kinopoisk id.
-        SharedPreferences turbo = m.getSharedPreferences("turbo", android.content.Context.MODE_PRIVATE);
-        String tDomain = turbo.getString(Turbo.DOMAIN_KEY, ""), tId = turbo.getString(Turbo.ID_KEY, "");
-        setting(list, help, "Turbo domain", tDomain.isEmpty() ? "Not specified" : tDomain, "Your own obrut subdomain, for example "
-            + "148624aa. With Turbo id set, Turbo opens titles on your own link by their Kinopoisk or IMDb id. OK enters it; empty forgets it.",
-            v -> askRezkaText("Turbo domain", tDomain, t -> turbo.edit().putString(Turbo.DOMAIN_KEY, t.trim()).apply()));
-        setting(list, help, "Turbo id", tId.isEmpty() ? "Not specified" : "Set", "Your own obrut id as it stands in your link "
-            + "(.../embed/<id>/content/...). OK enters it; empty forgets it.",
-            v -> askRezkaText("Turbo id", tId, t -> turbo.edit().putString(Turbo.ID_KEY, t.trim()).apply()));
         if (sheetPage != null && sheetPage.startsWith(SRC)) m.sourcesSettings.remove(list, help, sheetPage.substring(SRC.length())); // the page's last row
         setting(list, help, "Stats overlay", stats(), "Memory, CPU and frames in the top right corner.", v -> {
             boolean on = !m.settings().getBoolean("stats", false);
@@ -401,23 +340,6 @@ final class Settings extends Main.Part {
             });
         LinearLayout torbox = setting(list, help, "TorBox", torboxLine, "The TorBox account: its plan "
             + "and the torrents in it.", v -> { });
-        setting(list, help, "TorBox key", TorBoxDirect.hasKey() ? "Set" : "Not specified", "Your own TorBox API key: torrents "
-            + "play straight from Torrentio and TorBox. Without it DDD gets the torrent's magnet. OK enters it; "
-            + "empty forgets it.", v -> askTorBoxKey());
-        setting(list, help, "Torrent parsers", Prefs.flag(TorBoxDirect.PARSERS_KEY, false) ? "On" : "Off", "With your TorBox key: "
-            + "also search the public Jackett parsers MaxVol and Jacred, as the TorBox plugin does (more "
-            + "releases, with dates and voices, but also other titles of the same Russian name). Off: Torrentio only.", v -> {
-            m.settings().edit().putBoolean(TorBoxDirect.PARSERS_KEY, !Prefs.flag(TorBoxDirect.PARSERS_KEY, false)).apply();
-            TorBoxDirect.forget();
-            again();
-        });
-        setting(list, help, "Comet", Prefs.flag(TorBoxDirect.COMET_KEY, true) ? "On" : "Off", "Also search Comet, a Stremio "
-            + "addon like Torrentio (cometfortheweebs.midnightignite.me): more releases; your TorBox key goes to it too. "
-            + "Off: Torrentio only.", v -> {
-            m.settings().edit().putBoolean(TorBoxDirect.COMET_KEY, !Prefs.flag(TorBoxDirect.COMET_KEY, true)).apply();
-            TorBoxDirect.forget();
-            again();
-        });
         LinearLayout about = setting(list, help, "About", m.updater.version(), Lang.t("LampaX is unofficial: not made by or affiliated with "
             + "Lampa or CUB. This application uses TMDB and the TMDB APIs but is not endorsed, certified, or otherwise "
             + "approved by TMDB. Where to watch: JustWatch.")
@@ -602,22 +524,6 @@ final class Settings extends Main.Part {
         SIZES.put("bigger", "Bigger");
     }
 
-    // Settings → Collections (the owner's ask, not Lampa's): CUB or Trakt in any interface language.
-    void showCollectionsSource(Runnable back) {
-        String now = MenuScreens.traktCollections() ? "trakt" : "cub";
-        LinearLayout list = m.ux.sheet("Collections", null, null);
-        for (String k : new String[] {"cub", "trakt"}) {
-            LinearLayout row = m.ux.sheetRow(k.equals("cub") ? "CUB" : "Trakt", null, Ui.check(k.equals(now)), v -> {
-                m.settings().edit().putString("collections_source", k).apply();
-                m.closeOverlay();
-                if (back != null) back.run(); // the sheet again, on this row
-                else settingsAgain();
-            });
-            list.addView(row);
-            if (k.equals(now)) row.requestFocus();
-        }
-    }
-
     // Settings → Background color (the owner's ask, 2026-12-09; not Lampa's): the window's ground at once, no restart
     void showGrounds(Runnable back) {
         String now = Grounds.of(m.settings().getString("ground", null)).key();
@@ -713,87 +619,6 @@ final class Settings extends Main.Part {
         return r;
     }
 
-    // HDrezka's login and password in a dialog (the system keyboard: the search one has no symbols). The cookies
-    // the site sets are kept; the password goes to the site once and is not stored.
-    private void askRezka() {
-        LinearLayout box = new LinearLayout(m);
-        box.setOrientation(LinearLayout.VERTICAL);
-        box.setPadding(m.dp(24), m.dp(8), m.dp(24), 0);
-        EditText login = new EditText(m);
-        login.setSingleLine();
-        login.setHint(Lang.t("Login"));
-        login.setInputType(InputType.TYPE_CLASS_TEXT);
-        EditText pass = new EditText(m);
-        pass.setSingleLine();
-        pass.setHint(Lang.t("Password"));
-        pass.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_PASSWORD);
-        box.addView(login, new LinearLayout.LayoutParams(-1, -2));
-        box.addView(pass, new LinearLayout.LayoutParams(-1, -2));
-        new AlertDialog.Builder(m).setTitle("HDrezka").setView(box).setPositiveButton(Lang.t("Sign in"), (d, w) -> {
-            String l = login.getText().toString().trim();
-            String p = pass.getText().toString();
-            if (l.isEmpty() || p.isEmpty()) return;
-            Toast.makeText(m, Lang.t("Signing in…"), Toast.LENGTH_SHORT).show();
-            m.async(() -> {
-                String error = Rezka.signIn(l, p);
-                m.ui.post(() -> {
-                    Toast.makeText(m, error == null ? Lang.t("Signed in to HDrezka") : error, Toast.LENGTH_LONG).show();
-                    again();
-                });
-            });
-        }).setNegativeButton(Lang.t("Cancel"), null).show();
-    }
-
-    // Fill cookie for FanSerials: login and password in a dialog, as askRezka; only the cookie the site gives is kept.
-    private void askFanCdn() {
-        LinearLayout box = new LinearLayout(m);
-        box.setOrientation(LinearLayout.VERTICAL);
-        box.setPadding(m.dp(24), m.dp(8), m.dp(24), 0);
-        EditText login = new EditText(m);
-        login.setSingleLine();
-        login.setHint(Lang.t("Login"));
-        login.setInputType(InputType.TYPE_CLASS_TEXT);
-        EditText pass = new EditText(m);
-        pass.setSingleLine();
-        pass.setHint(Lang.t("Password"));
-        pass.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_PASSWORD);
-        box.addView(login, new LinearLayout.LayoutParams(-1, -2));
-        box.addView(pass, new LinearLayout.LayoutParams(-1, -2));
-        new AlertDialog.Builder(m).setTitle(Lang.t("Fill cookie for FanSerials")).setView(box).setPositiveButton(Lang.t("Sign in"), (d, w) -> {
-            String l = login.getText().toString().trim();
-            String p = pass.getText().toString();
-            if (l.isEmpty() || p.isEmpty()) return;
-            m.async(() -> {
-                String error = FanCdn.fillCookie(l, p);
-                m.ui.post(() -> {
-                    Toast.makeText(m, error == null ? Lang.t("Cookie for FanSerials filled") : error, Toast.LENGTH_LONG).show();
-                    again();
-                });
-            });
-        }).setNegativeButton(Lang.t("Cancel"), null).show();
-    }
-
-    // The key typed (hidden on screen), checked once with TorBox, kept in the private settings; never logged. Empty forgets it.
-    private void askTorBoxKey() {
-        EditText key = new EditText(m);
-        key.setSingleLine();
-        key.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_PASSWORD);
-        LinearLayout box = new LinearLayout(m);
-        box.setPadding(m.dp(24), m.dp(8), m.dp(24), 0);
-        box.addView(key, new LinearLayout.LayoutParams(-1, -2));
-        new AlertDialog.Builder(m).setTitle(Lang.t("TorBox key")).setView(box).setPositiveButton("OK", (d, w) -> {
-            String k = key.getText().toString().trim();
-            m.async(() -> {
-                String error = TorBoxDirect.setKey(k);
-                m.ui.post(() -> {
-                    Toast.makeText(m, error == null ? Lang.t(k.isEmpty() ? "TorBox key forgotten" : "TorBox key saved") : error, Toast.LENGTH_LONG).show();
-                    torboxAt = 0; // the TorBox line asks again
-                    again();
-                });
-            });
-        }).setNegativeButton(Lang.t("Cancel"), null).show();
-    }
-
     // One text of HDrezka's settings in a dialog (the system keyboard); OK keeps it, empty clears it.
     void askRezkaText(String title, String current, Consumer<String> keep) {
         EditText input = new EditText(m);
@@ -802,94 +627,6 @@ final class Settings extends Main.Part {
         new AlertDialog.Builder(m).setTitle(Lang.t(title)).setView(input).setPositiveButton("OK", (d, w) -> {
             keep.accept(input.getText().toString());
             again();
-        }).setNegativeButton(Lang.t("Cancel"), null).show();
-    }
-
-    // Settings → Filmix (the plugin's "Add Device to Filmix" / "Add TOKEN from Filmix"): the status, then the three ways.
-    private void filmixSheet(Runnable back) {
-        LinearLayout list = m.ux.sheet("Filmix", Filmix.status(), null);
-        m.overlayBack = back;
-        Runnable again = () -> filmixSheet(back);
-        list.addView(m.ux.sheetRow("Add Device to Filmix", null, null, v -> {
-            filmixDevice(back);
-            m.overlayBack = again;
-        }));
-        list.addView(m.ux.sheetRow("Add TOKEN from Filmix", "Add a TOKEN to connect a subscription", null, v -> askFilmix(back)));
-        if (Filmix.signedIn()) {
-            list.addView(m.ux.sheetRow("Sign out", null, null, v -> {
-                Filmix.signOut();
-                m.closeOverlay();
-                filmixSheet(back);
-            }));
-        }
-    }
-
-    // The code to type at the site, polled every 10 s (the plugin's interval) until the site accepts it. Closing
-    // the sheet (Back, or another sheet) stops the polls: nothing is left posted.
-    private void filmixDevice(Runnable back) {
-        boolean[] open = {true};
-        Runnable[] tick = new Runnable[1];
-        LinearLayout list = m.ux.sheet("Add Device to Filmix", "", () -> {
-            open[0] = false;
-            m.ui.removeCallbacks(tick[0]);
-            Filmix.cancel();
-        });
-        m.overlayBack = back;
-        TextView code = m.ux.text("Waiting for the code...", 22, 0xffffffff);
-        code.setGravity(Gravity.CENTER);
-        code.setPadding(0, m.dp(24), 0, m.dp(12));
-        TextView how = m.ux.text(FilmixRows.DEVICE_TEXT, 16, 0xff9a9a9a);
-        how.setGravity(Gravity.CENTER);
-        list.addView(code, new LinearLayout.LayoutParams(-1, -2));
-        list.addView(how, new LinearLayout.LayoutParams(-1, -2));
-        tick[0] = () -> m.async(() -> {
-            boolean ok = Filmix.poll();
-            m.ui.post(() -> {
-                if (!open[0]) return;
-                if (!ok) {
-                    m.ui.postDelayed(tick[0], 10_000);
-                    return;
-                }
-                m.closeOverlay();
-                Toast.makeText(m, Lang.t("Signed in to Filmix"), Toast.LENGTH_LONG).show();
-                filmixSheet(back);
-            });
-        });
-        m.async(() -> {
-            String user = Filmix.startDevice();
-            m.ui.post(() -> {
-                if (!open[0]) return;
-                if (user == null) {
-                    code.setTextSize(18);
-                    code.setText(Lang.t(Filmix.lastError()));
-                    return;
-                }
-                code.setTextSize(44);
-                code.setText(user);
-                m.ui.postDelayed(tick[0], 10_000);
-            });
-        });
-    }
-
-    // The token typed with the system keyboard, as askRezka's; never logged. Empty signs out (setToken's rule).
-    private void askFilmix(Runnable back) {
-        EditText token = new EditText(m);
-        token.setSingleLine();
-        token.setHint(Lang.t("For example: nxjekeb57385b.."));
-        token.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_PASSWORD);
-        LinearLayout box = new LinearLayout(m);
-        box.setPadding(m.dp(24), m.dp(8), m.dp(24), 0);
-        box.addView(token, new LinearLayout.LayoutParams(-1, -2));
-        new AlertDialog.Builder(m).setTitle(Lang.t("Add TOKEN from Filmix")).setView(box).setPositiveButton("OK", (d, w) -> {
-            String t = token.getText().toString().trim();
-            m.async(() -> {
-                String error = Filmix.setToken(t);
-                m.ui.post(() -> {
-                    Toast.makeText(m, error == null ? "Filmix: " + Lang.t(Filmix.status()) : error, Toast.LENGTH_LONG).show();
-                    m.closeOverlay();
-                    filmixSheet(back);
-                });
-            });
         }).setNegativeButton(Lang.t("Cancel"), null).show();
     }
 
@@ -1003,7 +740,7 @@ final class Settings extends Main.Part {
                 "Auto", "Low", "Medium", "High"))};
 
     // A sheet of options: OK on one flips it or takes the next value; the focused one's text at the foot.
-    private void decorSheet(Decor d, Runnable back) {
+    void decorSheet(Decor d, Runnable back) {
         LinearLayout list = m.ux.sheet(d.title, null, null);
         fade(list);
         TextView foot = m.ux.footer(list);

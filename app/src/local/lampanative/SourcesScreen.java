@@ -147,7 +147,7 @@ final class SourcesScreen extends Main.Part {
             return;
         }
         Film f = req.f();
-        m.load(null, "kp id", () -> KpId.resolve(c.type(), c.id(), f.name(), f.original(), CdnVideoHubRows.year(c.year()), f.imdb()),
+        m.load(null, "kp id", () -> KpId.resolve(c.type(), c.id(), f.name(), f.original(), KpId.year(c.year()), f.imdb()),
             kp -> {
                 if (kp == 0) kpAsked.remove(c.type() + c.id()); // the API may only be silent now
                 searchSheet(req);
@@ -171,7 +171,6 @@ final class SourcesScreen extends Main.Part {
         sheet.addView(m.ux.sheetRow("Open parsers (MaxVol, Jacred)", "More releases with dates and voices, sometimes other titles of the same name",
             Ui.check(parsers), r -> {
                 m.settings().edit().putBoolean(TorBoxDirect.PARSERS_KEY, !parsers).apply();
-                TorBoxDirect.forget();
                 ask(req, asked(req));
             }));
         boolean kpFirst = ParserQuery.autoOrder(f.imdb(), KpId.cached(req.c().type(), req.c().id()), KpId.cis(req.c().type(), req.c().id())).get(0).equals("kp");
@@ -270,7 +269,7 @@ final class SourcesScreen extends Main.Part {
         String mal = "";
         if (season > 0) {
             Workerless.Show show = Workerless.SHOWS.get(c.id());
-            WatchPlace.Alt alt = show != null && show.anime() ? Kodik.alt(c, f) : null;
+            WatchPlace.Alt alt = show != null && show.anime() ? WatchAlt.alt(c, f) : null;
             Map<Integer, Integer> counts = new java.util.HashMap<>();
             for (Film.Season s : f.episodes()) counts.put(s.number(), s.episodes());
             if (alt != null) mal = TorBoxRows.malFor(alt.y, alt.ys, counts, season);
@@ -408,7 +407,8 @@ final class SourcesScreen extends Main.Part {
         LinearLayout r = m.ux.row(icon, info, null, v -> m.playback.play(req.f(), req.c(), req.season(), req.episode(),
             s.hash(), s.fileIdx(), s.title(), req.level()));
         req.built().put(r, s);
-        TextView meta = m.ux.text((ReleaseTags.isPack(s.tagged()) ? "\uD83D\uDCE6 " + Lang.t("season pack") + " | " : "") + Lang.t("Trackers") + ": "
+        boolean pack = s.release() != null ? s.release().tags().pack() : ReleaseTags.isPack(s.tagged());
+        TextView meta = m.ux.text((pack ? "\uD83D\uDCE6 " + Lang.t("season pack") + " | " : "") + Lang.t("Trackers") + ": "
             + (f.trackers().isEmpty() ? Lang.t("n/a") : f.trackers().get(0)) + " | " + Lang.t("Added") + ": " + SourceFilter.age(f.age(), System.currentTimeMillis()),
             14, 0xff8a8a8a);
         meta.setSingleLine();

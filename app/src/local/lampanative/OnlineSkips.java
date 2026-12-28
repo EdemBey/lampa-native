@@ -6,7 +6,6 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.concurrent.FutureTask;
 import java.util.concurrent.TimeUnit;
-import java.util.function.Function;
 import org.json.JSONArray;
 import org.json.JSONException;
 import org.json.JSONObject;
@@ -27,9 +26,6 @@ final class OnlineSkips {
         }
     }
 
-    // Installed by the balancer that has them (Kodik): the ids of the row's element. null/absent: no anime ids.
-    static volatile Function<Online.Row, Ids> ids;
-
     // What reads YummyAnime (a path of its API; YaniScreen.read, i.e. the mirror), set by ExtraScores at start.
     static volatile Yani.Fetch yaniFetch;
     private static final long WAIT_MS = 4000; // prepare: setTimeout(finish, 4000)
@@ -37,11 +33,10 @@ final class OnlineSkips {
     // One X-DDD-Segments entry (JSON text) for the row about to play, "" when there is none. Blocking: off the UI thread.
     static String entry(Film f, Home.Card c, int season, int episode, Online.Provider p, Online.Row row) {
         String own = p.skips(row); // Alloha's own marks first, TheIntroDB only for the opening they lack
-        if (own != null && !own.isEmpty()) return withFallback(own, f, c, season, episode, row);
+        if (own != null && !own.isEmpty()) return withFallback(own, f, c, season, episode, p, row);
         if (episode <= 0) return ""; // skipOf: no episode, no anime_skip (a film)
         try {
-            Function<Online.Row, Ids> h = ids;
-            Ids id = h == null ? null : h.apply(row);
+            Ids id = p.anime(row);
             boolean known = id != null && (!id.shikimori().isEmpty() || !id.mal().isEmpty());
             // isAnime (l.1743): an id, or animation (genre 16) from ja/zh/ko, read from the TMDB card (cached per title)
             SearchTitles.Titles t = c == null ? null : SearchTitles.of(c.type(), c.id(), f == null ? "" : f.name(), f == null ? "" : f.original());
@@ -56,13 +51,12 @@ final class OnlineSkips {
     }
 
     // DDD keeps {segments} over what {url} answers, and asks a {url} list in order up to the first with an opening.
-    private static String withFallback(String own, Film f, Home.Card c, int season, int episode, Online.Row row) {
+    private static String withFallback(String own, Film f, Home.Card c, int season, int episode, Online.Provider p, Online.Row row) {
         try {
             JSONObject o = new JSONObject(own);
             JSONArray marks = o.optJSONArray("segments");
             for (int i = 0; marks != null && i < marks.length(); i++) if ("op".equals(marks.getJSONObject(i).optString("type"))) return own;
-            Function<Online.Row, Ids> h = ids;
-            Ids id = h == null ? null : h.apply(row);
+            Ids id = p.anime(row);
             if (episode <= 0 || id != null && (!id.shikimori().isEmpty() || !id.mal().isEmpty())) return own; // a film, anime
             SearchTitles.Titles t = c == null ? null : SearchTitles.of(c.type(), c.id(), f == null ? "" : f.name(), f == null ? "" : f.original());
             if (t != null && t.anime()) return own; // anime without an id: TheIntroDB marks another cut

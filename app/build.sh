@@ -64,7 +64,7 @@ DEBUG=()
 if [ "${DEBUGGABLE:-}" = 1 ]; then DEBUG=(--debug-mode); fi
 at=$(git log -1 --format=%ct 2>/dev/null || date +%s)
 "$BT/aapt2" compile --dir build/gen/res -o build/res.zip
-"$BT/aapt2" link -o build/unsigned.apk -I "$JAR" --manifest build/gen/AndroidManifest.xml -R build/res.zip \
+"$BT/aapt2" link -o build/unsigned.apk -I "$JAR" --manifest build/gen/AndroidManifest.xml -R build/res.zip -A assets \
     --target-sdk-version 30 --replace-version --version-code $(((at - 1577836800) / 60)) \
     --version-name "$(git describe --tags --always 2>/dev/null || echo dev)" ${DEBUG[@]+"${DEBUG[@]}"}
 javac -encoding UTF-8 --release 21 -classpath "$LIBS_CP" -d build/classes "${SRC[@]}"

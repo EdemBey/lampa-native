@@ -15,17 +15,24 @@ final class Sources {
     /** cached: 1 TorBox has it (plays at once), 0 it doesn't, -1 unknown. audio: its tracks read from its file, null =
      *  not read yet; maxvol: as MaxVol lists them (its ffprobe), null = not there. */
     record Source(String hash, int fileIdx, String title, List<String> badges, String size, int seeders, String tracker,
-                  List<String> languages, int cached, List<Track> audio, List<Track> maxvol, String raw, String extra) {
+                  List<String> languages, int cached, List<Track> audio, List<Track> maxvol, String raw, String extra,
+                  Releases.Release release) {
         // extra: a parser row's own fields as JSON (TorBoxRows.extra), "" none
         // raw: Torrentio's whole title (👤/💾/⚙️ line, flags) for ReleaseTags; "" where a row lacks it
+        // release: the plugin's release, when the row came from the torrents plugin (the tags and facts are its own)
         Source(String hash, int fileIdx, String title, List<String> badges, String size, int seeders, String tracker,
                List<String> languages, int cached, List<Track> audio, List<Track> maxvol) {
-            this(hash, fileIdx, title, badges, size, seeders, tracker, languages, cached, audio, maxvol, "", "");
+            this(hash, fileIdx, title, badges, size, seeders, tracker, languages, cached, audio, maxvol, "", "", null);
         }
 
         Source(String hash, int fileIdx, String title, List<String> badges, String size, int seeders, String tracker,
                List<String> languages, int cached, List<Track> audio, List<Track> maxvol, String raw) {
-            this(hash, fileIdx, title, badges, size, seeders, tracker, languages, cached, audio, maxvol, raw, "");
+            this(hash, fileIdx, title, badges, size, seeders, tracker, languages, cached, audio, maxvol, raw, "", null);
+        }
+
+        Source(String hash, int fileIdx, String title, List<String> badges, String size, int seeders, String tracker,
+               List<String> languages, int cached, List<Track> audio, List<Track> maxvol, String raw, String extra) {
+            this(hash, fileIdx, title, badges, size, seeders, tracker, languages, cached, audio, maxvol, raw, extra, null);
         }
 
         String tagged() { // what the tags are read from: the plugin reads Torrentio's title, else the file name
@@ -33,7 +40,7 @@ final class Sources {
         }
 
         Source withAudio(List<Track> tracks) {
-            return new Source(hash, fileIdx, title, badges, size, seeders, tracker, languages, cached, tracks, maxvol, raw, extra);
+            return new Source(hash, fileIdx, title, badges, size, seeders, tracker, languages, cached, tracks, maxvol, raw, extra, release);
         }
     }
 
@@ -81,7 +88,8 @@ final class Sources {
             streams.add(new Source(r.getString(0), r.getInt(1), r.getString(2), strings(r.getJSONArray(3)),
                 r.getString(4), r.getInt(5), r.getString(6), strings(r.getJSONArray(7)), r.getInt(8),
                 audio == null ? null : tracks(audio), maxvol == null ? null : tracks(maxvol),
-                r.isNull(11) ? "" : r.getString(11), r.isNull(12) ? "" : r.getString(12))); // 11, 12: the stick's rows (TorBoxRows)
+                r.isNull(11) ? "" : r.getString(11), r.isNull(12) ? "" : r.getString(12),
+                r.length() > 13 && !r.isNull(13) ? release(r.optJSONObject(13)) : null)); // 11-13: TorBoxRows' rows
         }
         List<Language> languages = new ArrayList<>(langs.length());
         for (int i = 0; i < langs.length(); i++) {
@@ -184,6 +192,51 @@ final class Sources {
             case 1 -> "1.0";
             default -> channels + "ch";
         };
+    }
+
+    private static List<String> list(JSONArray a) {
+        if (a == null) return List.of();
+        List<String> out = new ArrayList<>(a.length());
+        for (int i = 0; i < a.length(); i++) out.add(a.optString(i, ""));
+        return out;
+    }
+
+    // The plugin's release as JSON (row 13 of /streams), for the screens: its tags and facts come parsed once.
+    static JSONObject encode(Releases.Release r) throws JSONException {
+        Releases.Tags t = r.tags();
+        JSONObject tags = new JSONObject().put("quality", t.quality()).put("res", t.res()).put("hdr", new JSONArray(t.hdr()))
+            .put("codec", t.codec()).put("bit10", t.bit10()).put("source", t.source()).put("type", t.type())
+            .put("audio", new JSONArray(t.audio())).put("voice", new JSONArray(t.voice())).put("sound", new JSONArray(t.sound()))
+            .put("subs", new JSONArray(t.subs())).put("studios", new JSONArray(t.studios())).put("videoCodec", t.videoCodec())
+            .put("audioCodecs", new JSONArray(t.audioCodecs())).put("pack", t.pack());
+        return new JSONObject().put("hash", r.hash()).put("file", r.file()).put("name", r.name()).put("title", r.title())
+            .put("size", r.size()).put("bytes", r.bytes()).put("seeders", r.seeders()).put("peers", r.peers())
+            .put("tracker", r.tracker()).put("date", r.date()).put("languages", new JSONArray(r.languages()))
+            .put("badges", new JSONArray(r.badges())).put("tags", tags).put("lacks", r.lacks());
+    }
+
+    // The older reader's extra field for a plugin release (bytes, peers, date, quality, type, voices, no ffprobe).
+    static String meta(Releases.Release r) throws JSONException {
+        Releases.Tags t = r.tags();
+        return new JSONObject().put("bytes", r.bytes()).put("peers", r.peers()).put("date", r.date())
+            .put("quality", t.quality()).put("type", t.type()).put("voices", new JSONArray(t.studios()))
+            .put("probe", new JSONArray()).toString();
+    }
+
+    private static Releases.Release release(JSONObject o) {
+        if (o == null) return null;
+        JSONObject t = o.optJSONObject("tags");
+        Releases.Tags tags = new Releases.Tags(t == null ? "" : t.optString("quality", ""), t == null ? "" : t.optString("res", ""),
+            list(t == null ? null : t.optJSONArray("hdr")), t == null ? "" : t.optString("codec", ""), t != null && t.optBoolean("bit10"),
+            t == null ? "" : t.optString("source", ""), t == null ? "" : t.optString("type", ""),
+            list(t == null ? null : t.optJSONArray("audio")), list(t == null ? null : t.optJSONArray("voice")),
+            list(t == null ? null : t.optJSONArray("sound")), list(t == null ? null : t.optJSONArray("subs")),
+            list(t == null ? null : t.optJSONArray("studios")), t == null ? "" : t.optString("videoCodec", ""),
+            list(t == null ? null : t.optJSONArray("audioCodecs")), t != null && t.optBoolean("pack"));
+        return new Releases.Release(o.optString("hash"), o.optInt("file", -1), o.optString("name"), o.optString("title"),
+            o.optString("size"), o.optDouble("bytes", 0), o.optInt("seeders"), o.optInt("peers"), o.optString("tracker"),
+            o.optString("date"), list(o.optJSONArray("languages")), list(o.optJSONArray("badges")), tags,
+            o.optBoolean("lacks"), false);
     }
 
     private static List<String> strings(JSONArray a) throws JSONException {

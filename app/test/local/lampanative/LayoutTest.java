@@ -118,4 +118,13 @@ class LayoutTest {
         assert Layout.density(1920, 1080, "bigger") == 2f * 1.05f;
         assert Layout.density(1920, 1080, "junk") == 2f;
     }
+
+    // A picture of another host is decoded at the smallest power of two that is still as large as the view: never smaller than it is shown.
+    void testSampleKeepsThePictureAsLargeAsTheView() {
+        assert Layout.sample(1280, 720, 380, 214) == 2; // Trakt's fanart on a collection tile: 640 x 360, not 1280 x 720
+        assert Layout.sample(1280, 720, 320, 180) == 4 && Layout.sample(1280, 720, 321, 180) == 2;
+        assert Layout.sample(1280, 720, 1280, 720) == 1 && Layout.sample(300, 450, 400, 600) == 1;
+        assert Layout.sample(1280, 720, 0, 0) == 1 && Layout.sample(0, 0, 200, 100) == 1; // not laid out, not a picture: as it is
+        assert Layout.sample(4000, 3000, 200, 100) == 16 : Layout.sample(4000, 3000, 200, 100); // 250 x 188 is the last that holds 200 x 100; the cap is 16
+    }
 }

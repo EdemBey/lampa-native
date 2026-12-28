@@ -120,7 +120,7 @@ final class WhereScreen extends Main.Part {
         }
 
         boolean asks() {
-            return p.check() != null || message.equals(FanCdnRows.AUTH) || message.equals(Lang.t(FanCdnRows.AUTH));
+            return p.check() != null || message.equals(Online.AUTH) || message.equals(Lang.t(Online.AUTH));
         }
 
         String badge() {
@@ -908,7 +908,7 @@ final class WhereScreen extends Main.Part {
     private final Map<String, LinearLayout> qTile = new HashMap<>(); // the voice's tile drawn last, where the answer goes
 
     private static boolean probes(Src s) {
-        return s.p instanceof Alloha || s.p instanceof CdnVideoHub || s.p instanceof NarutoBased;
+        return s.p.bests();
     }
 
     // CDNVideoHub's rows share the playlist's vt as their page: the video id tells its voices apart.
@@ -1323,9 +1323,10 @@ final class WhereScreen extends Main.Part {
         });
     }
 
-    // A source's badge cap: HDrezka's plain 1080p is 720p (Where.rezkaCap); the others say what they serve.
-    private static int cap(String source) {
-        return source.equals("HDrezka") ? Where.rezkaCap(Rezka.accountBest()) : 0;
+    // A source's badge cap: HDrezka's plain 1080p is 720p (Where.rezkaCap, from what its plugin learned of the account, kept in the
+    // settings as rezka_best); the others say what they serve.
+    private int cap(String source) {
+        return source.equals("HDrezka") ? Where.rezkaCap(m.settings().getInt("rezka_best", 0)) : 0;
     }
 
     private static boolean isIn(View v, View parent) {
@@ -1388,17 +1389,24 @@ final class WhereScreen extends Main.Part {
                 s.groups = OnlineList.group(rows);
                 // the kept answer has no links: the source is asked now, so a voice pressed later plays without asking it again
                 m.async(s.p, () -> {
-                    List<Online.Row> live;
+                    Answer live;
                     try {
                         synchronized (s.p) {
-                            live = find(s, false).rows();
+                            live = find(s, false);
                         }
                     } catch (RuntimeException e) {
                         return; // the press asks again
                     }
-                    List<OnlineList.Group> gs = OnlineList.group(live);
+                    List<OnlineList.Group> gs = OnlineList.group(live.rows());
+                    boolean closed = gs.isEmpty() && live.problem() != null && Lang.t(live.problem()).equals(Lang.t(Online.BLOCKED));
                     m.ui.post(() -> {
-                        if (mine != s.gen || gs.isEmpty()) return;
+                        if (mine != s.gen) return;
+                        if (closed) { // in the user's region: the kept voices play nothing. Asked anew, it says so from what it holds
+                            cache().forget(key(s));
+                            ask(s, false);
+                            return;
+                        }
+                        if (gs.isEmpty()) return;
                         s.groups = gs;
                         s.cached = false;
                         fill(s);
@@ -1451,7 +1459,12 @@ final class WhereScreen extends Main.Part {
     // ---- doing ----
 
     private void open(Src s) {
-        new OnlinePicker(m).show(film, card, season, episode, s.name, s.p);
+        OnlinePicker page = new OnlinePicker(m);
+        page.passed = () -> {
+            m.popLevel(true);
+            again(s);
+        };
+        page.show(film, card, season, episode, s.name, s.p);
     }
 
     // The voice's row at the quality saved by the page's Filter, as OnlinePicker.fill picks it.

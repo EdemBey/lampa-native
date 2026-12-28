@@ -8,7 +8,7 @@ import java.util.Set;
 import java.util.function.Supplier;
 
 /**
- * Our own balancers (Alloha and the ones to come): a search by title and the one link a row leads to. The sources
+ * Our own balancers (the ones built in and the plugins'): a search by title and the one link a row leads to. The sources
  * screen asks for the providers Online has, and a row asks for its link when OK is pressed. The other sources
  * (TorBox's) know nothing of it.
  */
@@ -34,8 +34,17 @@ public final class Online {
     // A named link: one quality of a voice ("1080p"), or one subtitle file ("Русский").
     public record Track(String label, String url) {}
 
-    // A page a person must pass by hand (a human check) before the balancer answers: where to open it and the Referer.
-    public record Check(String url, String referer) {}
+    // A page a person must pass by hand (a human check) before the balancer answers: where to open it and the Referer; source: the
+    // plugin that asked for it (only the app's own plugins may).
+    public record Check(String url, String referer, String source) {
+        public Check(String url, String referer) {
+            this(url, referer, "");
+        }
+    }
+
+    // An app screen that opens a plugin's human check when the plugin asks on one of its own routes (/turbo/verify of Lampa
+    // in LampaX Mobile sets it); null: the route still answers, no screen opens (the TV app brings its checks through find/link).
+    static volatile java.util.function.Consumer<Check> opener;
 
     // One title a source lists for the user to choose (the plugin's similars element). key: what similarTitles.key gives, the
     // saved choice; level: "src" (the source's own list) or "find" (the Kinopoisk lookup's); data: the source's own handle
@@ -99,6 +108,12 @@ public final class Online {
             rows = p.find(film, card, season, episode, hit);
         }
     }
+
+    // online_mod_blockedlink: a source that says so (HDrezka's page, a plugin's Problem) says it in these words, Lang has them
+    static final String BLOCKED = "Sorry, this video is not available in your region";
+
+    // online_mod_authorization_required + ' FanSerials': a source waiting for a sign-in says it in these words and keeps its own row in "Where to watch"
+    static final String AUTH = "Authorization required FanSerials";
 
     public interface Provider {
         String name();
@@ -182,19 +197,67 @@ public final class Online {
             return "";
         }
 
+        // The anime entry the row is of, for the skip marks OnlineSkips asks (the plugin's skipOf), valid right after link(row);
+        // null: it knows none.
+        default OnlineSkips.Ids anime(Row row) {
+            return null;
+        }
+
         // The best height the row's voice really has (1080, 2160), asked for each voice "Where to watch" draws: the
         // plugin's qWatch for Alloha, the owner's call for CDNVideoHub (2026-12-10). 0: the provider can't say.
         default int best(Row row) {
             return 0;
         }
 
-        // Whether it answers a season's episode 0: Kodik's and Alloha's lists have them, a plugin says for itself.
+        // Whether best() is worth a request a voice.
+        default boolean bests() {
+            return false;
+        }
+
+        // Whether it answers a season's episode 0: a plugin says for itself (Kodik's and Alloha's do).
         default boolean specials() {
-            return ZERO.contains(name());
+            return false;
         }
 
         // The row's direct link, null when it can't be had (the picker says so and stays where it was).
         String link(Row row);
+    }
+
+    /**
+     * An OVA picked from Episodes' OVA list, asked in its show's place of the plugins that take parts (Plugin.parts): by its own
+     * Kinopoisk id (YummyAnime's remote_ids, else the Kinopoisk lookup by its title and year), never by its show's ids. card:
+     * TitleKept.key of the show; id: YummyAnime's.
+     */
+    record Only(String card, int id, int kp, String title, String original, int year) {}
+
+    private static volatile Only only;
+
+    // The film page sets it right before "Where to watch" opens on the part and clears it for every other way in.
+    static void only(Only o) {
+        only = o;
+    }
+
+    static Only only() {
+        return only;
+    }
+
+    /**
+     * A pick of the film page's "Порядок просмотра" (yummyani.js openKodik, l.469): the source that opens a franchise by its parts
+     * (Kodik) opens on that one. card: TitleKept.key of the film; shikimori: the part's id; part: its place in the order
+     * (yani_part_index); urls / own: the order's urls and the page's own Shikimori ids (yani_order_urls / yani_shikimori), which the
+     * neighbouring part is found by; yani: reads YummyAnime (from the mirror).
+     */
+    record Part(String card, long shikimori, int part, List<String> urls, List<String> own, Yani.Fetch yani) {}
+
+    private static volatile Part part;
+
+    // The film page sets it right before the picker opens on the part and clears it for every other way in.
+    static void part(Part p) {
+        part = p;
+    }
+
+    static Part part() {
+        return part;
     }
 
     private static final List<Provider> ALL = new ArrayList<>();
@@ -204,55 +267,66 @@ public final class Online {
         if (p != null && ALL.stream().noneMatch(x -> x.name().equals(p.name()))) ALL.add(p);
     }
 
-    // A plugin removed, or replaced by its new version (PluginStore).
-    static synchronized void unregister(String name) {
-        ALL.removeIf(p -> p.name().equals(name));
+    // A plugin removed, or replaced by its new version (PluginStore): every source it brought.
+    static synchronized void unregister(String plugin) {
+        ALL.removeIf(p -> p instanceof PluginSource s && s.id.equals(plugin));
+    }
+
+    // A plugin's own source (not one of its also()), for what is asked of the plugin itself: its paths on the local server.
+    static synchronized PluginSource plugin(String id) {
+        for (Provider p : ALL) if (p instanceof PluginSource s && s.main && s.id.equals(id)) return s;
+        return null;
     }
 
     // The app's own balancers the user removed (Settings → Sources → Manage sources). They stay registered, only out of
-    // all(): Kodik's episode numbers, Alloha's ids for the ratings and the player's local routes go on without them.
+    // all(): Kodik's episode numbers and the player's local routes (Alloha's plugin serves them) go on without them.
     private static volatile Set<String> removed = Set.of();
 
     static void removed(Collection<String> names) {
         removed = Set.copyOf(names);
     }
 
-    // The reference plugin's balancer order (online_mod.js); a user's plugin comes after them.
-    private static final List<String> ORDER = List.of("Alloha", "Kodik", "HDrezka", "Collaps", "Collaps (DASH)", "Filmix", "FanCDN", "FanSerials", "CDNVideoHub",
-        "AniLibria.top", "Naruto Based", "Turbo");
+    // The reference plugin's balancer order (online_mod.js); a user's plugin comes after them (Collaps is a plugin of the app's own).
+    // Then the torrents' two plugins, which are no balancers: their names are the app's own too (PluginIndex.allowed).
+    static final List<String> ORDER = List.of("Alloha", "Kodik", "HDrezka", "Collaps", "Collaps (DASH)", "Filmix", "FanCDN", "FanSerials", "CDNVideoHub",
+        "AniLibria.top", "Naruto Based", "Turbo", "Torrents", "TorBox");
 
-    static {
-        register(new AniLibria());
-        register(new Kodik());
-        register(new Filmix());
-        register(new CdnVideoHub());
-        register(new FanCdn());
-        register(new NarutoBased());
-        register(new FanSerials());
-        register(new Collaps(false));
-        register(new Collaps(true));
-    }
-
-    private static final List<String> ZERO = List.of(KodikRows.NAME, "Alloha");
-
-    // The sources to ask: for a season's episode 0 those that know it (specials), for an OVA Kodik and Alloha; for a film
-    // (season 0) or any other episode all.
+    // The sources to ask: for a season's episode 0 those that know it (specials), for an OVA those that take parts (Kodik,
+    // Alloha); for a film (season 0) or any other episode all.
     static List<Provider> of(int season, int episode) {
         return of(season, episode, false);
     }
 
     static List<Provider> of(int season, int episode, boolean ova) {
         List<Provider> out = all();
-        if (ova) out.removeIf(p -> !ZERO.contains(p.name())); // told which one apart from the card (Kodik.openOn, Alloha.openOn): a plugin can't know
+        if (ova) out.removeIf(p -> !(p instanceof PluginSource s && s.parts)); // told which one apart from the card: Online.part, Online.only
         else if (season > 0 && episode == 0) out.removeIf(p -> !p.specials());
         return out;
     }
 
-    // The sources the user has, in the plugin's order.
+    // The sources the user has, in the plugin's order: the balancers. The torrents' finder and link service are not among them.
     public static List<Provider> all() {
         List<Provider> out = known();
-        out.removeIf(p -> removed.contains(p.name()));
+        out.removeIf(p -> removed.contains(p.name()) || p instanceof PluginSource s && !s.balancer());
         return out;
+    }
+
+    // The plugin that finds releases (the torrent search) and the one that turns a release into a link (TorBox), unless the user
+    // turned it off; null: none.
+    // shortcut: the first of each; a second finder or service beside them needs its lists merged and a pick of the service
+    static PluginSource finder() {
+        for (Provider p : known()) if (p instanceof PluginSource s && s.releases != null && !removed.contains(p.name())) return s;
+        return null;
+    }
+
+    static PluginSource service() {
+        for (Provider p : known()) if (p instanceof PluginSource s && s.debrid != null && !removed.contains(p.name())) return s;
+        return null;
+    }
+
+    // Whether there is anything to play from: a balancer or the torrent search. None: the user turned every source off.
+    static boolean any() {
+        return finder() != null || !all().isEmpty();
     }
 
     // Those and the removed ones.

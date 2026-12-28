@@ -150,19 +150,6 @@ class SimilarTest {
         assert KpRatings.decide(new JSONArray(), "", List.of(), "x", 0).left().isEmpty();
     }
 
-    void testKodikAndAniLibriaCandidates() {
-        JSONObject k = new JSONObject("{\"title\":\"Охотник\",\"title_orig\":\"Hunter\",\"year\":2011,\"kinopoisk_id\":\"647602\",\"episodes_count\":148}");
-        Online.Candidate kc = KodikRows.candidates(List.of(k)).get(0);
-        assert kc.key().equals("647602") && kc.original().equals("Hunter") && kc.year().equals("2011") && kc.info().equals("Hunter / Episodes: 148") && kc.data() == k : kc;
-        JSONObject noIds = new JSONObject("{\"title\":\"Охотник\",\"year\":2011,\"imdb_id\":\"tt0\"}");
-        assert KodikRows.candidates(List.of(noIds)).get(0).key().equals("tt0");
-        JSONArray ani = new JSONArray("[{\"id\":9,\"year\":2020,\"name\":{\"main\":\"Тетрадь\",\"english\":\"Note\"},\"type\":{\"value\":\"TV\"},\"episodes_total\":37},"
-            + "{\"id\":10,\"year\":2021,\"name\":{\"main\":\"Фильм\",\"english\":\"Movie\"},\"type\":{\"value\":\"MOVIE\"},\"episodes_total\":1}]");
-        List<Online.Candidate> ac = AniLibriaRows.candidates(ani);
-        assert ac.size() == 2 && ac.get(0).key().equals("9") && ac.get(0).title().equals("Тетрадь") && ac.get(0).original().equals("Note")
-            && ac.get(0).info().equals("Note / Episodes: 37") && ac.get(1).info().equals("Movie") && ac.get(1).data().equals(10) : ac;
-    }
-
     void testClarifiedSearch() {
         Home.Card c = new Home.Card(603, "movie", "Матрица", "1999", "", 0, "");
         Film f = new Film("Матрица", "The Matrix", "1999", "", List.of(), List.of(), "tt0133093", List.of(), "", List.of(), "", List.of());

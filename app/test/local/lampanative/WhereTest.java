@@ -6,6 +6,8 @@ class WhereTest {
     void testBadgeIsTheBestNumberUnderTheCap() {
         assert Where.badge(List.of("360p ~ 1080p"), 0).equals("FHD");
         assert Where.badge(List.of("720p", "2160p"), 0).equals("4K");
+        // Alloha's plugin says «360p ~ 2160p / <the list's quality>» of a voice its page marks uhd: 4K before it plays
+        assert Where.badge(List.of("360p ~ 2160p / 1080p"), 0).equals("4K");
         assert Where.badge(List.of("4K"), 0).equals("4K") && Where.badge(List.of("480P"), 0).equals("SD");
         assert Where.badge(List.of("1080p"), 720).equals("HD");
         assert Where.badge(List.of("HD", ""), 0).isEmpty() && Where.badge(List.of(), 0).isEmpty();

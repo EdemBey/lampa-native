@@ -200,8 +200,8 @@ final class Episodes extends Main.Part {
         lp.setMargins(m.dp(4), 0, m.dp(4), m.dp(12));
         b.setLayoutParams(lp);
         b.setOnClickListener(v -> {
-            Kodik.openOn(null);
-            Alloha.openOn(null);
+            Online.part(null);
+            Online.only(null);
             int e = EpisodePlan.allSourcesEpisode(shown.episodes(), x -> Timeline.state(m.marks.get(Timeline.key(f, shown.number(), x))));
             // the last source picked, the torrents too (their list has a Balancer button back): the owner's call (2026-12-07);
             // online_mod.js allSources (~23240) opens Online Mod alone
@@ -261,12 +261,12 @@ final class Episodes extends Main.Part {
             m.pix.updateWindow();
         }, () -> { });
         Workerless.Show show = Workerless.SHOWS.get(c.id());
-        if (show != null && show.anime() && Kodik.altKept(c) == null) { // TMDB's numbers beside ours (runOn) need the card's alt
-            m.load(level, "alt " + c.id(), () -> Kodik.alt(c, f), a -> {
+        if (show != null && show.anime() && WatchAlt.altKept(c) == null) { // TMDB's numbers beside ours (runOn) need the card's alt
+            m.load(level, "alt " + c.id(), () -> WatchAlt.alt(c, f), a -> {
                 if (shown == s) FilmPage.remarkView(episodes);
             }, () -> { });
         }
-        if (show != null && show.anime()) zeroOf(s);
+        zeroOf(s);
         PrimitiveIterator.OfInt e = IntStream.rangeClosed(1, s.episodes()).iterator();
         next = () -> e.hasNext() ? episodeRow(s, e.nextInt()) : null;
         m.ux.addRows(episodes, next, 10);
@@ -333,8 +333,8 @@ final class Episodes extends Main.Part {
         return r;
     }
 
-    // An anime season's episode 0 (online_mod.js's Kodik and Alloha pages list it as the season's first episode, often an OVA):
-    // its row goes above episode 1 when either source has rows for it
+    // A season's episode 0 (online_mod.js's Kodik and Alloha pages list it as the season's first episode, often an OVA): its row goes
+    // above episode 1 when either source has rows for it. Any series, not anime alone as in the reference (the owner's call, 2026-12-28).
     private void zeroOf(Film.Season s) {
         // a plugin among them: not on the pool's threads
         Online.Provider plugin = Online.of(s.number(), 0).stream().filter(p -> p instanceof PluginSource).findFirst().orElse(null);
@@ -372,7 +372,7 @@ final class Episodes extends Main.Part {
     }
 
     static Integer runOn(Home.Card c, Film f, int season) {
-        WatchPlace.Alt alt = Kodik.altKept(c);
+        WatchPlace.Alt alt = WatchAlt.altKept(c);
         if (alt == null || alt.a == null) return null;
         java.util.Map<Integer, Integer> counts = new java.util.HashMap<>();
         for (Film.Season x : f.episodes()) counts.put(x.number(), x.episodes());
@@ -390,9 +390,9 @@ final class Episodes extends Main.Part {
         LinearLayout.LayoutParams rl = new LinearLayout.LayoutParams(-1, -2);
         rl.setMargins(m.dp(4), 0, m.dp(4), m.dp(6));
         r.setLayoutParams(rl);
-        r.setOnClickListener(v -> {
-            Kodik.openOn(null);
-            Alloha.openOn(null);
+        r.setOnClickListener(v -> m.withSources(() -> {
+            Online.part(null);
+            Online.only(null);
             if (Online.all().isEmpty()) {
                 m.sourcesScreen.showSources(f, c, s.number(), episode, null, false);
                 return;
@@ -400,7 +400,7 @@ final class Episodes extends Main.Part {
             // every source asked at once, as the reference's "Where to watch"
             Film.Episode a = detail == null ? null : detail.episodes().stream().filter(x -> x.number() == episode).findFirst().orElse(null);
             new WhereScreen(m).show(f, c, s.number(), episode, a);
-        });
+        }));
         FrameLayout frame = new FrameLayout(m);
         Posters.Pic still = (Posters.Pic) m.pix.picture(null, stills, 10 * m.dp);
         still.shaded = true;

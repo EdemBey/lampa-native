@@ -50,4 +50,8 @@ final class TitleKeep<V> {
     synchronized void drop(String key) {
         slots.remove(key);
     }
+
+    synchronized void clear() {
+        slots.clear();
+    }
 }

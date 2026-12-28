@@ -48,4 +48,22 @@ class BodyTest {
         }
         assert Body.read(new ByteArrayInputStream(bytes(Body.MAX)), -1).length == Body.MAX;
     }
+
+    // A cap of its own: a file of someone else's list is 64 KB at most, whatever it says its size is.
+    void testBodyOverAnotherCapIsRefused() throws Exception {
+        byte[] small = new byte[1000];
+        assert Body.read(new java.io.ByteArrayInputStream(small), -1, 1024).length == 1000;
+        try {
+            Body.read(new java.io.ByteArrayInputStream(new byte[5000]), 100, 1024);
+            assert false : "a body over the cap was read";
+        } catch (java.io.IOException expected) {
+            // refused
+        }
+        try {
+            Body.read(new java.io.ByteArrayInputStream(new byte[5000]), 5000, 1024);
+            assert false : "a body that says it is over the cap was read";
+        } catch (java.io.IOException expected) {
+            // refused
+        }
+    }
 }

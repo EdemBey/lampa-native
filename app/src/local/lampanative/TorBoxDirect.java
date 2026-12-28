@@ -1,24 +1,16 @@
 package local.lampanative;
 
-import static local.lampanative.TorBoxRows.DIRECT;
 import static local.lampanative.TorBoxRows.Ep;
 import static local.lampanative.TorBoxRows.Known;
-import static local.lampanative.TorBoxRows.Entry;
 import static local.lampanative.TorBoxRows.TFile;
-import static local.lampanative.TorBoxRows.entries;
-import static local.lampanative.TorBoxRows.merge;
-import static local.lampanative.TorBoxRows.parserEntries;
 import static local.lampanative.TorBoxRows.episodes;
-import static local.lampanative.TorBoxRows.page;
 import static local.lampanative.TorBoxRows.pick;
 import static local.lampanative.TorBoxRows.pickEpisode;
 import static local.lampanative.TorBoxRows.redact;
-import static local.lampanative.TorBoxRows.tbError;
 import static local.lampanative.TorBoxRows.text;
 
 import android.util.Log;
 import java.io.IOException;
-import java.net.HttpURLConnection;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -34,34 +26,28 @@ import java.util.concurrent.Future;
 import java.util.concurrent.FutureTask;
 import java.util.concurrent.TimeUnit;
 import java.util.function.Function;
-import java.util.stream.Collectors;
-import java.util.function.IntFunction;
-import java.util.regex.Matcher;
-import java.util.regex.Pattern;
 import org.json.JSONArray;
 import org.json.JSONException;
 import org.json.JSONObject;
 
 /**
- * The TorBox routes (/streams, /play, /torbox) answered on the device with the user's own TorBox key: Torrentio and
- * the TorBox API are called directly, as the Lampa TorBox plugin's native mode does, and the answers are the JSON the
- * reference worker sent (sources, play, torboxAccount), so the screens parse nothing new. Not here: zamunda.life, the
- * audio table (their rows are null). The key never goes in a log line (redact) or a file but the app's private settings.
+ * The TorBox routes (/streams, /play, /torbox) answered on the device: the torrents' two plugins (Torrents finds the
+ * releases, TorBox turns one into a link with the user's own key) are asked, and the answers are the JSON the reference
+ * worker sent (sources, play, torboxAccount), so the screens parse nothing new. Without a key DDD gets the magnet. The
+ * key belongs to the TorBox plugin's option and never goes in a log line (redact).
  */
 final class TorBoxDirect {
     private TorBoxDirect() {}
 
-    private static final String TORRENTIO = "https://torrentio.strem.fun/";
-    private static final String COMET = "https://cometfortheweebs.midnightignite.me/"; // the owner's own Comet instance
-    private static final String API = "https://api.torbox.app/v1/api/";
-    // An episode's playlist: the pack's links fetched 8 at a time, for at most 12 s (the plugin's buildPlaylist); the
-    // ones not in by then are left out
+    // An episode's playlist: the pack's links fetched 8 at a time, for at most 12 s; the ones not in by then are left out
     private static final int PLAYLIST_THREADS = 8;
     private static final long PLAYLIST_MS = 12_000;
-    private static final long LISTED_FOR = 600_000;
-    private static final String[] PLANS = {"Free", "Essential", "Pro", "Standard"};
+    private static final long LISTS_MS = 8_000; // the other episodes' lists, all asked at once
+    private static final long LAZY_FOR = 3 * 3_600_000L; // kept per hash and file; the player may open one again for hours
 
-    private static volatile Filmix.Store prefs;
+    static final String PARSERS_KEY = "torbox_parsers", COMET_KEY = "torbox_comet"; // the Torrents plugin's options (the old names)
+
+    private static volatile SettingsStore prefs;
 
     // How a playlist's links come along (done, total; total 0: the episodes still looked for), for the screen that
     // waits on /play (Playback). One play at a time (Main.asking).
@@ -72,13 +58,37 @@ final class TorBoxDirect {
         if (p != null) p.accept(done, total);
     }
 
-    // Once at start, with the app's private settings (FilmixPrefs); without it there is no key.
-    static void install(Filmix.Store settings) {
+    // Once at start, with the app's private settings (SettingsPrefs); without it there is no key before a plugin loads.
+    static void install(SettingsStore settings) {
         prefs = settings;
     }
 
+    private static PluginSource finder() {
+        return Online.finder();
+    }
+
+    private static PluginSource service() {
+        return Online.service();
+    }
+
+    // Loads the plugins (Main sets it): a list restored at start, or a player that outlived the app, asks before they are there.
+    static volatile Runnable plugins;
+    static volatile boolean ready; // they were loaded once: a finder or a service missing now is one turned off or broken
+
+    // Not on the UI thread.
+    private static void load() {
+        Runnable r = plugins;
+        if (ready || r == null) return;
+        r.run();
+        ready = true;
+    }
+
+    // No TorBox plugin once they are loaded: no key, so the player gets magnets.
     private static String key() {
-        Filmix.Store p = prefs;
+        PluginSource s = service();
+        if (s != null) return s.key();
+        if (ready) return "";
+        SettingsStore p = prefs;
         String k = p == null ? null : p.get("torbox_key");
         return k == null ? "" : k;
     }
@@ -87,44 +97,19 @@ final class TorBoxDirect {
         return !key().isEmpty();
     }
 
-    // Empty forgets it; else checked once with TorBox (as set-torbox-key.sh) and kept. null: done, else why not.
-    // Off the UI thread.
-    static String setKey(String k) {
-        Filmix.Store p = prefs;
-        if (p == null) return Lang.t("Not ready yet.");
-        if (k.isEmpty()) {
-            p.put("torbox_key", null);
-            LISTED.clear();
-        KEPT_TIO.clear();
-            return null;
-        }
-        try {
-            JSONObject me = api(k, "user/me", null);
-            if (me.optJSONObject("data") == null) return Lang.t("TorBox refused the key.");
-        } catch (IOException | JSONException e) {
-            return Lang.t("TorBox didn't answer.");
-        }
-        p.put("torbox_key", k);
-        LISTED.clear();
-        return null;
-    }
-
     // The TorBox plugin's own key (LampaX Mobile: its Lampa.Storage field, handed over as the Torrents button opens
     // this list), kept where Settings → TorBox key keeps it. Empty: nothing is written. Not checked with TorBox: the
     // plugin's settings did, and a refused key says so in the list.
     static void pluginKey(String k) {
-        Filmix.Store p = prefs;
+        SettingsStore p = prefs;
         if (p == null) return;
         // junk an earlier LampaX Mobile kept from an empty plugin field (Torrentio then answered "Invalid TorBox ApiKey"
         // and its releases went): gone, so Torrentio lists them without a key again
         String have = key();
-        if (!have.isEmpty() && !have.matches("[A-Za-z0-9._-]+")) {
-            p.put("torbox_key", null);
-            LISTED.clear();
-        }
-        if (k == null || k.isEmpty() || k.equals(key())) return;
-        p.put("torbox_key", k);
-        LISTED.clear();
+        if (!have.isEmpty() && !have.matches("[A-Za-z0-9._-]+")) p.put("torbox_key", null);
+        if (k != null && !k.isEmpty() && !k.equals(key())) p.put("torbox_key", k);
+        PluginSource s = service();
+        if (s != null) s.shown();
     }
 
     // The paths it answers. Without a key Torrentio still lists the releases and /play hands the player a magnet (the
@@ -135,34 +120,18 @@ final class TorBoxDirect {
 
     // The route's answer, built off the UI thread (Workerless.Local asks when the body is read).
     static LocalMine.Result answer(String url) {
+        load();
         int q = url.indexOf('?');
         String path = q < 0 ? url : url.substring(0, q), query = q < 0 ? "" : url.substring(q + 1);
         boolean list = path.startsWith("/streams/");
         try {
             if (path.equals("/torbox")) return account();
             return list ? streams(path, query) : play(path.substring("/play/".length()), query);
-        } catch (IOException | JSONException e) {
+        } catch (IOException | JSONException | Plugin.Problem e) {
             Log.w(Main.TAG, "torbox " + path + ": " + redact(String.valueOf(e)));
             // 503 for the list, 502 for a play
             return list ? new LocalMine.Result(503, Lang.t("Torrentio unavailable.")) : new LocalMine.Result(502, Lang.t("TorBox unavailable."));
         }
-    }
-
-    // ---- HTTP
-
-    // TorBox's JSON, an error's too (its 4xx carry {detail}); form: a POST's urlencoded body (the plugin's native mode
-    // sends FormData that way). A 5xx or a page that isn't JSON is an IOException.
-    private static JSONObject api(String key, String path, String form) throws IOException, JSONException {
-        HttpURLConnection c = Net.open(API + path, 20000);
-        c.setInstanceFollowRedirects(false); // the key goes in the header: never on to wherever a redirect points
-        c.setRequestProperty("Authorization", "Bearer " + key);
-        Net.Answer a = Net.send(c, form == null ? null : form.getBytes(StandardCharsets.UTF_8), "application/x-www-form-urlencoded");
-        if (a.code() >= 500) throw new IOException("TorBox " + a.code());
-        return new JSONObject(a.body());
-    }
-
-    private static JSONObject api(String path, String form) throws IOException, JSONException {
-        return api(key(), path, form);
     }
 
     // ---- /streams
@@ -184,168 +153,109 @@ final class TorBoxDirect {
         }
     }
 
-    private record Listed(long at, List<Entry> list) {}
+    // What TorBox has of an episode's releases: the cached hashes (null: it can't say) and the files of those with a list.
+    private record Stock(Set<String> has, Map<String, List<TFile>> files) {}
 
-    private static final Map<String, Listed> KEPT_TIO = new ConcurrentHashMap<>(); // Torrentio's and Comet's part, kept to re-ask the parsers alone
+    private static final Map<String, Stock> STOCK = new ConcurrentHashMap<>(); // per episode id, for its second page
 
-    private static final Map<String, Listed> LISTED = new ConcurrentHashMap<>(); // Torrentio's list per id: the second page's
+    private static List<TFile> convert(List<Debrid.File> fs) {
+        List<TFile> out = new ArrayList<>(fs == null ? 0 : fs.size());
+        for (Debrid.File f : fs == null ? List.<Debrid.File>of() : fs) out.add(new TFile((int) f.id(), f.path(), f.name(), f.size()));
+        return out;
+    }
 
-    // kitsu: the same episode by Kitsu's id ("" none), asked too and merged by hash (TorBoxRows.malFor)
-    // name, year: the title's, for a title with no IMDb id ("" otherwise): only the parsers are asked, by them
-    // asked: the query the Sources screen's "Search" sheet chose ("" none): the parsers are asked by it alone, with no title
-    // match, even when Settings has them off; Torrentio's part of an earlier list is kept
-    private static List<Entry> listed(String kind, String id, String kitsu, String name, String year, String asked) throws IOException, JSONException {
-        String at = TorBoxRows.torrentioAt(kind, id);
-        String held = (kitsu.isEmpty() ? at : at + "|" + kitsu) + (name.isEmpty() ? "" : "|" + name + "|" + year);
-        long now = System.currentTimeMillis();
-        Listed l = LISTED.get(held + "|asked|" + asked);
-        if (l != null && now - l.at() < LISTED_FOR) return l.list();
-        LISTED.values().removeIf(x -> now - x.at() >= LISTED_FOR);
-        KEPT_TIO.values().removeIf(x -> now - x.at() >= LISTED_FOR);
-        Listed kept = asked.isEmpty() ? null : KEPT_TIO.get(held);
-        // The plugin's searchPublicTrackers: Torrentio and the parsers at once, merged by hash. A Torrentio that fails
-        // (a bad key's "TB error" too) leaves the parsers' rows; none from either throws Torrentio's error.
-        // the third-party parsers only when Settings turns them on (off by default), and by an IMDb id (not an OVA's Kitsu one)
-        boolean byName = !name.isEmpty() && !id.startsWith("tt") && !id.startsWith("kitsu:");
-        int season = id.contains(":") && id.split(":").length > 1 ? Integer.parseInt(id.split(":")[1]) : 0;
-        FutureTask<List<Entry>> parsers = new FutureTask<>(() -> {
-            if (!asked.isEmpty() && !asked.startsWith("?")) return parsed(asked, List.of(), season);
-            if (!Prefs.flag(PARSERS_KEY, false)) return List.<Entry>of();
-            if (asked.startsWith("?")) { // Auto for a CIS title: kp<id> first, the rest as without it when it finds nothing
-                List<Entry> first = parsed(asked.substring(1), List.of(), season);
-                if (!first.isEmpty()) return first;
-            }
-            if (byName) return parsed(TorBoxRows.parserQuery("", name, year), List.of(name), season);
-            if (!id.startsWith("tt")) return List.<Entry>of();
-            List<String> names = names(id.split(":")[0]);
-            List<Entry> rows = parsed(id.split(":")[0], names, season);
-            // the indexers don't know a new title's IMDb id yet (Тяжёлый люкс, tt52720249: 0 by id, 25 by name): by its
-            // names then (TMDB's for that id, the card's own when given), each once, until one answers
-            List<String> tried = new ArrayList<>();
-            List<String> by = new ArrayList<>(names);
-            if (!name.isEmpty()) by.add(0, name);
-            for (String n : by) {
-                if (!rows.isEmpty() || tried.size() >= 2) break;
-                if (n.isEmpty() || tried.contains(n)) continue;
-                tried.add(n);
-                List<String> also = new ArrayList<>(names);
-                if (!also.contains(n)) also.add(n);
-                rows = parsed(TorBoxRows.parserQuery("", n, year), also, season);
-            }
-            return rows;
-        });
-        new Thread(parsers, "parsers").start();
-        // Comet beside Torrentio, by the same id (the owner's call, 2026-12-09); one that fails leaves Torrentio's rows
-        FutureTask<List<Entry>> comet = new FutureTask<>(() -> kept != null || byName || !Prefs.flag(COMET_KEY, true) ? List.<Entry>of() : comet(at));
-        new Thread(comet, "comet").start();
-        List<Entry> tio = List.of();
-        IOException failed = null;
+    private static Stock stock(List<String> hashes) {
+        if (!hasKey()) return new Stock(null, Map.of());
+        PluginSource s = service();
+        if (s == null) return new Stock(null, Map.of());
         try {
-            if (kept != null) tio = kept.list();
-            else if (byName) failed = new IOException("no IMDb id: the parsers only"); // Torrentio knows titles by IMDb id alone
-            else tio = torrentio(at);
-        } catch (IOException e) {
-            failed = e;
-        }
-        if (!kitsu.isEmpty() && kept == null) {
-            try {
-                tio = merge(tio, torrentio(kitsu));
-            } catch (IOException e) {
-                Log.w(Main.TAG, "torrentio " + kitsu + ": " + e); // IMDb's list stays
+            Map<String, List<Debrid.File>> got = s.call(0, () -> s.debrid.cached(hashes, true));
+            if (got == null) return new Stock(null, Map.of());
+            Set<String> has = new HashSet<>();
+            Map<String, List<TFile>> files = new HashMap<>();
+            for (Map.Entry<String, List<Debrid.File>> e : got.entrySet()) {
+                String h = e.getKey().toLowerCase(Locale.ROOT);
+                has.add(h);
+                if (e.getValue() != null && !e.getValue().isEmpty()) files.put(h, convert(e.getValue()));
             }
+            return new Stock(has, files);
+        } catch (IOException | Plugin.Problem e) {
+            Log.w(Main.TAG, "torbox stock: " + redact(String.valueOf(e)));
+            return new Stock(null, Map.of());
         }
-        List<Entry> found;
+    }
+
+    // The hashes TorBox has cached; null when it can't say (the rows then read unknown).
+    private static Set<String> cached(List<String> hashes) {
+        if (hashes.isEmpty() || !hasKey()) return null;
+        PluginSource s = service();
+        if (s == null) return null;
         try {
-            found = parsers.get();
-        } catch (InterruptedException | java.util.concurrent.ExecutionException e) {
-            found = List.of();
+            Map<String, List<Debrid.File>> got = s.call(0, () -> s.debrid.cached(hashes, false));
+            if (got == null) return null;
+            Set<String> out = new HashSet<>();
+            for (String h : got.keySet()) out.add(h.toLowerCase(Locale.ROOT));
+            return out;
+        } catch (IOException | Plugin.Problem e) {
+            Log.w(Main.TAG, "torbox cached: " + redact(String.valueOf(e)));
+            return null;
         }
+    }
+
+    // GET /streams/movie/<imdb> or /streams/series/<imdb>/<season>/<episode> ?lang=RU,UA&from=: the worker's page.
+    private static LocalMine.Result streams(String path, String query) throws IOException, JSONException, Plugin.Problem {
+        String[] p = path.split("/"); // "", streams, movie|series, imdb[, season, episode]
+        boolean series = p[2].equals("series");
+        int season = series ? Integer.parseInt(p[4]) : 0, episode = series ? Integer.parseInt(p[5]) : 0;
+        String rawId = p[3];
+        String imdb = "";
+        int kitsu = 0;
+        if (rawId.startsWith("kitsu:")) {
+            String[] kk = rawId.split(":");
+            kitsu = Integer.parseInt(kk[1]);
+        } else {
+            imdb = rawId;
+        }
+        String k = param(query, "kitsu");
+        if (k.matches("\\d+")) kitsu = Integer.parseInt(k);
+        String pq = param(query, "pq");
+        String asked = "", first = "";
+        if (pq.startsWith("?")) first = pq.substring(1);
+        else asked = pq;
+        PluginSource f = finder(), svc = service();
+        if (f == null) throw new IOException("no torrents plugin");
+        boolean told = f.ours && svc != null; // the user's key is for the app's own finder alone (Releases.Query)
+        String svcName = told ? svc.service() : "", svcKey = told ? svc.key() : "";
+        Releases.Query req = new Releases.Query(imdb, kitsu, season, episode, param(query, "q"), param(query, "y"), asked, first,
+            svcName, svcKey, TorBoxDirect::names);
+        List<Releases.Release> all = f.call(0, () -> f.releases.find(req));
+        if (all == null) all = List.of();
+        Set<String> wanted = new HashSet<>();
+        for (String code : param(query, "lang").split(",")) if (!code.isEmpty()) wanted.add(code);
+        int from;
         try {
-            tio = merge(tio, comet.get());
-        } catch (InterruptedException | java.util.concurrent.ExecutionException e) {
-            Log.w(Main.TAG, "comet " + at + ": " + redact(String.valueOf(e.getCause())));
+            from = Integer.parseInt(param(query, "from"));
+        } catch (NumberFormatException e) {
+            from = 0;
         }
-        if (kept == null && failed == null) KEPT_TIO.put(held, new Listed(now, tio));
-        List<Entry> list = TorBoxRows.dedupe(merge(found, tio));
-        if (list.isEmpty() && failed != null) throw failed;
-        LISTED.put(held + "|asked|" + asked, new Listed(now, list));
-        return list;
-    }
-
-    private static List<Entry> torrentio(String at) throws IOException, JSONException {
-        return torrentio(at, hasKey());
-    }
-
-    // keyed: with the TorBox key in the path (its links and cached marks); without, Torrentio's plain list (infoHash and
-    // fileIdx kept, no links): all a release's other episodes need.
-    private static List<Entry> torrentio(String at, boolean keyed) throws IOException, JSONException {
-        HttpURLConnection c = Net.open(TORRENTIO + (keyed ? "torbox=" + Url.enc(key()) + "/" : "") + "stream/" + at + ".json", 10000);
-        c.setInstanceFollowRedirects(false);
-        Net.Answer a = Net.send(c, null, "");
-        if (a.code() != 200) throw new IOException("Torrentio HTTP " + a.code());
-        JSONArray streams = new JSONObject(a.body()).optJSONArray("streams");
-        if (streams == null) streams = new JSONArray();
-        String bad = tbError(streams);
-        if (bad != null) throw new IOException("Torrentio: " + bad); // a bad or expired key: one "TB error" stream
-        return entries(streams);
-    }
-
-    private static List<Entry> comet(String at) throws IOException, JSONException {
-        HttpURLConnection c = Net.open(COMET + TorBoxRows.cometConfig(key()) + "/stream/" + at + ".json", 10000);
-        c.setInstanceFollowRedirects(false);
-        Net.Answer a = Net.send(c, null, "");
-        if (a.code() != 200) throw new IOException("Comet HTTP " + a.code()); // not the URL: it holds the key
-        JSONArray streams = new JSONObject(a.body()).optJSONArray("streams");
-        return TorBoxRows.cometEntries(streams == null ? new JSONArray() : streams);
-    }
-
-    // The plugin's PUBLIC_PARSERS (~70), tried in turn: the first with a valid hash answers. No key goes to them.
-    private static final String[] PARSERS = {"jr.maxvol.pro", "jacred.xyz"};
-    private static final long PARSER_COOLDOWN = 15 * 60_000, PARSER_TIMEOUT = 5_000; // plugin CONST ~55
-    // shortcut: kept in memory, the plugin keeps it in localStorage (ParserHealth); a restart forgets a cooldown
-    private static final Map<String, Long> COOLING = new ConcurrentHashMap<>();
-
-    // The plugin's searchParsers: GET https://<host>/api/v2.0/indexers/all/results?Query=<imdb> (it asks by IMDb id when it has
-    // one, and we always do); a timeout, 5xx or network error cools that parser down 15 min, a 4xx doesn't. Never throws.
-    // query: an IMDb id, else "<name> <year>"; names: the title's, to keep its rows (TorBoxRows.ofThis)
-    private static List<Entry> parsed(String query, List<String> names, int season) {
-        long now = System.currentTimeMillis();
-        List<String> active = new ArrayList<>();
-        for (String p : PARSERS) if (COOLING.getOrDefault(p, 0L) <= now) active.add(p);
-        if (active.isEmpty()) active.addAll(List.of(PARSERS)); // all cooling: the plugin tries them all
-        for (String p : active) {
-            try {
-                HttpURLConnection c = Net.open("https://" + p + "/api/v2.0/indexers/all/results?Query=" + Url.enc(query), (int) PARSER_TIMEOUT);
-                c.setInstanceFollowRedirects(false);
-                Net.Answer a = Net.send(c, null, "");
-                if (a.code() >= 500) {
-                    COOLING.put(p, System.currentTimeMillis() + PARSER_COOLDOWN);
-                    continue;
-                }
-                if (a.code() != 200) continue;
-                JSONArray results = new JSONObject(a.body()).optJSONArray("Results");
-                List<Entry> rows = parserEntries(results == null ? new JSONArray() : results, names, season);
-                if (!rows.isEmpty()) {
-                    COOLING.remove(p);
-                    return rows;
-                }
-            } catch (IOException | JSONException e) {
-                COOLING.put(p, System.currentTimeMillis() + PARSER_COOLDOWN);
-                Log.w(Main.TAG, "parser " + p + ": " + e);
+        Function<List<String>, Set<String>> has = TorBoxDirect::cached;
+        if (series) {
+            // the first page asks, the second reads the same answer: both must cut the same list, and the files are large
+            String id = p[3] + ":" + p[4] + ":" + p[5];
+            Stock stock = from > 0 ? STOCK.get(id) : null;
+            if (stock == null) {
+                List<String> hashes = new ArrayList<>();
+                for (Releases.Release e : all) hashes.add(e.hash());
+                STOCK.put(id, stock = stock(hashes));
             }
+            all = TorBoxRows.withEpisode(all, stock.files(), season, episode);
+            Set<String> known = stock.has();
+            has = h -> known;
         }
-        return List.of();
+        return new LocalMine.Result(200, TorBoxRows.page(all, wanted, from, has));
     }
 
-    // The title's names from TMDB's find by the IMDb id (original and English), for ofThis; none when TMDB can't say.
-    static final String PARSERS_KEY = "torbox_parsers";
-    static final String COMET_KEY = "torbox_comet"; // on by default
-
-    // the lists kept: asked again (the parsers setting changed)
-    static void forget() {
-        LISTED.clear();
-    }
-
+    // The title's names from TMDB's find by the IMDb id (original and English), for the parsers; none when TMDB can't say.
     private static final Map<String, List<String>> NAMES = new ConcurrentHashMap<>();
 
     private static List<String> names(String imdb) {
@@ -369,156 +279,66 @@ final class TorBoxDirect {
         return out;
     }
 
-    // GET /streams/movie/<imdb> or /streams/series/<imdb>/<season>/<episode> ?lang=RU,UA&from=: the worker's page.
-    private static LocalMine.Result streams(String path, String query) throws IOException, JSONException {
-        String[] p = path.split("/"); // "", streams, movie|series, imdb[, season, episode]
-        String id = p[2].equals("series") ? p[3] + ":" + p[4] + ":" + p[5] : p[3];
-        String k = param(query, "kitsu");
-        // Kitsu numbers each entry's episodes from 1: the screens' episode (a film: its one)
-        String kitsu = !k.matches("\\d+") ? "" : "series/kitsu:" + k + ":" + (p[2].equals("series") ? p[5] : "1");
-        List<Entry> all = listed(p[2], id, kitsu, param(query, "q"), param(query, "y"), param(query, "pq"));
-        Set<String> wanted = new HashSet<>();
-        for (String code : param(query, "lang").split(",")) if (!code.isEmpty()) wanted.add(code);
-        int from;
-        try {
-            from = Integer.parseInt(param(query, "from"));
-        } catch (NumberFormatException e) {
-            from = 0;
-        }
-        Function<List<String>, Set<String>> has = TorBoxDirect::cached;
-        if (p[2].equals("series")) {
-            // the first page asks, the second reads the same answer: both must cut the same list, and the files are large
-            Stock stock = from > 0 ? STOCK.get(id) : null;
-            if (stock == null) STOCK.put(id, stock = stock(all.stream().map(Entry::hash).collect(Collectors.toList())));
-            all = TorBoxRows.withEpisode(all, stock.files(), Integer.parseInt(p[4]), Integer.parseInt(p[5]));
-            Set<String> known = stock.has();
-            has = h -> known;
-        }
-        return new LocalMine.Result(200, page(all, wanted, from, has));
-    }
-
-    // What TorBox has of an episode's releases: the cached hashes (null: it can't say) and the files of those with a list.
-    private record Stock(Set<String> has, Map<String, List<TFile>> files) {}
-
-    private static final Map<String, Stock> STOCK = new ConcurrentHashMap<>(); // per series id, for its second page
-
-    private static Stock stock(List<String> hashes) {
-        if (!hasKey()) return new Stock(null, Map.of());
-        Set<String> has = new HashSet<>();
-        Map<String, List<TFile>> files = new HashMap<>();
-        try {
-            for (int i = 0; i < hashes.size(); i += 100) {
-                JSONObject o = api("torrents/checkcached?hash=" + String.join(",", hashes.subList(i, Math.min(hashes.size(), i + 100)))
-                    + "&format=list&list_files=true", null);
-                JSONArray data = o.optJSONArray("data");
-                if (data == null) return new Stock(cached(hashes), Map.of());
-                for (int j = 0; j < data.length(); j++) {
-                    JSONObject t = data.optJSONObject(j);
-                    String hash = text(t, "hash").toLowerCase(Locale.ROOT);
-                    has.add(hash);
-                    List<TFile> of = files(t == null ? null : t.optJSONArray("files"));
-                    if (!of.isEmpty()) files.put(hash, of);
-                }
-            }
-            return new Stock(has, files);
-        } catch (IOException | JSONException e) {
-            return new Stock(cached(hashes), Map.of()); // the answer with files is large: at least what is cached
-        }
-    }
-
-    private static List<TFile> files(JSONArray fs) throws JSONException {
-        List<TFile> files = new ArrayList<>();
-        for (int i = 0; fs != null && i < fs.length(); i++) {
-            JSONObject f = fs.getJSONObject(i);
-            files.add(new TFile(f.optInt("id", -1), text(f, "name"), text(f, "short_name"), f.optLong("size")));
-        }
-        return files;
-    }
-
-    // The hashes TorBox has cached; null when it can't say (the rows then read unknown).
-    private static Set<String> cached(List<String> hashes) {
-        if (hashes.isEmpty() || !hasKey()) return null;
-        Set<String> has = new HashSet<>();
-        try {
-            for (int i = 0; i < hashes.size(); i += 100) { // TorBox takes 100 hashes a call (plugin checkCached)
-                JSONObject o = api("torrents/checkcached?hash=" + String.join(",", hashes.subList(i, Math.min(hashes.size(), i + 100)))
-                    + "&format=list&list_files=false", null);
-                JSONArray data = o.optJSONArray("data");
-                if (data == null) return null;
-                for (int j = 0; j < data.length(); j++) has.add(text(data.optJSONObject(j), "hash").toLowerCase(Locale.ROOT));
-            }
-            return has;
-        } catch (IOException | JSONException e) {
-            return null;
-        }
-    }
-
     // ---- /torbox
 
     // GET /torbox -> {plan, torrents} (the worker's torboxAccount).
     private static LocalMine.Result account() throws IOException, JSONException {
-        JSONObject me = api("user/me", null).optJSONObject("data");
-        if (me == null) throw new IOException("no account");
-        JSONArray list = api("torrents/mylist?bypass_cache=true", null).optJSONArray("data");
-        int plan = me.optInt("plan", -1);
-        return new LocalMine.Result(200, new JSONObject().put("plan", plan >= 0 && plan < PLANS.length ? PLANS[plan]
-            : String.valueOf(plan)).put("torrents", list == null ? 0 : list.length()).toString());
+        PluginSource s = service();
+        if (s == null) throw new IOException("no service");
+        try {
+            Debrid.Account a = s.call(0, () -> s.debrid.account());
+            if (a == null) throw new IOException("no account");
+            return new LocalMine.Result(200, new JSONObject().put("plan", a.plan()).put("torrents", a.torrents()).toString());
+        } catch (Plugin.Problem e) {
+            throw new IOException(e.getMessage());
+        }
     }
 
     // ---- /play
 
-    private record Got(int id, List<TFile> files, TFile file, String link, LocalMine.Result stop) {
+    private record Got(Debrid.Torrent torrent, List<TFile> files, TFile file, String link, LocalMine.Result stop) {
         static Got stop(int code, String body) {
-            return new Got(0, null, null, null, new LocalMine.Result(code, body));
+            return new Got(null, null, null, null, new LocalMine.Result(code, body));
         }
     }
 
     // The torrent into the account (one already there is found in the list), its file, and TorBox's link (the worker's
-    // torboxLink + linkIn).
-    // cachedOnly: TorBox adds it only if it has it cached (a lazy item of a playlist never starts a download).
-    // details=true: createtorrent answers with the torrent as mylist does (files, download_present) so the extra mylist
-    // call goes; an answer without them is read the old way. Assumed from the owner's note, not measured (no key here).
+    // torboxLink + linkIn). cachedOnly: TorBox adds it only if it has it cached (a lazy item of a playlist never starts a download).
     private static Got link(String hash, int fileIdx, String name, int season, int episode, boolean cachedOnly) throws IOException, JSONException {
-        // with opentrackr: the peers of a release are not always in the DHT
-        JSONObject made = api("torrents/createtorrent", "magnet=" + Url.enc(TorBoxRows.magnet(hash, -1, "")) + "&details=true"
-            + (cachedOnly ? "&add_only_if_cached=true" : ""));
-        JSONObject d = made.optJSONObject("data");
-        int id = d == null ? -1 : d.has("torrent_id") ? d.optInt("torrent_id", -1) : d.optInt("id", -1);
-        JSONArray given = d == null ? null : d.optJSONArray("files");
-        JSONObject t = id >= 0 && given != null && given.length() > 0 && d.has("download_present") ? d : null;
-        if (id < 0) { // already in the account (or refused): look for it there
-            JSONArray all = api("torrents/mylist?bypass_cache=true", null).optJSONArray("data");
-            for (int i = 0; all != null && i < all.length(); i++) {
-                if (text(all.optJSONObject(i), "hash").equalsIgnoreCase(hash)) id = all.getJSONObject(i).optInt("id", -1);
-            }
+        PluginSource svc = service();
+        if (svc == null) return Got.stop(502, Lang.t("TorBox unavailable."));
+        Debrid.Torrent t;
+        try {
+            t = svc.call(0, () -> svc.debrid.add(hash, cachedOnly));
+        } catch (Plugin.Problem p) {
+            String why = p.getMessage() == null ? "" : p.getMessage();
+            return Got.stop(502, Lang.t(why.isEmpty() ? "TorBox refused it." : why));
         }
-        if (id < 0) {
-            String why = !text(made, "detail").isEmpty() ? text(made, "detail") : text(made, "error");
-            return Got.stop(502, why.isEmpty() ? Lang.t("TorBox refused it.") : why);
-        }
-        if (t == null) t = api("torrents/mylist?id=" + id + "&bypass_cache=true", null).optJSONObject("data");
-        if (t == null) return Got.stop(502, Lang.t("TorBox lost it."));
-        if (!t.optBoolean("download_present")) {
-            return Got.stop(202, new JSONObject().put("progress", Math.round(t.optDouble("progress", 0) * 100)).toString());
-        }
-        List<TFile> files = files(t.optJSONArray("files"));
+        if (t == null) return Got.stop(502, Lang.t("TorBox unavailable."));
+        if (!t.ready()) return Got.stop(202, new JSONObject().put("progress", t.progress()).toString());
+        List<TFile> files = convert(t.files());
         TFile file = season > 0 ? pickEpisode(files, season, episode, name) : pick(files, fileIdx, name);
         if (file == null) return Got.stop(404, season > 0 ? Lang.f("No S{s}E{e} in this release.", "s", String.valueOf(season), "e", String.valueOf(episode)) : Lang.t("No video in it."));
-        String link = download(id, file.id());
-        return link == null ? Got.stop(502, Lang.t("No link.")) : new Got(id, files, file, link, null);
+        String link;
+        try {
+            Debrid.File db = new Debrid.File(file.id(), file.name(), file.shortName(), file.size());
+            link = svc.call(0, () -> svc.debrid.link(t, db));
+        } catch (Plugin.Problem p) {
+            String why = p.getMessage() == null ? "" : p.getMessage();
+            return Got.stop(502, Lang.t(why.isEmpty() ? "TorBox refused it." : why));
+        }
+        return link == null || link.isEmpty() ? Got.stop(502, Lang.t("No link.")) : new Got(t, files, file, link, null);
     }
-
-    // ---- a playlist item's link, asked when the player opens it (TorBoxRoute: /torbox/<hash>/<file>?s=&e=)
 
     private record Lazy(String link, long at) {}
 
-    private static final long LAZY_FOR = 3 * 3_600_000L; // kept per hash and file; the player may open one again for hours
     private static final Map<String, Lazy> LAZY = new ConcurrentHashMap<>();
     private static final Map<String, Object> LAZY_LOCKS = new ConcurrentHashMap<>();
 
     // 302 with the CDN link as the body, or the code and a line of why. One ask per item at a time (the player opens a
     // file more than once). The key never leaves here: not in the address the player got, not in a log line.
     static LocalMine.Result lazyLink(String hash, String name, int season, int episode) {
+        load();
         String k = hash + "|" + name + "|" + season + "|" + episode;
         synchronized (LAZY_LOCKS.computeIfAbsent(k, x -> new Object())) {
             Lazy kept = LAZY.get(k);
@@ -536,12 +356,6 @@ final class TorBoxDirect {
                 return new LocalMine.Result(502, "failed");
             }
         }
-    }
-
-    // requestdl takes the key as a query parameter (it is built for browser redirects); the answer is read here only.
-    private static String download(int torrent, int file) throws IOException, JSONException {
-        JSONObject dl = api("torrents/requestdl?token=" + Url.enc(key()) + "&torrent_id=" + torrent + "&file_id=" + file, null);
-        return dl.opt("data") instanceof String s ? s : null;
     }
 
     private static int number(String s) {
@@ -584,13 +398,13 @@ final class TorBoxDirect {
         }
         String series = param(query, "series");
         int season = number(param(query, "s")), episode = number(param(query, "e"));
-        // The plugin's onTorrentClick: a film's row with Torrentio's link plays it as it is (it holds the key; only DDD
-        // gets it); an episode goes through TorBox, as that link is tied to one file of a pack.
+        // The plugin's onTorrentClick gives the player a film's Torrentio link as it is; here a film goes through TorBox as an
+        // episode does: that link holds the user's key (the owner's call, 2026-12-27).
         String lower = hash.toLowerCase(Locale.ROOT), name = param(query, "name");
         // An episode that is a torrent of its own: its release's other episodes are looked for at once, beside the link
         // by: one deadline for the finder's own work (the chosen row, the lists) and for whoever waits on it
         long by = System.currentTimeMillis() + LISTS_MS;
-        FutureTask<Release> finding = series.isEmpty() || season < 1 ? null
+        FutureTask<Neighbors> finding = series.isEmpty() || season < 1 ? null
             : new FutureTask<>(() -> find(lower, season, episode, number(param(query, "last")), param(query, "imdb"), by));
         if (finding != null) {
             tell(0, 0);
@@ -599,7 +413,7 @@ final class TorBoxDirect {
         if (!hasKey()) { // no TorBox: the release itself, the player (DDD) fetches it; a list of magnets when the finder has more
             String magnet = TorBoxRows.magnet(lower, idx, name);
             JSONObject out = new JSONObject().put("url", magnet).put("time", time).put("percent", percent);
-            Release r = await(finding, by);
+            Neighbors r = await(finding, by);
             if (r != null) {
                 JSONArray list = playlist(series, season, episode, item(series, season, episode, leaf(name), magnet, ""), r.before(), r.after(),
                     k -> TorBoxRows.magnet(k.hash(), k.fileIdx(), leaf(k.name())));
@@ -608,10 +422,6 @@ final class TorBoxDirect {
                 if (list.length() > 1) out.put("playlist", list);
             }
             return new LocalMine.Result(200, out.toString());
-        }
-        String direct = DIRECT.get(hash);
-        if (direct != null && series.isEmpty() && season < 1) {
-            return new LocalMine.Result(200, new JSONObject().put("url", direct).put("time", time).put("percent", percent).toString());
         }
         long t0 = System.currentTimeMillis();
         Got got;
@@ -632,11 +442,21 @@ final class TorBoxDirect {
             // only the link tells it is a pack (the finder's title check can't: a pack's title may name an episode)
             if (finding != null) finding.cancel(true);
             // shortcut: links fetched up front expire in hours; a long binge past them needs a lazy fetch
+            PluginSource svc = service();
+            Debrid.Torrent torrent = got.torrent();
             ExecutorService pool = Executors.newFixedThreadPool(PLAYLIST_THREADS);
             List<Future<String>> links = new ArrayList<>();
             for (Ep e : eps) {
                 links.add(e.file().id() == got.file().id() ? pool.submit(got::link)
-                    : pool.submit(() -> download(got.id(), e.file().id())));
+                    : pool.submit(() -> {
+                        if (svc == null) return null;
+                        try {
+                            Debrid.File db = new Debrid.File(e.file().id(), e.file().name(), e.file().shortName(), e.file().size());
+                            return svc.call(0, () -> svc.debrid.link(torrent, db));
+                        } catch (IOException | Plugin.Problem x) {
+                            throw new IOException(redact(String.valueOf(x)));
+                        }
+                    }));
             }
             pool.shutdown();
             long until = System.currentTimeMillis() + PLAYLIST_MS;
@@ -656,7 +476,7 @@ final class TorBoxDirect {
             pool.shutdownNow(); // the late ones: no use any more
             if (playlist.length() > 1) out.put("playlist", playlist); // url stays the chosen episode's: DDD starts there
         } else if (finding != null) {
-            Release r = await(finding, by);
+            Neighbors r = await(finding, by);
             String base = PlayProxy.address();
             if (r != null && base != null) {
                 // one checkcached for all: an uncached episode ends its side (opening it would start a download)
@@ -679,12 +499,8 @@ final class TorBoxDirect {
 
     // ---- a release's other episodes (the owner's call, 2026-12-16): each its own torrent, played as one playlist
 
-    private static final long LISTS_MS = 8_000; // the other episodes' lists, all asked at once
-    private static final int LISTS_AT_ONCE = 24; // a season's episodes
-    private static final Pattern LISTED_AT = Pattern.compile("series/(tt\\d+):(\\d+):(\\d+)(\\|.*)?");
-
     // before: the episodes before this one, nearest first; after: the ones after it, up to the last aired
-    private record Release(List<Known> before, List<Known> after, long ms) {}
+    private record Neighbors(List<Known> before, List<Known> after, long ms) {}
 
     // The release's playlist as /play sends it: the earlier episodes in order, the chosen one, the later ones. urlOf: what
     // the player is given for an episode that is not the chosen one.
@@ -703,7 +519,7 @@ final class TorBoxDirect {
     }
 
     // The finder's answer, waited for; null: none (not a one-episode release, nothing listed, or too late)
-    private static Release await(FutureTask<Release> finding, long by) {
+    private static Neighbors await(FutureTask<Neighbors> finding, long by) {
         if (finding == null) return null;
         try {
             return finding.get(Math.max(0, by - System.currentTimeMillis()) + 1_500, TimeUnit.MILLISECONDS); // it returns what it has at by
@@ -714,65 +530,26 @@ final class TorBoxDirect {
         }
     }
 
-    // The chosen torrent's row among its episode's list (kept from the sources screen; else asked again by the title's
-    // IMDb id, for a play whose list isn't kept: Continue, after a restart): its title, and the IMDb id it is listed under.
-    private static Object[] chosenRow(String hash, int season, int episode, String asked) {
-        for (Map.Entry<String, Listed> l : LISTED.entrySet()) {
-            Matcher m = LISTED_AT.matcher(l.getKey());
-            if (!m.matches() || number(m.group(2)) != season || number(m.group(3)) != episode) continue;
-            for (Entry e : l.getValue().list()) if (e.hash().equalsIgnoreCase(hash)) return new Object[] {m.group(1), e};
-        }
-        if (asked.matches("tt\\d+")) {
-            try {
-                for (Entry e : torrentio("series/" + asked + ":" + season + ":" + episode, false)) {
-                    if (e.hash().equalsIgnoreCase(hash)) return new Object[] {asked, e};
-                }
-            } catch (IOException | JSONException x) {
-                Log.w(Main.TAG, "torbox release list: " + redact(String.valueOf(x)));
-            }
-        }
-        return null;
-    }
-
-    // One episode's torrent among the same release's others (TorBoxRows.sameRelease on the raw rows). Every other episode
-    // of the season up to the last aired is asked of Torrentio at once, with no key in the path, and not the ones found
-    // before (TorBoxRows.MEMORY: a repeat play asks only what is missing). Each side ends at the first episode without
-    // the release, or at one that is the chosen torrent. Torrentio alone: with Comet and the parsers (jacred, 5 s and
-    // more) a list took over the time (the owner, 2026-12-16: «очень долго»). null: not a one-episode release, or no list.
-    private static Release find(String hash, int season, int episode, int last, String asked, long by) {
-        Object[] row = chosenRow(hash, season, episode, asked);
-        if (row == null) return null;
-        String imdb = (String) row[0];
-        Entry from = (Entry) row[1];
-        if (TorBoxRows.release(from.title()).isEmpty()) return null; // a pack: its own files are the playlist
-        Map<Integer, Known> kept = TorBoxRows.MEMORY.computeIfAbsent(TorBoxRows.memoryKey(imdb, season, from.title()), k -> new ConcurrentHashMap<>());
-        kept.put(episode, TorBoxRows.known(episode, from));
-        List<Integer> back = TorBoxRows.before(episode), ahead = TorBoxRows.after(episode, last);
-        long t0 = System.currentTimeMillis(), until = by;
-        List<Integer> todo = new ArrayList<>(TorBoxRows.unknown(ahead, kept)); // the next ones first: the most watched
-        todo.addAll(TorBoxRows.unknown(back, kept));
-        ExecutorService pool = Executors.newFixedThreadPool(Math.max(1, Math.min(todo.size(), LISTS_AT_ONCE)));
+    // One episode's torrent among the same release's others, asked of the Torrents plugin (it merges the rows, checks the
+    // release's name and keeps what it found of this title for the run). null: not a one-episode release, or no list.
+    private static Neighbors find(String hash, int season, int episode, int last, String asked, long by) {
+        PluginSource f = finder();
+        if (f == null) return null;
+        long t0 = System.currentTimeMillis();
         try {
-            Map<Integer, Future<List<Entry>>> lists = new HashMap<>();
-            for (int n : todo) lists.put(n, pool.submit(() -> torrentio("series/" + imdb + ":" + season + ":" + n, false)));
-            IntFunction<Known> at = n -> {
-                Known k = kept.get(n);
-                if (k != null) return k;
-                try {
-                    Entry e = TorBoxRows.sameRelease(lists.get(n).get(Math.max(0, until - System.currentTimeMillis()), TimeUnit.MILLISECONDS), from.title());
-                    if (e == null) return null;
-                    k = TorBoxRows.known(n, e);
-                    kept.put(n, k);
-                    return k;
-                } catch (Exception x) { // NOPMD: an episode not listed in time ends its side
-                    Log.w(Main.TAG, "torbox release S" + season + "E" + n + ": " + redact(String.valueOf(x)));
-                    return null;
-                }
-            };
-            List<Known> before = TorBoxRows.side(back, at, hash), after = TorBoxRows.side(ahead, at, hash);
-            return new Release(before, after, System.currentTimeMillis() - t0);
-        } finally {
-            pool.shutdownNow();
+            Releases.Query q = new Releases.Query(asked, 0, season, episode, "", "", "", "", "", "", null);
+            Map<Integer, Releases.Release> got = f.call(0, () -> f.releases.run(q, hash, last, by));
+            if (got == null || got.isEmpty()) return null;
+            List<Known> before = new ArrayList<>(), after = new ArrayList<>();
+            for (Map.Entry<Integer, Releases.Release> e : got.entrySet()) {
+                if (e.getKey() < episode) before.add(TorBoxRows.known(e.getKey(), e.getValue()));
+                else if (e.getKey() > episode) after.add(TorBoxRows.known(e.getKey(), e.getValue()));
+            }
+            if (before.isEmpty() && after.isEmpty()) return null;
+            return new Neighbors(before, after, System.currentTimeMillis() - t0);
+        } catch (IOException | Plugin.Problem e) {
+            Log.w(Main.TAG, "torbox release list: " + redact(String.valueOf(e)));
+            return null;
         }
     }
 
@@ -780,5 +557,4 @@ final class TorBoxDirect {
     private static JSONArray item(String series, int season, int episode, String leaf, String link, String hash) {
         return new JSONArray().put(season).put(episode).put(Timeline.key(series, season, episode)).put(leaf).put(link).put(hash);
     }
-
 }

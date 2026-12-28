@@ -37,7 +37,7 @@ Rules that follow from it:
 
 - **Device:** Fire TV Stick 4K, Android 11 (API 30, `targetSdk` 30; `minSdk` 28 so Android 9 boxes install it too; 23 in the legacy APK), 1.7 GB RAM, 4 slow cores,
   PowerVR GE9215, 1920×1080 at density 2.0. Every API you call must exist on API 28: Android Lint fails the push
-  otherwise (`Url`, `Body` and the regex counting in `Rezka` exist because of that).
+  otherwise (`Url` and `Body` exist because of that, and so does the regex counting in HDrezka's plugin).
 - **Budgets:** ≤ 80 MB in menus, ≤ 40 MB in the background while DDD plays, ~0 % CPU idle, < 5 % dropped frames.
 - **No libraries** beyond okhttp 3.12.13 and okio 1.17.5 (for Alloha's player socket). No Kotlin, Compose,
   androidx, Gradle. `app/build.sh` builds with plain SDK tools. One exception, the owner's call (2026-12-04): a
@@ -61,7 +61,8 @@ app/AndroidManifest.xml, res/   the manifest, three drawables, the network secur
 app/src/local/lampanative/      every class, one package (package-private access is used on purpose)
 app/test/local/lampanative/     host tests: plain Java with -ea, run by tools/TestRunner.java
 app/build.sh                    the APK (aapt2, javac, d8, apksigner)
-tools/                          check.sh, lint.sh, install.sh, measure.sh, emulator.sh, hooks installer
+app/assets/plugins/             the app's own source plugins: the signed list and the jars (tools/plugins.sh)
+tools/                          check.sh, lint.sh, install.sh, measure.sh, emulator.sh, plugins.sh, hooks installer
 docs/                           design.md (budgets, rules), setup.md, measurements.md, screenshots
 ```
 
@@ -75,11 +76,10 @@ Mod"), `SourcesScreen` (TorBox), `Settings`, `SearchScreen`, `Discover`, `Sectio
 grows, a screen moves out into its own Part.
 
 **Pure logic vs view glue.** Logic lives in classes that import nothing from `android.*` and are tested on the host
-JVM: `Home`, `Film`, `Sources`, `Timeline`, `Search`, `Where`, `EpisodePlan`, `Layout`… Balancers follow the
-same split: `Kodik` (network, Android) + `KodikRows` (pure: requests, parsing, the plugin's choices, tested). Same for
-`Collaps/CollapsRows`, `Filmix/FilmixRows`, `FanCdn/FanCdnRows`, `FanSerials/FanSerialsRows`, `CdnVideoHub/…Rows`,
-`AniLibria/…Rows`, `NarutoBased/…Rows`, `Turbo/TurboRows`, `Rezka/RezkaSite`, `Alloha/AllohaApi/AllohaSign`. New logic
-goes into the pure class, with its test first.
+JVM: `Home`, `Film`, `Sources`, `Timeline`, `Search`, `Where`, `EpisodePlan`, `Layout`, `WatchPlace*`, `WatchOwn`…
+Each source's own code lives in its plugin (`lampax-plugins`, `src/<id>`), with its pure part and test beside the network
+part (for example `src/turbo`: `Turbo`, `Rows`, `Approval`, `TurboTest`); the app keeps only what a jar can't bring
+(`TurboCheck`, the human-check screen and the only WebView). New logic goes into the pure class, with its test first.
 
 **Data.** LampaX is for ordinary users: nothing may need a server of ours (the owner's call, 2026-12-08). The TV asks
 the services itself and draws one small JSON per screen:
@@ -98,26 +98,34 @@ the services itself and draws one small JSON per screen:
 (a voice and quality each), `link(row)` resolves one to a URL when OK is pressed, and optional hooks give the
 player its `qualities`, `subtitles`, `skips`, `voiceoverPath` and `itemKey`. `Online.all()` orders them as the plugin
 does (`Online.ORDER`). `OnlinePicker` draws one balancer's list; `WhereScreen` asks all of them at once.
-`WatchPlace*` places a source's own season and episode numbers onto TMDB's, as the plugin's `watch` blocks do;
-`KodikParts` joins a franchise's parts. `SearchTitles`, `KpId` and `Similar` are the plugin's title search and match:
+`WatchPlace*` places a source's own season and episode numbers onto TMDB's, as the plugin's `watch` blocks do (a plugin
+asks through `Plugin.Title.place`, with `WatchOwn` doing Naruto Based's arm lookups and Kodik's merged parts); a plugin's
+`Parts` joins a franchise's parts. `SearchTitles`, `KpId` and `Similar` are the plugin's title search and match:
 by Kinopoisk or IMDb id, the original title and year, never by title alone.
+
+**Source plugins** (the owner's calls, 2026-12-26: every source moves out into one: Alloha, Collaps, CDNVideoHub, FanSerials, AniLibria.top,
+FanCDN, Filmix, HDrezka, Kodik, Naruto Based, Turbo, TorBox, Torrents). A plugin is a jar with a
+`classes.dex` against `Plugin`, from a repository's signed `plugins.json` (`PluginIndex`, pure); `PluginStore` loads it, `PluginSource`
+makes an `Online.Provider` of it. The app's own come inside the APK (`app/assets/plugins`, copied by `tools/plugins.sh` from
+[lampax-plugins](https://github.com/EdemBey/lampax-plugins)), update by themselves, and are only turned off, never deleted. A plugin
+built for an older `Plugin.API` must go on working: add to `Plugin`, never change it. Of Alloha the app keeps what a jar can't bring or others
+use: `PlayProxy` and `PlayService`, the Chromium stack and the socket (`PluginHost`), kinobox and the Kinopoisk ids (`Alloha`, `AllohaApi`).
 
 **Playback.** The app never plays video itself. `Playback` and `OnlinePicker` hand the link to **DDD player**
 (`top.rootu.dddplayer`) by intent with the resume point, and read the position back when the player returns.
 `DddExtras` builds the plugin's `X-DDD-*` headers (qualities, other episodes' qualities, item keys and positions,
 skip segments, voiceover path). The owner's
 [DDD fork](https://github.com/EdemBey/dddplayer) reads them; stock DDD ignores them
-and still plays. Alloha's CDN needs every request signed, so its HLS goes through `PlayProxy` on 127.0.0.1 (with
-`HlsRewrite`, `AllohaSign`, `ChromeNet` for a Chrome-like TLS handshake) while `PlayService` keeps the process alive.
-`AllohaRoute` and `TurboRoute` serve the helper routes (`/sub.vtt`, `/voiceovers`…) that `server/` serves for the
-web Lampa.
+and still plays. Alloha's CDN needs every request signed, so its HLS goes through `PlayProxy` on 127.0.0.1, whose
+paths its plugin answers (`Plugin.serve`; `ChromeNet` for a Chrome-like TLS handshake) while `PlayService` keeps the process alive. The
+helper routes (`/sub.vtt`, `/voiceovers`, `/turbo/…`…) that `server/` serves for the web Lampa are the plugins' (`Plugin.serve`, `Plugin.serveAll`).
 
 **The launcher.** `Channels` (+ `ChannelRows`, pure) writes LAMPA's nine Android TV channels and Later into Watch Next,
 each time the app leaves the screen (`Main.onStop`; the owner's call, 2026-12-25: no 15-minute job as LAMPA has).
 
 **Keys.** Third-party keys that the reference plugins carry (Kodik, Kinopoisk ratings…) are not ours. They are never
 written into the repository, tests, logs or files: `PluginKeys` and `KpKeyLoader` fetch them at run time from the
-same public plugin URL Lampa loads.
+same public plugin URL Lampa loads; `Plugin.appKey` gives the Kodik token only to the app's own signed plugins.
 
 ## How online_mod.js is laid out
 
@@ -148,7 +156,7 @@ What the player gets, plugin → app:
 | `X-DDD-Quality`, `X-DDD-Quality-Sources` | `getDefaultQuality`, ~94, ~340 | `DddExtras.headers`, `Provider.qualities` |
 | `X-DDD-Item-Keys`, `X-DDD-Positions` | ~387 | `DddExtras`, `Provider.itemKey`, `Timeline` |
 | `X-DDD-Segments` (intro, recap, credits) | `animeSkip` ~1717, ~2091 | `OnlineSkips`, `Provider.skips` |
-| `X-DDD-Voiceover-Path` (voices as audio: Turbo, Alloha) | ~2118 | `Provider.voiceoverPath`, `TurboRoute`, `AllohaVoices`, `PlayProxy` |
+| `X-DDD-Voiceover-Path` (voices as audio: Turbo, Alloha) | ~2118 | `Provider.voiceoverPath`, `Plugin.Stream.voices`, `PlayProxy` |
 | subtitles | each balancer's `subtitles:` | `Provider.subtitles`, `Playback.startPlayer` |
 
 ## Working on it

@@ -223,7 +223,7 @@ final class MenuScreens extends Main.Part {
     // CUB's collections as cards, four to a line, the next page as focus nears the end (persons()' way); OK opens the
     // collection's films and series as Discover's grid, Back returns here. Their logic is MenuLists'.
     void collections() {
-        boolean trakt = traktCollections();
+        ListSource source = collectionSource();
         LinearLayout[] c = new LinearLayout[1];
         ScrollView sv = page("collections", "Collections", c);
         LinearLayout column = c[0];
@@ -247,7 +247,7 @@ final class MenuScreens extends Main.Part {
             if (state[2] == 1 || state[0] >= state[1]) return;
             state[2] = 1;
             int n = state[0] + 1;
-            m.load(sv, "collections " + n, () -> MenuLists.collections(new String(read(MenuLists.collectionsUrl(n, trakt)), StandardCharsets.UTF_8)), got -> {
+            m.load(sv, "collections " + n, () -> MenuLists.collections(new String(source == null ? read(MenuLists.collectionsUrl(n, null)) : Net.read(MenuLists.collectionsUrl(n, source), ListSource.MAX_BYTES), StandardCharsets.UTF_8)), got -> {
                 state[0] = n;
                 state[1] = got.isEmpty() ? n : n + 1; // CUB's list says no page count: its end is the empty page
                 state[2] = 0;
@@ -262,7 +262,7 @@ final class MenuScreens extends Main.Part {
                     ImageView pic = m.pix.picture(MenuLists.collectionPic(k.backdrop()), pics, Theme.CARD * m.dp);
                     View tile = m.ux.tile(pic, w, h, Theme.CARD * m.dp, k.title(), "");
                     tile.setOnClickListener(v -> {
-                        Discover d = new Discover(m, k.title(), "", p -> MenuLists.collectionPage(k.id(), p, trakt), false);
+                        Discover d = new Discover(m, k.title(), "", p -> MenuLists.collectionPage(k.id(), p, source), false);
                         d.mixed = true; // films and series in one answer
                         d.show();
                     });
@@ -278,16 +278,16 @@ final class MenuScreens extends Main.Part {
                 if (grid.getChildCount() < 3) more[0].run();
             }, () -> {
                 state[2] = 0;
-                if (grid.getChildCount() == 0) column.addView(m.ux.text(Lang.f("{service} didn't answer. Back, and open {section} again.", "service", trakt ? "Trakt" : "CUB", "section", Lang.t("Collections")), 18, Theme.muted()));
+                if (grid.getChildCount() == 0) column.addView(m.ux.text(Lang.f("{service} didn't answer. Back, and open {section} again.", "service", source == null ? "CUB" : source.name(), "section", Lang.t("Collections")), 18, Theme.muted()));
             });
         };
         more[0].run();
     }
 
     // CUB's collections are Russian only (Lampa shows them in Ukrainian and Belarusian too): in English they are Trakt's (TraktRows, the owner's ask), unless
-    // Settings → Collections chose one (the owner's ask: either source in either language).
-    static boolean traktCollections() {
-        return MenuLists.trakt(Prefs.text("collections_source"), !Lang.en());
+    // Settings → Interface plugins chose one (the owner's ask: any source in either language). null: CUB.
+    ListSource collectionSource() {
+        return MenuLists.source(Prefs.text("collections_source"), !Lang.en(), InterfaceParts.of(PluginStore.installed(m), "lists"));
     }
 
     // ---- Filter ----

@@ -173,14 +173,14 @@ final class YaniFilm extends Main.Part {
                 Toast.makeText(m, "«" + p.title() + "» " + Lang.t("not found on Kodik"), Toast.LENGTH_LONG).show();
                 return;
             }
-            Online.Provider kodik = Online.all().stream().filter(x -> x.name().equals(KodikRows.NAME)).findFirst().orElse(null);
+            Online.Provider kodik = Online.all().stream().filter(x -> x.name().equals("Kodik")).findFirst().orElse(null);
             if (kodik == null) { // removed (Manage sources)
                 Toast.makeText(m, "«" + p.title() + "» " + Lang.t("not found on Kodik"), Toast.LENGTH_LONG).show();
                 return;
             }
-            Alloha.openOn(null);
+            Online.only(null);
             List<String> parts = YaniOrder.around(y, e.item.url());
-            Kodik.openOn(new Kodik.Only(Timeline.card(c), p.shikimori(), parts.indexOf(e.item.url()), parts, y.shikimori(), YaniScreen::read));
+            Online.part(new Online.Part(Timeline.card(c), p.shikimori(), parts.indexOf(e.item.url()), parts, y.shikimori(), YaniScreen::read));
             new OnlinePicker(m).show(f, c, 0, 0, OnlinePicker.label(kodik), kodik);
         }, () -> Toast.makeText(m, Lang.t("YummyAnime: failed to load data"), Toast.LENGTH_LONG).show());
     }
@@ -211,16 +211,16 @@ final class YaniFilm extends Main.Part {
                 }
             }
             return new Part(shiki, kp, title, orig, year, desc, kitsu);
-        }, p -> {
+        }, p -> m.withSources(() -> {
             if (Online.of(0, 0, true).isEmpty() && p.kitsu() == 0) { // nothing to ask, no torrents either
                 kodik(f, c, y, e);
                 return;
             }
             List<String> parts = YaniOrder.around(y, e.item.url());
-            Kodik.openOn(new Kodik.Only(Timeline.card(c), p.shikimori(), parts.indexOf(e.item.url()), parts, y.shikimori(), YaniScreen::read));
-            Alloha.openOn(new Alloha.Only(Timeline.card(c), e.id, p.kp(), p.title(), p.original(), p.year()));
+            Online.part(new Online.Part(Timeline.card(c), p.shikimori(), parts.indexOf(e.item.url()), parts, y.shikimori(), YaniScreen::read));
+            Online.only(new Online.Only(Timeline.card(c), e.id, p.kp(), p.title(), p.original(), p.year()));
             new WhereScreen(m).show(f, c, new WhereScreen.Ova(e.id, p.title(), e.poster, p.year(), e.item.score(), p.overview(), p.kitsu()));
-        }, () -> Toast.makeText(m, Lang.t("YummyAnime: failed to load data"), Toast.LENGTH_LONG).show());
+        }), () -> Toast.makeText(m, Lang.t("YummyAnime: failed to load data"), Toast.LENGTH_LONG).show());
     }
 
     // l.456, 567-600: the part's own page; its TMDB title from the kept finds, else searched

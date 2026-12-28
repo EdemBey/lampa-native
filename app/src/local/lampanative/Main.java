@@ -107,6 +107,7 @@ public class Main extends Activity {
     final Handler ui = new Handler(Looper.getMainLooper());
     final History historyScreen = new History(this); // Continue browsing's History tile and the History page
     final SourcesSettings sourcesSettings = new SourcesSettings(this);
+    final InterfaceSettings interfaceSettings = new InterfaceSettings(this);
     final Settings settingsScreen = new Settings(this); // the Settings tab, its sheets and the stats meter
     final Updater updater = new Updater(this); // Settings' Update row: GitHub's latest release, downloaded and installed
     final SourcesScreen sourcesScreen = new SourcesScreen(this); // a film's or episode's source list
@@ -398,12 +399,12 @@ public class Main extends Activity {
                     root.getViewTreeObserver().removeOnPreDrawListener(this);
                     Alloha.install(Main.this);
                     PlayProxy.start(Main.this); // its own port, once per process: the player's segments go through Alloha's signatures
-                    Rezka.install(settings());
-                    Filmix.install(FilmixPrefs.of(settings()));
-                    FanCdn.install(FilmixPrefs.of(settings()));
                     Prefs.install((k, d) -> settings().getBoolean(k, d), k -> settings().getString(k, null));
-                    Turbo.install(Main.this);
-                    thread("plugins", () -> PluginStore.load(Main.this)); // the user's own sources (Manage sources)
+                    thread("plugins", () -> { // sources that are plugins: the app's own and the user's (Manage sources)
+                        PluginStore.load(Main.this);
+                        TorBoxDirect.ready = true;
+                        PluginStore.update(Main.this);
+                    });
                     updater.check(); // asks GitHub only when its kept answer is old; off the UI thread
                 });
                 return true;
@@ -411,7 +412,8 @@ public class Main extends Activity {
         });
         // the user's own TorBox key: before a restore below opens its source list (after the first draw,
         // a restored TorBox list found no key and opened the online picker, Kodik, in its place)
-        TorBoxDirect.install(FilmixPrefs.of(settings()));
+        TorBoxDirect.install(SettingsPrefs.of(settings()));
+        TorBoxDirect.plugins = () -> PluginStore.load(getApplicationContext());
         PluginStore.install(this); // the sources the user removed: before a restore opens a list of them
         TmdbProxy.install(() -> { // vpn task$4: geo.<CUB>, 8 s
             HttpURLConnection c = Net.open(TmdbProxy.GEO, 8000);
@@ -1004,6 +1006,28 @@ public class Main extends Activity {
     }
 
     // Whether this level is still on the page (on top or under it): loaders check it before drawing.
+    // A screen of the sources, opened once they are all there: they are plugins, started after the first frame (PluginStore.load).
+    void withSources(Runnable open) {
+        if (PluginStore.loaded) {
+            open.run();
+            return;
+        }
+        if (asking) return;
+        asking = true;
+        View level = pageTop;
+        Toast.makeText(this, Lang.t("Loading…"), Toast.LENGTH_SHORT).show();
+        thread("plugins", () -> {
+            try {
+                PluginStore.load(this);
+            } finally {
+                ui.post(() -> {
+                    asking = false;
+                    if (!isDestroyed() && pageTop == level) open.run(); // else the user went elsewhere
+                });
+            }
+        });
+    }
+
     boolean alive(View level) {
         return level == pageTop || levels.stream().anyMatch(l -> l.view() == level);
     }
@@ -1078,6 +1102,7 @@ public class Main extends Activity {
         Timeline.Last last = Timeline.Last.of(kept("last").getString(Timeline.card(c), ""));
         if (ep == null || last == null || !last.hash().startsWith(Playback.ONLINE)) return;
         String source = last.hash().substring(Playback.ONLINE.length());
+        PluginStore.load(this); // it may be a plugin's, and this runs at start
         for (Online.Provider p : Online.all()) {
             if (!p.name().equals(source)) continue;
             Runnable ask = () -> {

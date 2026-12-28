@@ -95,8 +95,14 @@ class HomeTest {
             new Film.Score("SHIKI", "8.3", 83)));
         assert full.equals(List.of(
             new Home.Rate("★", 0xffffc83d, "7.8"),
+            new Home.Rate("Excellent", 0xffb0b0b0, "84"), // a plugin's score: its own label, a neutral colour
             new Home.Rate("IMDb", 0xfff5c518, "7.5"),
             new Home.Rate("Shiki", 0xff7fa8ff, "8.3"))) : full;
+        // 5 at most on the billboard, the plugins' last ones leaving first
+        List<Film.Score> many = List.of(new Film.Score("КП", "8", 80), new Film.Score("IMDb", "8", 80), new Film.Score("RT", "9", 90),
+            new Film.Score("MC", "9", 90), new Film.Score("AB", "5", 50));
+        List<Home.Rate> five = Home.heroRates(77, many);
+        assert five.size() == 5 && five.get(0).label().equals("★") && five.get(4).label().equals("MC") : five;
     }
 
     // The open film survives process death (killed while DDD plays): onSaveInstanceState → onCreate.

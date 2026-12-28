@@ -191,7 +191,7 @@ final class Home {
         return out.isEmpty() ? year : String.join(" · ", out);
     }
 
-    // Billboard ratings (theme.js bbRatings): TMDB star first, then КП/IMDb/Shiki (or RT/MC when available).
+    // Billboard ratings (theme.js bbRatings): TMDB star first, then КП/IMDb/Shiki, then a ratings plugin's (RT/MC): 5 in all.
     static List<Rate> heroRates(int cardScore, List<Film.Score> scores) {
         List<Rate> out = new ArrayList<>();
         String tmdb = voteText(cardScore);
@@ -205,8 +205,10 @@ final class Home {
                 case "KP", "КП" -> out.add(new Rate("КП", 0xffff7a1a, s.text()));
                 case "IMDb" -> out.add(new Rate("IMDb", 0xfff5c518, s.text()));
                 case "SHIKI", "Shiki" -> out.add(new Rate("Shiki", 0xff7fa8ff, s.text()));
+                case "TMDB" -> { } // the star
+                default -> out.add(new Rate(s.label(), 0xffb0b0b0, s.text())); // a plugin's: its label, a neutral colour (CardUi.labelColor)
             }
         }
-        return out;
+        return out.size() > Ratings.BILLBOARD ? new ArrayList<>(out.subList(0, Ratings.BILLBOARD)) : out;
     }
 }

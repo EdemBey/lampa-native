@@ -86,7 +86,6 @@ final class LangBe {
         "Default video quality", "Якасць відэа па змаўчанні", // lampa settings_player_quality
         "Preferred video quality for viewing", "Пераважная якасць відэа для прагляду", // lampa settings_player_quality_descr
         "Detective", "Дэтэктыў", // lampa filter_genre_de
-        "Device not authorized", "Прылада не аўтарызавана", // online_mod online_mod_filmix_nodevice
         "Documentary", "Дакументальны", // lampa filter_genre_dc
         "DOM (pretty, heavier)", "DOM (прыгожа, цяжэй)", // app
         "Dots", "Кропкі", // app
@@ -379,7 +378,6 @@ final class LangBe {
         "Voiceover", "Пераклад", // app
         "voices", "агучак", // app
         "voices found", "агучак знойдзена", // app
-        "Waiting for the code", "Чакаем код", // online_mod online_mod_filmix_modal_wait
         "War and Politics", "Вайна і Палітыка", // lampa filter_genre_mp
         "Watch", "Глядзець", // lampa title_watch
         "Watch in cinemas", "Глядзіце ў кіназалах", // lampa title_upcoming
@@ -480,7 +478,6 @@ final class LangBe {
         "{plan} · {n} torrents", "{plan} · торэнтаў: {n}", // app
         "{code} · {n} releases", "{code} · раздач: {n}", // app
         "{n} Mbps", "{n} Мбіт/с", // app
-        "Signing in…", "Уваходзім…", // app
         "Signed in to HDrezka", "Уваход у HDrezka выкананы", // app
         "Cookie for FanSerials filled", "Кукі для FanSerials запоўнены", // app
         "TorBox key forgotten", "Ключ TorBox выдалены", // app
@@ -499,7 +496,7 @@ final class LangBe {
         "The site's login and password are asked and sent once, not stored.", "Лагін і пароль сайта запытваюцца і адпраўляюцца адзін раз, не захоўваюцца.", // app
         "The Filmix account its sources play with; without one they play at 480p. The token is sent without encryption: the service only speaks plain http. OK adds a device by a code, or a token, or signs out.", "Акаўнт Filmix, з якім граюць яго крыніцы; без яго яны граюць у 480p. Токен адпраўляецца без шыфравання: сэрвіс працуе толькі па http. OK дадае прыладу па кодзе ці токене або выходзіць з акаўнта.", // app
         "Your own Alloha API token: Alloha is searched with it in Alloha's own API instead of the players list. It shows in the player's links. OK enters it; empty forgets it.", "Ваш уласны API-токен Alloha: Alloha шукаецца з ім ва ўласным API Alloha, а не ў спісе плэераў. Ён бачны ў спасылках плэера. OK уводзіць яго; пусты — забыць.", // app
-        "Your own obrut subdomain, for example 148624aa. With Turbo id set, Turbo opens titles on your own link by their Kinopoisk or IMDb id. OK enters it; empty forgets it.", "Ваш уласны паддамен obrut, напрыклад 148624aa. Калі зададзены ID Turbo, Turbo адкрывае назвы па вашай спасылцы, па іх id Кінапошуку або IMDb. OK уводзіць яго; пусты — забыць.", // app
+        "Your own obrut subdomain, for example 1a2b3c4d. With Turbo id set, Turbo opens titles on your own link by their Kinopoisk or IMDb id. OK enters it; empty forgets it.", "Ваш уласны паддамен obrut, напрыклад 1a2b3c4d. Калі зададзены ID Turbo, Turbo адкрывае назвы па вашай спасылцы, па іх id Кінапошуку або IMDb. OK уводзіць яго; пусты — забыць.", // app
         "Your own obrut id as it stands in your link (.../embed/<id>/content/...). OK enters it; empty forgets it.", "Ваш уласны id obrut, як ён стаіць у вашай спасылцы (.../embed/<id>/content/...). OK уводзіць яго; пусты — забыць.", // app
         "Memory, CPU and frames in the top right corner.", "Памяць, працэсар і кадры ў правым верхнім куце.", // app
         "OK downloads from Cloudflare for 8 seconds over 4 connections: the speed this TV gets from the internet, the line and the Wi-Fi together.", "OK пампуе з Cloudflare 8 секунд у 4 злучэнні: хуткасць, якую гэты тэлевізар атрымлівае з інтэрнэту, лінія і Wi-Fi разам.", // app
@@ -612,23 +609,16 @@ final class LangBe {
         "Kodik: several titles fit this one and none is the sure one", "Kodik: падыходзіць некалькі назваў, дакладнага супадзення няма", // app
         "Kodik: no link for this one", "Kodik: не ўдалося атрымаць спасылку", // app
         "Kodik refused its token (HTTP {code})", "Kodik адхіліў токен (HTTP {code})", // app
-        "Collaps doesn't answer", "Collaps не адказвае", // app
-        "Collaps: no link for this one", "Collaps: не ўдалося атрымаць спасылку", // app
         "Filmix doesn't answer", "Filmix не адказвае", // app
         "Filmix: no title there is the same as this one", "Filmix: няма адпаведнай назвы", // app
         "Filmix: not available at the copyright holders' request", "Filmix: недаступна па запыце праваўладальнікаў", // app
         "FanCDN doesn't answer", "FanCDN не адказвае", // app
-        "FanSerials doesn't answer", "FanSerials не адказвае", // app
-        "FanSerials: no link for this one", "FanSerials: не ўдалося атрымаць спасылку", // app
-        "CDNVideoHub doesn't answer", "CDNVideoHub не адказвае", // app
-        "CDNVideoHub: no link for this one", "CDNVideoHub: не ўдалося атрымаць спасылку", // app
         "AniLibria: not available at the copyright holders' request", "AniLibria: недаступна па запыце праваўладальнікаў", // app
         "AniLibria doesn't answer", "AniLibria не адказвае", // app
         "AniLibria: not available in your region", "AniLibria: недаступна ў вашым рэгіёне", // app
         "Naruto Based doesn't answer", "Naruto Based не адказвае", // app
         "The site gave no cookie", "Сайт не прыслаў кукі", // app
         "Authorization required FanSerials", "Патрабуецца аўтарызацыя FanSerials", // app
-        "No connection: ", "Няма злучэння: ", // app
         "Enter it at https://filmix.gg/consoles in your authorized account!", "Увядзіце яго на старонцы https://filmix.gg/consoles у вашым аўтарызаваным акаўнце!", // app
         "HDrezka didn't accept it", "HDrezka не прыняў даныя", // app
         "HDrezka sent no session", "HDrezka не прыслаў сесію", // app
@@ -636,12 +626,11 @@ final class LangBe {
         "HDrezka needs sign-in: Settings → HDrezka", "Патрэбны ўваход у HDrezka: Налады → HDrezka", // app
         "HDrezka: this voice needs Premium", "HDrezka: гэты пераклад даступны толькі з Premium", // app
         "HDrezka's bot check (Anubis) can't be passed by the app", "Праверку HDrezka на бота (Anubis) праграма прайсці не можа", // app
-        "HDrezka blocked this title for your region", "HDrezka закрыў гэту назву ў вашым рэгіёне", // app
+        "Sorry, this video is not available in your region", "Нажаль, гэта відэа не даступна ў вашым рэгіёне", // online_mod online_mod_blockedlink
         "Turbo asks to confirm you are human. Choose Pass the check.", "Turbo просіць пацвердзіць, што вы чалавек. Выберыце «Прайсці праверку».", // app
         "Move the cursor with the remote and press OK on the checkbox. Back closes.", "Навядзіце курсор пультам і націсніце OK на сцяжку. «Назад» закрывае.", // app
         "Turbo: done", "Turbo: гатова", // app
         "No address or id", "Адсутнічае адрас і/або ID балансера", // app
-        "to", "да", // lampa filter_rating_to
         "Coming up", "Хутка", // app
         "Searching", "Ідзе пошук", // lampa search_searching
         "Rate what you watched", "Ацаніце прагледжанае", // app
@@ -946,7 +935,7 @@ final class LangBe {
         "The app stops asking it. Manage sources brings it back.", "Праграма перастане яе апытваць. Вярнуць можна ў «Кіраванні крыніцамі».", // app
         "Plugin, version {n}", "Плагін, версія {n}", // app
         "Add a repository", "Дадаць рэпазіторый", // app
-        "Plugins with sources, by its author's GitHub name", "Плагіны з крыніцамі, па адрасе на GitHub", // app
+        "Plugins, by its author's GitHub name", "Плагіны, па адрасе на GitHub", // app
         "Removed. OK brings it back", "Выдалена. OK верне яе", // app
         "Plugin repository. OK removes it", "Рэпазіторый плагінаў. OK выдаліць яго", // app
         "Remove the repository? Its installed plugins stay, without updates.", "Выдаліць рэпазіторый? Усталяваныя з яго плагіны застануцца, але без абнаўленняў.", // app
@@ -959,15 +948,39 @@ final class LangBe {
         "This isn't a plugin repository", "Гэта не рэпазіторый плагінаў", // app
         "The repository's signature has changed: it isn't trusted any more", "Подпіс рэпазіторыя змяніўся: давяраць яму больш нельга", // app
         "This plugin needs a newer LampaX", "Плагіну патрэбна навейшая версія LampaX", // app
-        "This plugin is for an older LampaX", "Плагін зроблены для старой версіі LampaX", // app
         "The same plugin from another repository is installed", "Такі плагін ужо ўсталяваны з іншага рэпазіторыя", // app
         "There is a source with this name already", "Крыніца з такой назвай ужо ёсць", // app
         "{name} doesn't answer", "{name} не адказвае", // app
+        "{name}: no link for this one", "{name}: не ўдалося атрымаць спасылку", // online_mod online_mod_nolink
         "Stopped: it closed the app", "Спынены: праз яго закрылася праграма", // app
         "Couldn't start", "Не ўдалося запусціць", // app
         "The download doesn't match the repository's checksum", "Загружаны файл не супаў з кантрольнай сумай рэпазіторыя", // app
         "Couldn't download the plugin. Try again later.", "Не ўдалося загрузіць плагін. Паспрабуйце пазней.", // app
         "Couldn't reach the repository", "Рэпазіторый не адказвае", // app
+        "Update automatically", "Абнаўляць аўтаматычна", // app
+        "New versions of this plugin install themselves from its repository.", "Новыя версіі плагіна ўсталёўваюцца з яго рэпазіторыя самі.", // app
+        "Versions", "Версіі", // app
+        "Version {n}", "Версія {n}", // app
+        "Put another version of the plugin in place. An older one turns its automatic updates off.", "Паставіць іншую версію плагіна. Калі выбраць старэйшую, аўтаабнаўленне гэтага плагіна выключыцца.", // app
+        "Its repository was removed", "Яго рэпазіторый выдалены", // app
+        "LampaX's plugins", "Плагіны LampaX", // app
+        "The app's own repository", "Рэпазіторый праграмы", // app
+        "Removed", "Выдалена", // app
+        "The app asks it again.", "Праграма зноў будзе яе апытваць.", // app
+        "Bring the source back", "Вярнуць крыніцу", // app
+        "Hold OK on a source: its settings and versions", "Утрымлівайце OK на крыніцы: яе налады і версіі", // app
+        "It comes with the app and can't be removed. Its sources are turned off one by one, above.", "Ён ідзе разам з праграмай, выдаліць яго нельга. Крыніцы з яго адключаюцца па адной, вышэй.", // app
+        "Interface plugins", "Плагіны інтэрфейсу", // app
+        "Ratings, collections, snow and garland: turn one off, bring it back, or add your own from a plugin repository.", "Рэйтынгі, падборкі, снег і гірлянда: адключыце лішняе, верніце назад або дадайце сваё з рэпазіторыя плагінаў.", // app
+        "Kinopoisk and IMDb", "Кінапошук і IMDb", // app
+        "Shikimori", "Шыкіморы", // app
+        "Disable", "Адключыць", // app
+        "Turn on", "Уключыць", // app
+        "The app stops asking it. Its settings stay.", "Праграма перастае да яго звяртацца. Яго налады застаюцца.", // app
+        "Remove plugin", "Выдаліць плагін", // app
+        "Hold OK on a plugin: its settings and versions", "Утрымлівайце OK на плагіне: яго налады і версіі", // app
+        "It comes with the app and can't be removed.", "Ён ідзе разам з праграмай, выдаліць яго нельга.", // app
+        "There is a plugin with this name already", "Плагін з такой назвай ужо ёсць", // app
         };
         for (int i = 0; i < rows.length; i += 2) TEXT.put(rows[i], rows[i + 1]);
     }

@@ -36,15 +36,15 @@ final class Workerless {
 
     static final String API = "https://api.themoviedb.org/3/";
     // Lampa's own TMDB key, fetched at run time (KpKeyLoader); "" while none is known (TMDB then answers 401).
-    private static volatile Kodik.Keys keys;
+    private static volatile PluginKeys.Loader keys;
 
-    static void install(Kodik.Keys loader) {
+    static void install(PluginKeys.Loader loader) {
         keys = loader;
     }
 
     // Off the UI thread only: the first call may download it.
     static String key() {
-        Kodik.Keys k = keys;
+        PluginKeys.Loader k = keys;
         String v = k == null ? null : k.await();
         return v == null ? "" : v;
     }
@@ -319,16 +319,18 @@ final class Workerless {
         String path = q < 0 ? url : url.substring(0, q);
         if (path.startsWith("/card/")) return card(url, path);
         if (path.equals("/search")) return search(Url.dec(param(url, "q")));
-        if (path.startsWith("/trakt/")) return trakt(path, param(url, "page"));
+        if (path.startsWith("/trakt/")) return trakt(path, param(url, "page"), Url.dec(param(url, "base")));
         return home();
     }
 
     // English Collections (TraktRows): /trakt/collection/<id>?page=N, the list page's films and series as TMDB's own
     // answers in the app's language, as a TMDB page (MenuLists.releases reads it).
-    private static String trakt(String path, String page) throws IOException, JSONException {
+    // base: another collections source's (ListSource); "": Trakt's.
+    private static String trakt(String path, String page, String base) throws IOException, JSONException {
         int[] r = TraktRows.route(path, page);
-        if (r[0] <= 0 || r[1] <= 0) throw new Net.Status(404);
-        String body = new String(Net.read(TraktRows.listPage(r[0], r[1])), StandardCharsets.UTF_8);
+        ListSource source = base.isEmpty() ? ListSource.TRAKT : ListSource.at(base);
+        if (r[0] <= 0 || r[1] <= 0 || source == null) throw new Net.Status(404);
+        String body = new String(Net.read(source.listPage(r[0], r[1]), ListSource.MAX_BYTES), StandardCharsets.UTF_8);
         JSONArray results = new JSONArray();
         // shortcut: one TMDB request per item, one after another (20 a page, HTTP-cached); parallel if it feels slow
         for (String p : TraktRows.items(body)) {

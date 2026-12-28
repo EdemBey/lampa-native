@@ -81,24 +81,33 @@ final class MenuLists {
     // list is a grid of Lampa's collection cards (card--collection: the backdrop at w500, the title, no year), 20 a page.
     record Collection(int id, String title, String backdrop) {}
 
-    // trakt: English, Trakt's popular lists in the same shape (TraktRows).
-    // Collections' source: Settings → Collections ("cub", "trakt"); never chosen, CUB in Russian and Trakt otherwise.
-    static boolean trakt(String chosen, boolean ru) {
-        return chosen.equals("trakt") || !chosen.equals("cub") && !ru;
+    // Collections' source: Settings → Interface plugins ("cub", "trakt", "list:<id>" of an installed plugin that is data); never chosen
+    // or gone, CUB in Russian and Trakt's popular lists (English) otherwise. null: CUB, else the files of a ListSource.
+    static ListSource source(String chosen, boolean ru, List<PluginIndex.Entry> lists) {
+        if (chosen.equals("cub")) return null;
+        if (chosen.equals("trakt")) return ListSource.TRAKT;
+        if (chosen.startsWith("list:")) {
+            for (PluginIndex.Entry e : lists) {
+                ListSource s = e.id().equals(chosen.substring(5)) && e.part().equals("lists") ? ListSource.of(e.id(), e.name(), e.data()) : null;
+                if (s != null) return s;
+            }
+        }
+        return ru ? null : ListSource.TRAKT;
     }
 
-    static String collectionsUrl(int page, boolean trakt) {
-        return trakt ? TraktRows.collections(page) : Cub.API + "collections/list?category=new&page=" + page;
+    static String collectionsUrl(int page, ListSource source) {
+        return source != null ? source.collections(page) : Cub.API + "collections/list?category=new&page=" + page;
     }
 
     static List<Collection> collections(String json) throws JSONException {
         JSONArray a = new JSONObject(json).optJSONArray("results");
         List<Collection> out = new ArrayList<>();
-        for (int i = 0; a != null && i < a.length(); i++) {
+        for (int i = 0; a != null && i < a.length() && out.size() < ListSource.MAX_COLLECTIONS; i++) {
             JSONObject c = a.optJSONObject(i);
             String t = c == null ? "" : c.optString("title").trim();
             if (c == null || c.optInt("id") <= 0 || t.isEmpty()) continue;
-            out.add(new Collection(c.optInt("id"), Character.toUpperCase(t.charAt(0)) + t.substring(1), Home.path(c, "backdrop_path")));
+            String pic = Home.path(c, "backdrop_path");
+            out.add(new Collection(c.optInt("id"), Character.toUpperCase(t.charAt(0)) + (t.length() > 100 ? t.substring(1, 100) : t.substring(1)), pic.length() > 300 ? "" : pic));
         }
         return out;
     }
@@ -109,8 +118,10 @@ final class MenuLists {
     }
 
     // One page of a collection's films and series (MenuLists.releases reads it).
-    static String collectionPage(int id, int page, boolean trakt) {
-        return trakt ? "/trakt/collection/" + id + "?page=" + page : Categories.CUB + "collections/" + id + "?page=" + page;
+    // Another source than Trakt's carries its base: Workerless reads that source's list page, and only from an address that passes ListSource.at.
+    static String collectionPage(int id, int page, ListSource source) {
+        if (source == null) return Categories.CUB + "collections/" + id + "?page=" + page;
+        return "/trakt/collection/" + id + "?page=" + page + (source == ListSource.TRAKT ? "" : "&base=" + Url.enc(source.base()));
     }
 
     // ---- Filter (the core's) ----

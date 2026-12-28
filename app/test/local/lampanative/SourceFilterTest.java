@@ -60,9 +60,14 @@ class SourceFilterTest {
     }
 
     void testParserRowFacts() throws Exception {
-        Sources.Source s = TorBoxRows.merge(TorBoxRows.parserEntries(ParserRowsTest.results()), List.of()).stream()
-            .map(e -> new Sources.Source(e.hash(), -1, e.title(), e.badges(), e.size(), e.seeders(), e.tracker(), e.languages(), 0, null, null,
-                e.raw(), e.extra())).findFirst().get();
+        Releases.Tags tags = new Releases.Tags("1080P", "1080p", java.util.List.of("HDR"), "AVC", false, "WEB-DL", "hdr",
+            java.util.List.of("RU", "EN"), java.util.List.of(), java.util.List.of("DD", "DD+", "5.1"), java.util.List.of(),
+            java.util.List.of("LostFilm", "HDRezka"), "h264", java.util.List.of("AC3", "EAC3"), false);
+        Releases.Release release = new Releases.Release("h", -1, "", "Some Show S01E02 1080p WEB-DL | Dub (Rus) + Sub (Eng)",
+            "1.40 GB", 1.5e9, 12, 4, "rutracker, kinozal", "2024-05-01T12:00:00Z", java.util.List.of(),
+            java.util.List.of("1080p"), tags, false, false);
+        Sources.Source s = new Sources.Source("h", -1, "Some Show S01E02 1080p WEB-DL | Dub (Rus) + Sub (Eng)",
+            java.util.List.of("1080p"), "1.40 GB", 12, "rutracker, kinozal", java.util.List.of(), 0, null, null, "", "", release);
         SourceFilter.Facts f = SourceFilter.row(s).f();
         assert f.quality().equals("1080P") : "info.quality wins, as the plugin writes it: " + f.quality();
         assert f.videoType().equals("hdr") && f.voices().equals(List.of("LostFilm", "HDRezka")) : f;
