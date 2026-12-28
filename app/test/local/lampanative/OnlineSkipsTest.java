@@ -52,11 +52,11 @@ class OnlineSkipsTest {
         ids = r -> new OnlineSkips.Ids("", "123", "");
         JSONObject o = new JSONObject(OnlineSkips.entry(film("tt1"), card("tv", 5, false), 1, 1, P, ROW));
         JSONArray a = o.getJSONArray("aniskip");
-        assert a.length() == 2 : a; // episode 0 is dropped
+        assert a.length() == 1 : a; // never a neighbour: its opening showed as a second one (Devils' Crest S1E9)
         assert a.getString(0).startsWith("https://api.aniskip.com/v2/skip-times/123/1?types[]=op") && a.getString(0).endsWith("&episodeLength=0");
-        assert a.getString(1).contains("/123/2?");
         assert !o.has("url") && !o.has("segments");
-        assert new JSONObject(OnlineSkips.entry(film(""), card("tv", 5, false), 1, 4, P, ROW)).getJSONArray("aniskip").length() == 3;
+        a = new JSONObject(OnlineSkips.entry(film(""), card("tv", 5, false), 1, 4, P, ROW)).getJSONArray("aniskip");
+        assert a.length() == 1 && a.getString(0).contains("/123/4?") : a;
         ids = r -> new OnlineSkips.Ids("", "123", "", 1); // S1E12 is the second entry's first (Naruto Based)
         assert new JSONObject(OnlineSkips.entry(film(""), card("tv", 5, false), 1, 12, P, ROW)).getJSONArray("aniskip").getString(0).contains("/123/1?");
         ids = null;

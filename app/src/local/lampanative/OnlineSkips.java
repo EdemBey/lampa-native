@@ -192,13 +192,10 @@ final class OnlineSkips {
         return new JSONObject().put("url", urls.size() > 1 ? new JSONArray(urls) : urls.get(0)).toString();
     }
 
-    // aniskipUrls: the episode and its neighbours (AniSkip numbers episodes as its submitters did), episodeLength=0 for DDD to fill.
+    // aniskipUrls: the episode alone, episodeLength=0 for DDD to fill. Not its neighbours: episodes of one show are often equally
+    // long, so the next one's opening passed DDD's length match and showed as a second opening (Devils' Crest S1E9).
     static List<String> aniskipUrls(String mal, int episode) {
-        List<String> urls = new ArrayList<>();
-        for (int e : new int[] {episode, episode - 1, episode + 1}) {
-            if (e > 0) urls.add("https://api.aniskip.com/v2/skip-times/" + mal + "/" + e + "?types[]=op&types[]=ed&types[]=mixed-op&types[]=mixed-ed&types[]=recap&episodeLength=0");
-        }
-        return urls;
+        return List.of("https://api.aniskip.com/v2/skip-times/" + mal + "/" + episode + "?types[]=op&types[]=ed&types[]=mixed-op&types[]=mixed-ed&types[]=recap&episodeLength=0");
     }
 
     private static String build(String mal, int episode, List<String> segmentsJson) throws JSONException {
