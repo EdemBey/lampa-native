@@ -486,7 +486,7 @@ class LocalMineTest {
 
     // Marked by hand by a version that put nothing into the history: in Continue browsing once its card is known, one time (the owner's One Piece)
     void testASeriesMarkedByHandComesIntoContinue() throws Exception {
-        String points = "\"11\":[0,0,100,50,\"tv_1399\",1,1],\"12\":[0,0,100,60,\"tv_1399\",1,2],\"21\":[900,3000,30,70,\"tv_2\",1,1],\"31\":[0,0,100,80,\"tv_3\",1,1],\"41\":[0,0,100,90,\"movie_4\",0,0]";
+        String points = "\"11\":[0,0,100,150,\"tv_1399\",1,1],\"12\":[0,0,100,160,\"tv_1399\",1,2],\"21\":[900,3000,30,70,\"tv_2\",1,1],\"31\":[0,0,100,80,\"tv_3\",1,1],\"41\":[0,0,100,90,\"movie_4\",0,0]";
         LocalMine m = LocalMine.parse("{\"points\":{" + points + "},\"history\":[[85,[3,\"tv\",\"Three\",\"\",\"\",0,\"\"]],[7,[1399,\"tv\",\"Game\",\"\",\"\",0,\"\"]]]}");
         assert m.owed().equals(java.util.List.of(1399)) : "played long ago, marked since; not the played, the one played after its marks, a film: " + m.owed();
         assert LocalMine.parse(m.json()).owed().equals(m.owed()) : "until its card comes";
