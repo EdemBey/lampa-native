@@ -78,6 +78,9 @@ final class Cub {
         {"viewed", "Watched it", "Out of Continue browsing"},
     };
 
+    // What Watched it does to a series (LocalMine.continuing)
+    static final String VIEWED_SERIES = "Out of Continue browsing until a new episode";
+
     // "S3 E5 · up next" → {3, 5} (≡ on a series opens its episodes there); null: none.
     private static final java.util.regex.Pattern EPISODE = java.util.regex.Pattern.compile("^S(\\d+) E(\\d+)");
 

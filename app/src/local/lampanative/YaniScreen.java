@@ -247,7 +247,7 @@ final class YaniScreen extends Main.Part {
 
     // Cards of a grid's line, as Discover's
     private int perRow() {
-        return Math.max(5, (m.getResources().getDisplayMetrics().widthPixels - m.dp(120)) / (m.cardW + m.gap)); // the page's 60 dp margins
+        return m.ux.perRow(m.dp(120)); // the page's 60 dp margins
     }
 
     private void add(Sec s, Home.Card c, Yani.Item it, Yani.Hit hit) {
@@ -309,7 +309,7 @@ final class YaniScreen extends Main.Part {
                 pull(s);
             }
         });
-        in.addView(card);
+        m.ux.toGrid(in, card, m.dp(120));
         s.cards++;
         if (cardsAll++ == 0 && sv.findFocus() == null) card.requestFocus();
     }

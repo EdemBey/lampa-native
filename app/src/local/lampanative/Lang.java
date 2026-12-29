@@ -327,7 +327,8 @@ final class Lang {
         "Polish", "Польский", // lampa filter_lang_pl
         "Popular", "Популярное", // lampa title_popular
         "Popular films", "Популярные фильмы", // lampa title_popular_movie
-        "Popular TV shows", "Популярные сериалы", // lampa title_popular_tv
+        "Popular series", "Популярные сериалы", // lampa title_popular_tv
+        "Popular TV shows", "Популярные шоу", // app
         "Portuguese", "Португальский", // lampa filter_lang_pt
         "Prefer MP4 stream", "Предпочитать поток MP4", // online_mod online_mod_prefer_mp4
         "Prefer stream over HTTP", "Предпочитать поток по HTTP", // online_mod online_mod_prefer_http
@@ -775,6 +776,7 @@ final class Lang {
         "Finish later", "Досмотреть позже", // app
         "Out of Continue browsing, into its own row", "Уйдёт из «Продолжить просмотр» в свой ряд", // app
         "Not interested", "Не интересно", // app
+        "Out of Continue browsing until a new episode", "Уйдёт из «Продолжить просмотр» до новой серии", // app
         "Out of Continue browsing", "Уйдёт из «Продолжить просмотр»", // app
         "Watched it", "Уже смотрел", // app
         "Loved", "Супер", // lampa reactions_fire
@@ -1065,6 +1067,16 @@ final class Lang {
         "Shikimori", "Шикимори", // app
         "Disable", "Отключить", // app
         "Turn on", "Включить", // app
+        "Mark previous as watched", "Отметить прошлые как просмотренные", // app
+        "Mark previous as unwatched", "Отметить прошлые как непросмотренные", // app
+        "Excluded countries", "Исключить страны", // app
+        "Without: {countries}", "Кроме: {countries}", // app
+        "Popular in a country", "Популярное в стране", // app
+        "Popular in: {country}", "Популярное в стране: {country}", // app
+        "Highest rated", "По рейтингу", // app
+        "Most votes", "По числу оценок", // app
+        "Types and genres", "Типы и жанры", // app
+        "Off, the app goes by its own rules.", "Когда выключен, приложение работает по своим правилам.", // app
         "The app stops asking it. Its settings stay.", "Приложение перестаёт к нему обращаться. Его настройки остаются.", // app
         "Remove plugin", "Удалить плагин", // app
         "Hold OK on a plugin: its settings and versions", "Удерживайте OK на плагине: его настройки и версии", // app

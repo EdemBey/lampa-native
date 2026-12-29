@@ -62,7 +62,7 @@ final class History extends Main.Part {
         level.setClipChildren(false);
         level.setClipToPadding(false);
         historyList.getChildAt(0).setVisibility(View.GONE); // the head bar says it (index kept: fillHistory)
-        historyList.setPadding(m.dp(24) - m.halo, m.hero.headH() + m.dp(8), m.dp(24), m.dp(36));
+        historyList.setPadding(m.dp(24) - m.halo, m.hero.headH() + m.dp(8), m.dp(24) - m.halo, m.dp(36));
         level.setBackground(m.hero.ground());
         m.hero.head(level, "History");
         historyList.addView(m.ux.text("Played here and in Lampa, newest first · ≡ marks one unwatched or removes it", 16,
@@ -97,7 +97,7 @@ final class History extends Main.Part {
             return;
         }
         list.removeView(note);
-        int perRow = Math.max(5, (m.getResources().getDisplayMetrics().widthPixels - m.dp(48)) / (m.cardW + m.gap));
+        int perRow = m.ux.perRow(m.dp(48));
         List<Cub.Played> flat = new ArrayList<>();
         View first = null;
         for (Cub.Day day : Cub.days(items, ZoneId.systemDefault(), LocalDate.now())) {
@@ -123,7 +123,7 @@ final class History extends Main.Part {
                 card.setOnFocusChangeListener((v, on) -> {
                     if (on) glide((ScrollView) list.getParent(), to == null ? 0 : to.getTop() - m.hero.headH() - m.dp(8));
                 });
-                line.addView(card);
+                m.ux.toGrid(line, card, m.dp(48));
                 flat.add(p);
                 if (flat.size() == focus + 1) first = card;
             }

@@ -3,6 +3,7 @@ package local.lampanative;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import org.json.JSONObject;
 
 class MenuListsTest {
     void testPeopleSkipsNoPhoto() throws Exception {
@@ -56,9 +57,62 @@ class MenuListsTest {
             + "&first_air_date.gte=2016-01-01&with_genres=35,16&with_original_language=ja&include_adult=false" + TmdbGuard.WITHOUT + "&page=1") : u;
         assert !u.contains("without_genres");
         u = new MenuLists.Filter("anime", "8", Set.of(), Set.of("ru"), "2024").url(1);
-        assert u.contains("discover/tv?vote_average.gte=8&first_air_date_year=2024&with_original_language=ru|ja&") : u;
+        assert u.contains("discover/tv?vote_average.gte=8&first_air_date_year=2024&with_genres=16&with_original_language=ru%7Cja&") : u;
         assert new MenuLists.Filter("movie", "", Set.of("28"), Set.of(), "2024").url(1).contains("primary_release_year=2024&without_genres=16&with_genres=28");
         assert f.line().equals("Animated series · Rating from 6 to 8 · Comedy · Japanese · 2020-2016") : f.line();
+    }
+
+    // Series are without shows, cartoons and anime; the shows have a type of their own; Cartoons are without anime (the owner's ask, 2026-12-29)
+    void testFilterKindsDoNotMix() {
+        java.util.function.BiFunction<String, Set<String>, String> url = (cat, genres) -> new MenuLists.Filter(cat, "", genres, Set.of(), "").url(1);
+        assert url.apply("tv", Set.of("35")).contains("discover/tv?without_genres=16%7C10763%7C10764%7C10767&with_genres=35&");
+        assert url.apply("shows", Set.of()).contains("discover/tv?with_genres=10763%7C10764%7C10767&");
+        assert url.apply("shows", Set.of("10764")).contains("discover/tv?with_genres=10764&");
+        assert url.apply("anime", Set.of()).contains("with_genres=16&with_original_language=ja&");
+        for (String cat : List.of("multmovie", "multtv")) assert url.apply(cat, Set.of()).contains(TmdbGuard.WITHOUT + "," + Kinds.animeKeyword() + "&");
+        assert !url.apply("tv", Set.of()).contains(Kinds.animeKeyword());
+        assert new MenuLists.Filter("multtv", "", Set.of(), Set.of(), "").noAnime() && !new MenuLists.Filter("multtv", "", Set.of(), Set.of("ja"), "").noAnime();
+        // no type offers a genre it leaves out
+        assert Kinds.get("shows").genres().length == 3 && Kinds.get("multtv").genres().length == MenuLists.GENRES_TV.length;
+        assert java.util.Arrays.stream(Kinds.get("tv").genres()).noneMatch(g -> g[0].equals("16") || g[0].equals("10767"));
+        assert java.util.Arrays.stream(Kinds.get("movie").genres()).noneMatch(g -> g[0].equals("16"));
+    }
+
+    void testFilterSortsAndLeavesCountriesOut() throws Exception {
+        java.time.LocalDate day = java.time.LocalDate.of(2026, 12, 29);
+        MenuLists.Filter tv = new MenuLists.Filter("tv", "", Set.of(), Set.of(), "");
+        assert !tv.url(1, day).contains("sort_by") && !tv.url(1, day).contains("origin_country");
+        assert tv.sorted("rating").url(1, day).contains("&sort_by=vote_average.desc&vote_count.gte=200&");
+        assert tv.sorted("votes").url(1, day).contains("&sort_by=vote_count.desc&");
+        String u = tv.sorted("new").url(1, day);
+        assert u.contains("first_air_date.lte=2026-12-29&") && u.contains("&sort_by=first_air_date.desc&") : u;
+        u = new MenuLists.Filter("movie", "", Set.of(), Set.of(), "2027-2022").sorted("new").url(1, day);
+        assert u.contains("primary_release_date.lte=2026-12-29&primary_release_date.gte=2022-01-01&") && u.indexOf(".lte=") == u.lastIndexOf(".lte=") : u;
+        u = tv.without(Set.of("US", "JP")).url(1, day);
+        assert u.contains("with_origin_country=AD%7C") && u.contains("%7CKR%7C") && !u.contains("%7CUS%7C") && !u.contains("%7CJP%7C") : u;
+        // the other rows of the sheet leave both as they are
+        MenuLists.Filter f = tv.sorted("in:SK").without(Set.of("US")).with("shows", "8", Set.of(), Set.of(), "2020-2016");
+        assert f.popularIn().equals("SK") && f.not().equals(Set.of("US")) && tv.sorted("new").popularIn().isEmpty();
+        assert f.years()[0] == 2016 && f.years()[1] == 2020 && new MenuLists.Filter("tv", "", Set.of(), Set.of(), "2024").years()[0] == 2024;
+        assert f.line().equals("TV shows · Rating from 8 · 2020-2016 · Without: United States · Popular in: Slovakia") : f.line();
+        assert MenuLists.makers().length > 50 && MenuLists.countryTable("SK DK")[0][1].equals("Denmark");
+    }
+
+    // A title that is not from discover is held to the same filter
+    void testFilterKeepsWhatItAsksFor() throws Exception {
+        JSONObject show = new JSONObject("""
+            {"genres":[{"id":35},{"id":18}],"original_language":"ko","vote_average":8.1,"first_air_date":"2018-05-01",
+            "origin_country":["KR","US"],"keywords":{"results":[{"id":5}]}}""");
+        MenuLists.Filter tv = new MenuLists.Filter("tv", "", Set.of(), Set.of(), "");
+        assert tv.keeps(show) && tv.with("tv", "8", Set.of("35", "18"), Set.of("zh|ko"), "2020-2016").keeps(show);
+        for (MenuLists.Filter no : List.of(tv.with("tv", "6-8", Set.of(), Set.of(), ""), tv.with("tv", "", Set.of("80"), Set.of(), ""), tv.with("tv", "", Set.of(), Set.of("en"), ""),
+            tv.with("tv", "", Set.of(), Set.of(), "2019"), tv.without(Set.of("US")), tv.with("shows", "", Set.of(), Set.of(), ""), tv.with("anime", "", Set.of(), Set.of(), ""),
+            tv.with("multtv", "", Set.of(), Set.of(), ""))) assert !no.keeps(show) : no;
+        JSONObject reality = new JSONObject("{\"genres\":[{\"id\":10764},{\"id\":35}],\"original_language\":\"ko\"}");
+        assert !tv.keeps(reality) && tv.with("shows", "", Set.of(), Set.of(), "").keeps(reality) && !tv.with("shows", "", Set.of("10767"), Set.of(), "").keeps(reality);
+        JSONObject anime = new JSONObject("{\"genres\":[{\"id\":16}],\"original_language\":\"ja\"}");
+        assert !tv.keeps(anime) && tv.with("anime", "", Set.of(), Set.of(), "").keeps(anime) && !tv.with("multtv", "", Set.of(), Set.of(), "").keeps(anime);
+        assert !tv.keeps(new JSONObject("{\"keywords\":{\"results\":[{\"id\":155477}]}}")) && !tv.keeps(new JSONObject("{\"adult\":true}"));
     }
 
     void testReleasesMixFilmsAndSeries() throws Exception {

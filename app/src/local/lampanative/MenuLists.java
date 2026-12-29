@@ -126,9 +126,6 @@ final class MenuLists {
 
     // ---- Filter (the core's) ----
 
-    // [cat, label]: the core's type list; "multmovie" is Cartoons, "multtv" Animated series.
-    static final String[][] TYPES = {{"movie", "Movies"}, {"multmovie", "Cartoons"}, {"tv", "Series"}, {"multtv", "Animated series"},
-        {"anime", "Anime"}};
     // [query, label]: "8" is vote_average.gte=8, "6-8" gte 6 and lte 8; "" any
     static final String[][] RATINGS = {{"", "Any"}, {"8", "Rating from 8"}, {"6", "Rating from 6"}, {"4", "Rating from 4"},
         {"2", "Rating from 2"}, {"1-3", "Rating from 1 to 3"}, {"3-6", "Rating from 3 to 6"}, {"6-8", "Rating from 6 to 8"},
@@ -167,21 +164,99 @@ final class MenuLists {
         return out;
     }
 
-    /** The choices: cat (a TYPES' first), rating (a RATINGS' query), genres (ids) and langs (codes) set, year ("" any,
+    /** The choices: cat (a Kinds.Kind's id), rating (a RATINGS' query), genres (ids) and langs (codes) set, year ("" any,
      * a year, or a span from years()). */
-    record Filter(String cat, String rating, Set<String> genres, Set<String> langs, String year) {
+    record Filter(String cat, String rating, Set<String> genres, Set<String> langs, String year, String sort, Set<String> not) {
         static final Filter START = new Filter("movie", "", Set.of(), Set.of(), "");
 
+        Filter(String cat, String rating, Set<String> genres, Set<String> langs, String year) {
+            this(cat, rating, genres, langs, year, "", Set.of());
+        }
+
         boolean tv() {
-            return !cat.contains("movie");
+            return kind().tv();
         }
 
         Filter with(String cat, String rating, Set<String> genres, Set<String> langs, String year) {
-            return new Filter(cat, rating, genres, langs, year);
+            return new Filter(cat, rating, genres, langs, year, sort, not);
+        }
+
+        Filter sorted(String sort) {
+            return new Filter(cat, rating, genres, langs, year, sort, not);
+        }
+
+        Filter without(Set<String> not) {
+            return new Filter(cat, rating, genres, langs, year, sort, not);
+        }
+
+        // The country whose popularity it goes by (Popular); "" none
+        String popularIn() {
+            return sort.startsWith(IN) ? sort.substring(IN.length()) : "";
+        }
+
+        // The years asked, {from, to}; 0 any
+        int[] years() {
+            if (year.isEmpty()) return new int[] {0, 0};
+            String[] y = year.split("-"); // a span is written "end-start"
+            return new int[] {Integer.parseInt(y[y.length - 1]), Integer.parseInt(y[0])};
+        }
+
+        // Whether a title is what the filter asks for, by TMDB's details of it with its keywords: where the list is not discover's.
+        boolean keeps(JSONObject m) {
+            Kinds.Kind k = kind();
+            Set<String> has = new java.util.HashSet<>(), words = new java.util.HashSet<>();
+            JSONArray g = m.optJSONArray("genres");
+            for (int i = 0; g != null && i < g.length(); i++) if (g.optJSONObject(i) != null) has.add(g.optJSONObject(i).optString("id"));
+            JSONObject w = m.optJSONObject("keywords");
+            JSONArray all = w == null ? null : w.optJSONArray(tv() ? "results" : "keywords");
+            for (int i = 0; all != null && i < all.length(); i++) if (all.optJSONObject(i) != null) words.add(all.optJSONObject(i).optString("id"));
+            String lang = m.optString("original_language");
+            if (m.optBoolean("adult") || !java.util.Collections.disjoint(words, List.of(TmdbGuard.WITHOUT.substring(TmdbGuard.WITHOUT.indexOf('=') + 1).split(",")))) return false;
+            if (noAnime() && (lang.equals(k.drop()) || words.stream().anyMatch(x -> Kinds.in(k.keywords(), x)))) return false;
+            if (has.stream().anyMatch(x -> Kinds.in(k.without(), x))) return false;
+            if (k.anyOf() ? has.stream().noneMatch(x -> genres.isEmpty() ? Kinds.in(k.with(), x) : genres.contains(x))
+                : !has.containsAll(genres) || !k.with().isEmpty() && !has.containsAll(List.of(k.with().split(",")))) return false;
+            if (!langs.isEmpty() || !k.lang().isEmpty()) {
+                boolean one = lang.equals(k.lang());
+                for (String l : langs) one |= List.of(l.split("\\|")).contains(lang);
+                if (!one) return false;
+            }
+            if (!rating.isEmpty()) {
+                String[] r = rating.split("-");
+                double v = m.optDouble("vote_average", 0);
+                if (v < Integer.parseInt(r[0]) || r.length > 1 && v > Integer.parseInt(r[1])) return false;
+            }
+            int[] y = years();
+            if (y[0] > 0) {
+                String date = Film.text(m, tv() ? "first_air_date" : "release_date");
+                int in = date.matches("\\d{4}-.*") ? Integer.parseInt(date.substring(0, 4)) : 0;
+                if (in < y[0] || in > y[1]) return false;
+            }
+            return allowed(m);
+        }
+
+        // Not made in a country left out, not in part either
+        boolean allowed(JSONObject m) {
+            JSONArray c = m.optJSONArray("origin_country");
+            for (int i = 0; c != null && i < c.length(); i++) if (not.contains(c.optString(i))) return false;
+            return true;
+        }
+
+        Kinds.Kind kind() {
+            return Kinds.get(cat);
+        }
+
+        // Cartoons and Animated series are without anime, unless Japanese is what was asked for.
+        boolean noAnime() {
+            return !kind().drop().isEmpty() && !langs.contains(kind().drop());
         }
 
         // queryForTMDB(): the path and query the core builds, then what its Api adds (page, language, key).
         String url(int page) {
+            return url(page, java.time.LocalDate.now());
+        }
+
+        String url(int page, java.time.LocalDate today) {
             String type = tv() ? "tv" : "movie";
             List<String> q = new ArrayList<>();
             if (!rating.isEmpty()) {
@@ -189,24 +264,37 @@ final class MenuLists {
                 q.add("vote_average.gte=" + r[0]);
                 if (r.length > 1) q.add("vote_average.lte=" + r[1]);
             }
+            String need = tv() ? "first_air_date" : "primary_release_date";
+            boolean newest = sort.equals("new"); // not what is only announced
+            if (newest && !year.contains("-")) q.add(need + ".lte=" + today);
             if (!year.isEmpty()) {
-                String need = tv() ? "first_air_date" : "primary_release_date";
                 if (year.contains("-")) {
-                    q.add(need + ".lte=" + year.split("-")[0] + "-12-31");
+                    String end = year.split("-")[0] + "-12-31";
+                    q.add(need + ".lte=" + (newest && end.compareTo(today.toString()) > 0 ? today : end));
                     q.add(need + ".gte=" + year.split("-")[1] + "-01-01");
                 } else {
                     q.add((tv() ? "first_air_date_year=" : "primary_release_year=") + year);
                 }
             }
+            Kinds.Kind k = kind();
             Set<String> g = new LinkedHashSet<>(genres);
-            if (cat.equals("multmovie") || cat.equals("multtv")) g.add("16");
-            if (cat.equals("movie") || cat.equals("tv")) q.add("without_genres=16");
-            if (!g.isEmpty()) q.add("with_genres=" + String.join(",", g));
+            if (!k.without().isEmpty()) q.add("without_genres=" + Kinds.enc(k.without()));
+            if (k.anyOf()) q.add("with_genres=" + (g.isEmpty() ? Kinds.enc(k.with()) : String.join("%7C", g))); // any of them
+            else if (!k.with().isEmpty()) g.add(k.with());
+            if (!k.anyOf() && !g.isEmpty()) q.add("with_genres=" + String.join(",", g));
             Set<String> l = new LinkedHashSet<>(langs);
-            if (cat.equals("anime")) l.add("ja");
-            if (!l.isEmpty()) q.add("with_original_language=" + String.join("|", l));
+            if (!k.lang().isEmpty()) l.add(k.lang());
+            if (!l.isEmpty()) q.add("with_original_language=" + Kinds.enc(String.join("|", l)));
+            // TMDB has no "not from": every country but those (it passes over an unknown parameter without a word)
+            if (!not.isEmpty()) q.add("with_origin_country=" + String.join("%7C", java.util.Arrays.stream(java.util.Locale.getISOCountries()).filter(c -> !not.contains(c)).collect(java.util.stream.Collectors.toList())));
+            switch (sort) {
+                case "rating" -> q.add("sort_by=vote_average.desc&vote_count.gte=" + MIN_VOTES);
+                case "new" -> q.add("sort_by=" + need + ".desc&vote_count.gte=1"); // one nobody voted for is mostly an empty page
+                case "votes" -> q.add("sort_by=vote_count.desc");
+                default -> { } // TMDB's own: popularity
+            }
             q.add("include_adult=false");
-            q.add(TmdbGuard.WITHOUT.substring(1)); // softcore titles the adult flag misses
+            q.add(TmdbGuard.WITHOUT.substring(1) + (noAnime() && !k.keywords().isEmpty() ? "," + k.keywords() : "")); // softcore titles the adult flag misses
             q.add("page=" + page);
             q.add("language=" + Workerless.LANG);
             q.add("api_key=" + Workerless.key());
@@ -216,13 +304,46 @@ final class MenuLists {
         // "Movies · Rating from 8 · Action, Comedy" for the result page's line.
         String line() {
             List<String> parts = new ArrayList<>();
-            parts.add(label(TYPES, cat));
+            parts.add(Lang.t(kind().name()));
             if (!rating.isEmpty()) parts.add(label(RATINGS, rating));
             if (!genres.isEmpty()) parts.add(names(tv() ? GENRES_TV : GENRES_MOVIE, genres));
             if (!langs.isEmpty()) parts.add(names(LANGS, langs));
             if (!year.isEmpty()) parts.add(year);
+            if (!not.isEmpty()) parts.add(Lang.f("Without: {countries}", "countries", countries(not)));
+            if (!sort.isEmpty()) parts.add(sortName(sort));
             return String.join(" · ", parts);
         }
+    }
+
+    // [sort, label]: "" TMDB's popularity, the whole world's; IN and a country's code: that country's (Popular)
+    static final String IN = "in:";
+    static final String[][] SORTS = {{"", "Popular"}, {IN, "Popular in a country"}, {"rating", "Highest rated"}, {"new", "Newest"}, {"votes", "Most votes"}};
+    private static final int MIN_VOTES = 200; // else ten votes of 10 come first
+
+    static String sortName(String sort) {
+        return sort.startsWith(IN) && sort.length() > IN.length() ? Lang.f("Popular in: {country}", "country", country(sort.substring(IN.length()))) : label(SORTS, sort);
+    }
+
+    // The countries to leave out: the ones films and series come from
+    private static final String MAKERS = "US GB CA AU NZ IE FR DE IT ES PT NL BE AT CH SE NO DK FI IS PL CZ SK HU RO BG GR RS HR UA BY RU KZ GE AM LT LV EE "
+        + "TR IL IR EG SA AE IN PK CN HK TW JP KR TH VN ID PH MY SG BR MX AR CO CL ZA NG";
+
+    static String[][] makers() {
+        return countryTable(MAKERS);
+    }
+
+    // [code, name] in the interface language, by name
+    static String[][] countryTable(String codes) {
+        java.text.Collator by = java.text.Collator.getInstance(Lang.locale());
+        return java.util.Arrays.stream(codes.split(" ")).map(c -> new String[] {c, country(c)}).sorted((x, y) -> by.compare(x[1], y[1])).toArray(String[][]::new);
+    }
+
+    static String country(String code) {
+        return new java.util.Locale.Builder().setRegion(code).build().getDisplayCountry(Lang.locale());
+    }
+
+    static String countries(Set<String> codes) {
+        return String.join(", ", codes.stream().map(MenuLists::country).sorted().collect(java.util.stream.Collectors.toList()));
     }
 
     static String label(String[][] table, String value) {

@@ -401,6 +401,22 @@ final class Episodes extends Main.Part {
             Film.Episode a = detail == null ? null : detail.episodes().stream().filter(x -> x.number() == episode).findFirst().orElse(null);
             new WhereScreen(m).show(f, c, s.number(), episode, a);
         }));
+        r.setOnLongClickListener(v -> { // OK held: watched or not, by hand (the owner's ask, 2026-12-29)
+            Timeline.Point p = m.marks.get(Timeline.key(f, s.number(), episode));
+            LinearLayout list = m.ux.sheet(Lang.t("Episode ") + episode, Lang.t("Season ") + s.number(), null);
+            List<int[]> one = List.of(new int[] {s.number(), episode}), past = Timeline.before(f.episodes(), s.number(), episode);
+            if (Timeline.state(p) != Timeline.State.WATCHED) list.addView(markRow("Mark as watched", one, true));
+            if (begun(p)) list.addView(markRow("Mark as unwatched", one, false));
+            // only the ones it changes: a played episode keeps its day and length
+            List<int[]> toWatch = new ArrayList<>(), toForget = new ArrayList<>();
+            for (int[] e : past) {
+                if (Timeline.state(point(e)) != Timeline.State.WATCHED) toWatch.add(e);
+                if (begun(point(e))) toForget.add(e);
+            }
+            if (!toWatch.isEmpty()) list.addView(markRow("Mark previous as watched", toWatch, true));
+            if (!toForget.isEmpty()) list.addView(markRow("Mark previous as unwatched", toForget, false));
+            return true;
+        });
         FrameLayout frame = new FrameLayout(m);
         Posters.Pic still = (Posters.Pic) m.pix.picture(null, stills, 10 * m.dp);
         still.shaded = true;
@@ -473,6 +489,21 @@ final class Episodes extends Main.Part {
         set.run();
         r.setTag(set);
         return r;
+    }
+
+    private Timeline.Point point(int[] e) {
+        return m.marks.get(Timeline.key(f, e[0], e[1]));
+    }
+
+    private static boolean begun(Timeline.Point p) {
+        return p != null && (p.percent() > 0 || Timeline.state(p) != Timeline.State.NONE);
+    }
+
+    private View markRow(String label, List<int[]> which, boolean watched) {
+        return m.ux.sheetRow(label, null, null, v -> {
+            m.closeOverlay();
+            m.filmPage.markWatched(f, c, which, watched);
+        });
     }
 
     // Focus on an episode's row: rows built 5 a frame up to it (a season resumed deep: 64 at once froze a frame).

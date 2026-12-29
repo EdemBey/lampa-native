@@ -248,7 +248,8 @@ final class LangBe {
         "Polish", "Польская", // lampa filter_lang_pl
         "Popular", "Папулярнае", // lampa title_popular
         "Popular films", "Папулярныя фільмы", // lampa title_popular_movie
-        "Popular TV shows", "Папулярныя серыялы", // lampa title_popular_tv
+        "Popular series", "Папулярныя серыялы", // lampa title_popular_tv
+        "Popular TV shows", "Папулярныя шоу", // app
         "Portuguese", "Партугальская", // lampa filter_lang_pt
         "Prefer MP4 stream", "Аддаваць перавагу патоку MP4", // online_mod online_mod_prefer_mp4
         "Prefer stream over HTTP", "Аддаваць перавагу патоку па HTTP", // online_mod online_mod_prefer_http
@@ -684,6 +685,7 @@ final class LangBe {
         "Finish later", "Дагледзець пазней", // app
         "Out of Continue browsing, into its own row", "Сыдзе з «Працягнуць прагляд» у свой рад", // app
         "Not interested", "Не цікава", // app
+        "Out of Continue browsing until a new episode", "Сыдзе з «Працягнуць прагляд» да новай серыі", // app
         "Out of Continue browsing", "Сыдзе з «Працягнуць прагляд»", // app
         "Watched it", "Ужо глядзеў", // app
         "Loved", "Выдатна", // lampa reactions_fire
@@ -977,6 +979,16 @@ final class LangBe {
         "Shikimori", "Шыкіморы", // app
         "Disable", "Адключыць", // app
         "Turn on", "Уключыць", // app
+        "Mark previous as watched", "Пазначыць папярэднія як прагледжаныя", // app
+        "Mark previous as unwatched", "Пазначыць папярэднія як непрагледжаныя", // app
+        "Excluded countries", "Выключыць краіны", // app
+        "Without: {countries}", "Акрамя: {countries}", // app
+        "Popular in a country", "Папулярнае ў краіне", // app
+        "Popular in: {country}", "Папулярнае ў краіне: {country}", // app
+        "Highest rated", "Паводле рэйтынгу", // app
+        "Most votes", "Паводле колькасці адзнак", // app
+        "Types and genres", "Тыпы і жанры", // app
+        "Off, the app goes by its own rules.", "Калі выключаны, праграма працуе па сваіх правілах.", // app
         "The app stops asking it. Its settings stay.", "Праграма перастае да яго звяртацца. Яго налады застаюцца.", // app
         "Remove plugin", "Выдаліць плагін", // app
         "Hold OK on a plugin: its settings and versions", "Утрымлівайце OK на плагіне: яго налады і версіі", // app

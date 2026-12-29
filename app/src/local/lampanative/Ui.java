@@ -296,6 +296,24 @@ final class Ui {
         return card;
     }
 
+    // A poster grid on a page with `margins` (px, left and right together): posters a line, and a poster put into its line
+    // so that a full line reaches the right margin (the page's padding there is a halo less, as on the left).
+    int perRow(int margins) {
+        return Layout.perRow(m.getResources().getDisplayMetrics().widthPixels - margins, m.cardW, m.gap);
+    }
+
+    void toGrid(LinearLayout line, View card, int margins) {
+        int gap = Layout.gridGap(m.getResources().getDisplayMetrics().widthPixels - margins, m.cardW, perRow(margins));
+        LinearLayout.LayoutParams lp = (LinearLayout.LayoutParams) card.getLayoutParams();
+        lp.setMargins(line.getChildCount() == 0 ? 0 : gap - 2 * m.halo, 0, 0, 0);
+        line.addView(card, lp);
+    }
+
+    // The posters a strip starts with: the screen full, the rest as focus nears the end (addRows)
+    int across() {
+        return Layout.across(m.getResources().getDisplayMetrics().widthPixels, m.cardW + m.gap);
+    }
+
     // The level a content column is on, which is what alive() and the loaders take: the scroll view that pushList,
     // showFilm, rowsPage and tabPage put it in. The one place that knows that.
     static View levelOf(View content) {

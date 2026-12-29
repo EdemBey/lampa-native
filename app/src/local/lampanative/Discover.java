@@ -17,7 +17,7 @@ import java.util.function.Consumer;
 import java.util.function.IntFunction;
 
 // A genre with filters: its name, the filters as pills (OK: a sheet of choices, or a
-// switch), what they show in words, then the posters 5 a line, 20 more as focus nears the end (TMDB's
+// switch), what they show in words, then the posters in lines, 20 more as focus nears the end (TMDB's
 // /discover; what you watched hidden here). Surprise me opens one shown, at random.
 final class Discover extends Main.Part {
     final String title;
@@ -35,6 +35,7 @@ final class Discover extends Main.Part {
     boolean loading;
     IntFunction<String> urls; // the Filter screen's page: its own TMDB request, no pills (the filter is its sheet)
     boolean urlsTv;
+    MenuLists.Filter filter; // the Filter's result: Workerless.filtered reads its pages
     boolean mixed; // films and series in one answer (Releases)
     boolean noJa; // Cartoons: without Japanese titles
     boolean plain; // without animation (Settings' "Hide anime and cartoons…", from Movies and Series)
@@ -75,7 +76,7 @@ final class Discover extends Main.Part {
         LinearLayout column = new LinearLayout(m);
         column.setOrientation(LinearLayout.VERTICAL);
         int pad = m.dp(24); // Home's rows' margin
-        column.setPadding(pad - m.halo, m.hero.headH() + m.dp(8), pad, pad); // the posters' halos (strip())
+        column.setPadding(pad - m.halo, m.hero.headH() + m.dp(8), pad - m.halo, pad); // the posters' halos (strip())
         column.setClipChildren(false); // a focused card grows past its place (Ui.strip does the same)
         column.setClipToPadding(false); // a padding clips its children even when clipChildren is off
         sv.setClipChildren(false);
@@ -213,10 +214,15 @@ final class Discover extends Main.Part {
         boolean tv = urls != null ? urlsTv : f.series();
         m.async(() -> {
             try {
-                String body = new String(read(url), StandardCharsets.UTF_8);
-                if (plain) body = Categories.noAnimation(body);
-                if (noJa) body = Categories.noJapanese(body);
-                Person.Found read = mixed ? MenuLists.releases(body) : Person.Found.parseTmdb(body, tv);
+                Person.Found read;
+                if (filter != null) {
+                    read = Workerless.filtered(filter, n);
+                } else {
+                    String body = new String(read(url), StandardCharsets.UTF_8);
+                    if (plain) body = Categories.noAnimation(body);
+                    if (noJa) body = Categories.noJapanese(body);
+                    read = mixed ? MenuLists.releases(body) : Person.Found.parseTmdb(body, tv);
+                }
                 Person.Found found = mixed ? new Person.Found(Workerless.inLanguage(read.cards()), read.pages()) : read; // CUB's are Russian
                 m.ui.post(() -> {
                     if (ask != asked || !m.alive(level)) return;
@@ -237,7 +243,8 @@ final class Discover extends Main.Part {
                     if (ask != asked || !m.alive(level)) return;
                     loading = false;
                     if (shown.isEmpty()) words.setText(none ? Lang.f(f.series() ? "TMDB has no series in {genre}." : "TMDB has no films in {genre}.", "genre", Lang.t(genre))
-                        : Lang.t("TMDB didn't answer. Change a filter to try again."));
+                        : filter == null ? Lang.t("TMDB didn't answer. Change a filter to try again.")
+                        : Lang.f("{service} didn't answer. Back, and open {section} again.", "service", filter.popularIn().isEmpty() ? "TMDB" : "JustWatch", "section", Lang.t("Filter")));
                 });
             }
         });
@@ -250,7 +257,7 @@ final class Discover extends Main.Part {
     private static final int NEAR = 6, STEP = 3; // lines kept built either side of focus; how far focus goes before the window moves
 
     void add(List<Home.Card> cards) {
-        int perRow = Math.max(5, (m.getResources().getDisplayMetrics().widthPixels - m.dp(48)) / (m.cardW + m.gap));
+        int perRow = m.ux.perRow(m.dp(48));
         for (Home.Card c : cards) {
             if (!TmdbGuard.has(c.poster())) continue; // no poster: no card, no request for ".../w300null"
             if (hide && m.cub.watched(Timeline.card(c))) continue;
@@ -259,7 +266,7 @@ final class Discover extends Main.Part {
                 grid.addView(last, new LinearLayout.LayoutParams(-2, -2));
             }
             ((Cards) last.getTag()).list().add(c);
-            last.addView(card(last, c));
+            m.ux.toGrid(last, card(last, c), m.dp(48));
             shown.add(c);
         }
     }
@@ -295,7 +302,7 @@ final class Discover extends Main.Part {
             boolean near = Math.abs(i - at) <= NEAR;
             if (near && !(v instanceof LinearLayout) && v.getTag() instanceof Cards held) {
                 LinearLayout line = line(held);
-                for (Home.Card c : held.list()) line.addView(card(line, c));
+                for (Home.Card c : held.list()) m.ux.toGrid(line, card(line, c), m.dp(48));
                 grid.removeViewAt(i);
                 grid.addView(line, i, new LinearLayout.LayoutParams(-2, -2));
             } else if (!near && v instanceof LinearLayout line && line != last && line.getHeight() > 0 && line.findFocus() == null

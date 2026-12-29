@@ -36,7 +36,7 @@ record PluginIndex(String key, String name, List<PluginIndex.Entry> plugins, Lis
 
     /**
      * A plugin the repository offers, or one installed. url: its jar; cls: the class that extends Plugin; date, about: of this version,
-     * "" none. kind: SOURCE or INTERFACE; part: which part of the interface it is (ratings, lists), "" for a source; data: the JSON of a
+     * "" none. kind: SOURCE or INTERFACE; part: which part of the interface it is (ratings, lists, or one of Rules), "" for a source; data: the JSON of a
      * plugin that is data and has no class, file, size or sha256 (plan-interface.md §3.1), "" none.
      */
     record Entry(String id, String name, int version, int api, String cls, String url, long size, String sha256, String key, String date, String about,
@@ -138,13 +138,13 @@ record PluginIndex(String key, String name, List<PluginIndex.Entry> plugins, Lis
 
     // The parts of the interface this app knows. Another is left out, as a kind it doesn't know: it is for a LampaX to come.
     private static final Set<String> PARTS = Set.of("lists", "ratings"), CODE_PARTS = Set.of("ratings");
-    static final int MAX_DATA = 1000;
+    static final int MAX_DATA = 16_000; // the whole index is read into memory; a later version of a plugin may say more than today's
 
     // One plugin's object, of an index or of what is installed (whose key is its own, whose address is whole); null: not whole.
     private static Entry entry(JSONObject o, String at, String key) {
         String kind = o.optString("kind", SOURCE), part = o.optString("part");
         boolean source = kind.equals(SOURCE);
-        if (!source && !(kind.equals(INTERFACE) && PARTS.contains(part))) return null; // made for a LampaX to come
+        if (!source && !(kind.equals(INTERFACE) && (PARTS.contains(part) || Rules.of(part) != null))) return null; // made for a LampaX to come
         Object d = o.opt("data");
         String data = d instanceof JSONObject j ? j.toString() : d instanceof String t ? t : "";
         String id = o.optString("id"), name = o.optString("name").trim(), date = cut(o.optString("date"), 10), about = cut(o.optString("about"), 200);
@@ -153,7 +153,7 @@ record PluginIndex(String key, String name, List<PluginIndex.Entry> plugins, Lis
             boolean code = !o.optString("class").isEmpty() || !o.optString("file").isEmpty() || o.optLong("size") != 0 || !o.optString("sha256").isEmpty();
             if (source || code || data.length() > MAX_DATA || !ID.matcher(id).matches() || !name(name) || version <= 0 || api <= 0) return null;
             Entry e = new Entry(id, name, version, api, "", "", 0, "", key, date, about, kind, part, data);
-            return part.equals("lists") && ListSource.of(id, name, data) != null ? e : null;
+            return part.equals("lists") && ListSource.of(id, name, data) != null || Rules.of(part) != null && Rules.of(part).ok().test(data) ? e : null;
         }
         if (!source && !CODE_PARTS.contains(part)) return null; // the other parts are data
         String url = resolve(at, o.optString("file"));

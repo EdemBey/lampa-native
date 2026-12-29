@@ -35,6 +35,7 @@ record Person(String line, String about, List<Home.Row> rows) {
                 .append("?language=").append(Workerless.LANG).append("&include_adult=false&vote_count.gte=50");
             int gid = genreId(genre, series);
             if (gid > 0) q.append("&with_genres=").append(gid);
+            if (series) q.append("&without_genres=").append(Kinds.shows()); // shows are no series, as in the menu's sections
             String dateField = series ? "first_air_date" : "primary_release_date";
             if (years.equals("older")) {
                 q.append('&').append(dateField).append(".lte=1979-12-31");

@@ -129,6 +129,7 @@ final class DriveRows {
             out.put(kind, list(three(entries(b, kind), entries(l, kind), entries(r, kind), 0), LocalMine.BOOK_MAX));
         }
         out.put("marks", marks(three(marks(b), marks(l), marks(r), -1)));
+        out.put("viewed", list(three(entries(b, "viewed"), entries(l, "viewed"), entries(r, "viewed"), 0), LocalMine.MARKS_MAX)); // where the marks start
         out.put("last", map(three(lastOf(b), lastOf(l), lastOf(r), 5), Integer.MAX_VALUE, 5));
         return out.toString();
     }
@@ -245,7 +246,9 @@ final class DriveRows {
 
     private static JSONObject map(Map<String, Object> all, int max, int time) throws JSONException {
         List<Map.Entry<String, Object>> list = new ArrayList<>(all.entrySet());
-        list.sort((x, y) -> Long.compare(at(y.getValue(), time), at(x.getValue(), time)));
+        // newest first, the marks made by hand after what was played (LocalMine.prune)
+        list.sort(java.util.Comparator.<Map.Entry<String, Object>>comparingInt(e -> time == 3 && e.getValue() instanceof JSONArray p && LocalMine.byHand(p.optInt(1), p.optInt(2)) ? 1 : 0)
+            .thenComparing((x, y) -> Long.compare(at(y.getValue(), time), at(x.getValue(), time))));
         JSONObject out = new JSONObject();
         for (int i = 0; i < list.size() && i < max; i++) out.put(list.get(i).getKey(), list.get(i).getValue());
         return out;
