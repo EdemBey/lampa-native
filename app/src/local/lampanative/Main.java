@@ -575,7 +575,13 @@ public class Main extends Activity {
         load(null, "marked series", Workerless::payOwed, any -> {
             if (any) loadMine();
         }, () -> { });
-        Drive.sync(this, null); // what the other devices played meanwhile
+        Runnable judge = () -> load(null, "watched series", Workerless::judge, any -> {
+            if (any) loadMine();
+        }, () -> { });
+        if (Drive.auth(this) == null) judge.run();
+        else Drive.sync(this, ok -> { // what the other devices played meanwhile
+            if (ok) judge.run();
+        });
         airDates();
     }
 

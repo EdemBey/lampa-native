@@ -280,7 +280,15 @@ final class Workerless {
         return list("history", c);
     }
 
-    // LocalMine.owed: the series marked by hand that are not in the history; whether there were any
+    // The series watched to their last episode that nothing marked then (LocalMine.judge): after Drive's sync and with CUB's marks read, so
+    // that a mark made there stays; whether there were any
+    static boolean judge() {
+        boolean any = mine.unjudged() && lists() != null && mine.judge();
+        if (mine.takeChanged()) save.run();
+        return any;
+    }
+
+    // LocalMine.owed: the series marked by hand that are not in the history; whether Home's rows changed
     static boolean payOwed() {
         List<Integer> ids = mine.owed();
         for (int id : ids) {
