@@ -119,6 +119,10 @@ final class LangBe {
         "Fill cookie for FanSerials", "Запоўніць кукі для FanSerials", // online_mod online_mod_fancdn_fill_cookie
         "Film not found", "Не знайшлі фільм", // app
         "Filter", "Фільтр", // lampa title_filter
+        "Addresses", "Адрасы", // app
+        "Key lookup", "Пошук ключоў", // app
+        "Rows", "Рады", // app
+        "Skip marks", "Меткі пропуску", // app
         "Finnish", "Фінская", // lampa filter_lang_fi
         "Fix video stream for HDrezka", "Фікс відэаструменю для HDrezka", // online_mod online_mod_rezka2_fix_stream
         "Flag", "Пазначыць", // lampa torrent_parser_label_title

@@ -202,6 +202,10 @@ final class Lang {
         "Fill cookie for FanSerials", "Заполнить куки для FanSerials", // online_mod online_mod_fancdn_fill_cookie
         "Film not found", "Не нашли фильм", // online_mod online_mod_variants_failed_film
         "Filter", "Фильтр", // lampa title_filter
+        "Addresses", "Адреса", // app
+        "Key lookup", "Поиск ключей", // app
+        "Rows", "Ряды", // app
+        "Skip marks", "Метки пропуска", // app
         "Finnish", "Финский", // lampa filter_lang_fi
         "Fix video stream for HDrezka", "Фикс видеопотока для HDrezka", // online_mod online_mod_rezka2_fix_stream
         "Flag", "Пометить", // lampa torrent_parser_label_title

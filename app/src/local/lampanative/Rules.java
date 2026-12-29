@@ -26,7 +26,9 @@ final class Rules {
 
     static final List<Part> ALL = List.of(
         new Part(Kinds.PART, "Filter", false, d -> Kinds.parse(d) != null, Kinds::use),
-        new Part(Popular.PART, "Filter", false, d -> Popular.parse(d) != null, Popular::use));
+        new Part(Popular.PART, "Filter", false, d -> Popular.parse(d) != null, Popular::use),
+        new Part(Hosts.PART, "Addresses", true, d -> Hosts.parse(d) != null, Hosts::use),
+        new Part(KeyRules.PART, "Key lookup", true, d -> KeyRules.parse(d) != null, KeyRules::use));
 
     // null: not one of them
     static Part of(String part) {
