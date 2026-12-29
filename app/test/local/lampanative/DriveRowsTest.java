@@ -8,6 +8,31 @@ class DriveRowsTest {
         return "[" + id + ",\"" + type + "\",\"T" + id + "\",\"\",\"\",0,\"\"]";
     }
 
+    // Drive has no lock: two devices read one file, each writes its own; the one written over has its change back at its next sync
+    void testTwoWritingAtOnceLoseNothing() throws Exception {
+        String film = "\"1\":[600,3000,20,5,\"movie_1\",0,0]", other = "\"2\":[700,3000,23,6,\"movie_2\",0,0]", old = "\"3\":[9,90,10,1,\"movie_3\",0,0]";
+        String was = DriveRows.merge("", "", store(old, "", ""), "", "a"); // both have it, b by a sync that wrote nothing
+        assert DriveRows.merge("", "", store(old, "", ""), was, "b").equals(was);
+        String byA = DriveRows.merge(was, "", store(film, "", ""), was, "a"); // a played 1 and lost 3
+        String byB = DriveRows.merge(was, "", store(old + "," + other, "", ""), was, "b"); // read before a wrote, written after
+        String again = DriveRows.merge(byA, was, store(film, "", ""), byB, "a");
+        JSONObject p = new JSONObject(again).getJSONObject("points");
+        assert p.length() == 2 && p.has("1") && p.has("2") : "both changes, and 3 is still gone: " + again;
+        assert new JSONObject(DriveRows.merge(byB, was, store(old + "," + other, "", ""), again, "b")).getJSONObject("points").keySet().equals(java.util.Set.of("1", "2"));
+        assert DriveRows.merge(again, byB, again, again, "a").equals(again) : "settled";
+        // written over twice: the file read last isn't in it either
+        String more = DriveRows.merge(byA, was, store(film + "," + old, "", ""), byA, "a");
+        assert new JSONObject(DriveRows.merge(more, byA, store(film + "," + old, "", ""), byB, "a")).getJSONObject("points").length() == 3;
+    }
+
+    // The file deleted and made again by another device: what that one took out doesn't come back
+    void testAFileMadeAnewCountsOn() throws Exception {
+        String one = "\"1\":[600,3000,20,5,\"movie_1\",0,0]", two = "\"2\":[700,3000,23,6,\"movie_2\",0,0]";
+        String was = DriveRows.merge("", "", store(one + "," + two, "", ""), "", "a");
+        String anew = DriveRows.merge(was, "", store(one, "", ""), "", "a");
+        assert new JSONObject(DriveRows.merge(was, "", store(one + "," + two, "", ""), anew, "b")).getJSONObject("points").length() == 1;
+    }
+
     private static String store(String points, String history, String marks) {
         return "{\"points\":{" + points + "},\"history\":[" + history + "],\"book\":[],\"marks\":{" + marks + "}}";
     }

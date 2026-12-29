@@ -276,6 +276,30 @@ final class Workerless {
         return list("history", c);
     }
 
+    // The series watched to their last episode that nothing marked then (LocalMine.judge): after Drive's sync and with CUB's marks read, so
+    // that a mark made there stays; whether there were any
+    static boolean judge() {
+        boolean any = mine.unjudged() && lists() != null && mine.judge();
+        if (mine.takeChanged()) save.run();
+        return any;
+    }
+
+    // LocalMine.owed: the series marked by hand that are not in the history; whether Home's rows changed
+    static boolean payOwed() {
+        List<Integer> ids = mine.owed();
+        for (int id : ids) {
+            try {
+                JSONObject m = tmdb("tv/" + id, "");
+                noteSeasons(m); // its next episode under the poster
+                mine.pay(Home.card(card(m, "tv")));
+            } catch (IOException | JSONException e) {
+                if (e instanceof Net.Status s && s.code == 404) mine.pay(new Home.Card(id, "tv", "", "", "", 0, "")); // gone from TMDB; else the next start asks again
+            }
+        }
+        if (mine.takeChanged()) save.run();
+        return !ids.isEmpty();
+    }
+
     // A title into or out of one of your lists (LocalMine.LIST), with its card.
     static int list(String list, Home.Card c) {
         return personal("/mine/" + list + "/" + c.type() + "/" + c.id(), new byte[0], c).code();
@@ -510,6 +534,7 @@ final class Workerless {
             int airing = next != null ? next.optInt("season_number") : aired != null ? aired.optInt("season_number") : 0;
             if (airing > 0) AIRING.put(Integer.parseInt(p[3]), airing);
             noteShow(Integer.parseInt(p[3]), episodes, lastAired);
+            mine.titled(Integer.parseInt(p[3]), original);
             mine.caughtUp(Home.card(card(m, "tv")));
             if (mine.takeChanged()) save.run();
             List<Integer> genreIds = new ArrayList<>();
@@ -708,8 +733,8 @@ final class Workerless {
         if (mine.takeChanged()) save.run();
     }
 
-    static void take(String merged) {
-        mine.take(merged);
+    static void take(String merged, String was) {
+        mine.take(merged, was);
         if (mine.takeChanged()) save.run();
     }
 

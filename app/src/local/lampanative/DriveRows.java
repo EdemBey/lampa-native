@@ -7,6 +7,7 @@ import java.util.Iterator;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.TreeMap;
 import org.json.JSONArray;
 import org.json.JSONException;
 import org.json.JSONObject;
@@ -115,15 +116,37 @@ final class DriveRows {
     // base: this device's and the file's content at the last sync ("" never synced), local: LocalMine.json() now,
     // remote: the file now ("" none). Each title, point and mark by itself: changed on one side since base, that
     // side's (a removal too, so it does not come back); on both, the newer (a point's update, a title's day; a mark
-    // keeps no time: this device's). Drive has no lock on a file, so two devices writing at once can lose one's
-    // change: that device still has it and sends it with its next sync.
+    // keeps no time: this device's). Drive has no lock on a file, so of two devices writing at once the last one's file stays:
+    // "seen" counts each device's writes ({device: how many}), and a file made without seeing what base holds is not merged against base (what it
+    // lacks would read as removed) but against safe, the file as read before this device's last write, or else as a first sync.
     // A file missing, empty or broken merges as a first sync (plugin/gdrive.js fileObject): the old base against it would
     // read every title as removed on the other device.
     static String merge(String base, String local, String remote) throws JSONException {
+        return merge(base, "", local, remote, "");
+    }
+
+    static String merge(String base, String safe, String local, String remote, String device) throws JSONException {
         JSONObject r = parsed(remote), b = r == null ? new JSONObject() : object(base), l = object(local);
+        TreeMap<String, Long> seen = seen(object(base)); // a file made anew counts on
         if (r == null) r = new JSONObject();
+        seen(r).forEach((k, n) -> seen.merge(k, n, Math::max));
+        if (r.has("seen") && !knows(r, b)) { // one without was written by a version that doesn't count: base, as ever
+            b = object(safe);
+            if (!knows(r, b)) b = new JSONObject();
+        }
         JSONObject out = new JSONObject();
-        out.put("points", map(three(points(b), points(l), points(r), 3), LocalMine.POINTS_MAX, 3));
+        Map<String, Set<String>> titles = new HashMap<>();
+        Map<String, Object> was = new HashMap<>(MarkRuns.read(b, titles)), theirs = new HashMap<>(MarkRuns.read(r, titles));
+        // A version that knows no runs writes the file without them: what it lacks is not taken off there. runsAt says when they were put
+        // back: another time than this device's last sync, and some may be only here still, or here newer
+        boolean there = r.has("runs");
+        long at = there ? r.optLong("runsAt") : Math.max(System.currentTimeMillis(), b.optLong("runsAt") + 1);
+        out.put("runsAt", at);
+        if (!there || at != b.optLong("runsAt")) MarkRuns.read(b.has("runs") ? new JSONObject().put("runs", b.get("runs")) : new JSONObject(), titles).forEach((k, p) -> theirs.merge(k, p, (x, y) -> at(x, 3) >= at(y, 3) ? x : y));
+        Map<String, JSONArray> points = new HashMap<>();
+        three(was, new HashMap<>(MarkRuns.read(l, titles)), theirs, 3).forEach((k, p) -> points.put(k, (JSONArray) p));
+        MarkRuns.cut(points, titles);
+        MarkRuns.write(out, points, titles);
         out.put("history", list(three(entries(b, "history"), entries(l, "history"), entries(r, "history"), 0), LocalMine.HISTORY_MAX));
         for (String kind : new String[] {"book", "like", "wath"}) { // Lampa's three bookmarks, each by itself
             out.put(kind, list(three(entries(b, kind), entries(l, kind), entries(r, kind), 0), LocalMine.BOOK_MAX));
@@ -131,7 +154,34 @@ final class DriveRows {
         out.put("marks", marks(three(marks(b), marks(l), marks(r), -1)));
         out.put("viewed", list(three(entries(b, "viewed"), entries(l, "viewed"), entries(r, "viewed"), 0), LocalMine.MARKS_MAX)); // where the marks start
         out.put("last", map(three(lastOf(b), lastOf(l), lastOf(r), 5), Integer.MAX_VALUE, 5));
+        put(out, seen);
+        if (!out.toString().equals(remote)) { // to be written
+            seen.merge(device, 1L, (x, y) -> x + y);
+            put(out, seen);
+        }
         return out.toString();
+    }
+
+    private static void put(JSONObject out, TreeMap<String, Long> seen) throws JSONException {
+        JSONObject o = new JSONObject();
+        for (Map.Entry<String, Long> e : seen.entrySet()) o.put(e.getKey(), e.getValue().longValue());
+        out.put("seen", o);
+    }
+
+    private static TreeMap<String, Long> seen(JSONObject o) {
+        TreeMap<String, Long> out = new TreeMap<>();
+        JSONObject s = o.optJSONObject("seen");
+        for (Iterator<String> i = s == null ? List.<String>of().iterator() : s.keys(); i.hasNext(); ) {
+            String k = i.next();
+            out.put(k, s.optLong(k));
+        }
+        return out;
+    }
+
+    // Whether the file was made with all that x holds
+    private static boolean knows(JSONObject file, JSONObject x) {
+        TreeMap<String, Long> f = seen(file);
+        return seen(x).entrySet().stream().allMatch(e -> f.getOrDefault(e.getKey(), 0L) >= e.getValue());
     }
 
     // The title's last choice (Timeline.Last as kept in the "last" preferences: season, episode, the balancer's
@@ -186,17 +236,6 @@ final class DriveRows {
     }
 
     // key -> its JSON (an array, or a mark's name); compared as text
-    private static Map<String, Object> points(JSONObject o) {
-        Map<String, Object> out = new HashMap<>();
-        JSONObject p = o.optJSONObject("points");
-        for (Iterator<String> i = p == null ? List.<String>of().iterator() : p.keys(); i.hasNext(); ) {
-            String k = i.next();
-            JSONArray a = p.optJSONArray(k);
-            if (a != null) out.put(k, a);
-        }
-        return out;
-    }
-
     private static Map<String, Object> entries(JSONObject o, String name) {
         Map<String, Object> out = new HashMap<>();
         JSONArray a = o.optJSONArray(name);
@@ -246,9 +285,7 @@ final class DriveRows {
 
     private static JSONObject map(Map<String, Object> all, int max, int time) throws JSONException {
         List<Map.Entry<String, Object>> list = new ArrayList<>(all.entrySet());
-        // newest first, the marks made by hand after what was played (LocalMine.prune)
-        list.sort(java.util.Comparator.<Map.Entry<String, Object>>comparingInt(e -> time == 3 && e.getValue() instanceof JSONArray p && LocalMine.byHand(p.optInt(1), p.optInt(2)) ? 1 : 0)
-            .thenComparing((x, y) -> Long.compare(at(y.getValue(), time), at(x.getValue(), time))));
+        list.sort((x, y) -> Long.compare(at(y.getValue(), time), at(x.getValue(), time)));
         JSONObject out = new JSONObject();
         for (int i = 0; i < list.size() && i < max; i++) out.put(list.get(i).getKey(), list.get(i).getValue());
         return out;

@@ -413,6 +413,8 @@ final class Episodes extends Main.Part {
                 if (Timeline.state(point(e)) != Timeline.State.WATCHED) toWatch.add(e);
                 if (begun(point(e))) toForget.add(e);
             }
+            // this one with them when watched: the last watched still, so Continue goes on after it
+            if (!toWatch.isEmpty() && Timeline.state(p) == Timeline.State.WATCHED) toWatch.addAll(one);
             if (!toWatch.isEmpty()) list.addView(markRow("Mark previous as watched", toWatch, true));
             if (!toForget.isEmpty()) list.addView(markRow("Mark previous as unwatched", toForget, false));
             return true;

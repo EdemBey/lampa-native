@@ -2,6 +2,7 @@ package local.lampanative;
 
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.Comparator;
 import java.util.HashMap;
 import java.util.HashSet;
@@ -53,6 +54,7 @@ final class LocalMine {
     record Result(int code, String body) {}
 
     private final Map<String, Pt> points = new HashMap<>();
+    private final Map<String, java.util.Set<String>> titles = new HashMap<>(); // "tv_37854" -> its original title: its marks are kept as runs (MarkRuns)
     private final List<Entry> history = new ArrayList<>(); // newest first
     // Lampa's bookmarks, each kind by itself as Lampa keeps them (the owner's ask, 2026-12-09): Bookmarks, Like,
     // Later; newest first
@@ -79,6 +81,37 @@ final class LocalMine {
             return 0;
         }
 
+        private int before(int season) {
+            int n = 0;
+            for (int[] s : seasons) if (s[0] > 0 && s[0] < season) n += s[1];
+            return n;
+        }
+
+        // TMDB numbers some series on through their seasons (One Piece S23 = 1156..1180); the screens and the points count each season
+        // from 1 (Film.fromOne). TMDB's number as counted here, any other as it is: Lampa on the web keeps TMDB's in the shared file.
+        // Such a series is known by its last episode, numbered above its season's count.
+        int own(int s, int e) {
+            int first = before(s) + 1;
+            return numberedOn() && e >= first && first > count(s) ? e - first + 1 : e;
+        }
+
+        boolean numberedOn() {
+            return lastE > count(lastS) && lastE > before(lastS);
+        }
+
+        // Our number's TMDB one (the web's key and number); e itself where the series is not numbered on, and for an episode past the count:
+        // the counts may be a season behind, and it would be another season's
+        int tmdb(int s, int e) {
+            int t = e + before(s);
+            return t != e && e <= count(s) && own(s, t) == e ? t : e;
+        }
+
+        // ... and back; a number past the count stays TMDB's until the counts are new (note)
+        int ours(int s, int e) {
+            int o = own(s, e);
+            return o <= count(s) ? o : e;
+        }
+
         // The episode after (s, e), the next season's first after a season's last; null: not known to exist, or not aired
         int[] after(int s, int e) {
             int c = count(s);
@@ -90,7 +123,7 @@ final class LocalMine {
                 if (n == Integer.MAX_VALUE) return null;
                 next = new int[] {n, 1};
             }
-            return next[0] < lastS || next[0] == lastS && next[1] <= lastE ? next : null;
+            return next[0] < lastS || next[0] == lastS && next[1] <= own(lastS, lastE) ? next : null;
         }
 
         // The aired episodes after (s, e): the worker's "26 ep"
@@ -98,7 +131,7 @@ final class LocalMine {
             int n = 0;
             for (int[] x : seasons) {
                 if (x[0] < s) continue;
-                n += (x[0] < lastS ? x[1] : x[0] == lastS ? Math.min(lastE, x[1]) : 0) - (x[0] == s ? e : 0);
+                n += (x[0] < lastS ? x[1] : x[0] == lastS ? Math.min(own(lastS, lastE), x[1]) : 0) - (x[0] == s ? e : 0);
             }
             return Math.max(0, n);
         }
@@ -125,6 +158,18 @@ final class LocalMine {
     /** A series' air dates as TMDB gave them with its card ("" none): the next episode to air and the last aired. */
     record Air(String nextDate, int nextS, int nextE, String lastDate, int lastS, int lastE) {}
 
+    // An episode's number counted from 1 in its season, as the screens have it (Show.own)
+    private int own(int id, int s, int e) {
+        Show x = shows.get(id);
+        return x == null ? e : x.own(s, e);
+    }
+
+    // A series' air dates, the episodes counted from 1 in their season
+    private Air aired(int id) {
+        Air a = airs.get(id);
+        return a == null ? null : new Air(a.nextDate, a.nextS, own(id, a.nextS, a.nextE), a.lastDate, a.lastS, own(id, a.lastS, a.lastE));
+    }
+
     /** A series' newest episode found in the voice of the source last played here: when (ms) and the voice. */
     record Voiced(int season, int episode, long t, String voice) {}
 
@@ -141,7 +186,7 @@ final class LocalMine {
     // What's new's episode of a series ({season, episode}) while it is not yet found in your voice: the one to ask
     // the source about; null: none, or found
     synchronized int[] fresh(Home.Card c, long now) {
-        Air a = airs.get(c.id());
+        Air a = aired(c.id());
         if (a == null || !news(a, watched(key(c)), Math.floorDiv(now, DAY))) return null;
         Voiced v = voiced.get(c.id());
         return v != null && v.season == a.lastS && v.episode == a.lastE ? null : new int[] {a.lastS, a.lastE};
@@ -175,8 +220,16 @@ final class LocalMine {
         changed = true;
     }
 
+    private final Map<Integer, Long> learnt = new HashMap<>(); // series id -> when a newer last episode of it was first seen here (ms)
+
     synchronized void air(int id, Air a) {
-        if (a.equals(airs.get(id))) return;
+        air(id, a, System.currentTimeMillis());
+    }
+
+    synchronized void air(int id, Air a, long now) {
+        Air was = airs.get(id);
+        if (a.equals(was)) return;
+        if (was != null && (a.lastS > was.lastS || a.lastS == was.lastS && a.lastE > was.lastE)) learnt.put(id, now);
         airs.remove(id);
         airs.put(id, a);
         for (Iterator<Integer> i = airs.keySet().iterator(); airs.size() > SHOWS_MAX && i.hasNext(); ) {
@@ -190,10 +243,18 @@ final class LocalMine {
     // marked Watched it: the ones with a date ahead (or none asked yet), the ended ones in turn, day by day.
     synchronized List<Home.Card> series(int max, long now) {
         List<Home.Card> out = new ArrayList<>(), ahead = new ArrayList<>(), ended = new ArrayList<>();
+        List<Home.Card> quiet = new ArrayList<>();
+        List<Home.Card> older = new ArrayList<>(); // played long ago, more to come (or not asked yet): a new episode brings them to Continue's front
         for (Entry e : history) {
             String key = key(e.card);
-            if (out.size() < max && e.card.type().equals("tv") && !away(key) && !"viewed".equals(marks.get(key)) && newest(key, false) != null) out.add(e.card);
+            if (!e.card.type().equals("tv") || away(key) || "viewed".equals(marks.get(key)) || newest(key, false) == null) continue;
+            Air a = airs.get(e.card.id());
+            if (out.size() < max) out.add(e.card);
+            else if (a != null && a.nextDate.isEmpty()) quiet.add(e.card);
+            else if (older.size() < max) older.add(e.card);
         }
+        out.addAll(older);
+        for (int i = 0; i < Math.min(5, quiet.size()); i++) out.add(quiet.get((int) Math.floorMod(Math.floorDiv(now, DAY) * 5 + i, (long) quiet.size()))); // a next season may have been announced
         for (Map.Entry<String, String> k : marks.entrySet()) {
             if (!k.getValue().equals("viewed") || !k.getKey().matches("tv_\\d{1,9}")) continue; // CUB's marks can hold another source's id
             int id = Integer.parseInt(k.getKey().substring(3));
@@ -206,6 +267,59 @@ final class LocalMine {
         int left = Math.min(max - ahead.size(), ended.size());
         for (int i = 0; i < left; i++) out.add(ended.get((int) Math.floorMod(Math.floorDiv(now, DAY) * left + i, (long) ended.size())));
         return out;
+    }
+
+    // The series marked by hand before a mark put them into the history, or to its front (FilmPage.markWatched): found once, when a store without "due" is
+    // read; in the history once their cards come, at the time of the mark (the owner's One Piece, 2026-12-29).
+    private final Set<Integer> owed = new java.util.TreeSet<>();
+
+    synchronized List<Integer> owed() {
+        return new ArrayList<>(owed);
+    }
+
+    synchronized void pay(Home.Card c) {
+        if (!owed.remove(c.id())) return;
+        long at = 0;
+        for (Pt p : points.values()) if (key(c).equals(p.card) && byHand(p.duration, p.percent)) at = Math.max(at, p.updated);
+        if (at > 0 && !c.name().isEmpty()) union(history, List.of(new Entry(at, c)), HISTORY_MAX);
+        changed = true;
+    }
+
+    private void owe() {
+        Map<String, Long> in = new HashMap<>();
+        for (Entry e : history) in.put(key(e.card), e.t);
+        for (Pt p : points.values()) { // one marked since it was last played
+            if (byHand(p.duration, p.percent) && p.card != null && p.card.matches("tv_\\d{1,9}") && !"thrown".equals(marks.get(p.card))
+                && in.getOrDefault(p.card, 0L) < p.updated) owed.add(Integer.parseInt(p.card.substring(3)));
+        }
+    }
+
+    // The series watched before the last episode's mark was theirs (finished), and the ones whose dates weren't known then: judged once, when
+    // they are (the owner's ask, 2026-12-29: the ones he had watched to the last episode stayed in Continue browsing).
+    private final Set<Integer> unjudged = new java.util.TreeSet<>();
+
+    // Whether one was marked
+    synchronized boolean judge() {
+        boolean any = false;
+        for (int id : new ArrayList<>(unjudged)) any |= judge(id);
+        return any;
+    }
+
+    synchronized boolean unjudged() {
+        return !unjudged.isEmpty();
+    }
+
+    private boolean judge(int id) {
+        if (lastOut(id)[0] == 0 || !unjudged.remove(id)) return false;
+        changed = true;
+        String key = "tv_" + id;
+        if (marked(key) != null) return false;
+        for (Pt p : new ArrayList<>(points.values())) {
+            if (!key.equals(p.card)) continue;
+            finished(p, p.updated);
+            if ("viewed".equals(marks.get(key))) return true;
+        }
+        return false;
     }
 
     // A series' card and dates came from TMDB (air, note): a mark with no starting point starts here.
@@ -238,11 +352,12 @@ final class LocalMine {
     // Whether it is the last episode out of its series, as far as the dates are known
     private boolean last(Pt p) {
         if (p.card == null || !p.card.startsWith("tv_") || p.season <= 0) return false;
-        int[] out = lastOut(Integer.parseInt(p.card.substring(3)));
-        return out[0] > 0 && (p.season > out[0] || p.season == out[0] && p.episode >= out[1]);
+        int id = Integer.parseInt(p.card.substring(3));
+        int[] out = lastOut(id);
+        return out[0] > 0 && (p.season > out[0] || p.season == out[0] && own(id, p.season, p.episode) >= own(id, out[0], out[1]));
     }
 
-    // {season, episode} of the last one aired; {0, 0}: not known, or none
+    // {season, episode} of the last one aired, in TMDB's numbers (the shared file's); {0, 0}: not known, or none
     private int[] lastOut(int id) {
         Air a = airs.get(id);
         Show s = shows.get(id);
@@ -265,7 +380,9 @@ final class LocalMine {
     private int[] watched(String key) {
         int[] w = furthest(key);
         Viewed v = viewed.get(key);
-        return v != null && (v.season > w[0] || v.season == w[0] && v.episode > w[1]) ? new int[] {v.season, v.episode} : w;
+        if (v == null) return w;
+        int e = own(v.card.id(), v.season, v.episode);
+        return v.season > w[0] || v.season == w[0] && e > w[1] ? new int[] {v.season, e} : w;
     }
 
     // Whether a series marked Watched it has an episode out past what was watched
@@ -273,7 +390,7 @@ final class LocalMine {
         Viewed v = viewed.get(key);
         if (v == null) return false;
         int[] w = watched(key);
-        Air a = airs.get(v.card.id());
+        Air a = aired(v.card.id());
         Show s = shows.get(v.card.id());
         return s != null && w[0] > 0 && s.after(w[0], w[1]) != null || a != null && (a.lastS > w[0] || a.lastS == w[0] && a.lastE > w[1]);
     }
@@ -289,25 +406,42 @@ final class LocalMine {
         return out;
     }
 
-    // Continue browsing's titles, newest first: not the ones marked away; a series marked Watched it only while it has a new
-    // episode, at the day that came out (its old place in the history may be past the row's end).
-    private List<Entry> continuing() {
-        List<Entry> out = new ArrayList<>();
-        boolean moved = false;
+    // Continue browsing's titles, newest first, CONTINUE_MAX at most: not the ones marked away; a series marked Watched it only while it has a
+    // new episode. A series watched up to a new episode moves to the day that came out, before what was played earlier (the owner's ask,
+    // 2026-12-29); one of the past two weeks is in the row however much was played since.
+    private List<Entry> continuing(long now) {
+        List<Entry> all = new ArrayList<>();
+        Set<Entry> fresh = Collections.newSetFromMap(new java.util.IdentityHashMap<>());
         for (Entry e : followed()) {
             String key = key(e.card);
-            if (away(key)) continue;
-            if (!"viewed".equals(marks.get(key))) {
-                out.add(e);
-            } else if (behind(key)) {
-                Air a = airs.get(e.card.id());
-                long out2 = a == null || !DATE.matcher(a.lastDate).matches() ? 0 : java.time.LocalDate.parse(a.lastDate).toEpochDay() * DAY;
-                out.add(new Entry(Math.max(e.t, out2), e.card));
-                moved = true;
+            boolean seen = "viewed".equals(marks.get(key));
+            if (away(key) || seen && !behind(key)) continue;
+            Air a = aired(e.card.id());
+            if (!e.card.type().equals("tv") || a == null || !DATE.matcher(a.lastDate).matches() || !seen && !caughtUpTo(a, key)) {
+                all.add(e);
+                continue;
             }
+            // when this device learnt of it; not known: the day's end (TMDB has the day alone)
+            long at = learnt.getOrDefault(e.card.id(), (java.time.LocalDate.parse(a.lastDate).toEpochDay() + 1) * DAY);
+            Entry moved = new Entry(Math.max(e.t, Math.min(now, at)), e.card);
+            all.add(moved);
+            if (news(a, watched(key), Math.floorDiv(now, DAY))) fresh.add(moved);
         }
-        if (moved) out.sort((x, y) -> Long.compare(y.t, x.t));
+        all.sort((x, y) -> Long.compare(y.t, x.t));
+        int others = Math.max(0, CONTINUE_MAX - fresh.size());
+        List<Entry> out = new ArrayList<>();
+        for (Entry e : all) if (out.size() < CONTINUE_MAX && (fresh.contains(e) || others-- > 0)) out.add(e);
         return out;
+    }
+
+    // Whether what is out past the furthest episode watched is new alone: three episodes at most, or a new season. An airing series left
+    // half way would come to the front every week.
+    private boolean caughtUpTo(Air a, String key) {
+        int[] w = watched(key);
+        Show s = shows.get(Integer.parseInt(key.substring(3)));
+        if (w[0] == 0 || s == null || !(a.lastS > w[0] || a.lastS == w[0] && a.lastE > w[1])) return false;
+        int left = s.left(w[0], w[1]);
+        return left <= 3 || a.lastS > w[0] && left <= a.lastE;
     }
 
     private static final long DAY = 86_400_000L;
@@ -322,14 +456,15 @@ final class LocalMine {
         List<JSONArray> ahead = new ArrayList<>(), out = new ArrayList<>();
         for (Entry e : followed()) {
             String key = key(e.card);
-            Air a = airs.get(e.card.id());
+            Air a = aired(e.card.id());
             boolean all = "viewed".equals(marks.get(key)); // all that was out was watched
             if (a == null || !e.card.type().equals("tv") || away(key) || !all && newest(key, false) == null) continue;
             List<Ep> season = eps.get(e.card.id());
             if (season == null) season = List.of(new Ep(a.nextDate, a.nextS, a.nextE));
             long from = java.time.LocalDate.ofEpochDay(today).withDayOfMonth(1).toEpochDay();
             Voiced v = voiced.get(e.card.id());
-            for (Ep p : season) {
+            for (Ep raw : season) {
+                Ep p = new Ep(raw.date, raw.season, own(e.card.id(), raw.season, raw.episode));
                 if (!DATE.matcher(p.date).matches()) continue;
                 long d = java.time.LocalDate.parse(p.date).toEpochDay();
                 boolean mine = v != null && v.season == p.season && v.episode == p.episode; // in your voice
@@ -355,6 +490,8 @@ final class LocalMine {
         if (was != null && java.util.Arrays.deepEquals(was.seasons, seasons) && was.lastS == lastS && was.lastE == lastE) return;
         shows.remove(id);
         shows.put(id, n);
+        if (was != null && was.numberedOn()) unfold(id, was, n);
+        fold(id);
         for (Iterator<Integer> i = shows.keySet().iterator(); shows.size() > SHOWS_MAX && i.hasNext(); ) {
             i.next();
             i.remove();
@@ -406,7 +543,7 @@ final class LocalMine {
         Iterable<String> keys = points.keySet();
         if (!only.isEmpty()) {
             List<String> some = new ArrayList<>();
-            for (String h : only.split(",")) if (some.size() < POINTS_MAX && points.containsKey(h)) some.add(h);
+            for (String h : only.split(",")) if (points.containsKey(h)) some.add(h);
             keys = some;
         }
         for (String h : keys) {
@@ -452,18 +589,126 @@ final class LocalMine {
             points.put(hash, new Pt((int) Math.round(t.getDouble("time")), (int) Math.round(t.getDouble("duration")),
                 (int) Math.round(t.getDouble("percent")), updated, card, season, episode));
             changed = true;
-            finished(points.get(hash), now);
+            finished(points.get(fold(hash)), now);
+            if (card != null && card.matches("tv_\\d{1,9}") && t.getDouble("percent") >= 90) {
+                int id = Integer.parseInt(card.substring(3));
+                if (lastOut(id)[0] == 0) unjudged.add(id);
+            }
         }
         prune();
         return new Result(204, "");
     }
 
-    // Past POINTS_MAX the marks made by hand go first, then the oldest: where a film was left is worth more than one of a thousand ticks.
+    // What is past the limits goes (MarkRuns.cut)
     private void prune() {
         if (points.size() <= POINTS_MAX) return;
-        List<Map.Entry<String, Pt>> all = new ArrayList<>(points.entrySet());
-        all.sort(Comparator.<Map.Entry<String, Pt>>comparingInt(e -> byHand(e.getValue().duration, e.getValue().percent) ? 0 : 1).thenComparingLong(e -> e.getValue().updated));
-        for (int i = 0; i < all.size() - POINTS_MAX; i++) points.remove(all.get(i).getKey());
+        Map<String, JSONArray> kept = arrays();
+        MarkRuns.cut(kept, titles);
+        points.keySet().retainAll(kept.keySet());
+    }
+
+    private Map<String, JSONArray> arrays() {
+        Map<String, JSONArray> out = new HashMap<>();
+        for (Map.Entry<String, Pt> e : points.entrySet()) {
+            Pt p = e.getValue();
+            out.put(e.getKey(), new JSONArray().put(p.time).put(p.duration).put(p.percent).put(p.updated)
+                .put(p.card == null ? "" : p.card).put(p.season).put(p.episode));
+        }
+        return out;
+    }
+
+    // A series' original title, known when its card opens: what Lampa's keys of its episodes are made of
+    synchronized void titled(int id, String original) {
+        if (original.isEmpty() || !titles.computeIfAbsent("tv_" + id, k -> new java.util.TreeSet<>()).add(original)) return;
+        for (Pt p : points.values()) changed |= ("tv_" + id).equals(p.card); // kept as runs from now on
+        fold(id);
+        prune(); // by their limit too: past it a reader would leave out the last ones, not the oldest
+    }
+
+    // One point an episode, in our numbering (the owner's ask, 2026-12-29): a point made by Lampa on the web with TMDB's number
+    // (One Piece S23 E1164, ours S23 E9) moves to our key and number, the newer one winning; a tie keeps the one with a time, else ours.
+    // Needs the series' counts (note) and its original title (titled, or a run of the file).
+    private void fold() {
+        for (int id : new ArrayList<>(shows.keySet())) fold(id);
+    }
+
+    private void fold(int id) {
+        Show s = shows.get(id);
+        if (s == null || !s.numberedOn() || !titles.containsKey("tv_" + id)) return; // nearly every series
+        for (String h : new ArrayList<>(points.keySet())) if (("tv_" + id).equals(points.get(h).card)) fold(h);
+    }
+
+    // A season that grew to its first number (12 episodes from 13 on, now 13) is no more told from one counted from 1: the screens show
+    // TMDB's numbers again (Film.fromOne), and so do the points
+    private void unfold(int id, Show was, Show now) {
+        for (String h : new ArrayList<>(points.keySet())) {
+            Pt p = points.get(h);
+            if (!("tv_" + id).equals(p.card) || p.season <= 0) continue;
+            int t = was.tmdb(p.season, p.episode);
+            if (t == p.episode || now.ours(p.season, t) != t) continue;
+            for (String title : titles.getOrDefault(p.card, Set.of())) {
+                if (!Timeline.key(title, p.season, p.episode).equals(h)) continue;
+                points.remove(h);
+                points.merge(Timeline.key(title, p.season, t), new Pt(p.time, p.duration, p.percent, p.updated, p.card, p.season, t), (a, b) -> a.updated >= b.updated ? a : b);
+                changed = true;
+                break;
+            }
+        }
+    }
+
+    // Where the point of hash is after: its own key, or ours
+    private String fold(String hash) {
+        Pt p = points.get(hash);
+        if (p == null || p.card == null || p.season <= 0 || !p.card.startsWith("tv_") || !CARD.matcher(p.card).matches()) return hash;
+        Show sh = shows.get(Integer.parseInt(p.card.substring(3)));
+        int e = sh == null ? p.episode : sh.ours(p.season, p.episode);
+        if (e == p.episode) return hash;
+        for (String t : titles.getOrDefault(p.card, Set.of())) {
+            if (!Timeline.key(t, p.season, p.episode).equals(hash)) continue;
+            String ours = Timeline.key(t, p.season, e);
+            Pt o = points.get(ours);
+            points.remove(hash);
+            if (o == null || p.updated > o.updated || p.updated == o.updated && p.time > 0 && o.time == 0) {
+                points.put(ours, new Pt(p.time, p.duration, p.percent, p.updated, p.card, p.season, e));
+            }
+            changed = true;
+            return ours;
+        }
+        return hash;
+    }
+
+    // json()'s points: each of a series numbered on also in TMDB's number and key (same values), so an older LampaX and Lampa on the web
+    // find theirs. Newest first up to the
+    // limits of MarkRuns.cut, so that cut leaves them be.
+    private Map<String, JSONArray> forFile() {
+        Map<String, JSONArray> all = arrays();
+        int hand = 0, rest = 0;
+        for (Map.Entry<String, JSONArray> e : all.entrySet()) {
+            if (MarkRuns.title(e.getKey(), e.getValue(), titles) == null) rest++;
+            else hand++;
+        }
+        List<Map.Entry<String, JSONArray>> more = new ArrayList<>();
+        for (Map.Entry<String, Pt> e : points.entrySet()) {
+            Pt p = e.getValue();
+            Show sh = p.card == null || !p.card.startsWith("tv_") || !CARD.matcher(p.card).matches() || p.season <= 0 ? null : shows.get(Integer.parseInt(p.card.substring(3)));
+            int t = sh == null ? p.episode : sh.tmdb(p.season, p.episode);
+            if (t == p.episode) continue;
+            for (String title : titles.getOrDefault(p.card, Set.of())) {
+                if (!Timeline.key(title, p.season, p.episode).equals(e.getKey())) continue;
+                more.add(Map.entry(Timeline.key(title, p.season, t), new JSONArray().put(p.time).put(p.duration).put(p.percent).put(p.updated)
+                    .put(p.card).put(p.season).put(t)));
+                break;
+            }
+        }
+        more.sort(Comparator.<Map.Entry<String, JSONArray>>comparingLong(e -> -e.getValue().optLong(3)).thenComparing(Map.Entry::getKey));
+        for (Map.Entry<String, JSONArray> e : more) {
+            boolean byHand = MarkRuns.title(e.getKey(), e.getValue(), titles) != null;
+            if (all.containsKey(e.getKey()) || (byHand ? hand >= MarkRuns.HAND_MAX : rest >= POINTS_MAX)) continue;
+            all.put(e.getKey(), e.getValue());
+            if (byHand) hand++;
+            else rest++;
+        }
+        return all;
     }
 
     // A point nothing was played for (Timeline.watchedBody)
@@ -522,10 +767,22 @@ final class LocalMine {
 
     // Drive's merge (DriveRows.merge) in place of this device's points, history, My list and marks; the rest
     // (season counts, air dates, voices found) is the device's own
-    synchronized void take(String json) {
+    // was: json() as it went into the merge. What was played or marked while Drive answered stays, for the next sync.
+    synchronized void take(String json, String was) {
+        try {
+            if (!json().equals(was)) json = DriveRows.merge(was, json(), json);
+        } catch (JSONException e) {
+            return; // never: numbers and strings only
+        }
         LocalMine got = parse(json);
+        Set<String> here = new HashSet<>();
+        for (Pt p : points.values()) here.add(p.card);
+        for (int id : got.unjudged) if (!here.contains("tv_" + id)) unjudged.add(id); // watched on another device, new to this one
         points.clear();
         points.putAll(got.points);
+        got.titles.forEach((card, of) -> titles.computeIfAbsent(card, k -> new java.util.TreeSet<>()).addAll(of));
+        fold();
+        prune();
         history.clear();
         history.addAll(got.history);
         for (List<Entry> to : List.of(book, like, wath)) to.clear();
@@ -641,8 +898,7 @@ final class LocalMine {
             Pt film = e.card.type().equals("movie") ? newest(key, false) : null;
             if (film != null && film.percent >= 90) seen.put(key);
         }
-        for (Entry e : continuing()) {
-            if (cont.length() >= CONTINUE_MAX) break;
+        for (Entry e : continuing(now)) {
             String key = key(e.card);
             Pt film = e.card.type().equals("movie") ? newest(key, false) : null;
             if (film != null) {
@@ -710,10 +966,13 @@ final class LocalMine {
         if (ws > 0 && show != null && show.count(ws) > 0 && show.left(ws, we) > 0) lefts.put(key, show.left(ws, we) + " ep");
         Pt going = null;
         for (Pt p : points.values()) {
-            if (key.equals(p.card) && p.season > 0 && (p.season > ws || p.season == ws && p.episode > we) && p.percent < 90
+            if (key.equals(p.card) && p.season > 0 && (p.season > ws || p.season == ws && own(id, p.season, p.episode) > we) && p.percent < 90
                 && p.time >= triedS && p.duration > p.time && (going == null || p.updated > going.updated)) going = p;
         }
-        if (going != null) return "S" + going.season + " E" + going.episode + " · " + leftText(going.duration - going.time);
+        if (ws == 0 && going != null && show != null && show.count(going.season) > 0 && show.left(going.season, own(id, going.season, going.episode) - 1) > 0) {
+            lefts.put(key, show.left(going.season, own(id, going.season, going.episode) - 1) + " ep"); // begun, none watched to 90 %: from this one on
+        }
+        if (going != null) return "S" + going.season + " E" + own(id, going.season, going.episode) + " · " + leftText(going.duration - going.time);
         int[] n = ws == 0 || show == null ? null : show.after(ws, we);
         return n == null ? null : "S" + n[0] + " E" + n[1] + " · up next";
     }
@@ -722,9 +981,11 @@ final class LocalMine {
     private int[] furthest(String key) {
         int ws = 0, we = 0;
         for (Pt p : points.values()) {
-            if (key.equals(p.card) && p.season > 0 && p.percent >= 90 && (p.season > ws || p.season == ws && p.episode > we)) {
+            if (!key.equals(p.card) || !key.startsWith("tv_") || p.season <= 0 || p.percent < 90 || p.season < ws) continue;
+            int e = own(Integer.parseInt(key.substring(3)), p.season, p.episode);
+            if (p.season > ws || e > we) {
                 ws = p.season;
-                we = p.episode;
+                we = e;
             }
         }
         return new int[] {ws, we};
@@ -770,7 +1031,7 @@ final class LocalMine {
                     Pt p = x.getValue();
                     if (last == null || p.updated > last.updated) last = p;
                     hashes.put(x.getKey());
-                    if (e.card.type().equals("tv") && p.season > 0) eps.put(new JSONArray().put(p.season).put(p.episode));
+                    if (e.card.type().equals("tv") && p.season > 0) eps.put(new JSONArray().put(p.season).put(own(e.card.id(), p.season, p.episode)));
                 }
                 long t = last == null ? e.t : last.updated;
                 int left = last == null ? -1 : last.percent >= 90 ? 0 : Math.max(0, last.duration - last.time);
@@ -813,12 +1074,8 @@ final class LocalMine {
     // The store as one JSON text, and back (a damaged or empty one: nothing kept).
     synchronized String json() {
         try {
-            JSONObject pts = new JSONObject();
-            for (Map.Entry<String, Pt> e : points.entrySet()) {
-                Pt p = e.getValue();
-                pts.put(e.getKey(), new JSONArray().put(p.time).put(p.duration).put(p.percent).put(p.updated)
-                    .put(p.card == null ? "" : p.card).put(p.season).put(p.episode));
-            }
+            JSONObject out = new JSONObject();
+            MarkRuns.write(out, forFile(), titles);
             JSONObject counts = new JSONObject();
             for (Map.Entry<Integer, Show> e : shows.entrySet()) {
                 Show sh = e.getValue();
@@ -843,10 +1100,17 @@ final class LocalMine {
                 for (Ep p : e.getValue()) all.put(new JSONArray().put(p.date).put(p.season).put(p.episode));
                 seasons.put(String.valueOf(e.getKey()), all);
             }
+            // the original titles of the series with points: the file's runs have only the ones marked by hand
+            JSONObject names = new JSONObject();
+            Set<String> with = new java.util.TreeSet<>();
+            for (Pt p : points.values()) if (p.card != null && titles.containsKey(p.card)) with.add(p.card);
+            for (String card : with) names.put(card, new JSONArray(titles.get(card)));
+            JSONObject news = new JSONObject();
+            for (Map.Entry<Integer, Long> e : learnt.entrySet()) if (airs.containsKey(e.getKey())) news.put(String.valueOf(e.getKey()), e.getValue().longValue());
             JSONArray starts = new JSONArray(); // as the lists' entries: DriveRows merges them alike
             for (Viewed v : viewed.values()) starts.put(new JSONArray().put(v.t).put(array(v.card)).put(v.season).put(v.episode));
-            return new JSONObject().put("points", pts).put("history", entries(history)).put("book", entries(book)).put("like", entries(like)).put("wath", entries(wath))
-                .put("marks", new JSONObject(marks)).put("viewed", starts).put("shows", counts).put("air", air).put("eps", seasons).put("voiced", found).toString();
+            return out.put("history", entries(history)).put("book", entries(book)).put("like", entries(like)).put("wath", entries(wath))
+                .put("marks", new JSONObject(marks)).put("viewed", starts).put("shows", counts).put("air", air).put("eps", seasons).put("voiced", found).put("due", new JSONArray(owed)).put("judge", new JSONArray(unjudged)).put("learnt", news).put("titles", names).toString();
         } catch (JSONException e) {
             throw new AssertionError(e); // numbers and strings only
         }
@@ -867,14 +1131,12 @@ final class LocalMine {
         } catch (JSONException e) {
             return s; // not kept: a start from nothing beats a crash on every launch
         }
-        JSONObject pts = o.optJSONObject("points");
-        for (Iterator<String> i = pts == null ? List.<String>of().iterator() : pts.keys(); i.hasNext(); ) {
-            String h = i.next();
+        for (Map.Entry<String, JSONArray> e : MarkRuns.read(o, s.titles).entrySet()) {
             try {
-                JSONArray p = pts.getJSONArray(h);
-                s.points.put(h, new Pt(p.getInt(0), p.getInt(1), p.getInt(2), p.getLong(3), p.getString(4).isEmpty() ? null
+                JSONArray p = e.getValue();
+                s.points.put(e.getKey(), new Pt(p.getInt(0), p.getInt(1), p.getInt(2), p.getLong(3), p.getString(4).isEmpty() ? null
                     : p.getString(4), p.getInt(5), p.getInt(6)));
-            } catch (JSONException e) {
+            } catch (JSONException x) {
                 // skipped
             }
         }
@@ -949,7 +1211,27 @@ final class LocalMine {
                 // skipped
             }
         }
+        JSONObject news = o.optJSONObject("learnt");
+        for (Iterator<String> i = news == null ? List.<String>of().iterator() : news.keys(); i.hasNext(); ) {
+            String id = i.next();
+            if (id.matches("\\d{1,9}")) s.learnt.put(Integer.parseInt(id), news.optLong(id));
+        }
+        JSONObject names = o.optJSONObject("titles");
+        for (Iterator<String> i = names == null ? List.<String>of().iterator() : names.keys(); i.hasNext(); ) {
+            String card = i.next();
+            JSONArray of = names.optJSONArray(card);
+            for (int j = 0; of != null && j < of.length(); j++) s.titles.computeIfAbsent(card, k -> new java.util.TreeSet<>()).add(of.optString(j));
+        }
+        s.fold();
         s.prune();
+        JSONArray due = o.optJSONArray("due");
+        for (int i = 0; due != null && i < due.length(); i++) s.owed.add(due.optInt(i));
+        if (due == null) s.owe();
+        JSONArray judge = o.optJSONArray("judge");
+        for (int i = 0; judge != null && i < judge.length(); i++) s.unjudged.add(judge.optInt(i));
+        if (judge == null) {
+            for (Pt p : s.points.values()) if (p.percent >= 90 && p.card != null && p.card.matches("tv_\\d{1,9}")) s.unjudged.add(Integer.parseInt(p.card.substring(3)));
+        }
         return s;
     }
 
@@ -1042,6 +1324,7 @@ final class LocalMine {
         v.points.putAll(points);
         v.shows.putAll(shows);
         v.airs.putAll(airs);
+        v.learnt.putAll(learnt);
         v.eps.putAll(eps);
         v.voiced.putAll(voiced);
         v.marks.putAll(c.marks);

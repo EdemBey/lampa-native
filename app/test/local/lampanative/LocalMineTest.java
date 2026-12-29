@@ -454,6 +454,112 @@ class LocalMineTest {
         assert film.marks().isEmpty();
     }
 
+    // TMDB numbers One Piece on through its seasons (S3 = 9..11 here), the screens count each from 1; Lampa on the web keeps TMDB's
+    // number in the shared file (the owner's ask, 2026-12-29)
+    void testSeriesNumberedOnThroughItsSeasons() throws Exception {
+        int[][] seasons = {{1, 5}, {2, 3}, {3, 3}};
+        LocalMine m = new LocalMine();
+        post(m, "/mine/history/tv/1399", "", SHOW, 5);
+        airs(m, seasons, "2024-10-08", 3, 11, "2024-10-01", 3, 10);
+        post(m, "/timeline", point("31", 3000, 3000, 100, 6, "tv_1399", 3, 1), null, NOON);
+        JSONObject o = mineAt(m, NOON);
+        assert m.marks().isEmpty() && going(o).equals("1399 S3 E2 · up next") && o.getJSONObject("left").getString("tv_1399").equals("1 ep") : o;
+        assert o.getJSONArray("news").getJSONArray(0).getString(2).equals("Game · S3 E2") && o.getJSONArray("coming").getJSONArray(0).getString(2).equals("S3 E3") : o;
+        assert java.util.Arrays.equals(m.fresh(SHOW, NOON), new int[] {3, 2}) && m.after(1399, 3, 2) == null : "E3 is not out";
+        post(m, "/timeline", point("32", 0, 0, 100, 7, "tv_1399", 3, 2), null, NOON);
+        assert m.marks().equals(Map.of("tv_1399", "viewed")) && going(mineAt(m, NOON)).isEmpty() : m.marks();
+        assert new JSONObject(m.json()).getJSONArray("viewed").getJSONArray(0).getInt(3) == 10 : "TMDB's number for the shared file";
+
+        airs(m, seasons, "", 0, 0, "2024-10-08", 3, 11);
+        assert going(mineAt(m, NOON + 5 * DAY)).equals("1399 S3 E3 · up next");
+        post(m, "/timeline", point("99", 0, 0, 100, 8, "tv_1399", 3, 11), null, NOON + 5 * DAY); // watched on the web
+        assert going(mineAt(m, NOON + 5 * DAY)).isEmpty();
+        airs(m, new int[][] {{1, 5}, {2, 3}, {3, 3}, {4, 2}}, "", 0, 0, "2024-10-15", 4, 12); // a new season
+        assert going(mineAt(m, NOON + 12 * DAY)).equals("1399 S4 E1 · up next");
+
+        LocalMine plain = new LocalMine(); // counted from 1, a source has an episode past TMDB's count: its number stays
+        post(plain, "/mine/history/tv/1399", "", SHOW, 5);
+        airs(plain, new int[][] {{1, 3}, {2, 3}}, "", 0, 0, "2024-10-01", 2, 3);
+        post(plain, "/timeline", point("24", 3000, 3000, 100, 6, "tv_1399", 2, 4), null, NOON);
+        assert plain.marks().equals(Map.of("tv_1399", "viewed")) : plain.marks();
+    }
+
+    // A new episode of a series watched up to it brings it to the front; what is played next goes before it (the owner's Tokyo Revengers)
+    void testANewEpisodeMovesItsSeriesToTheFront() throws Exception {
+        LocalMine m = new LocalMine();
+        post(m, "/mine/history/tv/1399", "", SHOW, NOON - 30 * DAY);
+        post(m, "/timeline", point("23", 2900, 3000, 97, 6, "tv_1399", 2, 3), null, NOON - 30 * DAY);
+        for (int i = 0; i < 25; i++) post(m, "/mine/history/movie/" + (100 + i), "", new Home.Card(100 + i, "movie", "F" + i, "", "", 0, ""), NOON - 20 * DAY + i);
+        int[][] seasons = {{1, 3}, {2, 4}};
+        airs(m, seasons, "2024-10-03", 2, 4, "2024-08-01", 2, 3);
+        post(m, "/mine/none/tv/1399", "", null, NOON - 29 * DAY); // still in the row's list, not Watched it
+        assert !going(mineAt(m, NOON - 2 * DAY)).startsWith("1399");
+        m.note(1399, seasons, 2, 4);
+        m.air(1399, new LocalMine.Air("", 0, 0, "2024-10-04", 2, 4), NOON - 5000); // out today, seen at this start
+        assert going(mineAt(m, NOON)).equals("1399 S2 E4 · up next") && going(mineAt(LocalMine.parse(m.json()), NOON)).startsWith("1399");
+        post(m, "/mine/history/movie/200", "", new Home.Card(200, "movie", "Now", "", "", 0, ""), NOON); // another one played, the same day
+        assert going(mineAt(m, NOON + DAY)).startsWith("200");
+        for (int i = 0; i < 25; i++) post(m, "/mine/history/movie/" + (300 + i), "", new Home.Card(300 + i, "movie", "G" + i, "", "", 0, ""), NOON + i);
+        JSONArray row = mineAt(m, NOON + DAY).getJSONArray("rows").getJSONArray(0).getJSONArray(1);
+        assert row.length() == LocalMine.CONTINUE_MAX && row.getJSONArray(18).getInt(0) == 1399 : "in the row still, at its end: " + row;
+        row = mineAt(m, NOON + 20 * DAY).getJSONArray("rows").getJSONArray(0).getJSONArray(1);
+        assert row.length() == LocalMine.CONTINUE_MAX && row.getJSONArray(18).getInt(0) != 1399 : "old news";
+
+        LocalMine half = new LocalMine(); // left half way: an airing series doesn't come to the front every week
+        post(half, "/mine/history/tv/1399", "", SHOW, NOON - 30 * DAY);
+        post(half, "/timeline", point("11", 2900, 3000, 97, 6, "tv_1399", 1, 1), null, NOON - 30 * DAY);
+        post(half, "/mine/history/movie/100", "", IRON, NOON - 20 * DAY);
+        airs(half, new int[][] {{1, 9}, {2, 4}}, "", 0, 0, "2024-10-03", 2, 4);
+        assert going(mineAt(half, NOON)).startsWith("1726");
+    }
+
+    // Watched to the last episode by a version that didn't mark it, or before its dates were known: Watched it, one time
+    void testSeriesWatchedBeforeAreJudgedOnce() throws Exception {
+        String seen = "\"12\":[2900,3000,97,60,\"tv_1399\",1,2]", history = "\"history\":[[70,[1399,\"tv\",\"Game\",\"\",\"\",0,\"\"]]]";
+        LocalMine m = LocalMine.parse("{\"points\":{" + seen + "}," + history + ",\"shows\":{\"1399\":[1,2,[[1,2]]]}}");
+        assert going(mineAt(m, NOON)).startsWith("1399") && m.unjudged();
+        assert m.judge() && !m.unjudged() && m.marks().equals(Map.of("tv_1399", "viewed")) && going(mineAt(m, NOON)).isEmpty() : m.marks();
+        post(m, "/mine/none/tv/1399", "", null, NOON); // taken off by hand: it stays off
+        LocalMine again = LocalMine.parse(m.json());
+        assert !again.judge() && again.marks().isEmpty();
+        airs(m, new int[][] {{1, 3}}, "", 0, 0, "2024-10-01", 1, 3);
+        assert m.marks().isEmpty();
+
+        LocalMine behind = LocalMine.parse("{\"points\":{" + seen + "}," + history + ",\"shows\":{\"1399\":[1,3,[[1,3]]]}}");
+        assert !behind.judge() && behind.marks().isEmpty() : "one more is out";
+        LocalMine thrown = LocalMine.parse("{\"points\":{" + seen + "},\"marks\":{\"tv_1399\":\"thrown\"},\"shows\":{\"1399\":[1,2,[[1,2]]]}}");
+        assert !thrown.judge() && thrown.marks().get("tv_1399").equals("thrown");
+
+        LocalMine unknown = new LocalMine(); // played before its card gave the dates
+        post(unknown, "/timeline", point("12", 2900, 3000, 97, 6, "tv_1399", 1, 2), null, NOON);
+        assert !unknown.judge() && unknown.unjudged();
+        airs(unknown, new int[][] {{1, 2}}, "", 0, 0, "2024-10-01", 1, 2);
+        assert unknown.marks().isEmpty() && unknown.judge() && unknown.marks().equals(Map.of("tv_1399", "viewed")) && !unknown.unjudged() : unknown.marks();
+
+        LocalMine fresh = new LocalMine(); // a new device takes in what another one watched
+        fresh.take("{\"points\":{" + seen + "}}", fresh.json());
+        fresh.note(1399, new int[][] {{1, 2}}, 1, 2);
+        assert fresh.judge() && fresh.marks().equals(Map.of("tv_1399", "viewed"));
+        fresh.handle(true, "/mine/none/tv/1399", "", new byte[0], null, NOON);
+        fresh.take(fresh.json(), fresh.json());
+        assert !fresh.unjudged() : "taken off here: the same points again judge nothing";
+    }
+
+    // Marked by hand by a version that put nothing into the history: in Continue browsing once its card is known, one time (the owner's One Piece)
+    void testASeriesMarkedByHandComesIntoContinue() throws Exception {
+        String points = "\"11\":[0,0,100,150,\"tv_1399\",1,1],\"12\":[0,0,100,160,\"tv_1399\",1,2],\"13\":[0,0,0,170,\"tv_1399\",1,3],\"21\":[900,3000,30,70,\"tv_2\",1,1],\"31\":[0,0,100,80,\"tv_3\",1,1],\"41\":[0,0,100,90,\"movie_4\",0,0]";
+        LocalMine m = LocalMine.parse("{\"points\":{" + points + "},\"history\":[[85,[3,\"tv\",\"Three\",\"\",\"\",0,\"\"]],[7,[1399,\"tv\",\"Game\",\"\",\"\",0,\"\"]]]}");
+        assert m.owed().equals(java.util.List.of(1399)) : "played long ago, marked since, a mark taken back last; not the played, the one played after its marks, a film: " + m.owed();
+        assert LocalMine.parse(m.json()).owed().equals(m.owed()) : "until its card comes";
+        m.pay(SHOW);
+        m.note(1399, new int[][] {{1, 3}}, 1, 3);
+        assert going(mineAt(m, NOON)).equals("1399 S1 E3 · up next") && m.owed().isEmpty();
+        post(m, "/mine/unhistory/tv/1399", "", null, NOON);
+        LocalMine later = LocalMine.parse(m.json());
+        later.pay(SHOW);
+        assert later.owed().isEmpty() && !going(mineAt(later, NOON)).startsWith("1399") : "taken out by hand: it stays out";
+    }
+
     // Many episodes marked by hand never push out where something was left, on the device or in Drive's file
     void testMarksByHandDontPushPlaysOut() throws Exception {
         LocalMine m = new LocalMine();
@@ -466,7 +572,7 @@ class LocalMineTest {
         assert m.points().size() == LocalMine.POINTS_MAX && m.points().values().stream().filter(p -> p.time() == 600).count() == 50;
         LocalMine other = new LocalMine();
         for (int i = 0; i < 50; i++) post(other, "/timeline", point(String.valueOf(800_000 + i), 700, 3000, 23, 10 + i, "movie_" + (i + 100), 0, 0), null, NOON);
-        other.take(DriveRows.merge("", other.json(), m.json()));
+        other.take(DriveRows.merge("", other.json(), m.json()), other.json());
         assert other.points().values().stream().filter(p -> p.time() > 0).count() == 100 && other.points().size() == LocalMine.POINTS_MAX;
     }
 
@@ -552,12 +658,12 @@ class LocalMineTest {
         airs(a, new int[][] {{1, 8}}, "", 0, 0, "2024-10-01", 1, 2);
         post(a, "/mine/viewed/tv/1399", "", SHOW, NOON);
         LocalMine b = new LocalMine();
-        b.take(DriveRows.merge("", b.json(), a.json()));
+        b.take(DriveRows.merge("", b.json(), a.json()), b.json());
         airs(b, new int[][] {{1, 8}}, "", 0, 0, "2024-10-08", 1, 3);
         assert going(mineAt(b, NOON + 5 * DAY)).equals("1399 S1 E3 · up next");
-        b.take("{\"marks\":{\"tv_1399\":\"viewed\"}}");
+        b.take("{\"marks\":{\"tv_1399\":\"viewed\"}}", b.json());
         assert going(mineAt(b, NOON + 5 * DAY)).equals("1399 S1 E3 · up next");
-        b.take("{\"marks\":{}}");
+        b.take("{\"marks\":{}}", b.json());
         assert mineAt(b, NOON + 5 * DAY).getJSONArray("rows").isEmpty();
     }
 
@@ -673,7 +779,7 @@ class LocalMineTest {
         d.air(5, new LocalMine.Air("2026-12-10", 1, 2, "", 0, 0));
         d.handle(true, "/mine/history/tv/9", "", new byte[0], new Home.Card(9, "tv", "Nine", "", "", 0, ""), now);
         d.take("{\"points\":{\"h\":[60,600,10,5,\"tv_1\",1,1]},\"history\":[[7,[1,\"tv\",\"One\",\"\",\"\",0,\"\"]]],"
-            + "\"book\":[],\"marks\":{\"tv_1\":\"viewed\"}}");
+            + "\"book\":[],\"marks\":{\"tv_1\":\"viewed\"}}", d.json());
         JSONObject took = new JSONObject(d.json());
         assert took.getJSONObject("points").has("h") && took.getJSONArray("history").length() == 1
             && took.getJSONArray("history").getJSONArray(0).getJSONArray(1).getInt(0) == 1 : took;
