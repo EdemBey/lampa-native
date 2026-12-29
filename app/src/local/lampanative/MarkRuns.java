@@ -66,20 +66,31 @@ final class MarkRuns {
         return run ? HAND_MAX : LocalMine.POINTS_MAX;
     }
 
-    // What is kept: HAND_MAX in runs, POINTS_MAX beside them; the marks by hand go first there, then the oldest: where a film was left is worth more
+    // What is kept: HAND_MAX in runs, POINTS_MAX beside them; the marks by hand go first there, then the oldest: where a film was left is worth more.
+    // A series' last episode watched stays whatever its age: where to go on from (the owner's ask, 2026-12-29).
     static void cut(Map<String, JSONArray> points, Map<String, Set<String>> titles) {
         if (points.size() <= LocalMine.POINTS_MAX) return;
         for (boolean run : new boolean[] {true, false}) {
             List<Map.Entry<String, JSONArray>> all = new ArrayList<>();
             for (Map.Entry<String, JSONArray> e : points.entrySet()) if (title(e.getKey(), e.getValue(), titles) != null == run) all.add(e);
             if (all.size() <= max(run)) continue;
-            all.sort(Comparator.<Map.Entry<String, JSONArray>>comparingInt(e -> LocalMine.byHand(e.getValue().optInt(1), e.getValue().optInt(2)) ? 0 : 1)
+            Map<String, long[]> last = new HashMap<>(); // card -> {season, episode}
+            for (Map.Entry<String, JSONArray> e : all) {
+                JSONArray p = e.getValue();
+                if (p.optInt(5) > 0 && p.optInt(2) >= 90) last.merge(p.optString(4), new long[] {p.optInt(5), p.optInt(6)}, (a, b) -> a[0] > b[0] || a[0] == b[0] && a[1] >= b[1] ? a : b);
+            }
+            all.sort(Comparator.<Map.Entry<String, JSONArray>>comparingInt(e -> last(e.getValue(), last) ? 1 : 0).thenComparingInt(e -> LocalMine.byHand(e.getValue().optInt(1), e.getValue().optInt(2)) ? 0 : 1)
                 .thenComparingLong(e -> e.getValue().optLong(3))
                 .thenComparingInt(e -> e.getValue().optInt(5)).thenComparingInt(e -> e.getValue().optInt(6)).thenComparing(Map.Entry::getKey)); // the same ones on every device
             List<String> gone = new ArrayList<>();
             for (int i = 0; i < all.size() - max(run); i++) gone.add(all.get(i).getKey());
             points.keySet().removeAll(new java.util.HashSet<>(gone));
         }
+    }
+
+    private static boolean last(JSONArray p, Map<String, long[]> last) {
+        long[] l = last.get(p.optString(4));
+        return l != null && p.optInt(2) >= 90 && p.optInt(5) == l[0] && p.optInt(6) == l[1];
     }
 
     // "points" and "runs" (there also when empty: a file without it was written by a version that knows none)

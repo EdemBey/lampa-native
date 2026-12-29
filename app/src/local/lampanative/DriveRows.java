@@ -7,6 +7,7 @@ import java.util.Iterator;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.TreeMap;
 import org.json.JSONArray;
 import org.json.JSONException;
 import org.json.JSONObject;
@@ -115,13 +116,24 @@ final class DriveRows {
     // base: this device's and the file's content at the last sync ("" never synced), local: LocalMine.json() now,
     // remote: the file now ("" none). Each title, point and mark by itself: changed on one side since base, that
     // side's (a removal too, so it does not come back); on both, the newer (a point's update, a title's day; a mark
-    // keeps no time: this device's). Drive has no lock on a file, so two devices writing at once can lose one's
-    // change: that device still has it and sends it with its next sync.
+    // keeps no time: this device's). Drive has no lock on a file, so of two devices writing at once the last one's file stays:
+    // "seen" counts each device's writes ({device: how many}), and a file made without seeing what base holds is not merged against base (what it
+    // lacks would read as removed) but against safe, the file as read before this device's last write, or else as a first sync.
     // A file missing, empty or broken merges as a first sync (plugin/gdrive.js fileObject): the old base against it would
     // read every title as removed on the other device.
     static String merge(String base, String local, String remote) throws JSONException {
+        return merge(base, "", local, remote, "");
+    }
+
+    static String merge(String base, String safe, String local, String remote, String device) throws JSONException {
         JSONObject r = parsed(remote), b = r == null ? new JSONObject() : object(base), l = object(local);
+        TreeMap<String, Long> seen = seen(object(base)); // a file made anew counts on
         if (r == null) r = new JSONObject();
+        seen(r).forEach((k, n) -> seen.merge(k, n, Math::max));
+        if (r.has("seen") && !knows(r, b)) { // one without was written by a version that doesn't count: base, as ever
+            b = object(safe);
+            if (!knows(r, b)) b = new JSONObject();
+        }
         JSONObject out = new JSONObject();
         Map<String, Set<String>> titles = new HashMap<>();
         Map<String, Object> was = new HashMap<>(MarkRuns.read(b, titles)), theirs = new HashMap<>(MarkRuns.read(r, titles));
@@ -142,7 +154,34 @@ final class DriveRows {
         out.put("marks", marks(three(marks(b), marks(l), marks(r), -1)));
         out.put("viewed", list(three(entries(b, "viewed"), entries(l, "viewed"), entries(r, "viewed"), 0), LocalMine.MARKS_MAX)); // where the marks start
         out.put("last", map(three(lastOf(b), lastOf(l), lastOf(r), 5), Integer.MAX_VALUE, 5));
+        put(out, seen);
+        if (!out.toString().equals(remote)) { // to be written
+            seen.merge(device, 1L, (x, y) -> x + y);
+            put(out, seen);
+        }
         return out.toString();
+    }
+
+    private static void put(JSONObject out, TreeMap<String, Long> seen) throws JSONException {
+        JSONObject o = new JSONObject();
+        for (Map.Entry<String, Long> e : seen.entrySet()) o.put(e.getKey(), e.getValue().longValue());
+        out.put("seen", o);
+    }
+
+    private static TreeMap<String, Long> seen(JSONObject o) {
+        TreeMap<String, Long> out = new TreeMap<>();
+        JSONObject s = o.optJSONObject("seen");
+        for (Iterator<String> i = s == null ? List.<String>of().iterator() : s.keys(); i.hasNext(); ) {
+            String k = i.next();
+            out.put(k, s.optLong(k));
+        }
+        return out;
+    }
+
+    // Whether the file was made with all that x holds
+    private static boolean knows(JSONObject file, JSONObject x) {
+        TreeMap<String, Long> f = seen(file);
+        return seen(x).entrySet().stream().allMatch(e -> f.getOrDefault(e.getKey(), 0L) >= e.getValue());
     }
 
     // The title's last choice (Timeline.Last as kept in the "last" preferences: season, episode, the balancer's

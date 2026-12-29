@@ -71,6 +71,44 @@ class MarkRunsTest {
         assert m.points().size() == MarkRuns.HAND_MAX + 100 && !m.points().containsKey(Timeline.key(ONE, 1, 1)) : "the oldest marks go: " + m.points().size();
     }
 
+    // Played or marked while Drive answers: the merge taken in doesn't lose it
+    void testWhatChangedMeanwhileStays() throws Exception {
+        LocalMine m = marked();
+        m.titled(37854, "One Piece");
+        String was = m.json(), merged = DriveRows.merge("", was, "");
+        unmark(m, 1, 5, NOW + 1);
+        mark(m, 23, 10, 10, NOW + 2);
+        m.take(merged, was);
+        assert m.points().get(Timeline.key(ONE, 1, 5)).percent() == 0 && m.points().get(Timeline.key(ONE, 23, 10)).percent() == 100 && m.points().size() == 71;
+    }
+
+    // A series of 10000 episodes: what doesn't fit is its first ones, and another series keeps its last watched
+    void testTheLastWatchedStays() throws Exception {
+        LocalMine m = marked();
+        m.titled(37854, "One Piece");
+        m.titled(5, "Long");
+        for (int from = 1; from <= 10_000; from += 1000) {
+            JSONArray all = new JSONArray();
+            for (int e = from; e < from + 1000; e++) all.put(new JSONObject().put("hash", Timeline.key("Long", 1, e)).put("time", 0).put("duration", 0).put("percent", 100)
+                .put("card", "tv_5").put("season", 1).put("episode", e));
+            assert m.handle(true, "/timeline", "", new JSONObject().put("timelines", all).toString().getBytes(StandardCharsets.UTF_8), null, NOW + from).code() == 204;
+        }
+        for (LocalMine k : new LocalMine[] {m, LocalMine.parse(DriveRows.merge("", m.json(), ""))}) {
+            assert k.points().size() == MarkRuns.HAND_MAX && k.points().containsKey(Timeline.key("Long", 1, 10_000)) && !k.points().containsKey(Timeline.key("Long", 1, 4000));
+            assert k.points().containsKey(Timeline.key(ONE, 23, 9)) && !k.points().containsKey(Timeline.key(ONE, 23, 8)) : "where One Piece goes on from";
+        }
+    }
+
+    // Played episodes too: past the limit an old series still knows where it goes on from
+    void testTheLastPlayedStays() throws Exception {
+        LocalMine m = new LocalMine();
+        for (int i = 1; i <= 2100; i++) {
+            String p = i <= 5 ? "\"card\":\"tv_7\",\"season\":1,\"episode\":" + i : "\"card\":\"movie_" + i + "\"";
+            m.handle(true, "/timeline", "", ("{\"timelines\":[{\"hash\":\"" + i + "\",\"time\":2900,\"duration\":3000,\"percent\":97," + p + "}]}").getBytes(StandardCharsets.UTF_8), null, NOW + i);
+        }
+        assert m.points().size() == LocalMine.POINTS_MAX && m.points().containsKey("5") && !m.points().containsKey("4") && m.points().containsKey("2100");
+    }
+
     // A title known only later: the oldest marks go, not the last read
     void testTheOldestGoWhenATitleComes() throws Exception {
         LocalMine m = new LocalMine();

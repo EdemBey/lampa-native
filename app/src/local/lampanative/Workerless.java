@@ -711,8 +711,8 @@ final class Workerless {
         if (mine.takeChanged()) save.run();
     }
 
-    static void take(String merged) {
-        mine.take(merged);
+    static void take(String merged, String was) {
+        mine.take(merged, was);
         if (mine.takeChanged()) save.run();
     }
 

@@ -2,6 +2,7 @@ package local.lampanative;
 
 import static local.lampanative.Net.*;
 
+import android.annotation.SuppressLint;
 import android.content.Context;
 import android.content.SharedPreferences;
 import android.util.Log;
@@ -41,7 +42,7 @@ final class Drive {
 
     static void save(Context c, DriveRows.Auth a) {
         // a new account starts from nothing: the last one's file and snapshot are not this one's
-        kept(c).edit().putString("auth", a == null ? "" : a.save()).remove("file").remove("base").apply();
+        kept(c).edit().putString("auth", a == null ? "" : a.save()).remove("file").remove("base").remove("safe").apply();
     }
 
     static Answer form(String url, String form) throws IOException {
@@ -106,6 +107,7 @@ final class Drive {
 
     // The sync: the file (found once, its id kept), merged with this device's and the last sync's, written back
     // when it changed, and taken in here. done: whether Google answered (null: none waits).
+    @SuppressLint("ApplySharedPref") // on the disk before the base is
     static void sync(Main m, Consumer<Boolean> done) {
         if (auth(m) == null) return;
         // one at a time: two at once would merge with the same base and write over each other; one asked meanwhile
@@ -132,16 +134,28 @@ final class Drive {
                 else remote = file.body();
             }
             SharedPreferences last = m.kept("last"); // the titles' last choices: balancer, voice, episode
-            String local = new org.json.JSONObject(Workerless.mineJson()).put("last", DriveRows.lasts(last.getAll())).toString();
-            String merged = DriveRows.merge(kept(m).getString("base", ""), local, remote);
-            if (!merged.equals(remote)) id = write(m, id, merged);
-            kept(m).edit().putString("file", id).putString("base", merged).apply();
-            Workerless.take(merged);
+            java.util.Map<String, ?> chosen = last.getAll();
+            String mine = Workerless.mineJson(), local = new org.json.JSONObject(mine).put("last", DriveRows.lasts(chosen)).toString();
+            String device = kept(m).getString("device", "");
+            if (device.isEmpty()) device = Long.toHexString(new java.util.Random().nextLong() >>> 24);
+            String merged = DriveRows.merge(kept(m).getString("base", ""), kept(m).getString("safe", ""), local, remote, device);
+            SharedPreferences.Editor k = kept(m).edit().putString("device", device);
+            if (!merged.equals(remote)) {
+                id = write(m, id, merged);
+                k.putString("safe", remote);
+            }
+            k.putString("file", id).putString("base", merged);
+            Workerless.take(merged, mine);
             SharedPreferences.Editor e = last.edit();
             for (java.util.Map.Entry<String, String> x : DriveRows.lasts(new org.json.JSONObject(merged)).entrySet()) {
-                if (!x.getValue().equals(last.getString(x.getKey(), null))) e.putString(x.getKey(), x.getValue());
+                String now = last.getString(x.getKey(), null);
+                // one chosen while Drive answered stays, for the next sync
+                if (!x.getValue().equals(now) && java.util.Objects.equals(now, chosen.get(x.getKey()))) e.putString(x.getKey(), x.getValue());
             }
-            e.apply();
+            // on the disk before the base: with a base that knows more than this device, what it lacks would be taken off everywhere
+            e.commit();
+            LocalStore.flush();
+            k.apply();
             return true;
         }, ok -> {
             running = false;

@@ -570,7 +570,13 @@ final class LocalMine {
 
     // Drive's merge (DriveRows.merge) in place of this device's points, history, My list and marks; the rest
     // (season counts, air dates, voices found) is the device's own
-    synchronized void take(String json) {
+    // was: json() as it went into the merge. What was played or marked while Drive answered stays, for the next sync.
+    synchronized void take(String json, String was) {
+        try {
+            if (!json().equals(was)) json = DriveRows.merge(was, json(), json);
+        } catch (JSONException e) {
+            return; // never: numbers and strings only
+        }
         LocalMine got = parse(json);
         points.clear();
         points.putAll(got.points);
