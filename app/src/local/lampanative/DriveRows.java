@@ -123,7 +123,18 @@ final class DriveRows {
         JSONObject r = parsed(remote), b = r == null ? new JSONObject() : object(base), l = object(local);
         if (r == null) r = new JSONObject();
         JSONObject out = new JSONObject();
-        out.put("points", map(three(points(b), points(l), points(r), 3), LocalMine.POINTS_MAX, 3));
+        Map<String, Set<String>> titles = new HashMap<>();
+        Map<String, Object> was = new HashMap<>(MarkRuns.read(b, titles)), theirs = new HashMap<>(MarkRuns.read(r, titles));
+        // A version that knows no runs writes the file without them: what it lacks is not taken off there. runsAt says when they were put
+        // back: another time than this device's last sync, and some may be only here still, or here newer
+        boolean there = r.has("runs");
+        long at = there ? r.optLong("runsAt") : Math.max(System.currentTimeMillis(), b.optLong("runsAt") + 1);
+        out.put("runsAt", at);
+        if (!there || at != b.optLong("runsAt")) MarkRuns.read(b.has("runs") ? new JSONObject().put("runs", b.get("runs")) : new JSONObject(), titles).forEach((k, p) -> theirs.merge(k, p, (x, y) -> at(x, 3) >= at(y, 3) ? x : y));
+        Map<String, JSONArray> points = new HashMap<>();
+        three(was, new HashMap<>(MarkRuns.read(l, titles)), theirs, 3).forEach((k, p) -> points.put(k, (JSONArray) p));
+        MarkRuns.cut(points, titles);
+        MarkRuns.write(out, points, titles);
         out.put("history", list(three(entries(b, "history"), entries(l, "history"), entries(r, "history"), 0), LocalMine.HISTORY_MAX));
         for (String kind : new String[] {"book", "like", "wath"}) { // Lampa's three bookmarks, each by itself
             out.put(kind, list(three(entries(b, kind), entries(l, kind), entries(r, kind), 0), LocalMine.BOOK_MAX));
@@ -186,17 +197,6 @@ final class DriveRows {
     }
 
     // key -> its JSON (an array, or a mark's name); compared as text
-    private static Map<String, Object> points(JSONObject o) {
-        Map<String, Object> out = new HashMap<>();
-        JSONObject p = o.optJSONObject("points");
-        for (Iterator<String> i = p == null ? List.<String>of().iterator() : p.keys(); i.hasNext(); ) {
-            String k = i.next();
-            JSONArray a = p.optJSONArray(k);
-            if (a != null) out.put(k, a);
-        }
-        return out;
-    }
-
     private static Map<String, Object> entries(JSONObject o, String name) {
         Map<String, Object> out = new HashMap<>();
         JSONArray a = o.optJSONArray(name);
@@ -246,9 +246,7 @@ final class DriveRows {
 
     private static JSONObject map(Map<String, Object> all, int max, int time) throws JSONException {
         List<Map.Entry<String, Object>> list = new ArrayList<>(all.entrySet());
-        // newest first, the marks made by hand after what was played (LocalMine.prune)
-        list.sort(java.util.Comparator.<Map.Entry<String, Object>>comparingInt(e -> time == 3 && e.getValue() instanceof JSONArray p && LocalMine.byHand(p.optInt(1), p.optInt(2)) ? 1 : 0)
-            .thenComparing((x, y) -> Long.compare(at(y.getValue(), time), at(x.getValue(), time))));
+        list.sort((x, y) -> Long.compare(at(y.getValue(), time), at(x.getValue(), time)));
         JSONObject out = new JSONObject();
         for (int i = 0; i < list.size() && i < max; i++) out.put(list.get(i).getKey(), list.get(i).getValue());
         return out;

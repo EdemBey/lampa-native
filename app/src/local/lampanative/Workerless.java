@@ -512,6 +512,7 @@ final class Workerless {
             int airing = next != null ? next.optInt("season_number") : aired != null ? aired.optInt("season_number") : 0;
             if (airing > 0) AIRING.put(Integer.parseInt(p[3]), airing);
             noteShow(Integer.parseInt(p[3]), episodes, lastAired);
+            mine.titled(Integer.parseInt(p[3]), original);
             mine.caughtUp(Home.card(card(m, "tv")));
             if (mine.takeChanged()) save.run();
             List<Integer> genreIds = new ArrayList<>();
