@@ -187,7 +187,7 @@ final class Alloha implements Online.Provider {
         final String clientSessionId = randomHex();
         volatile String q;         // the quality being played
         volatile String track;     // the audioId of the track being played: the reports' track_id
-        volatile double pos = Double.NaN;
+        volatile AllohaPlace place = new AllohaPlace();
         volatile double reportedPos = Double.NaN;
         final AtomicLong bytes = new AtomicLong();
         long bytesReported;        // the tick's alone
@@ -820,6 +820,7 @@ final class Alloha implements Online.Provider {
             }
         }
         info = prepared(src);
+        PARKED.remove(key); // opened anew: it reports from where the player starts now
         String url = qualities.get(label);
         String masterUrl = url;
         Answer a = signed(key, url);
@@ -834,6 +835,7 @@ final class Alloha implements Online.Provider {
         }
         if (!text.startsWith("#EXTM3U")) throw new IOException("proxy: not a playlist, " + a.header("content-type"));
         ORIGINS.put(key, dir(url));
+        GIVEN.put(dir(url), label, audio);
         MOVES.remove(key); // the playlist the player is given sits where the player will ask for its segments
         info.meta.put(label, AllohaSign.meta(masterUrl, master, text)); // what /events reports of the stream
         String base = url;
@@ -851,6 +853,65 @@ final class Alloha implements Online.Provider {
         return a;
     }
 
+    // Blocked with no new session to be had: the viewer's place waits for one (revive).
+    private static final Map<String, Info> PARKED = new ConcurrentHashMap<>();
+    private static final AllohaGiven GIVEN = new AllohaGiven();
+
+    /**
+     * A refused segment of another voice or quality than the session is opened for: the player plays that one, so the session goes
+     * over to it. Two playlists asked at once (a voice picked in the player) left the session with the one asked last while the
+     * player played the first, and every segment was refused (stream_token_invalid, the box, 2026-12-28). False: it is the
+     * session's own, so something else is wrong. (lampax-plugins alloha/Player.java, as revive below)
+     */
+    static boolean follow(String key, String url) {
+        AllohaGiven.Playlist of = GIVEN.of(dir(url));
+        if (of == null || key == null) return false;
+        synchronized (SOCKET) { // as the ladder connects: the segments refused beside it wait, and find the session theirs
+            Info info = INFOS.get(key);
+            if (info == null) return false;
+            String track = trackOf(info, of.audio());
+            if (of.label().equals(info.q) && track.equals(info.track)) return false;
+            WANT.put(key, of.label());
+            AUDIO.put(key, of.audio());
+            if (!dir(url).equals(ORIGINS.put(key, dir(url)))) MOVES.remove(key);
+            info.q = of.label();
+            info.track = track;
+            Log.i(Main.TAG, "alloha: the session goes over to the voice being played");
+            close(info);
+            only(info);
+            try {
+                connect(info);
+            } catch (Exception e) {
+                RECOVERED.remove(key); // the ladder goes on, with this voice
+                return false;
+            }
+            RECOVERED.put(key, System.currentTimeMillis() + RECOVER_QUIET); // those that waited only ask again
+        }
+        return true;
+    }
+
+    // How long one segment waits out a block; the player waits two minutes for an answer, and asks some five times.
+    private static final long HOLD = TimeUnit.SECONDS.toMillis(45);
+
+    /**
+     * A segment of an episode the CDN blocked, with no new session to be had then: it waits until the block's quiet minute is
+     * over and one more session is asked for. Refused at once, the player used up its tries in twenty seconds and gave up.
+     */
+    static void revive(String key) throws Exception {
+        long end = System.currentTimeMillis() + HOLD;
+        while (key != null && PARKED.containsKey(key) && !INFOS.containsKey(key)) {
+            long now = System.currentTimeMillis();
+            for (Info x : INFOS.values()) if (x.ws != null) throw new IOException("another episode plays"); // its socket would go
+            if (now >= BLOCKS.getOrDefault(key, 0L)) {
+                REFRESHES.remove(key); // the quiet minute was the wait
+                recover(key, true);
+                return;
+            }
+            if (now >= end) throw new IOException("the block isn't over");
+            Thread.sleep(500);
+        }
+    }
+
     /**
      * The recovery ladder: new guard, reopened socket, and only then the page resolved again (a refused signature is
      * usually a socket that died, and a /bnsi costs Alloha a throttle). One task per episode however many segments ask
@@ -858,6 +919,7 @@ final class Alloha implements Online.Provider {
      */
     static void recover(String key, boolean blocked) throws Exception {
         if (key == null || System.currentTimeMillis() < RECOVERED.getOrDefault(key, 0L)) return;
+        if (blocked && System.currentTimeMillis() < BLOCKS.getOrDefault(key, 0L)) throw new IOException("the block isn't over"); // a segment asked before it
         FutureTask<Boolean> task = new FutureTask<>(() -> {
             try {
                 ladder(key, blocked);
@@ -908,6 +970,7 @@ final class Alloha implements Online.Provider {
                 Log.w(Main.TAG, "alloha: the old ids are stale, " + e.getMessage());
             }
         }
+        if (blocked && info != null) PARKED.put(key, info); // before it goes: the segments that come meanwhile wait (revive)
         long now = System.currentTimeMillis();
         Long at = REFRESHES.get(key);
         if (at != null && now - at < REFRESH_EVERY) throw new IOException("refreshed " + (now - at) / 1000 + "s ago");
@@ -918,18 +981,28 @@ final class Alloha implements Online.Provider {
         }
         String src = page(key);
         if (src == null) throw new IOException("proxy: unknown episode");
-        Info next = info(src);
-        String want = WANT.get(key);
-        Map<String, String> qualities = qualitiesOf(next, AUDIO.get(key)); // the voice the player holds, not the row's
-        String label = want != null && qualities.containsKey(want) ? want : quality(qualities);
-        next.q = label;
-        next.track = trackOf(next, AUDIO.get(key)); // set before the socket opens, as in playlist()
-        next = prepared(src); // also opens the socket: without its edge hash the master gets a 401
-        if (blocked && info != null) { // refreshEpisode in alloha.mjs: the position and bytes carry over to the new session
-            next.pos = info.pos;
-            next.reportedPos = info.reportedPos;
-            next.bytes.set(info.bytes.get());
+        Info next;
+        Map<String, String> qualities;
+        String label;
+        try {
+            next = info(src);
+            String want = WANT.get(key);
+            qualities = qualitiesOf(next, AUDIO.get(key)); // the voice the player holds, not the row's
+            label = want != null && qualities.containsKey(want) ? want : quality(qualities);
+            next.q = label;
+            next.track = trackOf(next, AUDIO.get(key)); // set before the socket opens, as in playlist()
+            Info was = PARKED.get(key);
+            if (was != null) { // refreshEpisode in alloha.mjs: the position and bytes carry over; before the socket's first report, which names them
+                next.place = was.place;
+                next.reportedPos = was.reportedPos;
+                next.bytes.set(was.bytes.get());
+            }
+            next = prepared(src); // also opens the socket: without its edge hash the master gets a 401
+        } catch (Exception e) {
+            if (blocked) REFRESHES.remove(key); // nothing was refreshed, and the block's quiet minute says when to ask again
+            throw e;
         }
+        PARKED.remove(key);
         String url = label == null ? null : qualities.get(label);
         if (url != null) {
             try {
@@ -1223,7 +1296,7 @@ final class Alloha implements Online.Provider {
             @Override
             public void onOpen(WebSocket webSocket, Response response) {
                 Log.i(Main.TAG, "alloha: ws open");
-                report(s, webSocket, "playback_start", s.pos); // a lost report is no loss: the socket still carries the edge hash
+                report(s, webSocket, "playback_start", s.place.at); // a lost report is no loss: the socket still carries the edge hash
             }
 
             @Override
@@ -1237,7 +1310,7 @@ final class Alloha implements Online.Provider {
                         s.edge = edge; // credentials: never logged
                         boolean first = ready.getCount() > 0;
                         ready.countDown();
-                        if (first && !s.paused) report(s, webSocket, "resumed", s.pos);
+                        if (first && !s.paused) report(s, webSocket, "resumed", s.place.at);
                     }
                 } catch (Exception e) {
                     // not json: a report's echo, nothing to sign with
@@ -1288,16 +1361,14 @@ final class Alloha implements Online.Provider {
 
     // What PlayProxy saw of a segment the CDN served (the /s handler of alloha.mjs): the second it starts at, and the
     // bytes it brings. Only an episode whose socket is open has a session to report.
-    static void seen(String key, String t, String length) {
+    static void seen(String key, String n, String t, String length) {
         Info live = key == null ? null : INFOS.get(key);
         if (live == null || live.ws == null || live.edge == null) return;
-        if (t != null && !t.isEmpty()) {
-            try {
-                double at = Double.parseDouble(t);
-                if (Double.isFinite(at)) live.pos = at;
-            } catch (NumberFormatException e) {
-                // not a second: the position stays
-            }
+        if (t == null || n == null) return; // an init map or a key
+        try {
+            if (!live.place.served(Integer.parseInt(n), Double.parseDouble(t))) return; // not the viewer's: neither his place nor his bytes
+        } catch (NumberFormatException e) {
+            return;
         }
         try {
             live.bytes.addAndGet(Math.max(0, Long.parseLong(length == null ? "0" : length.trim())));
@@ -1380,7 +1451,7 @@ final class Alloha implements Online.Provider {
     // Like the player: playing only while the position moves, one paused when it stops, and resumed before the next
     // playing. The decision is AllohaSign.tick; this carries it out.
     private static void playback(Info s) {
-        double pos = s.pos;
+        double pos = s.place.at;
         AllohaSign.Tick t = AllohaSign.tick(pos, s.reportedPos, s.paused, type -> report(s, s.ws, type, pos));
         s.paused = t.paused();
         s.reportedPos = t.reportedPos();
@@ -1399,7 +1470,7 @@ final class Alloha implements Online.Provider {
             boolean first = !s.viewStarted;
             s.viewStarted = true;
             String json = AllohaSign.events(AllohaSign.param(s.src, "token"), encode(PARENT + "/"), s.audio, q, m,
-                s.pos, played, bytes, bytes - s.bytesReported, s.playerInitAt, s.lastFlush, s.clientSessionId,
+                s.place.at, played, bytes, bytes - s.bytesReported, s.playerInitAt, s.lastFlush, s.clientSessionId,
                 randomHex(), first, now);
             s.bytesReported = bytes;
             s.lastFlush = now;

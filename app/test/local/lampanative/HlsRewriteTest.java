@@ -7,7 +7,7 @@ import java.util.List;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
-// The mapPlaylist cases of alloha-sign.test.mjs, in the Java rewrite's format: /seg?u=<url>&k=<key>[&t=<second>].
+// The mapPlaylist cases of alloha-sign.test.mjs, in the Java rewrite's format: /seg?u=<url>&k=<key>[&t=<second>&n=<number>].
 class HlsRewriteTest {
     private static final Pattern SEG = Pattern.compile("/seg\\?u=([^&\"]*)&k=[^&\"]*(?:&t=(\\d+))?");
 
@@ -37,7 +37,7 @@ class HlsRewriteTest {
     void testBytesAreTheTextInUtf8() {
         String pl = "#EXTM3U\n#EXTINF:6.0,\r\nseg 1.ts\n\n#EXTINF:4.0,\nсег-2.ts";
         assert new String(HlsRewrite.bytes(pl, "k"), StandardCharsets.UTF_8).equals(HlsRewrite.rewrite(pl, "k"));
-        assert HlsRewrite.rewrite(pl, "k").endsWith("&t=6\n") : HlsRewrite.rewrite(pl, "k");
+        assert HlsRewrite.rewrite(pl, "k").endsWith("&t=6&n=1\n") : HlsRewrite.rewrite(pl, "k");
     }
 
     void testEachLineIsMappedBeforeItIsRewritten() {
@@ -49,6 +49,6 @@ class HlsRewriteTest {
     void testKeyUriGetsNoPositionAndTagsStay() {
         String out = HlsRewrite.rewrite("#EXTM3U\n#EXT-X-KEY:METHOD=AES-128,URI=\"k.bin\"\n#EXTINF:6.006,\ns.ts\n", "a b");
         assert out.contains("URI=\"/seg?u=k.bin&k=a%20b\"") : out;
-        assert out.contains("#EXTINF:6.006,\n/seg?u=s.ts&k=a%20b&t=0\n") : out;
+        assert out.contains("#EXTINF:6.006,\n/seg?u=s.ts&k=a%20b&t=0&n=0\n") : out;
     }
 }

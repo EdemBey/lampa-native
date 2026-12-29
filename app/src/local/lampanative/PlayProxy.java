@@ -252,21 +252,32 @@ final class PlayProxy {
     // The segment: the CDN's bytes with this session's headers, the player's Range passed on and the answer's back.
     private static void segment(OutputStream out, Map<String, String> query, String range) throws IOException {
         String key = query.getOrDefault("k", "");
-        String url = Alloha.relocate(key, query.getOrDefault("u", ""));
+        String asked = query.getOrDefault("u", ""), url = Alloha.relocate(key, asked);
         if (!Alloha.cdn(url)) {
             reply(out, 403, TEXT, Map.of(), "not a cdn address".getBytes(StandardCharsets.UTF_8));
             return;
         }
+        try {
+            Alloha.revive(key);
+        } catch (Exception e) {
+            Log.w(Main.TAG, "playproxy: segment not asked, " + e.getMessage());
+            reply(out, 503, TEXT, Map.of(), "session blocked".getBytes(StandardCharsets.UTF_8));
+            return;
+        }
+        url = Alloha.relocate(key, asked);
+        // A closed range is a picture for seeking (DDD), maybe of the voice just left: refused, it opens no new session, or the
+        // video would lose its own. The video's segments are asked whole, or from a byte on.
+        boolean picture = range != null && !range.isEmpty() && !range.endsWith("-");
         for (int attempt = 0; ; attempt++) {
             Upstream c = open(url, Alloha.headersFor(key), range);
             try {
                 int code = c.code();
                 String vd = c.header("x-vd");
-                if (attempt == 0 && (code == 401 || code == 403 || code == 410)) {
+                if (attempt == 0 && !picture && (code == 401 || code == 403 || code == 410)) {
                     Log.w(Main.TAG, "playproxy: segment " + code + " " + vd + ", recovering");
                     c.close();
-                    Alloha.recover(key, Alloha.blocked(vd));
-                    url = Alloha.relocate(key, url); // the refresh may have moved the file
+                    if (Alloha.blocked(vd) || !Alloha.follow(key, asked)) Alloha.recover(key, Alloha.blocked(vd));
+                    url = Alloha.relocate(key, asked); // the refresh may have moved the file
                     continue;
                 }
                 if (code >= 300 && code < 400) {
@@ -282,7 +293,7 @@ final class PlayProxy {
                     reply(out, code, TEXT, Map.of(), ("segment HTTP " + code).getBytes(StandardCharsets.UTF_8));
                     return;
                 }
-                Alloha.seen(key, query.get("t"), c.header("Content-Length"));
+                Alloha.seen(key, query.get("n"), query.get("t"), c.header("Content-Length"));
                 relay(out, c, code);
                 return;
             } catch (Exception e) {

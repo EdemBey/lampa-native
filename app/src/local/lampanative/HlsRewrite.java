@@ -12,7 +12,7 @@ final class HlsRewrite {
 
     /**
      * The playlist with every URI pointing at this proxy: a segment carries the second it starts at (the sum of the
-     * #EXTINF above it), an init map, a key or another playlist does not.
+     * #EXTINF above it) and its number, an init map, a key or another playlist does not.
      */
     static String rewrite(String text, String key) {
         return new String(bytes(text, key), StandardCharsets.UTF_8);
@@ -28,6 +28,7 @@ final class HlsRewrite {
     // playlist as a String was the next OOM on Android 6 (The Odyssey at 720p, 2026-12-08).
     static byte[] bytes(String text, String key, UnaryOperator<String> each) {
         ByteArrayOutputStream out = new ByteArrayOutputStream(text.length() + text.length() / 2);
+        int n = 0;             // the next segment's number
         double at = 0;         // the second of the episode the next segment starts at
         double duration = -1;  // of the #EXTINF above it, -1 when there is none
         boolean variant = false; // the URI under an #EXT-X-STREAM-INF is a playlist, not a segment
@@ -45,7 +46,8 @@ final class HlsRewrite {
                 variant = line.startsWith("#EXT-X-STREAM-INF");
                 put = tags(line, key);
             } else {
-                put = proxied(line, key, variant || duration < 0 ? -1 : (int) Math.floor(at));
+                boolean segment = !variant && duration >= 0;
+                put = proxied(line, key) + (segment ? "&t=" + (int) Math.floor(at) + "&n=" + n++ : "");
                 if (!variant && duration > 0) at += duration;
                 duration = -1;
                 variant = false;
@@ -74,15 +76,15 @@ final class HlsRewrite {
         Matcher m = ATTRIBUTE.matcher(line);
         StringBuffer b = new StringBuffer(line.length() + 64); // appendReplacement takes a StringBuilder only from API 34
         while (m.find()) {
-            m.appendReplacement(b, Matcher.quoteReplacement("URI=\"" + proxied(m.group(1), key, -1) + "\""));
+            m.appendReplacement(b, Matcher.quoteReplacement("URI=\"" + proxied(m.group(1), key) + "\""));
         }
         m.appendTail(b);
         return b.toString();
     }
 
-    private static String proxied(String uri, String key, int t) {
+    private static String proxied(String uri, String key) {
         if (uri.isEmpty()) return uri;
-        return "/seg?u=" + encode(uri) + "&k=" + encode(key) + (t < 0 ? "" : "&t=" + t);
+        return "/seg?u=" + encode(uri) + "&k=" + encode(key);
     }
 
     // encodeURIComponent: a space is %20, not a plus (a '+' in a signed url is its own).
