@@ -36,11 +36,11 @@ final class MenuScreens extends Main.Part {
         column[0].setOrientation(LinearLayout.VERTICAL);
         int pad = m.dp(60);
         if (Theme.hero()) { // the title is the head bar's
-            column[0].setPadding(pad - m.halo, m.hero.headH() + m.dp(8), pad, pad);
+            column[0].setPadding(pad - m.halo, m.hero.headH() + m.dp(8), pad - m.halo, pad);
             m.hero.head(sv, title);
             sv.setBackground(m.hero.ground());
         } else {
-            column[0].setPadding(pad - m.halo, m.hero.headH(), pad, pad); // the posters' halos (strip())
+            column[0].setPadding(pad - m.halo, m.hero.headH(), pad - m.halo, pad); // the posters' halos (strip())
             m.hero.head(sv, title); // the tab pill
             TextView head = m.ux.text(title, 36, Color.WHITE);
             head.setTypeface(m.medium);
@@ -300,29 +300,38 @@ final class MenuScreens extends Main.Part {
 
     private void filterMain(View from, int at) {
         LinearLayout list = m.ux.sheet("Filter", null, null);
-        boolean tv = filter.tv();
-        String[][] genres = tv ? MenuLists.GENRES_TV : MenuLists.GENRES_MOVIE;
+        String[][] genres = filter.kind().genres();
         View[] rows = {
             m.ux.sheetRow("Start search", null, null, r -> {
                 m.closeOverlay();
                 MenuLists.Filter f = filter;
                 m.hero.fresh(); // opened over a page by the menu: Home is what it opens over
                 m.openPage(from);
-                new Discover(m, "Filter", f.line(), f::url, f.tv()).show();
+                Discover d = new Discover(m, "Filter", f.line(), f::url, f.tv());
+                d.filter = f;
+                d.show();
             }),
-            m.ux.sheetRow("Type", MenuLists.label(MenuLists.TYPES, filter.cat()), null, r -> pickOne("Type", MenuLists.TYPES,
-                filter.cat(), v -> {
-                    boolean was = filter.tv();
+            m.ux.sheetRow("Type", filter.kind().name(), null, r -> pickOne("Type", Kinds.all().stream().map(k -> new String[] {k.id(), k.name()}).toArray(String[][]::new),
+                filter.kind().id(), v -> {
                     Set<String> g = new LinkedHashSet<>(filter.genres());
-                    if (was != !v.contains("movie")) g.clear(); // movie and series have their own genre ids
+                    g.removeIf(x -> java.util.Arrays.stream(Kinds.get(v).genres()).noneMatch(t -> t[0].equals(x))); // each type has its own
                     filter = filter.with(v, filter.rating(), g, filter.langs(), filter.year());
                 }, from, 1)),
             m.ux.sheetRow("Rating", MenuLists.label(MenuLists.RATINGS, filter.rating()), null, r -> pickOne("Rating", MenuLists.RATINGS,
                 filter.rating(), v -> filter = filter.with(filter.cat(), v, filter.genres(), filter.langs(), filter.year()), from, 2)),
-            m.ux.sheetRow("Genre", none(MenuLists.names(genres, filter.genres())), null, r -> pickMany("Genre", genres, true, from, 3)),
+            m.ux.sheetRow("Genre", none(MenuLists.names(genres, filter.genres())), null, r -> pickMany("Genre", genres, () -> filter.genres(),
+                g -> filter = filter.with(filter.cat(), filter.rating(), g, filter.langs(), filter.year()), from, 3, 0)),
             m.ux.sheetRow("Original language", none(MenuLists.names(MenuLists.LANGS, filter.langs())), null,
-                r -> pickMany("Original language", MenuLists.LANGS, false, from, 4)),
+                r -> pickMany("Original language", MenuLists.LANGS, () -> filter.langs(),
+                    l -> filter = filter.with(filter.cat(), filter.rating(), filter.genres(), l, filter.year()), from, 4, 0)),
             m.ux.sheetRow("Year", filter.year().isEmpty() ? "Any" : filter.year(), null, r -> pickYear(from)),
+            m.ux.sheetRow("Excluded countries", none(MenuLists.countries(filter.not())), null, r -> pickMany("Excluded countries", MenuLists.makers(), () -> filter.not(),
+                c -> filter = filter.without(c), from, 6, 0)),
+            m.ux.sheetRow("Sort", MenuLists.sortName(filter.sort()), null, r -> pickOne("Sort", MenuLists.SORTS, filter.popularIn().isEmpty() ? filter.sort() : MenuLists.IN, v -> {
+                if (!v.equals(MenuLists.IN)) filter = filter.sorted(v);
+                else m.ui.post(() -> pickOne("Popular in a country", MenuLists.countryTable(Popular.source().countries()), filter.popularIn(),
+                    c -> filter = filter.sorted(MenuLists.IN + c), from, 7)); // over the Filter that pickOne goes back to
+            }, from, 7)),
         };
         for (View r : rows) list.addView(r);
         list.post(rows[at]::requestFocus);
@@ -335,35 +344,32 @@ final class MenuScreens extends Main.Part {
     private void pickOne(String title, String[][] table, String now, java.util.function.Consumer<String> set, View from, int back) {
         LinearLayout list = m.ux.sheet(title, null, () -> { });
         for (String[] t : table) {
-            list.addView(m.ux.sheetRow(t[1], null, Ui.check(t[0].equals(now)), r -> {
+            View row = m.ux.sheetRow(t[1], null, Ui.check(t[0].equals(now)), r -> {
                 set.accept(t[0]);
                 filterMain(from, back);
-            }));
+            });
+            list.addView(row);
+            if (t[0].equals(now)) list.post(row::requestFocus); // the countries are 138
         }
         m.overlayBack = () -> filterMain(from, back);
     }
 
     // Checkboxes: OK toggles one and the sheet stays; Back returns to the Filter.
-    private void pickMany(String title, String[][] table, boolean genre, View from, int back) {
-        pickMany(title, table, genre, from, back, 0);
-    }
-
-    private void pickMany(String title, String[][] table, boolean genre, View from, int back, int at) {
+    private void pickMany(String title, String[][] table, java.util.function.Supplier<Set<String>> now, java.util.function.Consumer<Set<String>> set, View from, int back, int at) {
         LinearLayout list = m.ux.sheet(title, null, () -> { });
-        Set<String> now = genre ? filter.genres() : filter.langs();
         for (int i = 0; i < table.length; i++) {
             String[] t = table[i];
             int me = i;
-            list.addView(m.ux.sheetRow(t[1], null, Ui.check(now.contains(t[0])), r -> {
-                Set<String> to = new LinkedHashSet<>(now);
+            View row = m.ux.sheetRow(t[1], null, Ui.check(now.get().contains(t[0])), r -> {
+                Set<String> to = new LinkedHashSet<>(now.get());
                 if (!to.remove(t[0])) to.add(t[0]);
-                filter = genre ? filter.with(filter.cat(), filter.rating(), to, filter.langs(), filter.year())
-                    : filter.with(filter.cat(), filter.rating(), filter.genres(), to, filter.year());
-                pickMany(title, table, genre, from, back, me);
-            }));
+                set.accept(to);
+                pickMany(title, table, now, set, from, back, me);
+            });
+            list.addView(row);
+            if (i == at) list.post(row::requestFocus); // by the row: without the hero look the title is in the list too
         }
         m.overlayBack = () -> filterMain(from, back);
-        list.post(() -> list.getChildAt(at).requestFocus());
     }
 
     private void pickYear(View from) {

@@ -302,8 +302,8 @@ final class FilmPage extends Main.Part {
         if (!f.trailer().isEmpty()) button(buttons, cardUi.iconButton(CardUi.Icon.TRAILER, "Trailer", v -> m.playTrailer(f.trailer())));
         if (loaded) {
             button(buttons, cardUi.iconButton(CardUi.Icon.BOOK, "Favorites", v -> {
-                favoritesSheet(c, f);
-            }, () -> m.cub.list().contains(Timeline.card(c)) || m.cub.marks().containsKey(Timeline.card(c))));
+                favoritesSheet(c, false);
+            }, () -> m.cub.list().contains(Timeline.card(c))));
             button(buttons, cardUi.iconButton(CardUi.Icon.REACT, "Reactions", v -> reactionsSheet(c)));
         }
         if (picks) button(buttons, cardUi.iconButton(CardUi.Icon.CUBE, "Sources", v -> sources.run()));
@@ -314,7 +314,7 @@ final class FilmPage extends Main.Part {
                     if ("recs".equals(column.getChildAt(i).getTag())) ((ScrollView) column.getParent()).scrollTo(0, column.getChildAt(i).getTop());
                 }
             };
-            button(buttons, cardUi.iconButton(CardUi.Icon.DOTS, "More", v -> marksSheet(c, f, recs)));
+            button(buttons, cardUi.iconButton(CardUi.Icon.DOTS, "More", v -> marksSheet(c, f.similar().isEmpty() ? null : recs)));
         }
         int fixed = watchable ? 2 : 0; // Continue and Watch stay first; the rest is the viewer's to arrange
         List<View> items = new ArrayList<>();
@@ -534,7 +534,7 @@ final class FilmPage extends Main.Part {
         Iterator<Home.Card> inCollection = parts.iterator();
         if (inCollection.hasNext()) {
             m.ux.addRows(m.ux.strip(column, cardUi.title(f.collection()), m.cardW + m.gap),
-                () -> inCollection.hasNext() ? filmCard(inCollection.next(), pics) : null, 7); // 5.5 fit; Bond has 27
+                () -> inCollection.hasNext() ? filmCard(inCollection.next(), pics) : null, m.ux.across()); // Bond has 27
         }
         // YummyAnime's two rows take the place of both TMDB's (l.416-421); none to show: TMDB's stay
         YaniOrder.Data y = yanis.get(Timeline.card(c));
@@ -544,10 +544,10 @@ final class FilmPage extends Main.Part {
         if (ai.hasNext()) {
             TextView title = cardUi.title(YaniOrder.AI_TITLE);
             title.setTag("recs");
-            m.ux.addRows(m.ux.strip(column, title, m.cardW + m.gap), () -> ai.hasNext() ? yaniCard(ai.next(), pics) : null, 7);
+            m.ux.addRows(m.ux.strip(column, title, m.cardW + m.gap), () -> ai.hasNext() ? yaniCard(ai.next(), pics) : null, m.ux.across());
         }
         if (users.hasNext()) {
-            m.ux.addRows(m.ux.strip(column, cardUi.title(YaniOrder.USERS_TITLE), m.cardW + m.gap), () -> users.hasNext() ? yaniCard(users.next(), pics) : null, 7);
+            m.ux.addRows(m.ux.strip(column, cardUi.title(YaniOrder.USERS_TITLE), m.cardW + m.gap), () -> users.hasNext() ? yaniCard(users.next(), pics) : null, m.ux.across());
         }
         // Recommendations: TMDB's, without what was graded or watched already
         Iterator<Home.Card> similar = f.similar().stream().filter(s -> !m.cub.grades().containsKey(Timeline.card(s))
@@ -556,7 +556,7 @@ final class FilmPage extends Main.Part {
             TextView title = cardUi.title("Recommendations");
             title.setTag("recs");
             m.ux.addRows(m.ux.strip(column, title, m.cardW + m.gap),
-                () -> similar.hasNext() ? filmCard(similar.next(), pics) : null, 7);
+                () -> similar.hasNext() ? filmCard(similar.next(), pics) : null, m.ux.across());
         }
         // Similar: TMDB's /similar, what the recommendations did not have
         Set<Integer> had = new HashSet<>();
@@ -564,7 +564,7 @@ final class FilmPage extends Main.Part {
         Iterator<Home.Card> alike = x.similar().stream().filter(s -> s.id() != c.id() && !had.contains(s.id())).iterator();
         if (!yaniRows && alike.hasNext()) {
             m.ux.addRows(m.ux.strip(column, cardUi.title("Similar"), m.cardW + m.gap),
-                () -> alike.hasNext() ? filmCard(alike.next(), pics) : null, 7);
+                () -> alike.hasNext() ? filmCard(alike.next(), pics) : null, m.ux.across());
         }
     }
 
@@ -720,7 +720,7 @@ final class FilmPage extends Main.Part {
                 if (on) ((ScrollView) column.getParent()).scrollTo(0, first ? 0 : title.getTop());
             });
             return card;
-        }, 7); // 5.5 fit
+        }, m.ux.across());
         return line;
     }
 
@@ -811,51 +811,72 @@ final class FilmPage extends Main.Part {
         }
     }
 
-    // ⋯ beside Watch, a side sheet: signed in, Add
-    // to (Remove from) My list (f: from the film page; null: ≡ on a poster, which has its own row for My list) and marks
-    // for leaving Continue browsing (finish later, or not at all): Finish later, Not interested, Watched it, or none; the
-    // film's own ✓. One character: a worded button has no room in the row beside "Continue S1 E9". Home's rows follow.
-    void marksSheet(Home.Card c, Film f) {
-        marksSheet(c, f, null);
+    // More on the film page (⋯) and Home's ≡ → Mark: the marks (finish later, not interested, watched it, none), out of the
+    // history, then recs: the page's "Recommendations" row (null: none). Home's rows follow.
+    void marksSheet(Home.Card c, Runnable recs) {
+        LinearLayout list = m.ux.sheet(c.name(), marked(c), this::remark);
+        markRows(list, c);
+        String key = Timeline.card(c);
+        if (m.cub.in("history", key)) list.addView(m.ux.sheetRow("Remove from history", "Lampa's history loses it too", null,
+            r -> postMine(c, "unhistory", () -> m.cub = m.cub.withBook("history", key, false))));
+        if (recs == null) return;
+        list.addView(m.ux.divider());
+        list.addView(m.ux.sheetRow("Recommendations", "TMDB's, under the cast", null, r -> {
+            m.closeOverlay();
+            recs.run();
+        }));
     }
 
-    // recs: the film page's "Recommendations" row, first in the sheet (More); null: none (Home's ≡).
-    void marksSheet(Home.Card c, Film f, Runnable recs) {
-        String now = m.cub.marks().get(Timeline.card(c)), name = Cub.markName(now);
-        LinearLayout list = m.ux.sheet(c.name(), name == null ? null : Lang.f("Marked: {name}", "name", Lang.t(name)), this::remark);
-        if (recs != null && f != null && !f.similar().isEmpty()) {
-            list.addView(m.ux.sheetRow("Recommendations", "TMDB's, under the cast", null, r -> {
-                m.closeOverlay();
-                recs.run();
-            }));
-        }
-        if (f != null && c.type().equals("tv") && f.watchable(true)) {
-            if (m.account() == null) return;
-            list.addView(m.ux.divider());
-        }
-        if (f != null) {
-            bookRows(list, c);
-            list.addView(m.ux.divider());
-        }
-        for (String[] mark : Cub.MARKS) list.addView(m.ux.sheetRow(mark[1], mark[2], Ui.check(mark[0].equals(now)), r -> setMark(c, mark[0])));
+    private String marked(Home.Card c) {
+        String name = Cub.markName(m.cub.marks().get(Timeline.card(c)));
+        return name == null ? null : Lang.f("Marked: {name}", "name", Lang.t(name));
+    }
+
+    private void markRows(LinearLayout list, Home.Card c) {
+        String now = m.cub.marks().get(Timeline.card(c));
+        for (String[] mark : Cub.MARKS) list.addView(m.ux.sheetRow(mark[1], c.type().equals("tv") && mark[0].equals("viewed") ? Cub.VIEWED_SERIES : mark[2], Ui.check(mark[0].equals(now)), r -> setMark(c, mark[0])));
         if (now != null) list.addView(m.ux.sheetRow("No mark", "Back in Continue browsing while it's being watched",
             null, r -> setMark(c, "none")));
     }
 
-    // The bookmark button: Lampa's (components/full/start/bookmarks.js) Bookmarks, Like, Later and History, each a
-    // check of its own, then under Status the marks the app's CUB client can set, as the ⋯ sheet lists them. Their
-    // posts go through Net.post.
-    void favoritesSheet(Home.Card c, Film f) {
-        String now = m.cub.marks().get(Timeline.card(c)), name = Cub.markName(now);
-        LinearLayout list = m.ux.sheet("Favorites", name == null ? null : Lang.f("Marked: {name}", "name", Lang.t(name)), this::remark); // the bookmark's fill
+    // Lampa's bookmark button (components/full/start/bookmarks.js): Bookmarks, Like, Later and History, each a check of its
+    // own. marks: under Status the marks too (OK held on a card); the film page has them in More. Their posts go through Net.post.
+    void favoritesSheet(Home.Card c, boolean marks) {
+        LinearLayout list = m.ux.sheet(marks ? c.name() : "Favorites", marked(c), this::remark); // the bookmark's fill
         bookRows(list, c);
+        if (!marks) return;
         list.addView(m.ux.divider());
         TextView status = m.ux.text("Status", 18, 0xff999999); // Lampa's separator, settings_cub_status
         status.setPadding(m.dp(24), m.dp(8), m.dp(24), m.dp(4));
         list.addView(status);
-        for (String[] mark : Cub.MARKS) list.addView(m.ux.sheetRow(mark[1], mark[2], Ui.check(mark[0].equals(now)), r -> setMark(c, mark[0])));
-        if (now != null) list.addView(m.ux.sheetRow("No mark", "Back in Continue browsing while it's being watched",
-            null, r -> setMark(c, "none")));
+        markRows(list, c);
+    }
+
+    // Episodes ({season, episode}; a film: {0, 0}) marked by hand: watched puts their points at 100 %, not watched takes them back to
+    // the start, as History's Mark unwatched does; what the page shows follows at once, the kept timeline after it.
+    void markWatched(Film f, Home.Card c, List<int[]> episodes, boolean watched) {
+        List<String> keys = new ArrayList<>();
+        for (int[] e : episodes) keys.add(Timeline.key(f, e[0], e[1]));
+        if (watched) {
+            for (String key : keys) m.marks.put(key, new Timeline.Point(0, 0, 100, System.currentTimeMillis())); // the newest: Continue goes on from it
+            m.played.addAll(keys);
+        } else {
+            Timeline.forget(m.marks, m.played, keys);
+        }
+        remark();
+        m.load(null, "mark", () -> {
+            for (int i = 0; i < keys.size(); i += 1000) { // one request holds LocalMine.POINTS_MAX
+                int to = Math.min(keys.size(), i + 1000);
+                String body = watched ? Timeline.watchedBody(f, Timeline.card(c), episodes.subList(i, to))
+                    : "{\"hashes\":" + new org.json.JSONArray(keys.subList(i, to)) + "}";
+                int code = m.ask(watched ? "/timeline" : "/mine/unwatch", body.getBytes(StandardCharsets.UTF_8)).code();
+                if (code != 204) return code;
+            }
+            return 204;
+        }, code -> {
+            if (code != 204) Toast.makeText(m, Lang.t("Couldn't save the mark. Try again."), Toast.LENGTH_LONG).show();
+            m.loadMine();
+        }, () -> Toast.makeText(m, Lang.t("Couldn't save the mark. Try again."), Toast.LENGTH_LONG).show());
     }
 
     // Reactions, a side sheet: CUB's five with their counters (read without an account, GET reactions/get/<type>_<id>);

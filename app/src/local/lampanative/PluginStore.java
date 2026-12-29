@@ -45,6 +45,7 @@ final class PluginStore {
     // At start, before any screen asks for the sources. The plugins themselves come with load().
     static void install(Context c) {
         Online.removed(removed(c));
+        rules(c);
         Plugin.get = (url, headers, form, seconds) -> {
             HttpURLConnection h = Net.open(url, seconds * 1000);
             headers.forEach(h::setRequestProperty);
@@ -136,6 +137,19 @@ final class PluginStore {
 
     static void turn(Context c, String id, boolean on) {
         prefs(c).edit().putStringSet(OFF, InterfaceParts.turned(off(c), id, on)).apply();
+        rules(c);
+    }
+
+    // The app's rules that are data: an installed plugin's that is on, someone else's before the app's own.
+    private static void rules(Context c) {
+        for (Rules.Part p : Rules.ALL) p.use().accept(rules(c, p.part()));
+    }
+
+    private static List<String> rules(Context c, String part) {
+        List<PluginIndex.Entry> all = InterfaceParts.of(installed(c), part);
+        all.removeIf(e -> !on(c, e.id()));
+        all.sort((x, y) -> Boolean.compare(x.ours(), y.ours()));
+        return all.stream().map(PluginIndex.Entry::data).collect(java.util.stream.Collectors.toList());
     }
 
     // ---- plugins ----
@@ -183,6 +197,7 @@ final class PluginStore {
             }
             FAILED.put(e.id(), "Couldn't start");
         }
+        rules(c);
         loaded = true;
     }
 
@@ -259,7 +274,7 @@ final class PluginStore {
     // ---- the plugins inside the APK ----
 
     private static volatile PluginIndex inside; // the APK's index, once load() has run
-    private static volatile List<PluginIndex.Entry> own = List.of(); // the plugins of it whose jars are there
+    private static volatile List<PluginIndex.Entry> own = List.of(); // the plugins of it whose jars are there, and the rules
 
     // One of the app's own: turned off and on as a source built in, never deleted.
     static boolean bundled(String id) {
@@ -280,7 +295,7 @@ final class PluginStore {
             Set<String> there = files == null ? Set.of() : Set.of(files);
             inside = i;
             List<PluginIndex.Entry> mine = new ArrayList<>(i.plugins());
-            mine.removeIf(e -> !there.contains(e.file()));
+            mine.removeIf(e -> e.code() ? !there.contains(e.file()) : Rules.of(e.part()) == null); // the rules are in the index itself
             own = mine;
             for (PluginIndex.Entry e : PluginIndex.bundled(mine, installed(c), x -> auto(c, x), fell)) {
                 if (!STARTED.containsKey(e.id())) place(c, e); // else Main made anew: this process has it already
@@ -292,11 +307,13 @@ final class PluginStore {
 
     // The APK's version in place of what there is; an older file goes as one no plugin has (load()).
     private static void place(Context c, PluginIndex.Entry e) throws IOException {
-        File to = file(c, e);
-        Files.createDirectories(to.getParentFile().toPath());
-        Files.deleteIfExists(to.toPath()); // read-only, when it is there
-        Files.write(to.toPath(), asset(c, e.file()));
-        if (!to.setReadOnly()) Log.w(Main.TAG, "plugin " + e.id() + ": still writable");
+        if (e.code()) {
+            File to = file(c, e);
+            Files.createDirectories(to.getParentFile().toPath());
+            Files.deleteIfExists(to.toPath()); // read-only, when it is there
+            Files.write(to.toPath(), asset(c, e.file()));
+            if (!to.setReadOnly()) Log.w(Main.TAG, "plugin " + e.id() + ": still writable");
+        }
         List<PluginIndex.Entry> all = installed(c);
         all.removeIf(x -> x.id().equals(e.id()));
         all.add(e);
@@ -479,6 +496,7 @@ final class PluginStore {
             SharedPreferences.Editor edit = prefs(c).edit().putString(INSTALLED, PluginIndex.save(all));
             if (how == How.KEPT) edit.putBoolean(auto(e.id()), false);
             edit.commit(); // on disk before the older file goes
+            rules(c);
             if (old == null && how != How.ITSELF && e.kind().equals(PluginIndex.SOURCE)) keep(c, e.name(), true); // one of ours he had deleted is on again; one only turned off stays so
             if (e.code()) LOADED.add(e.file());
             again(c, e.file(), false);
@@ -500,6 +518,7 @@ final class PluginStore {
         SharedPreferences.Editor edit = prefs(c).edit().putString(INSTALLED, PluginIndex.save(all)).putStringSet(OFF, InterfaceParts.turned(off(c), e.id(), true));
         for (String key : prefs(c).getAll().keySet()) if (key.startsWith(option(e.id(), "")) || key.equals(auto(e.id()))) edit.remove(key);
         edit.apply();
+        rules(c);
         mark(c, e.file(), false);
         retire(e.id());
         if (e.ours() && e.kind().equals(PluginIndex.SOURCE)) keep(c, e.name(), false);

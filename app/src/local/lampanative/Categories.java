@@ -55,14 +55,14 @@ final class Categories {
     // Movies and Series: [Watching now (films)], Popular, New, [This week (series)], then a row per genre. Persons,
     // Continue, upcoming-episodes and recommendation rows come from the viewer's own data and are not here.
     // Series and TV shows (the owner's call, 2026-12-14: talk shows, reality and news are not series, and get their own
-    // section): the same rows, TMDB's discover asked with or without SHOWS. Popular and This week are discover's
+    // section): the same rows, TMDB's discover asked with or without the shows' genres (Kinds). Popular and This week are discover's
     // spelling of tv/popular and tv/airing_today, which take no genre.
     static List<Cat> rows(String kind, LocalDate today) {
         int year = today.getYear();
         if (kind.equals("anime")) return anime(year);
         if (kind.equals("cartoons")) return cartoons(year);
         boolean shows = kind.equals("shows"), tv = shows || kind.equals("tv");
-        String type = tv ? "tv" : "movie", only = !tv ? "" : shows ? "&with_genres=" + SHOWS : "&without_genres=" + SHOWS;
+        String type = tv ? "tv" : "movie", only = !tv ? "" : shows ? "&with_genres=" + Kinds.shows() : "&without_genres=" + Kinds.shows();
         List<Cat> out = new ArrayList<>();
         if (!tv) out.add(new Cat("Watching now", "movie/now_playing", "", false, false));
         out.add(tv ? new Cat("Popular", "discover/tv", "&sort_by=popularity.desc" + only, true, false)
@@ -72,15 +72,11 @@ final class Categories {
             + "&vote_average.gte=7" + only, tv, false));
         if (tv) out.add(new Cat("This week", "discover/tv", "&sort_by=popularity.desc&air_date.gte=" + today + "&air_date.lte=" + today + only, true, false));
         for (String[] g : tv ? MenuLists.GENRES_TV : MenuLists.GENRES_MOVIE) {
-            if (tv && SHOWS.contains(g[0]) != shows) continue; // a show genre's row is in TV shows only
+            if (tv && Kinds.in(Kinds.get("shows").with(), g[0]) != shows) continue; // a show genre's row is in TV shows only
             out.add(new Cat(g[1], "discover/" + type, "&with_genres=" + g[0] + (shows ? "" : only), tv, false));
         }
         return out;
     }
-
-    // TMDB's TV genres that are shows, not series: News, Reality, Talk ("|" is "any of" to discover, escaped: the URL
-    // parser refuses a bare one)
-    static final String SHOWS = "10763%7C10764%7C10767";
 
     // Cartoons: tmdb.js category() with params.url 'movie' and genres 16 (menu.js 286-291), the rows that call really asks
     // (its trending Popular row asks discover/trending/..., which TMDB has no such path for, so it is not here; no
@@ -88,7 +84,7 @@ final class Categories {
     // of keyword lists) and the shuffled order of the year rows are left out, as for Movies and Series.
     private static List<Cat> cartoons(int year) {
         // shows.js ANIME_KW: TMDB's keyword «anime» is left out of every Cartoons request (the owner's call, 2026-12-18)
-        String g = "&with_genres=16&without_keywords=" + ANIME_KW, d = "primary_release_date";
+        String g = "&with_genres=16&without_keywords=" + Kinds.animeKeyword(), d = "primary_release_date";
         String back = "&" + d + ".lte=" + (year - 2) + "-12-31&" + d + ".gte=" + (year - 7) + "-01-01";
         List<Cat> out = new ArrayList<>();
         out.add(new Cat("Watching now", "discover/movie", "&with_release_type=1" + g, false, false));
@@ -101,7 +97,7 @@ final class Categories {
         }
         // shows.js ContentRows.call, lx_cartoons: animated series (LampaX's Cartoons were films only), after the 1st, 2nd and
         // 3rd film rows, no Japanese titles
-        String s = "&with_genres=16&without_keywords=" + ANIME_KW + "&without_original_language=ja";
+        String s = "&with_genres=16&without_keywords=" + Kinds.animeKeyword() + "&without_original_language=ja";
         String[][] series = {{"Cartoon series: popular", "&sort_by=popularity.desc"},
             {"Cartoon series: new", "&sort_by=popularity.desc&first_air_date.gte=" + (year - 1) + "-01-01"},
             {"Cartoon series: highly rated", "&sort_by=vote_average.desc&vote_count.gte=300"}};
@@ -110,8 +106,6 @@ final class Categories {
         }
         return out;
     }
-
-    static final String ANIME_KW = "210024";
 
     // A TMDB list answer without its Japanese titles (original_language ja), as Cartoons' rows drop them (shows.js).
     static String noJapanese(String body) throws org.json.JSONException {
@@ -243,7 +237,8 @@ final class Categories {
         return switch (title) {
             case "Today in trend" -> new Cat(title, "trending/all/day", "", false, true);
             case "Popular films" -> new Cat(title, "movie/popular", "", false, false);
-            case "Popular TV shows" -> new Cat(title, "tv/popular", "", true, false);
+            case "Popular series" -> new Cat(title, "discover/tv", "&sort_by=popularity.desc&without_genres=" + Kinds.enc(Kinds.get("tv").without()), true, false); // cartoons and anime have sections of their own
+            case "Popular TV shows" -> new Cat(title, "discover/tv", "&sort_by=popularity.desc&with_genres=" + Kinds.shows(), true, false);
             case "Watch in cinemas" -> new Cat(title, "movie/upcoming", "", false, false);
             default -> null;
         };

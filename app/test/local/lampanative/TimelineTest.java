@@ -3,6 +3,20 @@ package local.lampanative;
 import java.util.List;
 
 class TimelineTest {
+    // Marked by hand: the episodes before one, over the seasons, without the specials
+    void testEpisodesBeforeOneAreMarkedTogether() throws Exception {
+        java.util.List<Film.Season> s = java.util.List.of(new Film.Season(0, 5), new Film.Season(1, 2), new Film.Season(2, 9));
+        java.util.List<int[]> past = Timeline.before(s, 2, 3);
+        assert past.size() == 4 && past.get(1)[0] == 1 && past.get(1)[1] == 2 && past.get(3)[0] == 2 && past.get(3)[1] == 2;
+        assert Timeline.before(s, 1, 1).isEmpty() && Timeline.before(s, 0, 3).isEmpty();
+        Film f = new Film("Game", "Game", "", "", java.util.List.of(), java.util.List.of(), "", s, "", java.util.List.of(), "", java.util.List.of(), "", 0,
+            java.util.List.of(), "", false, "");
+        LocalMine m = new LocalMine();
+        assert m.handle(true, "/timeline", "", Timeline.watchedBody(f, "tv_1", past).getBytes(java.nio.charset.StandardCharsets.UTF_8), null, 9).code() == 204;
+        LocalMine.Pt p = m.points().get(Timeline.key(f, 1, 2));
+        assert m.points().size() == 4 && p.percent() == 100 && p.season() == 1 && p.episode() == 2 && p.card().equals("tv_1") : m.points();
+    }
+
     private static final Timeline.Playing FROM_START = new Timeline.Playing("1", "movie_1", 0, 0, 0);
 
     // Lampa's own keys (its Utils.hash), computed with its JavaScript; the formula matched 57 of the 58 resume

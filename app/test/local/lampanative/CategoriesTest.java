@@ -25,10 +25,10 @@ class CategoriesTest {
     void testSeriesHaveThisWeekAndNoNowPlaying() {
         List<Categories.Cat> r = Categories.rows("tv", java.time.LocalDate.of(2026, 12, 14));
         assert r.get(0).title().equals("Popular") && r.get(0).tv();
-        assert r.get(2).title().equals("This week") && r.get(2).query().contains("air_date.lte=2026-12-14&without_genres=" + Categories.SHOWS);
+        assert r.get(2).title().equals("This week") && r.get(2).query().contains("air_date.lte=2026-12-14&without_genres=" + Kinds.shows());
         assert r.stream().allMatch(c -> c.query().contains("without_genres=") && !c.title().equals("Talk show")) : r;
         List<Categories.Cat> s = Categories.rows("shows", java.time.LocalDate.of(2026, 12, 14));
-        assert s.get(0).query().contains("with_genres=" + Categories.SHOWS) && s.get(0).tv();
+        assert s.get(0).query().contains("with_genres=" + Kinds.shows()) && s.get(0).tv();
         assert s.stream().map(Categories.Cat::title).toList().equals(List.of("Popular", "New", "This week", "News", "Reality show", "Talk show")) : s;
         assert r.size() == 3 + MenuLists.GENRES_TV.length - 3 : r.size(); // News, Reality, Talk went to TV shows
     }
@@ -88,6 +88,9 @@ class CategoriesTest {
 
     void testOnlyTheTmdbHomeRowsHaveAMoreTarget() {
         assert Categories.home("Popular films").path().equals("movie/popular");
+        assert Categories.home("Popular series").query().endsWith("&without_genres=16%7C" + Kinds.shows());
+        assert Categories.home("Popular TV shows").query().endsWith("&with_genres=" + Kinds.shows());
+        for (String row : Workerless.HOME_ROWS) assert Categories.home(row) != null : row; // each has a request
         assert Categories.home("Today in trend").mixed();
         assert Categories.home("Top 10 on Netflix") == null;
     }

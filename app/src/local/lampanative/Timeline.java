@@ -36,6 +36,28 @@ final class Timeline {
         return key(original(f), season, episode);
     }
 
+    // The episodes before this one, {season, episode}, the earlier seasons' too (no specials)
+    static List<int[]> before(List<Film.Season> seasons, int season, int episode) {
+        List<int[]> out = new ArrayList<>();
+        for (Film.Season s : seasons) {
+            if (s.number() <= 0 || s.number() > season) continue;
+            for (int e = 1; e <= s.episodes() && (s.number() < season || e < episode); e++) out.add(new int[] {s.number(), e});
+        }
+        return out;
+    }
+
+    // POST /timeline: these episodes (a film: {0, 0}) watched to the end, by hand
+    static String watchedBody(Film f, String card, List<int[]> episodes) {
+        try {
+            JSONArray all = new JSONArray();
+            for (int[] e : episodes) all.put(new JSONObject().put("hash", key(f, e[0], e[1])).put("time", 0).put("duration", 0).put("percent", 100)
+                .put("card", card).put("season", e[0]).put("episode", e[1]));
+            return new JSONObject().put("timelines", all).toString();
+        } catch (JSONException e) {
+            throw new AssertionError(e); // numbers and strings only
+        }
+    }
+
     static String original(Film f) {
         return f.original().isEmpty() ? f.name() : f.original();
     }

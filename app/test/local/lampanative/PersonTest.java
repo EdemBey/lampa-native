@@ -31,7 +31,7 @@ class PersonTest {
             && u.contains("with_origin_country=US") && u.contains("vote_average.gte=7.0")
             && u.contains("sort_by=popularity.desc") && u.contains("page=2") : u;
         String tvAll = new Person.Filters(true, "", "", "", "best").tmdbUrl("", 1);
-        assert tvAll.startsWith(Workerless.API + "discover/tv?") && !tvAll.contains("with_genres=") : tvAll;
+        assert tvAll.startsWith(Workerless.API + "discover/tv?") && !tvAll.contains("&with_genres=") && tvAll.contains("&without_genres=" + Kinds.shows()) : tvAll;
         Person.Found parsed = Person.Found.parseTmdb("""
             {"total_pages": 12, "results": [
               {"id": 603, "title": "The Matrix", "release_date": "1999-03-30", "poster_path": "/m.jpg",

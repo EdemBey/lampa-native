@@ -66,6 +66,21 @@ final class Layout {
         return (screenW - left) / n - gap;
     }
 
+    // How many posters a grid's line holds between the page's margins (the last one needs no gap after it), at least 5.
+    static int perRow(int avail, int cardW, int gap) {
+        return Math.max(5, (avail + gap) / (cardW + gap));
+    }
+
+    // The gap that puts a full line's last poster at the right margin: the room n posters leave, shared between them.
+    static int gridGap(int avail, int cardW, int n) {
+        return Math.max(0, (avail - n * cardW) / (n - 1));
+    }
+
+    // Cards a row is built with: the ones a screen shows from its left edge, the one cut at the right included.
+    static int across(int screenW, int stride) {
+        return screenW / stride + 1;
+    }
+
     // inSampleSize for a picture (pw × ph) shown w × h: the largest power of two that leaves it as large as the view, never smaller.
     // 1 when the view isn't laid out (0 × 0) or the picture has no size.
     static int sample(int pw, int ph, int w, int h) {

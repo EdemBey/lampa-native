@@ -51,12 +51,8 @@ final class Workerless {
     static String LANG = "en-US"; // TMDB's language: Lampa's tmdb_lang, set with the interface language (Main.onCreate)
 
     // The worker's TMDB rows without its Netflix and JustWatch ones (those need its data), 20 cards each: TMDB's page 1
-    private static final String[][] HOME_ROWS = {
-        {"Today in trend", "trending/all/day"},
-        {"Popular films", "movie/popular"},
-        {"Popular TV shows", "tv/popular"},
-        {"Watch in cinemas", "movie/upcoming"},
-    };
+    // (Categories.home has each one's request). Series and shows are two rows (the owner's ask, 2026-12-29).
+    static final String[] HOME_ROWS = {"Today in trend", "Popular films", "Popular series", "Popular TV shows", "Watch in cinemas"};
 
     // The TorBox routes (/streams, /play, /torbox) when the user's own key is set: TorBoxDirect says which and answers (it
     // uses android.*, which this class stays free of for the host tests).
@@ -123,6 +119,14 @@ final class Workerless {
                 if (c == null) c = Home.card(card(tmdb, p[3]));
             } catch (IOException | JSONException e) {
                 // no card: the answer is a 502
+            }
+        }
+        if (body != null && LocalMine.viewedSeries(path)) { // the mark starts at the last episode out now (LocalMine.starts)
+            try {
+                String at = path.substring(path.lastIndexOf('/'));
+                card("/card/tv" + at, "/card/tv" + at);
+            } catch (IOException | JSONException e) {
+                // no answer: at the dates known, or at the next ones that come
             }
         }
         String query = q < 0 ? "" : url.substring(q + 1);
@@ -343,14 +347,69 @@ final class Workerless {
         return new JSONObject().put("results", results).put("total_pages", TraktRows.pages(body)).toString();
     }
 
+    // A page of the Filter's result. By one country's popularity: JustWatch's titles, each as TMDB has it, the ones the filter asks for.
+    // With countries left out: discover's, without the ones made there in part too (a list of films doesn't say where they are from).
+    static Person.Found filtered(MenuLists.Filter f, int page) throws IOException, JSONException {
+        List<JSONObject> kept = new ArrayList<>();
+        int pages;
+        if (!f.popularIn().isEmpty()) {
+            int[] y = f.years();
+            Net.Answer a = Net.send(Net.open(Popular.source().url(), 20000), Popular.body(f.popularIn(), f.tv(), page, y[0], y[1]).getBytes(StandardCharsets.UTF_8), "application/json");
+            if (a.code() != 200) throw new Net.Status(a.code());
+            for (JSONObject m : details(Popular.paths(a.body(), f.tv()), "&append_to_response=keywords")) if (f.keeps(m)) kept.add(m);
+            pages = Popular.last(a.body()) ? page : Popular.PAGES;
+        } else {
+            JSONObject o = new JSONObject(new String(Net.read(f.url(page)), StandardCharsets.UTF_8));
+            JSONArray all = o.optJSONArray("results");
+            List<JSONObject> list = new ArrayList<>();
+            for (int i = 0; all != null && i < all.length(); i++) if (all.optJSONObject(i) != null) list.add(all.optJSONObject(i));
+            if (f.noAnime()) list.removeIf(m -> m.optString("original_language").equals(f.kind().drop()));
+            if (!f.not().isEmpty() && !f.tv()) {
+                List<String> paths = new ArrayList<>();
+                for (JSONObject m : list) paths.add("movie/" + m.optInt("id"));
+                list = details(paths, "");
+            }
+            for (JSONObject m : list) if (f.allowed(m)) kept.add(m);
+            pages = Math.min(500, Math.max(1, o.optInt("total_pages", 1)));
+        }
+        return new Person.Found(Person.Found.parseTmdb(new JSONObject().put("results", new JSONArray(kept)).toString(), f.tv()).cards(), pages);
+    }
+
+    // TMDB's details of these titles ("tv/1399"), eight at a time, in their order; one that is gone or doesn't answer is left out.
+    private static List<JSONObject> details(List<String> paths, String query) throws IOException {
+        if (paths.isEmpty()) return List.of();
+        key(); // once, before the threads ask for it
+        ExecutorService pool = Executors.newFixedThreadPool(Math.min(8, paths.size()));
+        try {
+            List<java.util.concurrent.Future<JSONObject>> asked = new ArrayList<>();
+            for (String p : paths) asked.add(pool.submit(() -> tmdb(p, query)));
+            List<JSONObject> out = new ArrayList<>();
+            java.util.concurrent.ExecutionException failed = null;
+            for (java.util.concurrent.Future<JSONObject> x : asked) {
+                try {
+                    out.add(x.get());
+                } catch (java.util.concurrent.ExecutionException e) {
+                    failed = e;
+                }
+            }
+            if (out.isEmpty() && failed != null) throw new IOException("TMDB gave none of " + paths.size(), failed);
+            return out;
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+            throw new IOException("stopped", e);
+        } finally {
+            pool.shutdownNow();
+        }
+    }
+
     // GET /home -> {"rows": [[title, [card, ...]], ...]}: a row that failed is left out (as the worker's), and no row
     // at all is an error the screen's retry shows.
     private static String home() throws IOException, JSONException {
         JSONArray rows = new JSONArray();
-        for (String[] row : HOME_ROWS) {
+        for (String row : HOME_ROWS) {
             try {
-                JSONArray cards = cards(row[1]);
-                if (cards.length() > 0) rows.put(new JSONArray().put(row[0]).put(cards));
+                JSONArray cards = cards(Categories.home(row));
+                if (cards.length() > 0) rows.put(new JSONArray().put(row).put(cards));
             } catch (IOException | JSONException e) {
                 // one row that failed doesn't blank the whole screen
             }
@@ -359,9 +418,8 @@ final class Workerless {
         return new JSONObject().put("rows", rows).toString();
     }
 
-    private static JSONArray cards(String path) throws IOException, JSONException {
-        // "movie", "tv"; trending's cards say their own
-        return cards(tmdb(path, "").optJSONArray("results"), path.substring(0, path.indexOf('/')));
+    private static JSONArray cards(Categories.Cat row) throws IOException, JSONException {
+        return cards(tmdb(row.path(), row.query()).optJSONArray("results"), row.tv() ? "tv" : "movie"); // trending's cards say their own
     }
 
     // GET /search?q= -> {"results": [card, ...]}: TMDB's multi search, films and series with a poster, in its order
@@ -454,6 +512,8 @@ final class Workerless {
             int airing = next != null ? next.optInt("season_number") : aired != null ? aired.optInt("season_number") : 0;
             if (airing > 0) AIRING.put(Integer.parseInt(p[3]), airing);
             noteShow(Integer.parseInt(p[3]), episodes, lastAired);
+            mine.caughtUp(Home.card(card(m, "tv")));
+            if (mine.takeChanged()) save.run();
             List<Integer> genreIds = new ArrayList<>();
             for (int i = 0; genres != null && i < genres.length(); i++) genreIds.add(genres.optJSONObject(i) == null ? 0 : genres.optJSONObject(i).optInt("id"));
             SHOWS.put(Integer.parseInt(p[3]), new Show(sizes, Shikimori.isAnime(m.optString("original_language"), genreIds)));
@@ -629,9 +689,9 @@ final class Workerless {
     // The watched series whose air dates Coming up and What's new go by (the device's history, or CUB's)
     static List<Home.Card> series() {
         Cub.Account a = account.get();
-        if (a == null) return mine.series(SERIES_ASKED);
+        if (a == null) return mine.series(SERIES_ASKED, System.currentTimeMillis());
         LocalMine.Cloud c = LocalMine.cloud(dump(a));
-        return c == null ? List.of() : mine.view(c).series(SERIES_ASKED);
+        return c == null ? List.of() : mine.view(c).series(SERIES_ASKED, System.currentTimeMillis());
     }
 
     // Drive's sync: the device's own data as kept, with CUB's folded in when signed in to CUB (CUB not answering:
@@ -655,7 +715,7 @@ final class Workerless {
         if (mine.takeChanged()) save.run();
     }
 
-    private static final int SERIES_ASKED = 30; // one TMDB request each, once a day
+    private static final int SERIES_ASKED = 30; // one TMDB request each, once a day; as many again of the ones marked Watched it
 
     // The aired episode after (s, e), as Continue's next: null when not known or not out
     static int[] nextAired(int id, int s, int e) {

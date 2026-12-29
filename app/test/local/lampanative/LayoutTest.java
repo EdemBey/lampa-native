@@ -109,6 +109,23 @@ class LayoutTest {
         assert Layout.near(48, top + 490 + 68, card, 300, SW, SH) : "next row below billboard is preloaded";
     }
 
+    // A grid's line runs from margin to margin: no wider hole on the right than on the left (the owner's screenshot, 2026-12-29).
+    void testGridFillsTheLine() {
+        int avail = SW - 96; // 24 dp either side at density 2
+        for (int[] c : new int[][] {{200, 22}, {346, 22}, {284, 22}, {162, 22}, {300, 32}}) { // Auto, 5, 6 and 10 a row, the light look
+            int n = Layout.perRow(avail, c[0], c[1]), gap = Layout.gridGap(avail, c[0], n), left = avail - n * c[0] - (n - 1) * gap;
+            assert left >= 0 && left < n && gap >= c[1] : n + " " + gap + " " + left;
+        }
+        assert Layout.perRow(avail, 200, 22) == 8 && Layout.gridGap(avail, 200, 8) == 32;
+        assert Layout.gridGap(avail, 400, 5) == 0; // cards too wide for five: no overlap
+    }
+
+    // A film page's rows start with every poster the screen shows, the cut one too: nothing appears only under focus.
+    void testAcrossCoversTheScreen() {
+        assert Layout.across(SW, 222) == 9 : Layout.across(SW, 222); // 48 + 8 x 222 = 1824: the ninth is in sight
+        assert Layout.across(SW, 184) == 11 && Layout.across(SW, 332) == 6;
+    }
+
     // Lampa sizes its page by the screen's width (app.min.js size(): innerWidth / 84.17 × interface_size), not by Android's density
     void testDensityFollowsTheScreensWidth() {
         assert Layout.density(1920, 1080, "normal") == 2f; // the stick: as Android's own 2.0

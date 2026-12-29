@@ -580,29 +580,12 @@ final class WhereScreen extends Main.Part {
         if (mark != null) mark.setText(Lang.t(watched() ? "Mark as unwatched" : "Mark as watched"));
     }
 
-    // The mark button (episode.emit('mark')): watched puts the point at 100 %, unwatched takes it back to the start, as History's
-    // Mark unwatched does; the worker is told (/timeline, /mine/unwatch), the hero's bar and «Continue from» follow at once.
+    // The mark button (episode.emit('mark')): the hero's bar and «Continue from» follow at once.
     private void toggleMark() {
-        String key = Timeline.key(film, season, episode);
-        boolean back = watched();
-        String path = back ? "/mine/unwatch" : "/timeline";
-        String body;
-        if (back) {
-            Timeline.forget(m.marks, m.played, List.of(key));
-            body = "{\"hashes\":[\"" + key + "\"]}";
-        } else {
-            m.marks.put(key, new Timeline.Point(0, 0, 100));
-            m.played.add(key);
-            body = new Timeline.Playing(key, Timeline.card(card), season, episode, 0).body(new long[] {0, 0, 100}, null);
-        }
+        m.filmPage.markWatched(film, card, List.of(new int[] {season, episode}), !watched());
         markTitle();
         progress();
         summary();
-        m.filmPage.remark();
-        m.load(null, "mark", () -> m.ask(path, body.getBytes(StandardCharsets.UTF_8)).code(), code -> {
-            if (code != 204) Toast.makeText(m, Lang.t("Couldn't save the mark. Try again."), Toast.LENGTH_LONG).show();
-            m.loadMine();
-        }, () -> Toast.makeText(m, Lang.t("Couldn't save the mark. Try again."), Toast.LENGTH_LONG).show());
     }
 
     // The Timeline.Last of this card when it is an online source of the list, else null.

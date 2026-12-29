@@ -812,7 +812,7 @@ public class Main extends Activity {
         String fresh = cub.fresh().get(key);
         if (fresh != null) frame.addView(ux.chip(ux.text(Lang.t("New · ") + fresh, 15, 0xff111111), 0xff21d07a), ux.badge(Gravity.TOP | Gravity.START));
         String left = Timeline.posterLeft(cub.left().get(key)), next = cub.next().get(key); // a series: "S3 E5 · up next"
-        return homeCard(c, ux.tile(frame, w, h, Theme.CARD * dp, c.name(), next != null ? Timeline.nextShown(next) : left != null ? left : c.year()),
+        return homeCard(c, held(ux.tile(frame, w, h, Theme.CARD * dp, c.name(), next != null ? Timeline.nextShown(next) : left != null ? left : c.year()), c),
             rowTitle);
     }
 
@@ -853,6 +853,15 @@ public class Main extends Activity {
         }
     }
 
+    // OK held on a title's card: its Favorites and marks (the owner's ask, 2026-12-29).
+    private View held(View card, Home.Card c) {
+        if (c.id() > 0) card.setOnLongClickListener(v -> { // not YummyAnime's dice
+            filmPage.favoritesSheet(c, true);
+            return true;
+        });
+        return card;
+    }
+
     View cardView(Home.Card c, ImageView poster) {
         return cardView(c, poster, null);
     }
@@ -871,7 +880,7 @@ public class Main extends Activity {
             ((ViewGroup) tile).getChildAt(2).setTag(YEAR_LINE);
             if (Theme.hero()) seasonChip(frame, c);
         }
-        return tile;
+        return held(tile, c);
     }
 
     // A poster's badges (all its frame holds but the picture), again when /mine changes them (showMine): each corner's
@@ -1183,13 +1192,12 @@ public class Main extends Activity {
         if (account() != null) {
             list.addView(ux.divider());
             list.addView(ux.sheetRow("Favorites", null, null, v -> { // Lampa's bookmark menu
-                filmPage.favoritesSheet(c, null);
+                filmPage.favoritesSheet(c, false); // Mark is the next row
                 overlayBack = () -> quick(c, card);
             }));
             String marked = Cub.markName(cub.marks().get(key));
             list.addView(ux.sheetRow("Mark", null, marked == null ? "None" : marked, v -> {
                 filmPage.marksSheet(c, null);
-
                 overlayBack = () -> quick(c, card);
             }));
         }
