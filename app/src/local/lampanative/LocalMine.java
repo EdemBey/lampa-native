@@ -235,6 +235,33 @@ final class LocalMine {
         return out;
     }
 
+    // The series marked by hand before a mark put them into the history, or to its front (FilmPage.markWatched): found once, when a store without "owed" is
+    // read; in the history once their cards come, at the time of the mark (the owner's One Piece, 2026-12-29).
+    private final Set<Integer> owed = new java.util.TreeSet<>();
+
+    synchronized List<Integer> owed() {
+        return new ArrayList<>(owed);
+    }
+
+    synchronized void pay(Home.Card c) {
+        Pt last = newest(key(c), false);
+        if (!owed.remove(c.id())) return;
+        if (last != null && !c.name().isEmpty()) union(history, List.of(new Entry(last.updated, c)), HISTORY_MAX);
+        changed = true;
+    }
+
+    private void owe() {
+        Map<String, Long> in = new HashMap<>();
+        for (Entry e : history) in.put(key(e.card), e.t);
+        Map<String, Pt> last = new HashMap<>();
+        for (Pt p : points.values()) {
+            if (p.card != null && p.card.matches("tv_\\d{1,9}") && !"thrown".equals(marks.get(p.card))) last.merge(p.card, p, (a, b) -> a.updated >= b.updated ? a : b);
+        }
+        last.forEach((card, p) -> {
+            if (byHand(p.duration, p.percent) && in.getOrDefault(card, 0L) < p.updated) owed.add(Integer.parseInt(card.substring(3)));
+        });
+    }
+
     // A series' card and dates came from TMDB (air, note): a mark with no starting point starts here.
     synchronized void caughtUp(Home.Card c) {
         String key = key(c);
@@ -900,7 +927,7 @@ final class LocalMine {
             JSONArray starts = new JSONArray(); // as the lists' entries: DriveRows merges them alike
             for (Viewed v : viewed.values()) starts.put(new JSONArray().put(v.t).put(array(v.card)).put(v.season).put(v.episode));
             return out.put("history", entries(history)).put("book", entries(book)).put("like", entries(like)).put("wath", entries(wath))
-                .put("marks", new JSONObject(marks)).put("viewed", starts).put("shows", counts).put("air", air).put("eps", seasons).put("voiced", found).toString();
+                .put("marks", new JSONObject(marks)).put("viewed", starts).put("shows", counts).put("air", air).put("eps", seasons).put("voiced", found).put("owed", new JSONArray(owed)).toString();
         } catch (JSONException e) {
             throw new AssertionError(e); // numbers and strings only
         }
@@ -1002,6 +1029,9 @@ final class LocalMine {
             }
         }
         s.prune();
+        JSONArray due = o.optJSONArray("owed");
+        for (int i = 0; due != null && i < due.length(); i++) s.owed.add(due.optInt(i));
+        if (due == null) s.owe();
         return s;
     }
 

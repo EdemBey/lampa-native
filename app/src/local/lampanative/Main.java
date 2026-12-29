@@ -572,6 +572,9 @@ public class Main extends Activity {
             }
         });
         loadMine();
+        load(null, "marked series", Workerless::payOwed, any -> {
+            if (any) loadMine();
+        }, () -> { });
         Drive.sync(this, null); // what the other devices played meanwhile
         airDates();
     }

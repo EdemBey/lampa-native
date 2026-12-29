@@ -484,6 +484,21 @@ class LocalMineTest {
         assert plain.marks().equals(Map.of("tv_1399", "viewed")) : plain.marks();
     }
 
+    // Marked by hand by a version that put nothing into the history: in Continue browsing once its card is known, one time (the owner's One Piece)
+    void testASeriesMarkedByHandComesIntoContinue() throws Exception {
+        String points = "\"11\":[0,0,100,50,\"tv_1399\",1,1],\"12\":[0,0,100,60,\"tv_1399\",1,2],\"21\":[900,3000,30,70,\"tv_2\",1,1],\"31\":[0,0,100,80,\"tv_3\",1,1],\"41\":[0,0,100,90,\"movie_4\",0,0]";
+        LocalMine m = LocalMine.parse("{\"points\":{" + points + "},\"history\":[[85,[3,\"tv\",\"Three\",\"\",\"\",0,\"\"]],[7,[1399,\"tv\",\"Game\",\"\",\"\",0,\"\"]]]}");
+        assert m.owed().equals(java.util.List.of(1399)) : "played long ago, marked since; not the played, the one played after its marks, a film: " + m.owed();
+        assert LocalMine.parse(m.json()).owed().equals(m.owed()) : "until its card comes";
+        m.pay(SHOW);
+        m.note(1399, new int[][] {{1, 3}}, 1, 3);
+        assert going(mineAt(m, NOON)).equals("1399 S1 E3 · up next") && m.owed().isEmpty();
+        post(m, "/mine/unhistory/tv/1399", "", null, NOON);
+        LocalMine later = LocalMine.parse(m.json());
+        later.pay(SHOW);
+        assert later.owed().isEmpty() && !going(mineAt(later, NOON)).startsWith("1399") : "taken out by hand: it stays out";
+    }
+
     // Many episodes marked by hand never push out where something was left, on the device or in Drive's file
     void testMarksByHandDontPushPlaysOut() throws Exception {
         LocalMine m = new LocalMine();
