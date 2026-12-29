@@ -199,7 +199,18 @@ record PluginIndex(String key, String name, List<PluginIndex.Entry> plugins, Lis
         return a.toString();
     }
 
+    // The text last read and what it held: the app asks for the installed plugins at every turn, and reading them checks all their data
+    private record Read(String kept, List<Entry> all) {}
+
+    private static volatile Read last = new Read("[]", List.of());
+
     static List<Entry> installed(String kept) {
+        Read r = last;
+        if (!r.kept.equals(kept)) last = r = new Read(kept, parsed(kept));
+        return new ArrayList<>(r.all); // the caller's own: they are sorted and cut
+    }
+
+    private static List<Entry> parsed(String kept) {
         List<Entry> out = new ArrayList<>();
         try {
             JSONArray a = new JSONArray(kept);

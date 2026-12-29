@@ -40,7 +40,7 @@ final class Shelves {
     /** lists: by LISTS' names; names: the words a plugin brings for the titles it adds, by language (Lang.names). */
     record Data(Map<String, List<Row>> lists, Map<String, Map<String, String>> names) {}
 
-    static final int HOME_MAX = 20, LIST_MAX = 60, NAMES_MAX = 200, TITLE_MAX = 60, WORD_MAX = 80, LANGS_MAX = 8;
+    static final int HOME_MAX = 20, LIST_MAX = 60, NAMES_MAX = 200, TITLE_MAX = 60, WORD_MAX = 80, QUERY_MAX = 400, LANGS_MAX = 8;
 
     // A TMDB list path (the key and "?language=" are added where it is read), what goes after "&name=" in a request, and a placeholder
     private static final Pattern PATH = Pattern.compile("[a-z_]+(/[a-z_]+)*"), PLACE = Pattern.compile("\\{([a-z_]+)(?:-(\\d{1,2}))?\\}"), SKIP = Pattern.compile("(\\d{1,8}(,\\d{1,8}){0,19})?"), LANG = Pattern.compile("[a-z]{2}");
@@ -198,6 +198,10 @@ final class Shelves {
         return b.append(s, at, s.length()).toString();
     }
 
+    static Data parse(String data) {
+        return parse(data, OWN);
+    }
+
     // {"home": [row...], "movie": [...], "tv": [...], "shows": [...], "cartoons": [...], "anime": [...], "rus": [...],
     // "names": {"ru": {"Title": "words"}}}; a list left out is base's. null: not such, or one thing in it is bad.
     static Data parse(String data, Data base) {
@@ -242,13 +246,15 @@ final class Shelves {
         if (each ? home || !(genres.equals("tv") || genres.equals("movie")) || !title.isEmpty() || !query.contains("{genre}")
             || !(within.isEmpty() || within.equals("shows") && genres.equals("tv") || within.equals("rest") && genres.equals("tv")) || !SKIP.matcher(skip).matches()
             : !within.isEmpty() || !skip.isEmpty() || !plain(title, TITLE_MAX)) return null;
+        if (query.length() > QUERY_MAX) return null;
         if (cub ? !path.isEmpty() || !CUB_QUERY.matcher(query).matches() : !PATH.matcher(path).matches() || !QUERY.matcher(query).matches()) return null;
         for (String p : query.split("&")) { // "?cat=anime" is the first of a CUB query: it has no name worth a look
             int eq = p.indexOf('=');
             String name = eq < 0 ? p : p.substring(0, eq), value = eq < 0 ? "" : p.substring(eq + 1);
             if (NOT_ASKED.contains(name)) return null;
-            // TmdbGuard.clean puts the adult keywords out of a discover list unless it has its own: only the app's anime one may
-            if (name.equals("without_keywords") && !value.equals("{anime}")) return null;
+            // TmdbGuard.clean puts the adult keywords out of a discover list unless it has its own: only the app's anime one may,
+            // and only among the cartoons it is for
+            if (name.equals("without_keywords") && !(value.equals("{anime}") && (query + "&").contains("&with_genres=16&"))) return null;
         }
         Matcher m = PLACE.matcher(query);
         while (m.find()) {
