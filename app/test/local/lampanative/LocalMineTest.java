@@ -454,6 +454,36 @@ class LocalMineTest {
         assert film.marks().isEmpty();
     }
 
+    // TMDB numbers One Piece on through its seasons (S3 = 9..11 here), the screens count each from 1; Lampa on the web keeps TMDB's
+    // number in the shared file (the owner's ask, 2026-12-29)
+    void testSeriesNumberedOnThroughItsSeasons() throws Exception {
+        int[][] seasons = {{1, 5}, {2, 3}, {3, 3}};
+        LocalMine m = new LocalMine();
+        post(m, "/mine/history/tv/1399", "", SHOW, 5);
+        airs(m, seasons, "2024-10-08", 3, 11, "2024-10-01", 3, 10);
+        post(m, "/timeline", point("31", 3000, 3000, 100, 6, "tv_1399", 3, 1), null, NOON);
+        JSONObject o = mineAt(m, NOON);
+        assert m.marks().isEmpty() && going(o).equals("1399 S3 E2 · up next") && o.getJSONObject("left").getString("tv_1399").equals("1 ep") : o;
+        assert o.getJSONArray("news").getJSONArray(0).getString(2).equals("Game · S3 E2") && o.getJSONArray("coming").getJSONArray(0).getString(2).equals("S3 E3") : o;
+        assert java.util.Arrays.equals(m.fresh(SHOW, NOON), new int[] {3, 2}) && m.after(1399, 3, 2) == null : "E3 is not out";
+        post(m, "/timeline", point("32", 0, 0, 100, 7, "tv_1399", 3, 2), null, NOON);
+        assert m.marks().equals(Map.of("tv_1399", "viewed")) && going(mineAt(m, NOON)).isEmpty() : m.marks();
+        assert new JSONObject(m.json()).getJSONArray("viewed").getJSONArray(0).getInt(3) == 10 : "TMDB's number for the shared file";
+
+        airs(m, seasons, "", 0, 0, "2024-10-08", 3, 11);
+        assert going(mineAt(m, NOON + 5 * DAY)).equals("1399 S3 E3 · up next");
+        post(m, "/timeline", point("99", 0, 0, 100, 8, "tv_1399", 3, 11), null, NOON + 5 * DAY); // watched on the web
+        assert going(mineAt(m, NOON + 5 * DAY)).isEmpty();
+        airs(m, new int[][] {{1, 5}, {2, 3}, {3, 3}, {4, 2}}, "", 0, 0, "2024-10-15", 4, 12); // a new season
+        assert going(mineAt(m, NOON + 12 * DAY)).equals("1399 S4 E1 · up next");
+
+        LocalMine plain = new LocalMine(); // counted from 1, a source has an episode past TMDB's count: its number stays
+        post(plain, "/mine/history/tv/1399", "", SHOW, 5);
+        airs(plain, new int[][] {{1, 3}, {2, 3}}, "", 0, 0, "2024-10-01", 2, 3);
+        post(plain, "/timeline", point("24", 3000, 3000, 100, 6, "tv_1399", 2, 4), null, NOON);
+        assert plain.marks().equals(Map.of("tv_1399", "viewed")) : plain.marks();
+    }
+
     // Many episodes marked by hand never push out where something was left, on the device or in Drive's file
     void testMarksByHandDontPushPlaysOut() throws Exception {
         LocalMine m = new LocalMine();

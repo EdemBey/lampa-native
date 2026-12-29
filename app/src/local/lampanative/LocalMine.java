@@ -79,6 +79,20 @@ final class LocalMine {
             return 0;
         }
 
+        private int before(int season) {
+            int n = 0;
+            for (int[] s : seasons) if (s[0] > 0 && s[0] < season) n += s[1];
+            return n;
+        }
+
+        // TMDB numbers some series on through their seasons (One Piece S23 = 1156..1180); the screens and the points count each season
+        // from 1 (Film.fromOne). TMDB's number as counted here, any other as it is: Lampa on the web keeps TMDB's in the shared file.
+        // Such a series is known by its last episode, numbered above its season's count.
+        int own(int s, int e) {
+            int first = before(s) + 1;
+            return lastE > count(lastS) && lastE > before(lastS) && e >= first && first > count(s) ? e - first + 1 : e;
+        }
+
         // The episode after (s, e), the next season's first after a season's last; null: not known to exist, or not aired
         int[] after(int s, int e) {
             int c = count(s);
@@ -90,7 +104,7 @@ final class LocalMine {
                 if (n == Integer.MAX_VALUE) return null;
                 next = new int[] {n, 1};
             }
-            return next[0] < lastS || next[0] == lastS && next[1] <= lastE ? next : null;
+            return next[0] < lastS || next[0] == lastS && next[1] <= own(lastS, lastE) ? next : null;
         }
 
         // The aired episodes after (s, e): the worker's "26 ep"
@@ -98,7 +112,7 @@ final class LocalMine {
             int n = 0;
             for (int[] x : seasons) {
                 if (x[0] < s) continue;
-                n += (x[0] < lastS ? x[1] : x[0] == lastS ? Math.min(lastE, x[1]) : 0) - (x[0] == s ? e : 0);
+                n += (x[0] < lastS ? x[1] : x[0] == lastS ? Math.min(own(lastS, lastE), x[1]) : 0) - (x[0] == s ? e : 0);
             }
             return Math.max(0, n);
         }
@@ -125,6 +139,18 @@ final class LocalMine {
     /** A series' air dates as TMDB gave them with its card ("" none): the next episode to air and the last aired. */
     record Air(String nextDate, int nextS, int nextE, String lastDate, int lastS, int lastE) {}
 
+    // An episode's number counted from 1 in its season, as the screens have it (Show.own)
+    private int own(int id, int s, int e) {
+        Show x = shows.get(id);
+        return x == null ? e : x.own(s, e);
+    }
+
+    // A series' air dates, the episodes counted from 1 in their season
+    private Air aired(int id) {
+        Air a = airs.get(id);
+        return a == null ? null : new Air(a.nextDate, a.nextS, own(id, a.nextS, a.nextE), a.lastDate, a.lastS, own(id, a.lastS, a.lastE));
+    }
+
     /** A series' newest episode found in the voice of the source last played here: when (ms) and the voice. */
     record Voiced(int season, int episode, long t, String voice) {}
 
@@ -141,7 +167,7 @@ final class LocalMine {
     // What's new's episode of a series ({season, episode}) while it is not yet found in your voice: the one to ask
     // the source about; null: none, or found
     synchronized int[] fresh(Home.Card c, long now) {
-        Air a = airs.get(c.id());
+        Air a = aired(c.id());
         if (a == null || !news(a, watched(key(c)), Math.floorDiv(now, DAY))) return null;
         Voiced v = voiced.get(c.id());
         return v != null && v.season == a.lastS && v.episode == a.lastE ? null : new int[] {a.lastS, a.lastE};
@@ -238,11 +264,12 @@ final class LocalMine {
     // Whether it is the last episode out of its series, as far as the dates are known
     private boolean last(Pt p) {
         if (p.card == null || !p.card.startsWith("tv_") || p.season <= 0) return false;
-        int[] out = lastOut(Integer.parseInt(p.card.substring(3)));
-        return out[0] > 0 && (p.season > out[0] || p.season == out[0] && p.episode >= out[1]);
+        int id = Integer.parseInt(p.card.substring(3));
+        int[] out = lastOut(id);
+        return out[0] > 0 && (p.season > out[0] || p.season == out[0] && own(id, p.season, p.episode) >= own(id, out[0], out[1]));
     }
 
-    // {season, episode} of the last one aired; {0, 0}: not known, or none
+    // {season, episode} of the last one aired, in TMDB's numbers (the shared file's); {0, 0}: not known, or none
     private int[] lastOut(int id) {
         Air a = airs.get(id);
         Show s = shows.get(id);
@@ -265,7 +292,9 @@ final class LocalMine {
     private int[] watched(String key) {
         int[] w = furthest(key);
         Viewed v = viewed.get(key);
-        return v != null && (v.season > w[0] || v.season == w[0] && v.episode > w[1]) ? new int[] {v.season, v.episode} : w;
+        if (v == null) return w;
+        int e = own(v.card.id(), v.season, v.episode);
+        return v.season > w[0] || v.season == w[0] && e > w[1] ? new int[] {v.season, e} : w;
     }
 
     // Whether a series marked Watched it has an episode out past what was watched
@@ -273,7 +302,7 @@ final class LocalMine {
         Viewed v = viewed.get(key);
         if (v == null) return false;
         int[] w = watched(key);
-        Air a = airs.get(v.card.id());
+        Air a = aired(v.card.id());
         Show s = shows.get(v.card.id());
         return s != null && w[0] > 0 && s.after(w[0], w[1]) != null || a != null && (a.lastS > w[0] || a.lastS == w[0] && a.lastE > w[1]);
     }
@@ -322,14 +351,15 @@ final class LocalMine {
         List<JSONArray> ahead = new ArrayList<>(), out = new ArrayList<>();
         for (Entry e : followed()) {
             String key = key(e.card);
-            Air a = airs.get(e.card.id());
+            Air a = aired(e.card.id());
             boolean all = "viewed".equals(marks.get(key)); // all that was out was watched
             if (a == null || !e.card.type().equals("tv") || away(key) || !all && newest(key, false) == null) continue;
             List<Ep> season = eps.get(e.card.id());
             if (season == null) season = List.of(new Ep(a.nextDate, a.nextS, a.nextE));
             long from = java.time.LocalDate.ofEpochDay(today).withDayOfMonth(1).toEpochDay();
             Voiced v = voiced.get(e.card.id());
-            for (Ep p : season) {
+            for (Ep raw : season) {
+                Ep p = new Ep(raw.date, raw.season, own(e.card.id(), raw.season, raw.episode));
                 if (!DATE.matcher(p.date).matches()) continue;
                 long d = java.time.LocalDate.parse(p.date).toEpochDay();
                 boolean mine = v != null && v.season == p.season && v.episode == p.episode; // in your voice
@@ -710,10 +740,10 @@ final class LocalMine {
         if (ws > 0 && show != null && show.count(ws) > 0 && show.left(ws, we) > 0) lefts.put(key, show.left(ws, we) + " ep");
         Pt going = null;
         for (Pt p : points.values()) {
-            if (key.equals(p.card) && p.season > 0 && (p.season > ws || p.season == ws && p.episode > we) && p.percent < 90
+            if (key.equals(p.card) && p.season > 0 && (p.season > ws || p.season == ws && own(id, p.season, p.episode) > we) && p.percent < 90
                 && p.time >= triedS && p.duration > p.time && (going == null || p.updated > going.updated)) going = p;
         }
-        if (going != null) return "S" + going.season + " E" + going.episode + " · " + leftText(going.duration - going.time);
+        if (going != null) return "S" + going.season + " E" + own(id, going.season, going.episode) + " · " + leftText(going.duration - going.time);
         int[] n = ws == 0 || show == null ? null : show.after(ws, we);
         return n == null ? null : "S" + n[0] + " E" + n[1] + " · up next";
     }
@@ -722,9 +752,11 @@ final class LocalMine {
     private int[] furthest(String key) {
         int ws = 0, we = 0;
         for (Pt p : points.values()) {
-            if (key.equals(p.card) && p.season > 0 && p.percent >= 90 && (p.season > ws || p.season == ws && p.episode > we)) {
+            if (!key.equals(p.card) || !key.startsWith("tv_") || p.season <= 0 || p.percent < 90 || p.season < ws) continue;
+            int e = own(Integer.parseInt(key.substring(3)), p.season, p.episode);
+            if (p.season > ws || e > we) {
                 ws = p.season;
-                we = p.episode;
+                we = e;
             }
         }
         return new int[] {ws, we};
@@ -770,7 +802,7 @@ final class LocalMine {
                     Pt p = x.getValue();
                     if (last == null || p.updated > last.updated) last = p;
                     hashes.put(x.getKey());
-                    if (e.card.type().equals("tv") && p.season > 0) eps.put(new JSONArray().put(p.season).put(p.episode));
+                    if (e.card.type().equals("tv") && p.season > 0) eps.put(new JSONArray().put(p.season).put(own(e.card.id(), p.season, p.episode)));
                 }
                 long t = last == null ? e.t : last.updated;
                 int left = last == null ? -1 : last.percent >= 90 ? 0 : Math.max(0, last.duration - last.time);
