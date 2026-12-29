@@ -66,6 +66,7 @@ final class InterfaceSettings extends Main.Part {
             });
         }
         for (PluginIndex.Entry e : InterfaceParts.of(installed, "ratings")) plugin(list, focus, "Rating", e, off, fromSheet);
+        for (PluginIndex.Entry e : InterfaceParts.of(installed, "skips")) plugin(list, focus, "Skip marks", e, off, fromSheet);
         for (Rules.Part p : Rules.ALL) for (PluginIndex.Entry e : InterfaceParts.of(installed, p.part())) plugin(list, focus, p.label(), e, off, fromSheet);
         list.addView(m.ux.divider());
         // Collections: one source at a time
@@ -99,8 +100,9 @@ final class InterfaceSettings extends Main.Part {
     // An installed plugin's row: ✓ when the app asks it; OK opens its page.
     private void plugin(LinearLayout list, String focus, String part, PluginIndex.Entry e, Set<String> off, boolean fromSheet) {
         RatingRunner run = PluginStore.RATINGS.get(e.id());
+        SkipRunner skip = PluginStore.SKIPS.get(e.id());
         String why = PluginStore.FAILED.get(e.id());
-        if (why == null && run != null && run.down()) why = Lang.f(PluginSource.DOWN, "name", e.name());
+        if (why == null && (run != null && run.down() || skip != null && skip.down())) why = Lang.f(PluginSource.DOWN, "name", e.name());
         boolean on = why == null && InterfaceParts.on(off, e.id());
         String shown = why;
         m.sourcesSettings.row(here, list, focus, "plugin:" + e.id(), e.name(), kind(part) + (shown != null ? Lang.t(shown) : SourcesSettings.version(e)), Ui.check(on),

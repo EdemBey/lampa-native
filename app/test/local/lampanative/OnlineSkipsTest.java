@@ -222,4 +222,180 @@ class OnlineSkipsTest {
         ids = null;
         SearchTitles.fetch = null;
     }
+
+    // ---- skip-marks plugins (SkipPlugin): asked first for the part that comes from outside, the code above answers when they can't ----
+
+    static final List<SkipPlugin.Ask> asked = new java.util.ArrayList<>();
+    static final List<Long> budgets = new java.util.ArrayList<>();
+
+    // A plugin that answers `answer` (null: no answer) after `ms`.
+    static OnlineSkips.Outside fake(String answer, long ms) {
+        return (ask, budget) -> {
+            asked.add(ask);
+            budgets.add(budget);
+            try {
+                Thread.sleep(ms);
+            } catch (InterruptedException e) {
+                Thread.currentThread().interrupt();
+            }
+            return answer;
+        };
+    }
+
+    static void plug(OnlineSkips.Outside... all) {
+        asked.clear();
+        budgets.clear();
+        OnlineSkips.outside = () -> List.of(all);
+    }
+
+    static final String PLUGIN_URL = "{\"url\":\"https://plugin/marks\"}";
+
+    void testPluginAnswersSeriesAndIsToldWhatTheAppDecided() throws Exception {
+        skips = "";
+        OnlineSkips.forget();
+        ids = null;
+        try {
+            plug(fake(PLUGIN_URL, 0));
+            assert OnlineSkips.entry(film("tt123"), card("tv", 5, false), 2, 3, P, ROW).equals(PLUGIN_URL);
+            SkipPlugin.Ask a = asked.get(0);
+            assert asked.size() == 1 && a.type().equals("tv") && a.tmdb() == 5 && a.imdb().equals("tt123") && a.season() == 2 && a.episode() == 3 && !a.anime()
+                && a.mal().isEmpty() && a.shikimori().isEmpty() && a.voice().isEmpty() && a.animeEpisode() == 0 && a.kinopoisk() == 0 && a.seasons().isEmpty() : a;
+            assert budgets.get(0) > 3000 && budgets.get(0) <= 4000 : budgets;
+            // anime: the ids of the row, its own episode, the card's Kinopoisk id and the seasons' episode counts
+            ids = r -> new OnlineSkips.Ids("9", "123", "AniDUB", 4);
+            KpId.source = new KpId.Source() {
+                public int cached(String t, int i) { return 4242; }
+                public int resolve(String t, int i, String x, String y, int z, String m) { return 0; }
+                public void forget(String t, int i) {}
+            };
+            plug(fake("", 0));
+            assert OnlineSkips.entry(film("tt1"), card("tv", 5, false), 2, 6, P, ROW).isEmpty();
+            a = asked.get(0);
+            assert a.anime() && a.shikimori().equals("9") && a.mal().equals("123") && a.voice().equals("AniDUB") && a.animeEpisode() == 4 && a.episode() == 6
+                && a.season() == 2 && a.kinopoisk() == 4242 : a;
+        } finally {
+            KpId.source = null;
+            OnlineSkips.outside = () -> List.of();
+            ids = null;
+        }
+    }
+
+    // A plugin that fails, or is not there, gives exactly what the app's own code gives; "" from one is final.
+    void testPluginFailureGivesToday() throws Exception {
+        skips = "";
+        try {
+            for (boolean anime : new boolean[] {false, true}) {
+                ids = anime ? r -> new OnlineSkips.Ids("", "123", "") : null;
+                OnlineSkips.outside = () -> List.of();
+                OnlineSkips.forget();
+                String today = OnlineSkips.entry(film("tt123"), card("tv", 5, false), 2, 3, P, ROW);
+                assert !today.isEmpty();
+                plug(fake(null, 0));
+                assert OnlineSkips.entry(film("tt123"), card("tv", 5, false), 2, 3, P, ROW).equals(today) && asked.size() == 1 : anime;
+                plug(fake("", 0));
+                assert OnlineSkips.entry(film("tt123"), card("tv", 5, false), 2, 3, P, ROW).isEmpty() : "its \"\" is final: the app's own code is not asked";
+            }
+        } finally {
+            OnlineSkips.outside = () -> List.of();
+            ids = null;
+        }
+    }
+
+    // In turn, the first answer wins; one that has none passes it on; all of them together wait 4 s, a slow one takes it from the next.
+    void testPluginsAreAskedInOrder() throws Exception {
+        skips = "";
+        ids = null;
+        OnlineSkips.forget();
+        try {
+            plug(fake(null, 0), fake(PLUGIN_URL, 0), fake("{\"url\":\"https://third\"}", 0));
+            assert OnlineSkips.entry(film("tt1"), card("tv", 5, false), 1, 1, P, ROW).equals(PLUGIN_URL) && asked.size() == 2;
+            plug(fake("", 0), fake(PLUGIN_URL, 0));
+            assert OnlineSkips.entry(film("tt1"), card("tv", 5, false), 1, 1, P, ROW).isEmpty() && asked.size() == 1;
+            plug(fake(null, 300), fake(null, 0));
+            assert OnlineSkips.entry(film("tt1"), card("tv", 5, false), 1, 1, P, ROW).contains("theintrodb") : "both failed: the app's own code";
+            assert budgets.get(1) < budgets.get(0) - 250 : budgets;
+            plug(fake(null, 4100), fake(PLUGIN_URL, 0)); // the first used all the time: the next is not asked
+            assert OnlineSkips.entry(film("tt1"), card("tv", 5, false), 1, 1, P, ROW).contains("theintrodb") && asked.size() == 1 : asked.size();
+        } finally {
+            OnlineSkips.outside = () -> List.of();
+        }
+    }
+
+    // The balancer's own marks come first and the plugin is asked for what they lack only: the opening of a series; never anime, never a film.
+    void testPluginAfterTheBalancersOwnMarks() throws Exception {
+        ids = null;
+        OnlineSkips.forget();
+        try {
+            plug(fake(PLUGIN_URL, 0));
+            skips = "{\"url\":\"https://h/skips\"}";
+            assert new JSONObject(OnlineSkips.entry(film("tt1"), card("tv", 5, false), 1, 2, P, ROW)).getJSONArray("url").toString().equals("[\"https://h/skips\",\"https://plugin/marks\"]");
+            assert asked.size() == 1 && !asked.get(0).anime() && asked.get(0).episode() == 2;
+            plug(fake(PLUGIN_URL, 0));
+            skips = "{\"segments\":[{\"type\":\"op\",\"startTime\":1,\"endTime\":60}]}";
+            assert OnlineSkips.entry(film("tt1"), card("tv", 5, false), 1, 2, P, ROW).equals(skips) && asked.isEmpty() : "its own opening is enough";
+            skips = "{\"url\":\"https://h/skips\"}";
+            assert OnlineSkips.entry(film("tt1"), card("movie", 5, false), 0, 0, P, ROW).equals(skips) && asked.isEmpty() : "a film";
+            ids = r -> new OnlineSkips.Ids("", "123", "");
+            assert OnlineSkips.entry(film("tt1"), card("tv", 5, false), 1, 2, P, ROW).equals(skips) && asked.isEmpty() : "anime by the balancer's id";
+            ids = null;
+            SearchTitles.fetch = url -> "{\"name\":\"n\",\"original_language\":\"ja\",\"genres\":[{\"id\":16}]}";
+            assert OnlineSkips.entry(film("tt1"), card("tv", 918273, false), 1, 2, P, ROW).equals(skips) && asked.isEmpty() : "anime without an id";
+            SearchTitles.fetch = null;
+            // the plugin has none or fails: what the balancer has stays as it is
+            plug(fake("", 0));
+            assert OnlineSkips.entry(film("tt1"), card("tv", 5, false), 1, 2, P, ROW).equals(skips);
+            plug(fake(null, 0));
+            assert new JSONObject(OnlineSkips.entry(film("tt1"), card("tv", 5, false), 1, 2, P, ROW)).getJSONArray("url").length() == 3 : "its own, TheIntroDB, IntroDB";
+            // nothing for a film or a special, whoever is asked
+            skips = "";
+            plug(fake(PLUGIN_URL, 0));
+            assert OnlineSkips.entry(film("tt1"), card("movie", 5, false), 0, 0, P, ROW).isEmpty() && asked.isEmpty();
+        } finally {
+            skips = "";
+            SearchTitles.fetch = null;
+            OnlineSkips.outside = () -> List.of();
+            OnlineSkips.forget();
+        }
+    }
+
+    // The same texts, written out, are asserted by the skips plugin's own test (lampax-plugins, test/SkipsTest.java) on the same inputs: what
+    // the plugin gives and what the app's own code gives must stay byte for byte the same. Normalised by JSONObject, as both write them.
+    static String lit(String text) throws Exception {
+        return new JSONObject(text).toString();
+    }
+
+    static final String AL = "?types[]=op&types[]=ed&types[]=mixed-op&types[]=mixed-ed&types[]=recap&episodeLength=0", ASK = "https://api.aniskip.com/v2/skip-times/";
+
+    void testWrittenOutAnswers() throws Exception {
+        skips = "";
+        ids = null;
+        OnlineSkips.forget();
+        assert OnlineSkips.entry(film("tt123"), card("tv", 5, false), 2, 3, P, ROW).equals(lit("{\"url\":[\"https://api.theintrodb.org/v4/media?tmdb_id=5&season=2&episode=3\","
+            + "\"https://api.introdb.app/segments?imdb_id=tt123&season=2&episode=3\"]}"));
+        assert OnlineSkips.entry(film(""), card("tv", 5, false), 1, 1, P, ROW).equals(lit("{\"url\":\"https://api.theintrodb.org/v4/media?tmdb_id=5&season=1&episode=1\"}"));
+        ids = r -> new OnlineSkips.Ids("", "123", "");
+        assert OnlineSkips.entry(film(""), card("tv", 5, false), 1, 4, P, ROW).equals(lit("{\"aniskip\":[\"" + ASK + "123/4" + AL + "\"]}"));
+        ids = r -> new OnlineSkips.Ids("9", "", "AniDUB");
+        OnlineSkips.yaniFetch = url -> SearchTitles.fetch.get(url);
+        SearchTitles.fetch = url -> url.endsWith("/videos")
+            ? "{\"response\":[{\"number\":1,\"data\":{\"player\":\"Kodik\",\"dubbing\":\"AniDUB\"},\"skips\":{\"opening\":{\"time\":1,\"length\":89}}}]}"
+            : "{\"response\":[{\"anime_id\":77,\"remote_ids\":{\"myanimelist_id\":\"555\"}}]}";
+        assert OnlineSkips.entry(film(""), card("tv", 5, true), 1, 1, P, ROW).equals(lit("{\"aniskip\":[\"" + ASK + "555/1" + AL
+            + "\"],\"segments\":[{\"type\":\"op\",\"startTime\":1,\"endTime\":90}]}"));
+        OnlineSkips.forget();
+        SearchTitles.fetch = url -> { throw new java.io.IOException("down"); };
+        assert OnlineSkips.entry(film(""), card("tv", 5, true), 1, 1, P, ROW).isEmpty();
+        ids = null;
+        KpId.source = new KpId.Source() {
+            public int cached(String t, int i) { return 4242; }
+            public int resolve(String t, int i, String a, String b, int y, String m) { return 0; }
+            public void forget(String t, int i) {}
+        };
+        String seasons = "[{\"season_number\":0,\"episode_count\":2},{\"season_number\":1,\"episode_count\":12},{\"season_number\":2,\"episode_count\":12}]";
+        net(card("ja", true, seasons), "{\"response\":{\"episodes\":{\"count\":24}}}");
+        assert OnlineSkips.entry(film(""), card("tv", 9400, false), 2, 3, P, ROW).equals(lit("{\"aniskip\":[\"" + ASK + "555/15" + AL + "\"]}"));
+        KpId.source = null;
+        SearchTitles.fetch = null;
+        OnlineSkips.forget();
+    }
 }
