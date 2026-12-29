@@ -42,7 +42,8 @@ final class PluginKeys {
         if (pluginText == null) return null;
         String shape = KeyRules.rule(KeyRules.KP_RETRY).shape();
         Matcher host = KP_HOST.matcher(pluginText);
-        for (int tries = 0; tries < 20 && host.find(); tries++) { // the shape starts where a proxy is named, as one pattern did
+        long end = System.nanoTime() + 2_000_000_000L; // each try has a limit of its own, but there are up to 20
+        for (int tries = 0; tries < 20 && System.nanoTime() < end && host.find(); tries++) { // the shape starts where a proxy is named, as one pattern did
             String[] found = KeyRules.find(pluginText, shape, host.end(), null);
             if (found == null) continue;
             String key = decodeFound(found); // the first place that matches decides, as it did

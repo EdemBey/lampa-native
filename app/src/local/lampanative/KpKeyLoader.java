@@ -35,6 +35,7 @@ final class KpKeyLoader extends Main.Part implements PluginKeys.Loader {
     private boolean loading; // UI thread only
     private volatile boolean deniedOnce;
     private volatile int tried; // the rule the in-memory value was asked with
+    private volatile Integer missed; // the rule that gave no key in this run: the stored one is good again, or every request would download the file
 
     KpKeyLoader(Main m) {
         this(m, RATING);
@@ -60,11 +61,13 @@ final class KpKeyLoader extends Main.Part implements PluginKeys.Loader {
         // Not under a lock: a download that trickles would hold every caller (two at once may fetch, harmlessly).
         String c = cached();
         if (c != null) return c;
+        int asked = rule();
         String got = download();
         if (got != null) {
-            store(got);
+            store(got, asked);
             return got;
         }
+        missed = asked;
         String last = m.settings().getString(spec.keyPref(), ""); // the last good one outlives its TTL
         return last.isEmpty() ? null : last;
     }
@@ -79,13 +82,13 @@ final class KpKeyLoader extends Main.Part implements PluginKeys.Loader {
     private String cached() {
         String c = m.settings().getString(spec.keyPref(), "");
         long at = m.settings().getLong(spec.keyPref() + "_at", 0);
-        boolean same = m.settings().getInt(spec.keyPref() + "_rule", KeyRules.hash(KeyRules.own(spec.name()))) == rule();
+        boolean same = m.settings().getInt(spec.keyPref() + "_rule", KeyRules.hash(KeyRules.own(spec.name()))) == rule() || Integer.valueOf(rule()).equals(missed);
         return !c.isEmpty() && same && System.currentTimeMillis() - at < TTL ? c : null;
     }
 
-    private void store(String k) {
+    private void store(String k, int rule) {
         m.settings().edit().putString(spec.keyPref(), k).putLong(spec.keyPref() + "_at", System.currentTimeMillis())
-            .putInt(spec.keyPref() + "_rule", rule()).apply();
+            .putInt(spec.keyPref() + "_rule", rule).apply();
     }
 
     private String download() {
@@ -120,8 +123,9 @@ final class KpKeyLoader extends Main.Part implements PluginKeys.Loader {
                 loading = false;
                 tried = asked;
                 key = k != null ? k : key == null ? "" : key; // the old one stays if the new rule finds none
+                if (k == null) missed = asked;
                 if (k != null) {
-                    store(k);
+                    store(k, asked);
                     Log.i(Main.TAG, spec.label() + ": key ready");
                 } else {
                     Log.i(Main.TAG, spec.label() + ": no key in the plugin");

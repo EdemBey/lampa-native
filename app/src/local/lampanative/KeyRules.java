@@ -92,6 +92,8 @@ final class KeyRules {
                 if (o == null) return null;
                 Object url = o.opt("url"), shape = o.opt("shape"); // a JSON null is not a text, in either org.json
                 if (!(url instanceof String u) || !(shape instanceof String s) || !https(u) || !fits(name, s)) return null;
+                // the proxy the second key is sent to is read out of this file (PluginKeys.KP_HOST): another file would be another proxy
+                if (name.equals(KP_RETRY) && !u.equals(OWN.get(name).url())) return null;
                 out.put(name, new Rule(u, s));
             }
             return Collections.unmodifiableMap(out);

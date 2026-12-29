@@ -200,6 +200,8 @@ class KeyRulesTest {
         }
         for (String s : new String[] {"", "abc [<ints>] , '<base64>'", "abcd '<key>'", "TMDB<80>return '<key>'", "abcd <key"}) assert KeyRules.parse(data("rating", url, s)) == null : s;
         assert KeyRules.parse(data("tmdb", url, shape)) == null : "a secret's shape for the TMDB's name";
+        assert KeyRules.parse(data("kp_retry", url, KeyRules.own("kp_retry").shape())) == null : "another file would name another proxy for the key";
+        assert KeyRules.parse(data("kp_retry", KeyRules.own("kp_retry").url(), "<900>kp_prox + url<300>key: [<ints>] , '<base64>'")) != null;
         // one of the names that is bad refuses the whole of it, though the others are good
         JSONObject two = new JSONObject(data("kodik", url, KeyRules.own("kodik").shape())).getJSONObject("keys").put("rating", new JSONObject().put("url", "http://example.org/").put("shape", shape));
         assert KeyRules.parse(new JSONObject().put("keys", two).toString()) == null;
