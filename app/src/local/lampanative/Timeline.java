@@ -46,12 +46,21 @@ final class Timeline {
         return out;
     }
 
-    // POST /timeline: these episodes (a film: {0, 0}) watched to the end, by hand
-    static String watchedBody(Film f, String card, List<int[]> episodes) {
+    // An episode marked watched by hand at now: a watched one keeps where it was played to, only its time is new
+    static Point watched(Point was, long now) {
+        return state(was) == State.WATCHED ? new Point(was.time(), was.duration(), was.percent(), now) : new Point(0, 0, 100, now);
+    }
+
+    // POST /timeline: these episodes (a film: {0, 0}) watched to the end, by hand; points: each one's (watched)
+    static String watchedBody(Film f, String card, List<int[]> episodes, List<Point> points) {
         try {
             JSONArray all = new JSONArray();
-            for (int[] e : episodes) all.put(new JSONObject().put("hash", key(f, e[0], e[1])).put("time", 0).put("duration", 0).put("percent", 100)
-                .put("card", card).put("season", e[0]).put("episode", e[1]));
+            for (int i = 0; i < episodes.size(); i++) {
+                int[] e = episodes.get(i);
+                Point p = points.get(i);
+                all.put(new JSONObject().put("hash", key(f, e[0], e[1])).put("time", p.time()).put("duration", p.duration()).put("percent", p.percent())
+                    .put("card", card).put("season", e[0]).put("episode", e[1]));
+            }
             return new JSONObject().put("timelines", all).toString();
         } catch (JSONException e) {
             throw new AssertionError(e); // numbers and strings only
@@ -62,15 +71,13 @@ final class Timeline {
         return f.original().isEmpty() ? f.name() : f.original();
     }
 
-    // A series' episode keys, comma-separated: the worker's /timeline?hash= for its marks. The first 1000 (~11 KB:
-    // Cloudflare takes 16 KB of URL). A film: its own key.
-    // ponytail: past 1000 episodes (One Piece) the later ones get no marks; POST the keys if one is watched here
+    // A series' episode keys, comma-separated: /timeline?hash= for its marks, every one of them (One Piece has 1180: the owner's
+    // marks past the 1000th were gone after a restart, 2026-12-29); the device answers itself, no URL is sent. A film: its own key.
     static String keys(Film f) {
         if (f.episodes().isEmpty()) return key(f, 0, 0);
         StringJoiner all = new StringJoiner(",");
-        int n = 0;
         for (Film.Season s : f.episodes()) {
-            for (int e = 1; e <= s.episodes() && n++ < 1000; e++) all.add(key(f, s.number(), e));
+            for (int e = 1; e <= s.episodes(); e++) all.add(key(f, s.number(), e));
         }
         return all.toString();
     }

@@ -715,14 +715,16 @@ public class Main extends Activity {
     // there when it plays one: Lampa's Continue browsing and recommendations come from it.
     void addHistory(Home.Card c) {
         Cub.Account a = account();
-        async(() -> {
-            if (a == null) {
-                Workerless.addHistory(c); // kept on the device
-                return;
-            }
-            int code = post("/mine/history/" + c.type() + "/" + c.id(), a, new byte[0], "text/plain");
-            if (code != 204) Log.w(TAG, "history: HTTP " + code); // ponytail: lost; Lampa's history misses this one
-        });
+        async(() -> toHistory(c, a));
+    }
+
+    void toHistory(Home.Card c, Cub.Account a) { // off the UI thread
+        if (a == null) {
+            Workerless.addHistory(c); // kept on the device
+            return;
+        }
+        int code = post("/mine/history/" + c.type() + "/" + c.id(), a, new byte[0], "text/plain");
+        if (code != 204) Log.w(TAG, "history: HTTP " + code); // ponytail: lost; Lampa's history misses this one
     }
 
     // Your data, kept on the device (LocalStore); read once per process, by the screen or by Progress with the app closed.
