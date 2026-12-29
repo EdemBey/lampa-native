@@ -38,7 +38,7 @@ public abstract class Releases extends Plugin {
             this.names = names;
         }
 
-        /** The title's other names (TMDB's original and English ones), to tell its releases from a namesake's. May ask the network. */
+        /** The title's other names (TMDB's original and English ones; with no IMDb id its original one, none in LampaX 2.1.1 and before), to tell its releases from a namesake's. May ask the network. */
         public List<String> names() {
             return names == null ? List.of() : names.of(imdb);
         }

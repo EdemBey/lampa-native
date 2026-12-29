@@ -357,8 +357,10 @@ final class TorBoxRows {
 
     // A title TMDB knows no IMDb id of (a new Russian series, Одесса 2026): Torrentio can't be asked, the parsers are, by
     // its name and year (torbox-lampa-plugin.js searchParsers: Query `${searchTitle} ${searchYear}` without imdb_id).
-    static String withTitle(String url, String imdb, String name, String year) {
-        return imdb.isEmpty() && !name.isEmpty() ? url + "&q=" + Url.enc(name) + (year.isEmpty() ? "" : "&y=" + Url.enc(year)) : url;
+    // original: its own name, asked too: an English card's name (Temshiki) isn't what the trackers call Темщики.
+    static String withTitle(String url, String imdb, String name, String original, String year) {
+        return imdb.isEmpty() && !name.isEmpty() ? url + "&q=" + Url.enc(name) + (original.isEmpty() ? "" : "&o=" + Url.enc(original))
+            + (year.isEmpty() ? "" : "&y=" + Url.enc(year)) : url;
     }
 
     // What the OVA's sources list asks as its film's "IMDb id": Kitsu's first episode.

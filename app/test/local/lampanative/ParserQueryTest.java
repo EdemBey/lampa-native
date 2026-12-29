@@ -29,6 +29,8 @@ class ParserQueryTest {
         assert ParserQuery.autoOrder("tt1", 301, ParserQuery.cis(List.of("US"), "en")).equals(List.of("imdb", "names")) : "US film";
         assert ParserQuery.autoOrder("tt1", 0, true).equals(List.of("imdb", "names")) : "RU without kp";
         assert ParserQuery.autoOrder("", 5, true).equals(List.of("kp", "names"));
+        assert ParserQuery.autoOrder("", 5, false).equals(List.of("kp", "names")) : "no IMDb id: Kinopoisk first, whatever the country";
+        assert ParserQuery.autoOrder("", 0, false).equals(List.of("names"));
         assert ParserQuery.cis(List.of(), "uk") && !ParserQuery.cis(List.of(), "en") && !ParserQuery.cis(null, null);
         assert !ParserQuery.cis(List.of("US", "FR"), "ru") : "countries win over the language";
         assert ParserQuery.cis(List.of("US", "kz"), "en");

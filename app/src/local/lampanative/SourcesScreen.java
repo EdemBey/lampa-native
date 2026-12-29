@@ -104,7 +104,7 @@ final class SourcesScreen extends Main.Part {
         m.preload = null;
         // all the languages, the Audio language filter picks among them
         SourceList req = new SourceList(f, c, season, episode, title, "", list, status, sub,
-            filter, new ArrayDeque<>(), t, prefer, autoplay, new ArrayList<>(), new IdentityHashMap<>(), new String[1]);
+            filter, new ArrayDeque<>(), t, prefer, autoplay, new ArrayList<>(), new IdentityHashMap<>(), new String[1], new String[1]);
         filter.setOnClickListener(v -> filterSheet(req));
         sort.setOnClickListener(v -> sortSheet(req));
         search.setOnClickListener(v -> openSearch(req));
@@ -154,12 +154,17 @@ final class SourcesScreen extends Main.Part {
             }, () -> searchSheet(req));
     }
 
-    // Auto for a CIS title with a known Kinopoisk id and the parsers on: kp<id> first, the usual order after it ("?" in TorBoxDirect.listed)
+    // Auto with the parsers on, for a CIS title with a known Kinopoisk id or one with no IMDb id (its Kinopoisk id is asked for
+    // here when not known yet: off the UI thread only): kp<id> first, the usual order after it ("?" in TorBoxDirect.streams)
     private String autoKp(SourceList req) {
+        if (req.kp()[0] != null) return req.kp()[0];
         Home.Card c = req.c();
+        Film f = req.f();
+        if (!Prefs.flag(TorBoxDirect.PARSERS_KEY, false)) return "";
         int kp = KpId.cached(c.type(), c.id());
-        boolean first = ParserQuery.autoOrder(req.f().imdb(), kp, KpId.cis(c.type(), c.id())).get(0).equals("kp");
-        return first && Prefs.flag(TorBoxDirect.PARSERS_KEY, false) ? "&pq=" + Url.enc("?kp" + kp) : "";
+        if (kp == 0 && f.imdb().isEmpty()) kp = KpId.resolve(c.type(), c.id(), f.name(), f.original(), KpId.year(c.year()), "");
+        boolean first = ParserQuery.autoOrder(f.imdb(), kp, KpId.cis(c.type(), c.id())).get(0).equals("kp");
+        return req.kp()[0] = first ? "&pq=" + Url.enc("?kp" + kp) : "";
     }
 
     private void searchSheet(SourceList req) {
@@ -212,10 +217,11 @@ final class SourcesScreen extends Main.Part {
     }
 
     // One source list being filled: what it lists, where, every row read so far (all), the rows not built yet, the ones
-    // built (to keep focus on its release), the one focused unasked (auto), and when Watch was pressed.
+    // built (to keep focus on its release), the one focused unasked (auto), autoKp's answer (kp:
+    // one for all its pages, or they are cut from different lists), and when Watch was pressed.
     record SourceList(Film f, Home.Card c, int season, int episode, String title, String langs, LinearLayout list,
                       TextView status, TextView sub, TextView filter, ArrayDeque<SourceFilter.Row> pending, long t,
-                      String prefer, boolean autoplay, List<SourceFilter.Row> all, Map<View, Sources.Source> built, String[] auto) {
+                      String prefer, boolean autoplay, List<SourceFilter.Row> all, Map<View, Sources.Source> built, String[] auto, String[] kp) {
         View level() {
             return Ui.levelOf(list);
         }
@@ -241,7 +247,7 @@ final class SourcesScreen extends Main.Part {
             }
             // a title with no IMDb id: the parsers by its name and year (TorBoxRows.withTitle)
             return Sources.parse(new String(read(TorBoxRows.withTitle(TorBoxRows.withKitsu(Sources.url(imdb, req.season(), req.episode(),
-                req.langs(), from), kitsuOf(req.f(), req.c(), req.season())), imdb, req.c().name(), req.c().year())
+                req.langs(), from), kitsuOf(req.f(), req.c(), req.season())), imdb, req.c().name(), req.f().original(), req.c().year())
                 + (asked(req).isEmpty() ? autoKp(req) : "&pq=" + Url.enc(asked(req)))), StandardCharsets.UTF_8));
         }, p -> { // alive: not left
             for (Sources.Source s : p.streams()) { // each release once in all the pages: it plays once
@@ -314,7 +320,7 @@ final class SourcesScreen extends Main.Part {
         req.pending().clear();
         req.pending().addAll(rows);
         Supplier<View> next = () -> req.pending().isEmpty() ? null : sourceRow(req.pending().poll(), req);
-        if (shown.isEmpty()) list.addView(m.ux.text("No results for the selected filters", 16, 0xff9a9a9a));
+        if (shown.isEmpty()) list.addView(m.ux.text(req.all().isEmpty() ? "No torrents found" : "No results for the selected filters", 16, 0xff9a9a9a));
         // a row the user has not moved off (the one this list focused itself) is no choice: the new order's first gets it
         String keep = first ? req.prefer() : had == null || had.hash().equals(req.auto()[0]) ? null : had.hash();
         int at = Sources.focus(shown, keep);

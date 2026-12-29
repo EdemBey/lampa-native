@@ -37,11 +37,11 @@ final class ParserQuery {
         return lang != null && CIS_LANG.contains(lang.toLowerCase(java.util.Locale.ROOT));
     }
 
-    // What Auto asks the parsers by, in order: "kp" first for a CIS title with a known Kinopoisk id (MaxVol answers
-    // kp<id>, measured: kp4540126 167 results, the bare id 0), then "imdb" (when there is one), then "names".
+    // What Auto asks the parsers by, in order: "kp" first for a CIS title, or one with no IMDb id (the owner's call,
+    // 2026-12-29), with a known Kinopoisk id (MaxVol answers kp<id>, measured: kp4540126 167 results, the bare id 0), then "imdb" (when there is one), then "names".
     static List<String> autoOrder(String imdb, int kp, boolean cis) {
         List<String> out = new ArrayList<>();
-        if (cis && kp > 0) out.add("kp");
+        if (kp > 0 && (cis || imdb == null || imdb.isEmpty())) out.add("kp");
         if (imdb != null && imdb.matches("tt\\d+")) out.add("imdb");
         out.add("names");
         return out;

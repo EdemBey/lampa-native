@@ -223,6 +223,7 @@ final class LangBe {
         "No episode", "Няма серыі", // app
         "No film", "Няма фільма", // app
         "No playable sources for this episode", "У гэтай серыі няма даступных крыніц", // app
+        "No torrents found", "Торэнты не знойдзены", // app
         "No results for the selected filters", "Нічога не знойдзена па зададзеных фільтрах", // app
         "Norwegian", "Нарвежская", // lampa filter_lang_no
         "Not specified", "Не паказаны", // lampa settings_cub_not_specified
