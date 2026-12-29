@@ -156,7 +156,7 @@ final class DriveRows {
         out.put("last", map(three(lastOf(b), lastOf(l), lastOf(r), 5), Integer.MAX_VALUE, 5));
         put(out, seen);
         if (!out.toString().equals(remote)) { // to be written
-            seen.merge(device, 1L, Long::sum);
+            seen.merge(device, 1L, (x, y) -> x + y);
             put(out, seen);
         }
         return out.toString();
