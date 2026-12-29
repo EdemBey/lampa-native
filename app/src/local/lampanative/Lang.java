@@ -206,6 +206,9 @@ final class Lang {
         "Key lookup", "Поиск ключей", // app
         "Rows", "Ряды", // app
         "Skip marks", "Метки пропуска", // app
+        "Service addresses", "Адреса сервисов", // app
+        "Rows of Home and sections", "Ряды главной и разделов", // app
+        "AniSkip and TheIntroDB", "AniSkip и TheIntroDB", // app
         "Finnish", "Финский", // lampa filter_lang_fi
         "Fix video stream for HDrezka", "Фикс видеопотока для HDrezka", // online_mod online_mod_rezka2_fix_stream
         "Flag", "Пометить", // lampa torrent_parser_label_title

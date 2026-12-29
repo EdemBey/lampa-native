@@ -123,6 +123,9 @@ final class LangBe {
         "Key lookup", "Пошук ключоў", // app
         "Rows", "Рады", // app
         "Skip marks", "Меткі пропуску", // app
+        "Service addresses", "Адрасы сэрвісаў", // app
+        "Rows of Home and sections", "Рады галоўнай і раздзелаў", // app
+        "AniSkip and TheIntroDB", "AniSkip і TheIntroDB", // app
         "Finnish", "Фінская", // lampa filter_lang_fi
         "Fix video stream for HDrezka", "Фікс відэаструменю для HDrezka", // online_mod online_mod_rezka2_fix_stream
         "Flag", "Пазначыць", // lampa torrent_parser_label_title
