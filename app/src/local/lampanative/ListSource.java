@@ -10,19 +10,24 @@ import org.json.JSONObject;
  * list/&lt;id&gt;/&lt;page&gt;.json, the titles of one list. No android.* here.
  */
 record ListSource(String id, String name, String base) {
-    // The owner's lampax-collections: Trakt's most popular lists, which the app has always had.
-    static final ListSource TRAKT = new ListSource("app:trakt", "Trakt", TraktRows.BASE);
+    // The owner's lampax-collections: Trakt's most popular lists, which the app has always had. Its base is empty here: where it is
+    // is a plugin's data (Hosts), read at the moment of use by base().
+    static final ListSource TRAKT = new ListSource("app:trakt", "Trakt", "");
     static final int MAX_BASE = 200;
     // What a source of others may give: a file of 64 KB, 20 lists to a page and 20 titles to a list (what build.py of lampax-collections
     // writes: each title is a request to TMDB). The pages are asked as the user goes on, so their number needs no cap here.
     static final int MAX_BYTES = 64 << 10, MAX_COLLECTIONS = 20, MAX_ITEMS = 20;
 
+    public String base() {
+        return base.isEmpty() ? Hosts.COLLECTIONS.url() : base;
+    }
+
     String collections(int page) {
-        return base + "collections/" + page + ".json";
+        return base() + "collections/" + page + ".json";
     }
 
     String listPage(int id, int page) {
-        return base + "list/" + id + "/" + page + ".json";
+        return base() + "list/" + id + "/" + page + ".json";
     }
 
     // The source a plugin's data says; null: it isn't one (the entry is then left out).

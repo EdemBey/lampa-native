@@ -1,7 +1,11 @@
 package local.lampanative;
 
 import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Map;
+import java.util.Set;
 import java.util.function.Consumer;
 
 /**
@@ -13,13 +17,9 @@ import java.util.function.Consumer;
 final class TmdbProxy {
     private TmdbProxy() {}
 
-    static final String GEO = "https://geo.cub.best"; // 'geo.' + Manifest.cub_domain: cub_mirrors[0], as Cub.API
     static final String API = "https://api.themoviedb.org/3/";
     static final String IMAGE = "https://image.tmdb.org/";
-    static final String PROXY_API = "https://apitmdb.cub.best/3/"; // tmdb_proxy.path_api
-    // ImageMirror's mirrors (a premium account's imagetmdb.<CUB> first is left out: the app doesn't know the premium)
-    static final String[] MIRRORS = {"imagetmdb.com/", "nl.imagetmdb.com/", "de.imagetmdb.com/", "pl.imagetmdb.com/",
-        "lampa.byskaz.ru/tmdb/img/"};
+    // The proxy's addresses (geo.<CUB>, apitmdb.<CUB>/3/) and ImageMirror's mirrors are a plugin's data: Hosts.
 
     interface Geo {
         String get() throws Exception; // geo.<CUB>'s text; throws where it doesn't answer
@@ -29,12 +29,9 @@ final class TmdbProxy {
     private static volatile Boolean on; // null: geo not asked yet
     static volatile String lastMirror = ""; // Storage 'tmdb_img_mirror'
     static volatile Consumer<String> saveMirror = m -> { };
-    private static final List<List<Long>> errors = new ArrayList<>();
-    private static final boolean[] banned = new boolean[MIRRORS.length];
-
-    static {
-        for (int i = 0; i < MIRRORS.length; i++) errors.add(new ArrayList<>());
-    }
+    // By mirror, as the list of mirrors can change: a mirror taken out of it is forgotten with it, one that stays keeps its ban.
+    private static final Map<String, List<Long>> errors = new HashMap<>();
+    private static final Set<String> banned = new HashSet<>();
 
     static void install(Geo g, String savedMirror, Consumer<String> save) {
         geo = g;
@@ -80,7 +77,7 @@ final class TmdbProxy {
         boolean api = url.startsWith(API);
         if (!api && !url.startsWith(IMAGE)) return url;
         if (!on()) return url;
-        String out = api ? PROXY_API + url.substring(API.length()) : "https://" + current() + url.substring(IMAGE.length());
+        String out = api ? Hosts.TMDB_PROXY.url() + url.substring(API.length()) : "https://" + current() + url.substring(IMAGE.length());
         return filter(out) + (out.contains("?") ? "&" : "?") + "email=";
     }
 
@@ -91,17 +88,17 @@ final class TmdbProxy {
 
     // ImageMirror.current(): the saved mirror while it isn't banned, else the first free one (saved), else the first.
     static synchronized String current() {
-        int last = -1;
-        for (int i = 0; i < MIRRORS.length; i++) if (MIRRORS[i].equals(lastMirror)) last = i;
-        if (last >= 0 && !banned[last]) return MIRRORS[last];
-        for (int i = 0; i < MIRRORS.length; i++) {
-            if (!banned[i]) {
-                lastMirror = MIRRORS[i];
+        List<String> mirrors = Hosts.mirrors();
+        String last = lastMirror;
+        if (mirrors.contains(last) && !banned.contains(last)) return last;
+        for (String m : mirrors) {
+            if (!banned.contains(m)) {
+                lastMirror = m;
                 saveMirror.accept(lastMirror);
-                return MIRRORS[i];
+                return m;
             }
         }
-        return MIRRORS[0];
+        return mirrors.get(0);
     }
 
     // ImageMirror.broken(url): a picture that didn't load; 20 within 10 s ban that mirror for this run.
@@ -110,13 +107,13 @@ final class TmdbProxy {
     }
 
     static synchronized void broken(String proxied, long now) {
-        for (int i = 0; i < MIRRORS.length; i++) {
-            if (!proxied.contains("://" + MIRRORS[i])) continue;
-            List<Long> e = errors.get(i);
+        for (String m : Hosts.mirrors()) {
+            if (!proxied.contains("://" + m)) continue;
+            List<Long> e = errors.computeIfAbsent(m, k -> new ArrayList<>());
             e.add(now);
             e.removeIf(t -> now - t >= 10000);
             if (e.size() >= 20) {
-                banned[i] = true;
+                banned.add(m);
                 e.clear();
             }
         }
@@ -127,9 +124,7 @@ final class TmdbProxy {
         geo = null;
         lastMirror = "";
         saveMirror = m -> { };
-        for (int i = 0; i < MIRRORS.length; i++) {
-            banned[i] = false;
-            errors.get(i).clear();
-        }
+        banned.clear();
+        errors.clear();
     }
 }

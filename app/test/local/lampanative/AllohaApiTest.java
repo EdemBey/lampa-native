@@ -46,7 +46,7 @@ class AllohaApiTest {
         assert AllohaApi.searchUrl("a b", "kinopoisk=1").equals("https://api.alloha.tv/?token=a+b&kp=1");
         assert AllohaApi.searchUrl("t", "imdb=tt1").equals("https://api.alloha.tv/?token=t&imdb=tt1");
         // the mirror, asked when api.alloha.tv is blocked: the same query
-        assert AllohaApi.searchUrl(AllohaApi.MIRROR, "t", "kinopoisk=1").equals("https://api.apbugall.org/?token=t&kp=1");
+        assert AllohaApi.searchUrl(Hosts.ALLOHA_MIRROR.url(), "t", "kinopoisk=1").equals("https://api.apbugall.org/?token=t&kp=1");
     }
 
     // The account token out of a kinobox Alloha iframe (token, not token_movie); "" when none.

@@ -187,15 +187,15 @@ final class OnlineSkips {
         if (c == null || !"tv".equals(c.type()) || c.id() <= 0 || season == 0) return "";
         String tail = "&season=" + season + "&episode=" + episode;
         List<String> urls = new ArrayList<>();
-        urls.add("https://api.theintrodb.org/v4/media?tmdb_id=" + c.id() + tail);
-        if (f != null && f.imdb() != null && f.imdb().matches("tt\\d+")) urls.add("https://api.introdb.app/segments?imdb_id=" + f.imdb() + tail);
+        urls.add(Hosts.THEINTRODB.url() + "?tmdb_id=" + c.id() + tail);
+        if (f != null && f.imdb() != null && f.imdb().matches("tt\\d+")) urls.add(Hosts.INTRODB.url() + "?imdb_id=" + f.imdb() + tail);
         return new JSONObject().put("url", urls.size() > 1 ? new JSONArray(urls) : urls.get(0)).toString();
     }
 
     // aniskipUrls: the episode alone, episodeLength=0 for DDD to fill. Not its neighbours: episodes of one show are often equally
     // long, so the next one's opening passed DDD's length match and showed as a second opening (Devils' Crest S1E9).
     static List<String> aniskipUrls(String mal, int episode) {
-        return List.of("https://api.aniskip.com/v2/skip-times/" + mal + "/" + episode + "?types[]=op&types[]=ed&types[]=mixed-op&types[]=mixed-ed&types[]=recap&episodeLength=0");
+        return List.of(Hosts.ANISKIP.url() + mal + "/" + episode + "?types[]=op&types[]=ed&types[]=mixed-op&types[]=mixed-ed&types[]=recap&episodeLength=0");
     }
 
     private static String build(String mal, int episode, List<String> segmentsJson) throws JSONException {

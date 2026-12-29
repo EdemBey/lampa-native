@@ -40,7 +40,7 @@ final class Net {
         return cub(path, form, a.token(), String.valueOf(a.profile()));
     }
     private static Answer cub(String path, String form, String token, String profile) throws IOException {
-        HttpURLConnection c = open(Cub.API + path, 20000);
+        HttpURLConnection c = open(Hosts.CUB.url() + path, 20000);
         if (token != null) {
             c.setRequestProperty("token", token);
             if (profile != null) c.setRequestProperty("profile", profile);
@@ -183,7 +183,9 @@ final class Net {
     }
 
     // Settings → Speed test: Cloudflare's test file (it refuses more than 50 MB an answer), asked again and again.
-    static final String SPEED = "https://speed.cloudflare.com/__down?bytes=25000000";
+    static String speedUrl() {
+        return Hosts.SPEED.url() + "?bytes=25000000";
+    }
 
     // The running test's deadline (System.nanoTime), 0 once stopSpeed() ended it: its connections go on while it is
     // still theirs. One test at a time (Main's row).

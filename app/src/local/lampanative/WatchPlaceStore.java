@@ -132,7 +132,7 @@ final class WatchPlaceStore {
 
     // arm's request (890) and what it makes of the answer (890-897): no TMDB mapping is asked again soon, but is not a failure (u)
     static String armUrl(String mal) {
-        return "https://arm.haglund.dev/api/v2/ids?source=myanimelist&id=" + Url.enc(mal);
+        return Hosts.ARM.url() + "?source=myanimelist&id=" + Url.enc(mal);
     }
 
     static WatchPlace.Arm armFound(JSONObject ids, long now) {

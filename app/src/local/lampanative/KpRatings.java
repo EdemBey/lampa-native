@@ -17,8 +17,6 @@ import org.json.JSONObject;
 final class KpRatings {
     private KpRatings() {}
 
-    static final String API = "https://kinopoiskapiunofficial.tech/";
-    static final String XML = "https://rating.kinopoisk.ru/";
     static final long TTL = 24L * 60 * 60 * 1000;
     static final int MAX = 500;
 
@@ -45,7 +43,7 @@ final class KpRatings {
     static String tableUrl(String imdb) {
         if (!imdb.matches("tt\\d{1,9}")) return "";
         int file = Integer.parseInt(imdb.substring(2)) % 1024;
-        return "https://edembey.github.io/kp-mirror/i/" + (file < 10 ? "00" : file < 100 ? "0" : "") + file + ".json";
+        return Hosts.KP_TABLE.url() + (file < 10 ? "00" : file < 100 ? "0" : "") + file + ".json";
     }
 
     // The id in the table's file; 0: not there.
@@ -54,19 +52,19 @@ final class KpRatings {
     }
 
     static String byImdbUrl(String imdb) {
-        return API + "api/v2.2/films?imdbId=" + ScoreCache.enc(imdb);
+        return Hosts.KP_API.url() + "api/v2.2/films?imdbId=" + ScoreCache.enc(imdb);
     }
 
     static String byTitleUrl(String title) {
-        return API + "api/v2.1/films/search-by-keyword?keyword=" + ScoreCache.enc(searchTitle(title));
+        return Hosts.KP_API.url() + "api/v2.1/films/search-by-keyword?keyword=" + ScoreCache.enc(searchTitle(title));
     }
 
     static String detailsUrl(int kpId) {
-        return API + "api/v2.2/films/" + kpId;
+        return Hosts.KP_API.url() + "api/v2.2/films/" + kpId;
     }
 
     static String xmlUrl(int kpId) {
-        return XML + kpId + ".xml";
+        return Hosts.KP_XML.url() + kpId + ".xml";
     }
 
     // The candidates of a search answer: its "items" (by imdb id) or "films" (by title), none: empty.

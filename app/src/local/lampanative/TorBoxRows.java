@@ -327,7 +327,7 @@ final class TorBoxRows {
     // has none; Torrentio knows anime by Kitsu's id, which Kitsu gives for the OVA's MAL id)
 
     static String kitsuUrl(int mal) {
-        return "https://kitsu.app/api/edge/mappings?filter%5BexternalSite%5D=myanimelist/anime&filter%5BexternalId%5D=" + mal + "&include=item";
+        return Hosts.KITSU.url() + "?filter%5BexternalSite%5D=myanimelist/anime&filter%5BexternalId%5D=" + mal + "&include=item";
     }
 
     // the mapped anime's Kitsu id; 0: none

@@ -24,7 +24,7 @@ final class Categories {
 
         // One page of the list, as the row and its More grid ask for it (the key is added where it is read).
         String url(int page) {
-            if (cub) return CUB + query + "&page=" + page;
+            if (cub) return Hosts.CUB_TMDB.url() + query + "&page=" + page;
             return Workerless.API + path + "?language=" + Workerless.LANG + query + "&page=" + page;
         }
 
@@ -34,8 +34,10 @@ final class Categories {
         }
     }
 
-    // Lampa's cub source url(): 'https://tmdb.' + the CUB domain; its mirror cub.best is the one Cub.API uses.
-    static final String CUB = "https://tmdb.cub.best/";
+    // Lampa's cub source url(): 'https://tmdb.' + the CUB domain; its mirror cub.best is the one Hosts.CUB uses.
+    static String cub() {
+        return Hosts.CUB_TMDB.url();
+    }
 
     // The sections of the side menu that are category pages: kind → what it is.
     static boolean isKind(String kind) {

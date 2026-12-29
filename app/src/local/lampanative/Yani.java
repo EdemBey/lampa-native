@@ -145,7 +145,7 @@ final class Yani {
     }
 
     static String armUrl(int mal) {
-        return "https://arm.haglund.dev/api/v2/ids?source=myanimelist&id=" + mal; // l.87
+        return Hosts.ARM.url() + "?source=myanimelist&id=" + mal; // l.87
     }
 
     static String tmdbUrl(String method, int id) { // l.92

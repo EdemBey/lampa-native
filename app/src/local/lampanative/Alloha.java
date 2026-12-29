@@ -18,7 +18,6 @@ import java.util.concurrent.ConcurrentHashMap;
  * its options (PluginStore) and the Chromium network stack through Plugin.ask (PluginHost).
  */
 final class Alloha {
-    private static final String PARENT = "https://on.kinohub.vip"; // the site kinobox's Alloha links are issued to: its page sends this Origin and Referer
     // Settings → Alloha token: the user's own, for Alloha's API ("": none)
     static final String TOKEN_KEY = "alloha_token";
     private static final String TURBO_DOMAIN = "own_domain", TURBO_ID = "own_id"; // Settings → Turbo (the turbo plugin's options)
@@ -102,7 +101,7 @@ final class Alloha {
             if (!Thread.currentThread().isInterrupted() && System.currentTimeMillis() >= apiDown) apiDown = System.currentTimeMillis() + 120_000;
             Log.w(Main.TAG, "alloha: api unreachable, the mirror: " + e.getClass().getSimpleName());
         }
-        return fetch(AllohaApi.searchUrl(AllohaApi.MIRROR, token, query), "GET", h, null, timeout);
+        return fetch(AllohaApi.searchUrl(Hosts.ALLOHA_MIRROR.url(), token, query), "GET", h, null, timeout);
     }
 
     // kinobox's players list for a query ("" when it fails or refuses): Alloha's and Turbo's plugins (Plugin.players) ask it.
@@ -127,8 +126,8 @@ final class Alloha {
             try {
                 Map<String, String> h = browser();
                 h.put("Accept", "*/*");
-                h.put("Origin", PARENT); // kinobox's page on kinohub sends these two
-                h.put("Referer", PARENT + "/");
+                h.put("Origin", Hosts.ALLOHA_PARENT.url()); // kinobox's page on kinohub sends these two, the site its Alloha links are issued to
+                h.put("Referer", Hosts.ALLOHA_PARENT.url() + "/");
                 Answer a = get(url, h);
                 if (a.code() != 200) Log.w(Main.TAG, "players: HTTP " + a.code());
                 if (a.code() == 403 || a.code() == 429) quiet(sp);

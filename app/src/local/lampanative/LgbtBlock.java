@@ -21,7 +21,9 @@ final class LgbtBlock {
     private LgbtBlock() {}
 
     static final String KEY = "lgbt_content_block";
-    static final String URL = Categories.CUB + "lgbt.json";
+    static String url() {
+        return Categories.cub() + "lgbt.json";
+    }
     static final long TTL_MS = 10L * 24 * 60 * 60 * 1000; // Cache.getData('other', 'lgbt', 60 * 24 * 10) minutes
 
     // Keys.lgbt, app.min.js; compared with a keyword's lower-cased name as a whole
@@ -62,7 +64,7 @@ final class LgbtBlock {
         try {
             if (!file.exists() || now - file.lastModified() > TTL_MS) {
                 try {
-                    Files.write(file.toPath(), Net.read(URL));
+                    Files.write(file.toPath(), Net.read(url()));
                 } catch (IOException e) {
                     if (!file.exists()) return Set.of();
                 }

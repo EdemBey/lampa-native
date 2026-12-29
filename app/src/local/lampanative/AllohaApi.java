@@ -13,7 +13,6 @@ final class AllohaApi {
     private AllohaApi() {}
 
     // The players list everyone asks: api.kinobox.tv, the API onomovie.ru showed (onomovie no longer answers); the same answer.
-    static final String PLAYERS = "https://api.kinobox.tv/api/players?";
     // Asked as kinobox's own page asks it (web.kino.bz/assets/index.js, class Je): ts is one random 0..9999 per session
     // (sessionId = Math.trunc(Math.random()*1e4)), and fetchWithCache keeps each answer two hours.
     static final int TS = (int) (Math.random() * 10_000);
@@ -21,7 +20,7 @@ final class AllohaApi {
     static final TitleKept<String> KEPT = new TitleKept<>();
 
     static String playersUrl(String query, int ts) {
-        return PLAYERS + query + "&ts=" + ts;
+        return Hosts.KINOBOX.url() + query + "&ts=" + ts;
     }
 
     // The kept answer for the query, else ask (url → body, "" on a failure) and keep a good one: Alloha and Turbo share it.
@@ -32,7 +31,6 @@ final class AllohaApi {
         if (!body.isEmpty()) kept.put(query, new TitleKept.Held<>(body, null, null, false, null), PLAYERS_LIFE);
         return body;
     }    // Alloha's own API, with the user's own token (Settings → Alloha token) when kinobox has nothing.
-    static final String SEARCH = "https://api.alloha.tv/";
 
     // The kinobox Alloha iframe carries the account token in its url (…?token_movie=…&token=…): it is the same token
     // Alloha's own API takes, so it is kept once and used for every later film. token_movie (a per-film value) is skipped.
@@ -44,11 +42,10 @@ final class AllohaApi {
     }
     // Not in the plugin (the owner's call, 2026-12-09): Alloha's mirror of its API, the same answers by the same token,
     // asked when api.alloha.tv is blocked on the user's network (a provider's or an ad filter's block by name).
-    static final String MIRROR = "https://api.apbugall.org/";
 
     // Alloha's own API: kp= for the Kinopoisk id
     static String searchUrl(String token, String query) {
-        return searchUrl(SEARCH, token, query);
+        return searchUrl(Hosts.ALLOHA.url(), token, query);
     }
 
     static String searchUrl(String host, String token, String query) {

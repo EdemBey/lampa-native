@@ -25,7 +25,6 @@ final class Wiki {
 
     record Hit(String title, int score) {}
 
-    private static final String API = "https://en.wikipedia.org/w/api.php";
     private static final Pattern NOT_WORD = Pattern.compile("[^'’\\-\\p{L}\\p{N}\\s]");
     private static final Pattern DROP = Pattern.compile("[^'’\\-\\p{L}\\p{N}]");
     private static final Pattern YEAR = Pattern.compile("\\d{4}");
@@ -56,7 +55,7 @@ final class Wiki {
 
     static String searchUrl(String title, String year, String suffix) {
         String term = title + " " + (year.isEmpty() ? "" : year + " ") + suffix;
-        return API + "?action=query&list=search&srsearch=" + Url.enc(term)
+        return Hosts.WIKIPEDIA.url() + "?action=query&list=search&srsearch=" + Url.enc(term)
             + "&srlimit=10&srprop=snippet&format=json";
     }
 
@@ -138,7 +137,7 @@ final class Wiki {
 
     // An article's plain text (the intro and every section; Wikipedia's own extract, no HTML).
     static String extractUrl(String title) {
-        return API + "?action=query&prop=extracts&explaintext=1&redirects=1&format=json&titles="
+        return Hosts.WIKIPEDIA.url() + "?action=query&prop=extracts&explaintext=1&redirects=1&format=json&titles="
             + Url.enc(title);
     }
 
