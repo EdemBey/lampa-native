@@ -50,9 +50,9 @@ The app asks TMDB directly with the TMDB key Lampa's own app carries, fetched at
 good one stays if the fetch fails). Keys that the source plugins' own services need are fetched at run time and kept in
 the app's preferences, and the Filmix token is kept there too. Besides, the app talks to TMDB (api and image servers)
 and tmdb.cub.best, CUB (cub.red, cub.best: sign-in, sync, reactions), Torrentio and TorBox with your TorBox key,
-Cloudflare's speed test server when you run Settings → Speed test, GitHub (api.github.com for an APK from Releases
-only: the latest release, asked when Settings opens at most every four hours, and its APK when you press OK on
-Update), and whatever app opens YouTube links for trailers. The source plugins add their own hosts: rezka.ag, filmix.gg and
+Cloudflare's speed test server when you run Settings → Speed test, GitHub (for an APK from Releases
+only: github.com for the latest version's number at every start and when Settings opens, api.github.com when it is a new one,
+and its APK when you press OK on Update), and whatever app opens YouTube links for trailers. The source plugins add their own hosts: rezka.ag, filmix.gg and
 filmixapp.cyou (Filmix's app API, plain http), kodik-api.com, obrut.show, Alloha and its CDN, plapi.cdnvideohub.com,
 api.anilibria.app, api.yani.tv, shikimori.io, kinopoiskapiunofficial.tech and rating.kinopoisk.ru, nb557.github.io,
 edembey.github.io, en.wikipedia.org, arm.haglund.dev and onomovie.ru.

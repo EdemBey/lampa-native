@@ -186,11 +186,14 @@ class UpdateTest {
         assert Update.refusal(p, 200, Set.of("aa", "bb"), p, 100, mine) != null : "more signers than ours";
     }
 
-    void testWhenToAsk() {
-        long h = 3_600_000L;
-        assert Update.due(1000, 0) : "never asked";
-        assert !Update.due(2 * h, h) && Update.due(h + Update.EVERY_MS, h);
-        assert Update.due(h, 2 * h) : "the clock went back";
+    // The version is read from where the releases/latest page leads: no request of the API's 60 an hour per address.
+    void testLatestTag() {
+        String page = Update.page("me/app");
+        assert page.equals("https://github.com/me/app/releases/latest") : page;
+        assert Update.tag("https://github.com/me/app/releases/tag/v2.1.0").equals("v2.1.0");
+        assert Update.tag("https://github.com/me/app/releases").isEmpty() : "no release yet";
+        assert Update.tag(null).isEmpty() && Update.tag("https://github.com/login?return_to=x").isEmpty();
+        assert !Update.newer(Update.tag(null), "v2.0.0");
     }
 
     void testHex() {
