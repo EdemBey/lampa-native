@@ -117,11 +117,11 @@ final class Alloha {
     // kinobox's answer to what it takes for a bot (4 MB of zeros: Body's "body too large") or a refusal: not asked again for
     // this long, kept across starts, so the app doesn't keep an address banned by asking on every film
     static final long QUIET_MS = 6 * 3_600_000L;
-    static final String QUIET_KEY = "kinobox_quiet_until";
+    static final String QUIET_KEY = "kinobox_quiet_until", QUIET_HOST = "kinobox_quiet_host"; // a new address (Hosts) is asked at once
 
     private static String askPlayers(String query) {
         SharedPreferences sp = settings;
-        if (sp != null && System.currentTimeMillis() < sp.getLong(QUIET_KEY, 0)) return "";
+        if (sp != null && System.currentTimeMillis() < sp.getLong(QUIET_KEY, 0) && Hosts.KINOBOX.url().equals(sp.getString(QUIET_HOST, Hosts.KINOBOX.url()))) return "";
         return AllohaApi.players(query, AllohaApi.KEPT, url -> {
             try {
                 Map<String, String> h = browser();
@@ -141,7 +141,7 @@ final class Alloha {
     }
 
     private static void quiet(SharedPreferences sp) {
-        if (sp != null) sp.edit().putLong(QUIET_KEY, System.currentTimeMillis() + QUIET_MS).apply();
+        if (sp != null) sp.edit().putLong(QUIET_KEY, System.currentTimeMillis() + QUIET_MS).putString(QUIET_HOST, Hosts.KINOBOX.url()).apply();
         Log.w(Main.TAG, "players: kinobox takes this app for a bot, not asked for " + QUIET_MS / 3_600_000L + " h");
     }
 

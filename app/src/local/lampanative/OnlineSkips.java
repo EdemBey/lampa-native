@@ -53,7 +53,9 @@ final class OnlineSkips {
             Ids id = p.anime(row);
             boolean known = id != null && (!id.shikimori().isEmpty() || !id.mal().isEmpty());
             // isAnime (l.1743): an id, or animation (genre 16) from ja/zh/ko, read from the TMDB card (cached per title)
+            long asked = System.currentTimeMillis();
             SearchTitles.Titles t = c == null ? null : SearchTitles.of(c.type(), c.id(), f == null ? "" : f.name(), f == null ? "" : f.original());
+            end += System.currentTimeMillis() - asked; // a slow TMDB takes nothing from the lookups, as before the plugins
             boolean anime = known || t != null && t.anime();
             int kp = !anime || c == null ? 0 : KpId.cached(c.type(), c.id()); // card.kinopoisk_id: what the card has, no waiting
             String plugged = plugged(ask(f, c, season, episode, id, anime, kp, t), end);

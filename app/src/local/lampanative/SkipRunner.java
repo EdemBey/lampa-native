@@ -73,7 +73,7 @@ final class SkipRunner implements OnlineSkips.Outside {
         } catch (ExecutionException | TimeoutException e) {
             task.cancel(true);
             one.remove(task); // not yet started: it must not run later for nobody
-            cut = e instanceof TimeoutException && budgetMs < wait * 3 / 4;
+            cut = e instanceof TimeoutException && budgetMs < wait * 9 / 10; // our plugin waits up to 3.5 s of the 4 itself
             SearchTitles.log("skips " + name + ": " + (e.getCause() == null ? "no answer in time" : e.getCause()));
         }
         if (clean != null) fails.set(0);
