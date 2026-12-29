@@ -53,6 +53,7 @@ final class LocalMine {
     record Result(int code, String body) {}
 
     private final Map<String, Pt> points = new HashMap<>();
+    private final Map<String, java.util.Set<String>> titles = new HashMap<>(); // "tv_37854" -> its original title: its marks are kept as runs (MarkRuns)
     private final List<Entry> history = new ArrayList<>(); // newest first
     // Lampa's bookmarks, each kind by itself as Lampa keeps them (the owner's ask, 2026-12-09): Bookmarks, Like,
     // Later; newest first
@@ -436,7 +437,7 @@ final class LocalMine {
         Iterable<String> keys = points.keySet();
         if (!only.isEmpty()) {
             List<String> some = new ArrayList<>();
-            for (String h : only.split(",")) if (some.size() < POINTS_MAX && points.containsKey(h)) some.add(h);
+            for (String h : only.split(",")) if (points.containsKey(h)) some.add(h);
             keys = some;
         }
         for (String h : keys) {
@@ -488,12 +489,29 @@ final class LocalMine {
         return new Result(204, "");
     }
 
-    // Past POINTS_MAX the marks made by hand go first, then the oldest: where a film was left is worth more than one of a thousand ticks.
+    // What is past the limits goes (MarkRuns.cut)
     private void prune() {
         if (points.size() <= POINTS_MAX) return;
-        List<Map.Entry<String, Pt>> all = new ArrayList<>(points.entrySet());
-        all.sort(Comparator.<Map.Entry<String, Pt>>comparingInt(e -> byHand(e.getValue().duration, e.getValue().percent) ? 0 : 1).thenComparingLong(e -> e.getValue().updated));
-        for (int i = 0; i < all.size() - POINTS_MAX; i++) points.remove(all.get(i).getKey());
+        Map<String, JSONArray> kept = arrays();
+        MarkRuns.cut(kept, titles);
+        points.keySet().retainAll(kept.keySet());
+    }
+
+    private Map<String, JSONArray> arrays() {
+        Map<String, JSONArray> out = new HashMap<>();
+        for (Map.Entry<String, Pt> e : points.entrySet()) {
+            Pt p = e.getValue();
+            out.put(e.getKey(), new JSONArray().put(p.time).put(p.duration).put(p.percent).put(p.updated)
+                .put(p.card == null ? "" : p.card).put(p.season).put(p.episode));
+        }
+        return out;
+    }
+
+    // A series' original title, known when its card opens: what Lampa's keys of its episodes are made of
+    synchronized void titled(int id, String original) {
+        if (original.isEmpty() || !titles.computeIfAbsent("tv_" + id, k -> new java.util.TreeSet<>()).add(original)) return;
+        for (Pt p : points.values()) changed |= ("tv_" + id).equals(p.card); // kept as runs from now on
+        prune(); // by their limit too: past it a reader would leave out the last ones, not the oldest
     }
 
     // A point nothing was played for (Timeline.watchedBody)
@@ -556,6 +574,8 @@ final class LocalMine {
         LocalMine got = parse(json);
         points.clear();
         points.putAll(got.points);
+        got.titles.forEach((card, of) -> titles.computeIfAbsent(card, k -> new java.util.TreeSet<>()).addAll(of));
+        prune();
         history.clear();
         history.addAll(got.history);
         for (List<Entry> to : List.of(book, like, wath)) to.clear();
@@ -845,12 +865,8 @@ final class LocalMine {
     // The store as one JSON text, and back (a damaged or empty one: nothing kept).
     synchronized String json() {
         try {
-            JSONObject pts = new JSONObject();
-            for (Map.Entry<String, Pt> e : points.entrySet()) {
-                Pt p = e.getValue();
-                pts.put(e.getKey(), new JSONArray().put(p.time).put(p.duration).put(p.percent).put(p.updated)
-                    .put(p.card == null ? "" : p.card).put(p.season).put(p.episode));
-            }
+            JSONObject out = new JSONObject();
+            MarkRuns.write(out, arrays(), titles);
             JSONObject counts = new JSONObject();
             for (Map.Entry<Integer, Show> e : shows.entrySet()) {
                 Show sh = e.getValue();
@@ -877,7 +893,7 @@ final class LocalMine {
             }
             JSONArray starts = new JSONArray(); // as the lists' entries: DriveRows merges them alike
             for (Viewed v : viewed.values()) starts.put(new JSONArray().put(v.t).put(array(v.card)).put(v.season).put(v.episode));
-            return new JSONObject().put("points", pts).put("history", entries(history)).put("book", entries(book)).put("like", entries(like)).put("wath", entries(wath))
+            return out.put("history", entries(history)).put("book", entries(book)).put("like", entries(like)).put("wath", entries(wath))
                 .put("marks", new JSONObject(marks)).put("viewed", starts).put("shows", counts).put("air", air).put("eps", seasons).put("voiced", found).toString();
         } catch (JSONException e) {
             throw new AssertionError(e); // numbers and strings only
@@ -899,14 +915,12 @@ final class LocalMine {
         } catch (JSONException e) {
             return s; // not kept: a start from nothing beats a crash on every launch
         }
-        JSONObject pts = o.optJSONObject("points");
-        for (Iterator<String> i = pts == null ? List.<String>of().iterator() : pts.keys(); i.hasNext(); ) {
-            String h = i.next();
+        for (Map.Entry<String, JSONArray> e : MarkRuns.read(o, s.titles).entrySet()) {
             try {
-                JSONArray p = pts.getJSONArray(h);
-                s.points.put(h, new Pt(p.getInt(0), p.getInt(1), p.getInt(2), p.getLong(3), p.getString(4).isEmpty() ? null
+                JSONArray p = e.getValue();
+                s.points.put(e.getKey(), new Pt(p.getInt(0), p.getInt(1), p.getInt(2), p.getLong(3), p.getString(4).isEmpty() ? null
                     : p.getString(4), p.getInt(5), p.getInt(6)));
-            } catch (JSONException e) {
+            } catch (JSONException x) {
                 // skipped
             }
         }
