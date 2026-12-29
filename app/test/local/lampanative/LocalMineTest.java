@@ -484,6 +484,38 @@ class LocalMineTest {
         assert plain.marks().equals(Map.of("tv_1399", "viewed")) : plain.marks();
     }
 
+    // Watched to the last episode by a version that didn't mark it, or before its dates were known: Watched it, one time
+    void testSeriesWatchedBeforeAreJudgedOnce() throws Exception {
+        String seen = "\"12\":[2900,3000,97,60,\"tv_1399\",1,2]", history = "\"history\":[[70,[1399,\"tv\",\"Game\",\"\",\"\",0,\"\"]]]";
+        LocalMine m = LocalMine.parse("{\"points\":{" + seen + "}," + history + ",\"shows\":{\"1399\":[1,2,[[1,2]]]}}");
+        assert going(mineAt(m, NOON)).startsWith("1399") && m.unjudged();
+        assert m.judge() && !m.unjudged() && m.marks().equals(Map.of("tv_1399", "viewed")) && going(mineAt(m, NOON)).isEmpty() : m.marks();
+        post(m, "/mine/none/tv/1399", "", null, NOON); // taken off by hand: it stays off
+        LocalMine again = LocalMine.parse(m.json());
+        assert !again.judge() && again.marks().isEmpty();
+        airs(m, new int[][] {{1, 3}}, "", 0, 0, "2024-10-01", 1, 3);
+        assert m.marks().isEmpty();
+
+        LocalMine behind = LocalMine.parse("{\"points\":{" + seen + "}," + history + ",\"shows\":{\"1399\":[1,3,[[1,3]]]}}");
+        assert !behind.judge() && behind.marks().isEmpty() : "one more is out";
+        LocalMine thrown = LocalMine.parse("{\"points\":{" + seen + "},\"marks\":{\"tv_1399\":\"thrown\"},\"shows\":{\"1399\":[1,2,[[1,2]]]}}");
+        assert !thrown.judge() && thrown.marks().get("tv_1399").equals("thrown");
+
+        LocalMine unknown = new LocalMine(); // played before its card gave the dates
+        post(unknown, "/timeline", point("12", 2900, 3000, 97, 6, "tv_1399", 1, 2), null, NOON);
+        assert !unknown.judge() && unknown.unjudged();
+        airs(unknown, new int[][] {{1, 2}}, "", 0, 0, "2024-10-01", 1, 2);
+        assert unknown.marks().isEmpty() && unknown.judge() && unknown.marks().equals(Map.of("tv_1399", "viewed")) && !unknown.unjudged() : unknown.marks();
+
+        LocalMine fresh = new LocalMine(); // a new device takes in what another one watched
+        fresh.take("{\"points\":{" + seen + "}}", fresh.json());
+        fresh.note(1399, new int[][] {{1, 2}}, 1, 2);
+        assert fresh.judge() && fresh.marks().equals(Map.of("tv_1399", "viewed"));
+        fresh.handle(true, "/mine/none/tv/1399", "", new byte[0], null, NOON);
+        fresh.take(fresh.json(), fresh.json());
+        assert !fresh.unjudged() : "taken off here: the same points again judge nothing";
+    }
+
     // Marked by hand by a version that put nothing into the history: in Continue browsing once its card is known, one time (the owner's One Piece)
     void testASeriesMarkedByHandComesIntoContinue() throws Exception {
         String points = "\"11\":[0,0,100,150,\"tv_1399\",1,1],\"12\":[0,0,100,160,\"tv_1399\",1,2],\"13\":[0,0,0,170,\"tv_1399\",1,3],\"21\":[900,3000,30,70,\"tv_2\",1,1],\"31\":[0,0,100,80,\"tv_3\",1,1],\"41\":[0,0,100,90,\"movie_4\",0,0]";

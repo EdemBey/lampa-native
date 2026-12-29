@@ -277,6 +277,34 @@ final class LocalMine {
         }
     }
 
+    // The series watched before the last episode's mark was theirs (finished), and the ones whose dates weren't known then: judged once, when
+    // they are (the owner's ask, 2026-12-29: the ones he had watched to the last episode stayed in Continue browsing).
+    private final Set<Integer> unjudged = new java.util.TreeSet<>();
+
+    // Whether one was marked
+    synchronized boolean judge() {
+        boolean any = false;
+        for (int id : new ArrayList<>(unjudged)) any |= judge(id);
+        return any;
+    }
+
+    synchronized boolean unjudged() {
+        return !unjudged.isEmpty();
+    }
+
+    private boolean judge(int id) {
+        if (lastOut(id)[0] == 0 || !unjudged.remove(id)) return false;
+        changed = true;
+        String key = "tv_" + id;
+        if (marked(key) != null) return false;
+        for (Pt p : new ArrayList<>(points.values())) {
+            if (!key.equals(p.card)) continue;
+            finished(p, p.updated);
+            if ("viewed".equals(marks.get(key))) return true;
+        }
+        return false;
+    }
+
     // A series' card and dates came from TMDB (air, note): a mark with no starting point starts here.
     synchronized void caughtUp(Home.Card c) {
         String key = key(c);
@@ -528,6 +556,10 @@ final class LocalMine {
                 (int) Math.round(t.getDouble("percent")), updated, card, season, episode));
             changed = true;
             finished(points.get(fold(hash)), now);
+            if (card != null && card.matches("tv_\\d{1,9}") && t.getDouble("percent") >= 90) {
+                int id = Integer.parseInt(card.substring(3));
+                if (lastOut(id)[0] == 0) unjudged.add(id);
+            }
         }
         prune();
         return new Result(204, "");
@@ -709,6 +741,9 @@ final class LocalMine {
             return; // never: numbers and strings only
         }
         LocalMine got = parse(json);
+        Set<String> here = new HashSet<>();
+        for (Pt p : points.values()) here.add(p.card);
+        for (int id : got.unjudged) if (!here.contains("tv_" + id)) unjudged.add(id); // watched on another device, new to this one
         points.clear();
         points.putAll(got.points);
         got.titles.forEach((card, of) -> titles.computeIfAbsent(card, k -> new java.util.TreeSet<>()).addAll(of));
@@ -1040,7 +1075,7 @@ final class LocalMine {
             JSONArray starts = new JSONArray(); // as the lists' entries: DriveRows merges them alike
             for (Viewed v : viewed.values()) starts.put(new JSONArray().put(v.t).put(array(v.card)).put(v.season).put(v.episode));
             return out.put("history", entries(history)).put("book", entries(book)).put("like", entries(like)).put("wath", entries(wath))
-                .put("marks", new JSONObject(marks)).put("viewed", starts).put("shows", counts).put("air", air).put("eps", seasons).put("voiced", found).put("due", new JSONArray(owed)).put("titles", names).toString();
+                .put("marks", new JSONObject(marks)).put("viewed", starts).put("shows", counts).put("air", air).put("eps", seasons).put("voiced", found).put("due", new JSONArray(owed)).put("judge", new JSONArray(unjudged)).put("titles", names).toString();
         } catch (JSONException e) {
             throw new AssertionError(e); // numbers and strings only
         }
@@ -1152,6 +1187,11 @@ final class LocalMine {
         JSONArray due = o.optJSONArray("due");
         for (int i = 0; due != null && i < due.length(); i++) s.owed.add(due.optInt(i));
         if (due == null) s.owe();
+        JSONArray judge = o.optJSONArray("judge");
+        for (int i = 0; judge != null && i < judge.length(); i++) s.unjudged.add(judge.optInt(i));
+        if (judge == null) {
+            for (Pt p : s.points.values()) if (p.percent >= 90 && p.card != null && p.card.matches("tv_\\d{1,9}")) s.unjudged.add(Integer.parseInt(p.card.substring(3)));
+        }
         return s;
     }
 

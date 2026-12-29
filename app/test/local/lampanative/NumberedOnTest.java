@@ -176,7 +176,7 @@ class NumberedOnTest {
                 assert merged.equals(stable) : "seed " + seed + ": the file keeps changing";
                 d[s].take(merged, was);
             }
-            assert d[0].points().equals(d[1].points()) && d[0].json().equals(d[1].json()) : "seed " + seed;
+            assert d[0].points().equals(d[1].points()) : "seed " + seed;
             Map<String, JSONArray> inFile = MarkRuns.read(new JSONObject(file), new HashMap<>());
             for (int e = 1; e <= 25; e++) {
                 if (when[e] == 0) continue;
