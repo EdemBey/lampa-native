@@ -715,14 +715,17 @@ final class Hero extends Main.Part {
     }
 
     // Back at Home (or Exit in the side menu): Lampa's Exit confirmation side-sheet.
-    // byBack: Back on Home opened it, and Back once more leaves (asked for on 4PDA, the owner's call, 2026-12-29); from the menu it is Cancel.
+    // byBack: Back on Home opened it, and with the setting on Back once more leaves (asked for on 4PDA; off by default, the owner's call,
+    // 2026-12-29); else, and from the menu, it is Cancel.
+    static final String BACK_TWICE = "back_twice";
+
     void exitSheet(boolean byBack) {
         LinearLayout list = m.ux.sheet("Exit", "Do you really want to exit the application?", null); // Lang.t in sheet()
         list.addView(m.ux.sheetRow("Yes, get out", null, null, v -> m.finish()));
         LinearLayout cancel = m.ux.sheetRow("Cancel", null, null, v -> m.closeOverlay());
         list.addView(cancel);
         list.post(cancel::requestFocus);
-        if (byBack) m.overlayBack = m::finish;
+        if (byBack && m.settings().getBoolean(BACK_TWICE, false)) m.overlayBack = m::finish;
     }
 
     private View addMenuItem(LinearLayout list, int kind, String label, Runnable action) {

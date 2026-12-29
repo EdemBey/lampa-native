@@ -350,6 +350,8 @@ final class LangUk {
         "Block LGBT content", "Блокувати ЛГБТ контент", // lampa settings_lgbt_content_block
         "Content Restricted", "Контент обмежений", // lampa dmca_title_lgbt
         "Hide anime and cartoons in Movies and Series", "Не показувати аніме та мультфільми в категоріях Фільми та Серіали", // app
+        "Exit by pressing Back twice", "Вихід подвійним натисканням «Назад»", // app
+        "On: the second Back in the Exit window closes the app. Off: it closes the window.", "Увімкнено: друге «Назад» у вікні виходу закриває застосунок. Вимкнено: закриває саме вікно.", // app
         "TV shows", "Шоу", // app
         "Tamil", "Тамільська", // lampa filter_lang_ta
         "Tatar", "Татарська", // lampa filter_lang_tt
