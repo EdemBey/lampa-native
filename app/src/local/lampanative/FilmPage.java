@@ -853,25 +853,31 @@ final class FilmPage extends Main.Part {
     }
 
     // Episodes ({season, episode}; a film: {0, 0}) marked by hand: watched puts their points at 100 %, not watched takes them back to
-    // the start, as History's Mark unwatched does; what the page shows follows at once, the kept timeline after it.
+    // the start, as History's Mark unwatched does; what the page shows follows at once, the kept timeline after it. A series marked so far
+    // is one being watched: into the history as when played, so Continue browsing has it (the owner's ask, 2026-12-29).
     void markWatched(Film f, Home.Card c, List<int[]> episodes, boolean watched) {
         List<String> keys = new ArrayList<>();
         for (int[] e : episodes) keys.add(Timeline.key(f, e[0], e[1]));
+        List<Timeline.Point> points = new ArrayList<>();
         if (watched) {
-            for (String key : keys) m.marks.put(key, new Timeline.Point(0, 0, 100, System.currentTimeMillis())); // the newest: Continue goes on from it
+            long now = System.currentTimeMillis(); // the newest: Continue goes on from the last of them
+            for (String key : keys) points.add(Timeline.watched(m.marks.get(key), now));
+            for (int i = 0; i < keys.size(); i++) m.marks.put(keys.get(i), points.get(i));
             m.played.addAll(keys);
         } else {
             Timeline.forget(m.marks, m.played, keys);
         }
         remark();
+        Cub.Account a = m.account();
         m.load(null, "mark", () -> {
             for (int i = 0; i < keys.size(); i += 1000) { // one request holds LocalMine.POINTS_MAX
                 int to = Math.min(keys.size(), i + 1000);
-                String body = watched ? Timeline.watchedBody(f, Timeline.card(c), episodes.subList(i, to))
+                String body = watched ? Timeline.watchedBody(f, Timeline.card(c), episodes.subList(i, to), points.subList(i, to))
                     : "{\"hashes\":" + new org.json.JSONArray(keys.subList(i, to)) + "}";
                 int code = m.ask(watched ? "/timeline" : "/mine/unwatch", body.getBytes(StandardCharsets.UTF_8)).code();
                 if (code != 204) return code;
             }
+            if (watched && c.type().equals("tv")) m.toHistory(c, a);
             return 204;
         }, code -> {
             if (code != 204) Toast.makeText(m, Lang.t("Couldn't save the mark. Try again."), Toast.LENGTH_LONG).show();
@@ -1061,7 +1067,7 @@ final class FilmPage extends Main.Part {
     // marks come); keep the keys per film if that shows up
     void loadMarks(Film f) {
         m.load(null, "marks", () -> {
-            Answer a = m.ask("/timeline?hash=" + Timeline.keys(f), null); // up to 1000 keys: off the UI thread
+            Answer a = m.ask("/timeline?hash=" + Timeline.keys(f), null); // off the UI thread
             if (a.code() != 200) throw new IOException("HTTP " + a.code());
             return Timeline.marks(a.body());
         }, got -> {

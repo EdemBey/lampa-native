@@ -12,9 +12,15 @@ class TimelineTest {
         Film f = new Film("Game", "Game", "", "", java.util.List.of(), java.util.List.of(), "", s, "", java.util.List.of(), "", java.util.List.of(), "", 0,
             java.util.List.of(), "", false, "");
         LocalMine m = new LocalMine();
-        assert m.handle(true, "/timeline", "", Timeline.watchedBody(f, "tv_1", past).getBytes(java.nio.charset.StandardCharsets.UTF_8), null, 9).code() == 204;
+        assert m.handle(true, "/timeline", "", Timeline.watchedBody(f, "tv_1", past, java.util.Collections.nCopies(4, Timeline.watched(null, 9))).getBytes(java.nio.charset.StandardCharsets.UTF_8), null, 9).code() == 204;
         LocalMine.Pt p = m.points().get(Timeline.key(f, 1, 2));
         assert m.points().size() == 4 && p.percent() == 100 && p.season() == 1 && p.episode() == 2 && p.card().equals("tv_1") : m.points();
+        assert Timeline.watched(new Timeline.Point(1400, 1440, 97, 5), 9).equals(new Timeline.Point(1400, 1440, 97, 9)) : "a played one keeps its length";
+        assert Timeline.watched(new Timeline.Point(60, 1440, 4, 5), 9).equals(new Timeline.Point(0, 0, 100, 9));
+        // S2 E1 watched, then the ones before it: Continue goes on after S2 E1, not after the last of those
+        java.util.Map<String, Timeline.Point> marks = new java.util.HashMap<>();
+        for (int[] e : new int[][] {{1, 1}, {1, 2}, {1, 3}, {2, 1}}) marks.put(e[0] + "_" + e[1], Timeline.watched(null, 9));
+        assert java.util.Arrays.equals(Timeline.resume(s, (x, y) -> marks.get(x + "_" + y), null), new int[] {2, 2});
     }
 
     private static final Timeline.Playing FROM_START = new Timeline.Playing("1", "movie_1", 0, 0, 0);
@@ -48,7 +54,7 @@ class TimelineTest {
         assert Timeline.keys(f).equals(all) : Timeline.keys(f);
         Film soap = new Film("Foo", "", "", "", List.of(), List.of(), "", List.of(new Film.Season(1, 1500)), "",
             List.of(), "", List.of());
-        assert Timeline.keys(soap).split(",").length == 1000 : "the URL stays under Cloudflare's 16 KB";
+        assert Timeline.keys(soap).split(",").length == 1500 : "a mark past the 1000th episode is read back too";
     }
 
     // A film's key for its own mark (no episodes).
