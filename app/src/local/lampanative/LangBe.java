@@ -560,6 +560,7 @@ final class LangBe {
         "Couldn't download the update. Try again later.", "Не ўдалося спампаваць абнаўленне. Паспрабуйце пазней.", // app
         "This TV can't ask to install the update. Use adb (README, Updating).", "Гэты тэлевізар не можа прапанаваць усталяваць абнаўленне. Скарыстайцеся adb (README, Updating).", // app
         "DDD Player Plus is installed.", "DDD Player Plus усталяваны.", // app
+        "LampaX is updated to {v}", "LampaX абноўлены да {v}", // app
         "LampaX is updated. Open it again.", "LampaX абноўлены. Адкрыйце яго зноў.", // app
         "Sign in to CUB", "Уваход у CUB", // app
         "Sign in: a code on screen, entered on the phone", "Увайсці: код на экране, увесці на тэлефоне", // app
