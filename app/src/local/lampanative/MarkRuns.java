@@ -55,7 +55,7 @@ final class MarkRuns {
     }
 
     // The title a point's key is made of, among those known for its card; null: not marked by hand, or none known
-    private static String title(String hash, JSONArray p, Map<String, Set<String>> titles) {
+    static String title(String hash, JSONArray p, Map<String, Set<String>> titles) {
         int percent = p.optInt(2), season = p.optInt(5);
         if (p.optInt(0) != 0 || p.optInt(1) != 0 || percent != 0 && percent != 100 || season <= 0 || p.optInt(6) <= 0) return null;
         for (String t : titles.getOrDefault(p.optString(4), Set.of())) if (Timeline.key(t, season, p.optInt(6)).equals(hash)) return t;
