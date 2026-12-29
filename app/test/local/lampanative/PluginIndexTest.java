@@ -298,4 +298,17 @@ class PluginIndexTest {
         assert readOne(kp, new JSONObject(ok.toString()).put("sha256", "abc")).isEmpty() && readOne(kp, new JSONObject(ok.toString()).put("class", "a b")).isEmpty();
         assert PluginIndex.installed(PluginIndex.save(got)).equals(got);
     }
+
+    // A skip-marks plugin is code as well: a class and a jar; as data, or with another part's name, it is left out. An app that doesn't
+    // know the part (2.1.1) leaves the entry out in the same way, whatever its api.
+    void testSkipsPluginIsCode() throws Exception {
+        KeyPair kp = pair();
+        JSONObject ok = entry("skips", "AniSkip and TheIntroDB", 1, "plugins/skips-1.jar", 100, SHA).put("api", 2).put("kind", "interface").put("part", "skips");
+        List<PluginIndex.Entry> got = readOne(kp, ok);
+        assert got.size() == 1 && got.get(0).part().equals("skips") && got.get(0).code() && got.get(0).url().endsWith("/plugins/skips-1.jar") : got;
+        assert readOne(kp, new JSONObject(ok.toString()).put("data", new JSONObject().put("base", "https://example.com/l/"))).isEmpty() : "as data";
+        assert readOne(kp, new JSONObject(ok.toString()).put("data", "{}")).isEmpty();
+        assert readOne(kp, new JSONObject(ok.toString()).put("part", "skip")).isEmpty() && readOne(kp, new JSONObject(ok.toString()).put("kind", "source")).size() == 1 : "a source has no part";
+        assert PluginIndex.installed(PluginIndex.save(got)).equals(got);
+    }
 }

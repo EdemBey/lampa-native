@@ -26,6 +26,14 @@ final class OnlineSkips {
         }
     }
 
+    // What asks a skip-marks plugin (SkipRunner): its entry cleaned, "" it knows there are none, null no answer; budgetMs: the most it may take.
+    interface Outside {
+        String skips(SkipPlugin.Ask ask, long budgetMs);
+    }
+
+    // The plugins that are running and on, someone else's before ours (as the rules do); set by ExtraScores at start. None: the code below answers.
+    static volatile java.util.function.Supplier<List<? extends Outside>> outside = () -> List.of();
+
     // What reads YummyAnime (a path of its API; YaniScreen.read, i.e. the mirror), set by ExtraScores at start.
     static volatile Yani.Fetch yaniFetch;
     private static final long WAIT_MS = 4000; // prepare: setTimeout(finish, 4000)
@@ -40,10 +48,11 @@ final class OnlineSkips {
             boolean known = id != null && (!id.shikimori().isEmpty() || !id.mal().isEmpty());
             // isAnime (l.1743): an id, or animation (genre 16) from ja/zh/ko, read from the TMDB card (cached per title)
             SearchTitles.Titles t = c == null ? null : SearchTitles.of(c.type(), c.id(), f == null ? "" : f.name(), f == null ? "" : f.original());
-            if (known || t != null && t.anime()) {
-                int kp = c == null ? 0 : KpId.cached(c.type(), c.id()); // card.kinopoisk_id: what the card has, no waiting
-                return anime(id == null ? new Ids("", "", "") : id, id != null && id.episode() > 0 ? id.episode() : episode, season, kp, t == null ? Map.of() : t.seasons());
-            }
+            boolean anime = known || t != null && t.anime();
+            int kp = !anime || c == null ? 0 : KpId.cached(c.type(), c.id()); // card.kinopoisk_id: what the card has, no waiting
+            String plugged = plugged(ask(f, c, season, episode, id, anime, kp, t));
+            if (plugged != null) return plugged;
+            if (anime) return anime(id == null ? new Ids("", "", "") : id, id != null && id.episode() > 0 ? id.episode() : episode, season, kp, t == null ? Map.of() : t.seasons());
             return series(f, c, season, episode);
         } catch (JSONException e) {
             return "";
@@ -60,7 +69,8 @@ final class OnlineSkips {
             if (episode <= 0 || id != null && (!id.shikimori().isEmpty() || !id.mal().isEmpty())) return own; // a film, anime
             SearchTitles.Titles t = c == null ? null : SearchTitles.of(c.type(), c.id(), f == null ? "" : f.name(), f == null ? "" : f.original());
             if (t != null && t.anime()) return own; // anime without an id: TheIntroDB marks another cut
-            String more = series(f, c, season, episode);
+            String more = plugged(ask(f, c, season, episode, id, false, 0, t));
+            if (more == null) more = series(f, c, season, episode);
             if (more.isEmpty()) return own;
             JSONArray urls = new JSONArray();
             for (Object from : new Object[] {o.opt("url"), new JSONObject(more).opt("url")}) {
@@ -71,6 +81,24 @@ final class OnlineSkips {
         } catch (JSONException e) {
             return own;
         }
+    }
+
+    private static SkipPlugin.Ask ask(Film f, Home.Card c, int season, int episode, Ids id, boolean anime, int kp, SearchTitles.Titles t) {
+        Ids ids = id == null ? new Ids("", "", "") : id;
+        return new SkipPlugin.Ask(c == null ? "" : c.type(), c == null ? 0 : c.id(), f == null || f.imdb() == null ? "" : f.imdb(), season, episode, anime,
+            ids.shikimori(), ids.mal(), ids.voice(), ids.episode(), kp, t == null ? Map.of() : Map.copyOf(t.seasons()));
+    }
+
+    // The plugins are asked in turn, first answer wins ("" is one: the plugin knows there are none); all of them together wait WAIT_MS at
+    // most, a slow one takes what is left from the next. null: none answered, and the code below is what answers.
+    private static String plugged(SkipPlugin.Ask ask) {
+        long end = System.currentTimeMillis() + WAIT_MS;
+        for (Outside o : outside.get()) {
+            long left = end - System.currentTimeMillis();
+            String got = left > 0 ? o.skips(ask, left) : null;
+            if (got != null) return got;
+        }
+        return null;
     }
 
     // Playlists over 30 items send no {url} on an external player (prepare: withUrls): drop it, keep aniskip/segments.
