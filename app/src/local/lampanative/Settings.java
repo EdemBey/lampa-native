@@ -218,6 +218,11 @@ final class Settings extends Main.Part {
                 m.settings().edit().putBoolean(Categories.PLAIN, !m.settings().getBoolean(Categories.PLAIN, Categories.plainByDefault)).apply();
                 again();
             });
+        setting(list, help, "Exit by pressing Back twice", m.settings().getBoolean(Hero.BACK_TWICE, false) ? "On" : "Off",
+            "On: the second Back in the Exit window closes the app. Off: it closes the window.", v -> { // the owner's call, 2026-12-29: off by default
+                m.settings().edit().putBoolean(Hero.BACK_TWICE, !m.settings().getBoolean(Hero.BACK_TWICE, false)).apply();
+                again();
+            });
         setting(list, help, "Block LGBT content", Prefs.flag(LgbtBlock.KEY, false) ? "On" : "Off", "Lampa's setting: a title on CUB's LGBT list, or "
             + "tagged so, shows a notice instead of its page.", v -> {
                 m.settings().edit().putBoolean(LgbtBlock.KEY, !Prefs.flag(LgbtBlock.KEY, false)).apply();

@@ -435,6 +435,8 @@ final class Lang {
         "Viewing is unavailable in your region as it may contain LGBT content. Such material may be prohibited or restricted in some countries.",
         "Просмотр недоступен в вашем регионе, так как возможно содержит ЛГБТ-контент. В некоторых странах такие материалы могут быть запрещены или ограничены.", // dmca_descr_lgbt
         "Hide anime and cartoons in Movies and Series", "Не показывать аниме и мультфильмы в категориях Фильмы и Сериалы", // the owner's text
+        "Exit by pressing Back twice", "Выход двойным нажатием «Назад»", // app
+        "On: the second Back in the Exit window closes the app. Off: it closes the window.", "Включено: второе «Назад» в окне выхода закрывает приложение. Выключено: закрывает само окно.", // app
         "TV shows", "Шоу", // app
         "Tamil", "Тамильский", // lampa filter_lang_ta
         "Tatar", "Татарский", // lampa filter_lang_tt

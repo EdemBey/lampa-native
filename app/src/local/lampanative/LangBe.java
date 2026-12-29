@@ -350,6 +350,8 @@ final class LangBe {
         "Block LGBT content", "Блокіроўка ЛГБТ-контента", // lampa settings_lgbt_content_block
         "Content Restricted", "Кантэнт абмежаваны", // lampa dmca_title_lgbt
         "Hide anime and cartoons in Movies and Series", "Не паказваць анімэ і мультфільмы ў катэгорыях Фільмы і Серыялы", // app
+        "Exit by pressing Back twice", "Выхад падвойным націсканнем «Назад»", // app
+        "On: the second Back in the Exit window closes the app. Off: it closes the window.", "Уключана: другое «Назад» у акне выхаду закрывае праграму. Выключана: закрывае само акно.", // app
         "TV shows", "Шоу", // app
         "Tamil", "Тамільская", // lampa filter_lang_ta
         "Tatar", "Татарская", // lampa filter_lang_tt
