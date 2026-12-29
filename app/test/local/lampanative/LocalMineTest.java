@@ -496,7 +496,7 @@ class LocalMineTest {
         assert m.points().size() == LocalMine.POINTS_MAX && m.points().values().stream().filter(p -> p.time() == 600).count() == 50;
         LocalMine other = new LocalMine();
         for (int i = 0; i < 50; i++) post(other, "/timeline", point(String.valueOf(800_000 + i), 700, 3000, 23, 10 + i, "movie_" + (i + 100), 0, 0), null, NOON);
-        other.take(DriveRows.merge("", other.json(), m.json()));
+        other.take(DriveRows.merge("", other.json(), m.json()), other.json());
         assert other.points().values().stream().filter(p -> p.time() > 0).count() == 100 && other.points().size() == LocalMine.POINTS_MAX;
     }
 
@@ -582,12 +582,12 @@ class LocalMineTest {
         airs(a, new int[][] {{1, 8}}, "", 0, 0, "2024-10-01", 1, 2);
         post(a, "/mine/viewed/tv/1399", "", SHOW, NOON);
         LocalMine b = new LocalMine();
-        b.take(DriveRows.merge("", b.json(), a.json()));
+        b.take(DriveRows.merge("", b.json(), a.json()), b.json());
         airs(b, new int[][] {{1, 8}}, "", 0, 0, "2024-10-08", 1, 3);
         assert going(mineAt(b, NOON + 5 * DAY)).equals("1399 S1 E3 · up next");
-        b.take("{\"marks\":{\"tv_1399\":\"viewed\"}}");
+        b.take("{\"marks\":{\"tv_1399\":\"viewed\"}}", b.json());
         assert going(mineAt(b, NOON + 5 * DAY)).equals("1399 S1 E3 · up next");
-        b.take("{\"marks\":{}}");
+        b.take("{\"marks\":{}}", b.json());
         assert mineAt(b, NOON + 5 * DAY).getJSONArray("rows").isEmpty();
     }
 
@@ -703,7 +703,7 @@ class LocalMineTest {
         d.air(5, new LocalMine.Air("2026-12-10", 1, 2, "", 0, 0));
         d.handle(true, "/mine/history/tv/9", "", new byte[0], new Home.Card(9, "tv", "Nine", "", "", 0, ""), now);
         d.take("{\"points\":{\"h\":[60,600,10,5,\"tv_1\",1,1]},\"history\":[[7,[1,\"tv\",\"One\",\"\",\"\",0,\"\"]]],"
-            + "\"book\":[],\"marks\":{\"tv_1\":\"viewed\"}}");
+            + "\"book\":[],\"marks\":{\"tv_1\":\"viewed\"}}", d.json());
         JSONObject took = new JSONObject(d.json());
         assert took.getJSONObject("points").has("h") && took.getJSONArray("history").length() == 1
             && took.getJSONArray("history").getJSONArray(0).getJSONArray(1).getInt(0) == 1 : took;
