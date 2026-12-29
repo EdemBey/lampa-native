@@ -220,8 +220,16 @@ final class LocalMine {
         changed = true;
     }
 
+    private final Map<Integer, Long> learnt = new HashMap<>(); // series id -> when a newer last episode of it was first seen here (ms)
+
     synchronized void air(int id, Air a) {
-        if (a.equals(airs.get(id))) return;
+        air(id, a, System.currentTimeMillis());
+    }
+
+    synchronized void air(int id, Air a, long now) {
+        Air was = airs.get(id);
+        if (a.equals(was)) return;
+        if (was != null && (a.lastS > was.lastS || a.lastS == was.lastS && a.lastE > was.lastE)) learnt.put(id, now);
         airs.remove(id);
         airs.put(id, a);
         for (Iterator<Integer> i = airs.keySet().iterator(); airs.size() > SHOWS_MAX && i.hasNext(); ) {
@@ -235,15 +243,18 @@ final class LocalMine {
     // marked Watched it: the ones with a date ahead (or none asked yet), the ended ones in turn, day by day.
     synchronized List<Home.Card> series(int max, long now) {
         List<Home.Card> out = new ArrayList<>(), ahead = new ArrayList<>(), ended = new ArrayList<>();
+        List<Home.Card> quiet = new ArrayList<>();
         List<Home.Card> older = new ArrayList<>(); // played long ago, more to come (or not asked yet): a new episode brings them to Continue's front
         for (Entry e : history) {
             String key = key(e.card);
             if (!e.card.type().equals("tv") || away(key) || "viewed".equals(marks.get(key)) || newest(key, false) == null) continue;
             Air a = airs.get(e.card.id());
             if (out.size() < max) out.add(e.card);
-            else if (older.size() < max && (a == null || !a.nextDate.isEmpty())) older.add(e.card);
+            else if (a != null && a.nextDate.isEmpty()) quiet.add(e.card);
+            else if (older.size() < max) older.add(e.card);
         }
         out.addAll(older);
+        for (int i = 0; i < Math.min(5, quiet.size()); i++) out.add(quiet.get((int) Math.floorMod(Math.floorDiv(now, DAY) * 5 + i, (long) quiet.size()))); // a next season may have been announced
         for (Map.Entry<String, String> k : marks.entrySet()) {
             if (!k.getValue().equals("viewed") || !k.getKey().matches("tv_\\d{1,9}")) continue; // CUB's marks can hold another source's id
             int id = Integer.parseInt(k.getKey().substring(3));
@@ -410,8 +421,9 @@ final class LocalMine {
                 all.add(e);
                 continue;
             }
-            // TMDB has the day alone: its end, when the episode is surely out
-            Entry moved = new Entry(Math.max(e.t, Math.min(now, (java.time.LocalDate.parse(a.lastDate).toEpochDay() + 1) * DAY)), e.card);
+            // when this device learnt of it; not known: the day's end (TMDB has the day alone)
+            long at = learnt.getOrDefault(e.card.id(), (java.time.LocalDate.parse(a.lastDate).toEpochDay() + 1) * DAY);
+            Entry moved = new Entry(Math.max(e.t, Math.min(now, at)), e.card);
             all.add(moved);
             if (news(a, watched(key), Math.floorDiv(now, DAY))) fresh.add(moved);
         }
@@ -1093,10 +1105,12 @@ final class LocalMine {
             Set<String> with = new java.util.TreeSet<>();
             for (Pt p : points.values()) if (p.card != null && titles.containsKey(p.card)) with.add(p.card);
             for (String card : with) names.put(card, new JSONArray(titles.get(card)));
+            JSONObject news = new JSONObject();
+            for (Map.Entry<Integer, Long> e : learnt.entrySet()) if (airs.containsKey(e.getKey())) news.put(String.valueOf(e.getKey()), e.getValue().longValue());
             JSONArray starts = new JSONArray(); // as the lists' entries: DriveRows merges them alike
             for (Viewed v : viewed.values()) starts.put(new JSONArray().put(v.t).put(array(v.card)).put(v.season).put(v.episode));
             return out.put("history", entries(history)).put("book", entries(book)).put("like", entries(like)).put("wath", entries(wath))
-                .put("marks", new JSONObject(marks)).put("viewed", starts).put("shows", counts).put("air", air).put("eps", seasons).put("voiced", found).put("due", new JSONArray(owed)).put("judge", new JSONArray(unjudged)).put("titles", names).toString();
+                .put("marks", new JSONObject(marks)).put("viewed", starts).put("shows", counts).put("air", air).put("eps", seasons).put("voiced", found).put("due", new JSONArray(owed)).put("judge", new JSONArray(unjudged)).put("learnt", news).put("titles", names).toString();
         } catch (JSONException e) {
             throw new AssertionError(e); // numbers and strings only
         }
@@ -1196,6 +1210,11 @@ final class LocalMine {
             } catch (JSONException e) {
                 // skipped
             }
+        }
+        JSONObject news = o.optJSONObject("learnt");
+        for (Iterator<String> i = news == null ? List.<String>of().iterator() : news.keys(); i.hasNext(); ) {
+            String id = i.next();
+            if (id.matches("\\d{1,9}")) s.learnt.put(Integer.parseInt(id), news.optLong(id));
         }
         JSONObject names = o.optJSONObject("titles");
         for (Iterator<String> i = names == null ? List.<String>of().iterator() : names.keys(); i.hasNext(); ) {
@@ -1305,6 +1324,7 @@ final class LocalMine {
         v.points.putAll(points);
         v.shows.putAll(shows);
         v.airs.putAll(airs);
+        v.learnt.putAll(learnt);
         v.eps.putAll(eps);
         v.voiced.putAll(voiced);
         v.marks.putAll(c.marks);

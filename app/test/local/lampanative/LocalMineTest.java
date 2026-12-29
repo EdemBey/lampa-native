@@ -494,10 +494,11 @@ class LocalMineTest {
         airs(m, seasons, "2024-10-03", 2, 4, "2024-08-01", 2, 3);
         post(m, "/mine/none/tv/1399", "", null, NOON - 29 * DAY); // still in the row's list, not Watched it
         assert !going(mineAt(m, NOON - 2 * DAY)).startsWith("1399");
-        airs(m, seasons, "", 0, 0, "2024-10-03", 2, 4); // out yesterday
-        assert going(mineAt(m, NOON)).equals("1399 S2 E4 · up next");
-        post(m, "/mine/history/movie/200", "", new Home.Card(200, "movie", "Now", "", "", 0, ""), NOON); // another one played
-        assert going(mineAt(m, NOON)).startsWith("200");
+        m.note(1399, seasons, 2, 4);
+        m.air(1399, new LocalMine.Air("", 0, 0, "2024-10-04", 2, 4), NOON - 5000); // out today, seen at this start
+        assert going(mineAt(m, NOON)).equals("1399 S2 E4 · up next") && going(mineAt(LocalMine.parse(m.json()), NOON)).startsWith("1399");
+        post(m, "/mine/history/movie/200", "", new Home.Card(200, "movie", "Now", "", "", 0, ""), NOON); // another one played, the same day
+        assert going(mineAt(m, NOON + DAY)).startsWith("200");
         for (int i = 0; i < 25; i++) post(m, "/mine/history/movie/" + (300 + i), "", new Home.Card(300 + i, "movie", "G" + i, "", "", 0, ""), NOON + i);
         JSONArray row = mineAt(m, NOON + DAY).getJSONArray("rows").getJSONArray(0).getJSONArray(1);
         assert row.length() == LocalMine.CONTINUE_MAX && row.getJSONArray(18).getInt(0) == 1399 : "in the row still, at its end: " + row;
