@@ -159,6 +159,12 @@ final class Update {
         return false;
     }
 
+    // Whether this start is the first of a newer version. was: the one that ran last, "" when that was not kept yet (2.1.1 and before):
+    // updated says then that the app was put over another.
+    static boolean arrived(String was, String now, boolean updated) {
+        return updated && (was.isEmpty() || newer(now, was));
+    }
+
     // newer(), and a build whose own version isn't one (a bare commit hash, "dev") is older than any release: LampaX Mobile's first tagged release.
     static boolean newerOrUnknown(String tag, String have) {
         return version(have) == null ? version(tag) != null : newer(tag, have);

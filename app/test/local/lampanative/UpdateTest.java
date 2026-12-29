@@ -3,6 +3,12 @@ package local.lampanative;
 import java.util.Set;
 
 class UpdateTest {
+    // "LampaX is updated to": once, for a newer version over an older one; not for a first install, nor an older version put back
+    void testTheFirstStartOfANewerVersion() {
+        assert Update.arrived("v2.1.1", "v2.2.0", true) && Update.arrived("", "v2.2.0", true);
+        assert !Update.arrived("", "v2.2.0", false) && !Update.arrived("v2.2.0", "v2.1.1", true) && !Update.arrived("v2.2.0", "v2.2.0", true);
+    }
+
     static final String SHA = "e7fc4de3376763de8e9063822001b93d4e608792a38da7af2d7e3b832fa319de";
     static final String URL = "https://github.com/fedossayenko/lampa-native/releases/download/v0.2.1/lampa-native-v0.2.1.apk";
     static final String BODY = "The first.\n\n## New\n"

@@ -577,7 +577,7 @@ final class Hero extends Main.Part {
         list.addView(m.ux.divider());
         View settings = addMenuItem(list, ICON_GEAR, "Settings", () -> m.settingsScreen.showSettings());
         addMenuItem(list, ICON_INFO, "Information", () -> m.settingsScreen.showSettings("About")); // Settings' About row
-        addMenuItem(list, ICON_EXIT, "Exit", this::exitSheet);
+        addMenuItem(list, ICON_EXIT, "Exit", () -> exitSheet(false));
         // app.min.js menu template: a third list, after a split, with the editor's item alone (action "edit")
         list.addView(m.ux.divider());
         View edit = addMenuItem(list, ICON_EDIT, "Edit", () -> editMenu(first, 0, 0));
@@ -715,12 +715,14 @@ final class Hero extends Main.Part {
     }
 
     // Back at Home (or Exit in the side menu): Lampa's Exit confirmation side-sheet.
-    void exitSheet() {
+    // byBack: Back on Home opened it, and Back once more leaves (asked for on 4PDA, the owner's call, 2026-12-29); from the menu it is Cancel.
+    void exitSheet(boolean byBack) {
         LinearLayout list = m.ux.sheet("Exit", "Do you really want to exit the application?", null); // Lang.t in sheet()
         list.addView(m.ux.sheetRow("Yes, get out", null, null, v -> m.finish()));
         LinearLayout cancel = m.ux.sheetRow("Cancel", null, null, v -> m.closeOverlay());
         list.addView(cancel);
         list.post(cancel::requestFocus);
+        if (byBack) m.overlayBack = m::finish;
     }
 
     private View addMenuItem(LinearLayout list, int kind, String label, Runnable action) {

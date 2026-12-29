@@ -1624,6 +1624,7 @@ public class Main extends Activity {
             return true;
         }
         Runnable up = overlayBack;
+        if (keyCode == KeyEvent.KEYCODE_BACK && event.getRepeatCount() > 0 && overlay != null) return true; // one sheet a press
         if (keyCode == KeyEvent.KEYCODE_BACK && closeOverlay()) {
             if (up != null) up.run();
             return true;
@@ -1634,7 +1635,7 @@ public class Main extends Activity {
             return true;
         }
         if (keyCode == KeyEvent.KEYCODE_BACK && page == null && Theme.hero()) {
-            hero.exitSheet();
+            if (event.getRepeatCount() == 0) hero.exitSheet(true); // held down it would go straight through
             return true;
         }
         if (keyCode != KeyEvent.KEYCODE_BACK || page == null) return super.onKeyDown(keyCode, event);
