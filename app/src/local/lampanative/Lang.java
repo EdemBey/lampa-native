@@ -659,6 +659,7 @@ final class Lang {
         "Couldn't download the update. Try again later.", "Не удалось скачать обновление. Попробуйте позже.", // app
         "This TV can't ask to install the update. Use adb (README, Updating).", "Этот телевизор не может предложить установить обновление. Используйте adb (README, Updating).", // app
         "DDD Player Plus is installed.", "DDD Player Plus установлен.", // app
+        "LampaX is updated to {v}", "LampaX обновлён до {v}", // app
         "LampaX is updated. Open it again.", "LampaX обновлён. Откройте его снова.", // app
         "Sign in to CUB", "Вход в CUB", // app
         // online_mod.js online_mod_trakt_* (21235-21241), Google Drive in Trakt's place (the owner's call, 2026-12-09)

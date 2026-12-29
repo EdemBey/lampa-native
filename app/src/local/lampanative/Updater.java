@@ -74,15 +74,16 @@ final class Updater extends Main.Part {
     }
 
     // The certificates this package is signed with.
-    @SuppressWarnings("deprecation") // signatures: below Android 9 there is no signingInfo
+    // Android 9 has signingInfo for what is installed but gives none for a file (getPackageArchiveInfo), so no update went through there
+    @SuppressWarnings("deprecation") // signatures: all there is below Android 9
     private static Set<Signature> certs(PackageInfo p) {
-        if (Build.VERSION.SDK_INT < 28) return p.signatures == null ? Set.of() : new HashSet<>(List.of(p.signatures));
+        if (Build.VERSION.SDK_INT < 29) return p.signatures == null ? Set.of() : new HashSet<>(List.of(p.signatures));
         return p.signingInfo == null ? Set.of() : new HashSet<>(List.of(p.signingInfo.getApkContentsSigners()));
     }
 
-    @SuppressWarnings("deprecation") // GET_SIGNATURES, versionCode: the only ones below Android 9
+    @SuppressWarnings("deprecation") // GET_SIGNATURES: as in certs
     private static int signFlag() {
-        return Build.VERSION.SDK_INT < 28 ? PackageManager.GET_SIGNATURES : PackageManager.GET_SIGNING_CERTIFICATES;
+        return Build.VERSION.SDK_INT < 29 ? PackageManager.GET_SIGNATURES : PackageManager.GET_SIGNING_CERTIFICATES;
     }
 
     @SuppressWarnings("deprecation")
@@ -115,7 +116,7 @@ final class Updater extends Main.Part {
         return r != null && Update.newer(r.tag(), own().version()) ? r : null;
     }
 
-    private static File apk(Context c) {
+    static File apk(Context c) {
         return new File(c.getCacheDir(), "update.apk");
     }
 
@@ -130,6 +131,7 @@ final class Updater extends Main.Part {
 
     // asked: OK on About (the owner's call, 2026-12-16) says what it found, and reads the release again even when it is the kept one.
     void check(boolean asked) {
+        if (!asked) arrived();
         if (byHand()) { // a build of one's own: GitHub's releases are signed with another key and can't go over it
             if (asked) Toast.makeText(m, Lang.t("Made by hand: it isn't updated from here (README, Updating)."), Toast.LENGTH_LONG).show();
             return;
@@ -160,6 +162,22 @@ final class Updater extends Main.Part {
         }, () -> {
             if (asked && !m.stopped) Toast.makeText(m, Lang.t("Couldn't check for updates. Try again later."), Toast.LENGTH_LONG).show();
         });
+    }
+
+    // The first start of a version put over an older one says so: Android closes the app it updates, and some boxes ask and show
+    // nothing (asked for on 4PDA, the owner's call, 2026-12-29).
+    private void arrived() {
+        SharedPreferences p = m.settings();
+        String now = own().version(), was = p.getString("version_run", "");
+        if (now.equals(was)) return;
+        p.edit().putString("version_run", now).apply();
+        try {
+            PackageInfo i = m.getPackageManager().getPackageInfo(m.getPackageName(), 0);
+            if (!Update.arrived(was, now, i.lastUpdateTime > i.firstInstallTime)) return;
+        } catch (PackageManager.NameNotFoundException e) {
+            return; // our own package
+        }
+        Toast.makeText(m, Lang.f("LampaX is updated to {v}", "v", Update.shown(now)), Toast.LENGTH_LONG).show();
     }
 
     // The latest release's tag, from where its page leads (Update.page); LampaX Mobile asks it too.
@@ -261,7 +279,10 @@ final class Updater extends Main.Part {
         loading = true;
         show();
         Own o = own();
-        m.load(null, "update", () -> fetch(r, o), problem -> done(problem),
+        m.load(null, "update", () -> fetch(r, o), problem -> {
+            if (problem != null) done(problem);
+            else m.ui.postDelayed(() -> done(null), 5000); // the installer's screen is still opening the file: no second download over it
+        },
             () -> done(Lang.t("Couldn't install the update. Try again later.")));
     }
 
@@ -316,6 +337,7 @@ final class Updater extends Main.Part {
     static String fetch(Context m, Update.Release r, Own o, java.util.function.BooleanSupplier gone) {
         if (!FETCHING.compareAndSet(false, true)) return Lang.t("Already downloading.");
         File apk = apk(m);
+        boolean handed = false; // the installer's screen reads the file after this: check() deletes it, at the next start at the latest
         try {
             if (!Net.download(r.url(), apk, r.size(), Update::github).equals(r.sha256())) {
                 return Lang.t("The download doesn't match GitHub's checksum, so it wasn't installed.");
@@ -327,15 +349,31 @@ final class Updater extends Main.Part {
                 : Update.refusal(p.packageName, code(p), certs(p), m.getPackageName(), o.code(), o.certs());
             if (why != null) return why;
             if (gone.getAsBoolean()) return null;
-            commit(m, apk, r.size(), p.packageName);
+            handed = o != null && screen(m);
+            if (!handed) commit(m, apk, r.size(), p.packageName);
             return null;
         } catch (IOException e) {
             Log.w(TAG, "update", e);
             return Lang.t("Couldn't download the update. Try again later.");
         } finally {
             //noinspection ResultOfMethodCallIgnored: gone or never there
-            apk.delete();
+            if (!handed) apk.delete();
             FETCHING.set(false);
+        }
+    }
+
+    // Android's own installer: its question, and after it "App installed" with Open. From Android 10 on an updated app can't open
+    // itself (measured on 11, 12 and 14: "Background activity launch blocked"), and this screen outlives the app it updates. Before
+    // that the session is used and Status opens the app. false: no such screen here (or LampaX Mobile, which has no UpdateFile).
+    private static boolean screen(Context m) {
+        if (Build.VERSION.SDK_INT < 29 || m.getPackageManager().resolveContentProvider(UpdateFile.authority(m), 0) == null) return false;
+        try {
+            m.startActivity(new Intent(Intent.ACTION_VIEW).setDataAndType(UpdateFile.uri(m), UpdateFile.TYPE)
+                .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_ACTIVITY_NEW_TASK));
+            return true;
+        } catch (ActivityNotFoundException | SecurityException e) {
+            Log.w(TAG, "no installer screen", e);
+            return false;
         }
     }
 
@@ -382,11 +420,21 @@ final class Updater extends Main.Part {
                     say = Lang.t("This TV can't ask to install the update. Use adb (README, Updating).");
                 }
             } else if (status == PackageInstaller.STATUS_SUCCESS) { // in the updated app: Android closed this one
+                if (Build.VERSION.SDK_INT < 29 && !i.getBooleanExtra("player", false) && open(c)) return; // it says itself that it is updated (arrived)
                 say = Lang.t(i.getBooleanExtra("player", false) ? "DDD Player Plus is installed." : "LampaX is updated. Open it again.");
             } else {
                 say = Update.failed(status, i.getStringExtra(PackageInstaller.EXTRA_STATUS_MESSAGE));
             }
             if (say != null) Toast.makeText(c, say, Toast.LENGTH_LONG).show();
+        }
+
+        private static boolean open(Context c) {
+            PackageManager all = c.getPackageManager();
+            Intent start = all.getLeanbackLaunchIntentForPackage(c.getPackageName());
+            if (start == null) start = all.getLaunchIntentForPackage(c.getPackageName());
+            if (start == null) return false;
+            c.startActivity(start.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
+            return true;
         }
     }
 }

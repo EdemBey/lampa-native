@@ -567,6 +567,7 @@ final class LangUk {
         "Couldn't download the update. Try again later.", "Не вдалося завантажити оновлення. Спробуйте пізніше.", // app
         "This TV can't ask to install the update. Use adb (README, Updating).", "Цей телевізор не може запропонувати встановити оновлення. Скористайтеся adb (README, Updating).", // app
         "DDD Player Plus is installed.", "DDD Player Plus встановлено.", // app
+        "LampaX is updated to {v}", "LampaX оновлено до {v}", // app
         "LampaX is updated. Open it again.", "LampaX оновлено. Відкрийте його знову.", // app
         "Sign in to CUB", "Вхід у CUB", // app
         "Sign in: a code on screen, entered on the phone", "Увійти: код на екрані, ввести на телефоні", // app

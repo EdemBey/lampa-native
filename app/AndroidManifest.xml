@@ -95,5 +95,8 @@
         <service android:name="local.lampanative.PlayService" android:exported="false" />
         <!-- The installer's answers to Settings → Update (Updater.Status): sent by the system to this class only. -->
         <receiver android:name="local.lampanative.Updater$Status" android:exported="false" />
+        <!-- The downloaded update, for Android's own installer screen (Updater.screen): it gets the right to read with the intent. -->
+        <provider android:name="local.lampanative.UpdateFile" android:authorities="local.lampax.update" android:exported="false"
+            android:grantUriPermissions="true" />
     </application>
 </manifest>
