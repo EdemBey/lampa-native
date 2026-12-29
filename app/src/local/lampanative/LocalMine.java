@@ -2,6 +2,7 @@ package local.lampanative;
 
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.Comparator;
 import java.util.HashMap;
 import java.util.HashSet;
@@ -234,10 +235,15 @@ final class LocalMine {
     // marked Watched it: the ones with a date ahead (or none asked yet), the ended ones in turn, day by day.
     synchronized List<Home.Card> series(int max, long now) {
         List<Home.Card> out = new ArrayList<>(), ahead = new ArrayList<>(), ended = new ArrayList<>();
+        List<Home.Card> older = new ArrayList<>(); // played long ago, more to come (or not asked yet): a new episode brings them to Continue's front
         for (Entry e : history) {
             String key = key(e.card);
-            if (out.size() < max && e.card.type().equals("tv") && !away(key) && !"viewed".equals(marks.get(key)) && newest(key, false) != null) out.add(e.card);
+            if (!e.card.type().equals("tv") || away(key) || "viewed".equals(marks.get(key)) || newest(key, false) == null) continue;
+            Air a = airs.get(e.card.id());
+            if (out.size() < max) out.add(e.card);
+            else if (older.size() < max && (a == null || !a.nextDate.isEmpty())) older.add(e.card);
         }
+        out.addAll(older);
         for (Map.Entry<String, String> k : marks.entrySet()) {
             if (!k.getValue().equals("viewed") || !k.getKey().matches("tv_\\d{1,9}")) continue; // CUB's marks can hold another source's id
             int id = Integer.parseInt(k.getKey().substring(3));
@@ -389,25 +395,41 @@ final class LocalMine {
         return out;
     }
 
-    // Continue browsing's titles, newest first: not the ones marked away; a series marked Watched it only while it has a new
-    // episode, at the day that came out (its old place in the history may be past the row's end).
-    private List<Entry> continuing() {
-        List<Entry> out = new ArrayList<>();
-        boolean moved = false;
+    // Continue browsing's titles, newest first, CONTINUE_MAX at most: not the ones marked away; a series marked Watched it only while it has a
+    // new episode. A series watched up to a new episode moves to the day that came out, before what was played earlier (the owner's ask,
+    // 2026-12-29); one of the past two weeks is in the row however much was played since.
+    private List<Entry> continuing(long now) {
+        List<Entry> all = new ArrayList<>();
+        Set<Entry> fresh = Collections.newSetFromMap(new java.util.IdentityHashMap<>());
         for (Entry e : followed()) {
             String key = key(e.card);
-            if (away(key)) continue;
-            if (!"viewed".equals(marks.get(key))) {
-                out.add(e);
-            } else if (behind(key)) {
-                Air a = airs.get(e.card.id());
-                long out2 = a == null || !DATE.matcher(a.lastDate).matches() ? 0 : java.time.LocalDate.parse(a.lastDate).toEpochDay() * DAY;
-                out.add(new Entry(Math.max(e.t, out2), e.card));
-                moved = true;
+            boolean seen = "viewed".equals(marks.get(key));
+            if (away(key) || seen && !behind(key)) continue;
+            Air a = aired(e.card.id());
+            if (!e.card.type().equals("tv") || a == null || !DATE.matcher(a.lastDate).matches() || !seen && !caughtUpTo(a, key)) {
+                all.add(e);
+                continue;
             }
+            // TMDB has the day alone: its end, when the episode is surely out
+            Entry moved = new Entry(Math.max(e.t, Math.min(now, (java.time.LocalDate.parse(a.lastDate).toEpochDay() + 1) * DAY)), e.card);
+            all.add(moved);
+            if (news(a, watched(key), Math.floorDiv(now, DAY))) fresh.add(moved);
         }
-        if (moved) out.sort((x, y) -> Long.compare(y.t, x.t));
+        all.sort((x, y) -> Long.compare(y.t, x.t));
+        int others = Math.max(0, CONTINUE_MAX - fresh.size());
+        List<Entry> out = new ArrayList<>();
+        for (Entry e : all) if (out.size() < CONTINUE_MAX && (fresh.contains(e) || others-- > 0)) out.add(e);
         return out;
+    }
+
+    // Whether what is out past the furthest episode watched is new alone: three episodes at most, or a new season. An airing series left
+    // half way would come to the front every week.
+    private boolean caughtUpTo(Air a, String key) {
+        int[] w = watched(key);
+        Show s = shows.get(Integer.parseInt(key.substring(3)));
+        if (w[0] == 0 || s == null || !(a.lastS > w[0] || a.lastS == w[0] && a.lastE > w[1])) return false;
+        int left = s.left(w[0], w[1]);
+        return left <= 3 || a.lastS > w[0] && left <= a.lastE;
     }
 
     private static final long DAY = 86_400_000L;
@@ -864,8 +886,7 @@ final class LocalMine {
             Pt film = e.card.type().equals("movie") ? newest(key, false) : null;
             if (film != null && film.percent >= 90) seen.put(key);
         }
-        for (Entry e : continuing()) {
-            if (cont.length() >= CONTINUE_MAX) break;
+        for (Entry e : continuing(now)) {
             String key = key(e.card);
             Pt film = e.card.type().equals("movie") ? newest(key, false) : null;
             if (film != null) {

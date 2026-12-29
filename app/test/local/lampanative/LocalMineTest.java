@@ -484,6 +484,34 @@ class LocalMineTest {
         assert plain.marks().equals(Map.of("tv_1399", "viewed")) : plain.marks();
     }
 
+    // A new episode of a series watched up to it brings it to the front; what is played next goes before it (the owner's Tokyo Revengers)
+    void testANewEpisodeMovesItsSeriesToTheFront() throws Exception {
+        LocalMine m = new LocalMine();
+        post(m, "/mine/history/tv/1399", "", SHOW, NOON - 30 * DAY);
+        post(m, "/timeline", point("23", 2900, 3000, 97, 6, "tv_1399", 2, 3), null, NOON - 30 * DAY);
+        for (int i = 0; i < 25; i++) post(m, "/mine/history/movie/" + (100 + i), "", new Home.Card(100 + i, "movie", "F" + i, "", "", 0, ""), NOON - 20 * DAY + i);
+        int[][] seasons = {{1, 3}, {2, 4}};
+        airs(m, seasons, "2024-10-03", 2, 4, "2024-08-01", 2, 3);
+        post(m, "/mine/none/tv/1399", "", null, NOON - 29 * DAY); // still in the row's list, not Watched it
+        assert !going(mineAt(m, NOON - 2 * DAY)).startsWith("1399");
+        airs(m, seasons, "", 0, 0, "2024-10-03", 2, 4); // out yesterday
+        assert going(mineAt(m, NOON)).equals("1399 S2 E4 · up next");
+        post(m, "/mine/history/movie/200", "", new Home.Card(200, "movie", "Now", "", "", 0, ""), NOON); // another one played
+        assert going(mineAt(m, NOON)).startsWith("200");
+        for (int i = 0; i < 25; i++) post(m, "/mine/history/movie/" + (300 + i), "", new Home.Card(300 + i, "movie", "G" + i, "", "", 0, ""), NOON + i);
+        JSONArray row = mineAt(m, NOON + DAY).getJSONArray("rows").getJSONArray(0).getJSONArray(1);
+        assert row.length() == LocalMine.CONTINUE_MAX && row.getJSONArray(18).getInt(0) == 1399 : "in the row still, at its end: " + row;
+        row = mineAt(m, NOON + 20 * DAY).getJSONArray("rows").getJSONArray(0).getJSONArray(1);
+        assert row.length() == LocalMine.CONTINUE_MAX && row.getJSONArray(18).getInt(0) != 1399 : "old news";
+
+        LocalMine half = new LocalMine(); // left half way: an airing series doesn't come to the front every week
+        post(half, "/mine/history/tv/1399", "", SHOW, NOON - 30 * DAY);
+        post(half, "/timeline", point("11", 2900, 3000, 97, 6, "tv_1399", 1, 1), null, NOON - 30 * DAY);
+        post(half, "/mine/history/movie/100", "", IRON, NOON - 20 * DAY);
+        airs(half, new int[][] {{1, 9}, {2, 4}}, "", 0, 0, "2024-10-03", 2, 4);
+        assert going(mineAt(half, NOON)).startsWith("1726");
+    }
+
     // Watched to the last episode by a version that didn't mark it, or before its dates were known: Watched it, one time
     void testSeriesWatchedBeforeAreJudgedOnce() throws Exception {
         String seen = "\"12\":[2900,3000,97,60,\"tv_1399\",1,2]", history = "\"history\":[[70,[1399,\"tv\",\"Game\",\"\",\"\",0,\"\"]]]";
