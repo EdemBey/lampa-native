@@ -18,24 +18,23 @@ import java.util.function.Function;
  * online_mod.js. The value is never logged and never leaves the app's preferences.
  */
 final class KpKeyLoader extends Main.Part implements PluginKeys.Loader {
-    // One named key: where its plugin is, how big it may be, how the value is read out of the plugin's text.
-    record Spec(String label, String url, int maxSize, String keyPref, Function<String, String> extract) {}
+    // One named key: its name in KeyRules (where its file is, and the text around the key: the app's or a plugin's), how big the
+    // file may be (the app's, whatever a plugin says), how the value is read out of the file's text.
+    record Spec(String label, String name, int maxSize, String keyPref, Function<String, String> extract) {}
 
-    static final String PLUGIN_URL = "https://nb557.github.io/plugins/rating.js";
-    static final Spec RATING = new Spec("ratings", PLUGIN_URL, 200 * 1024, "kp_key_plugin", PluginKeys::ratingKpKey); // ~100 KB
-    static final Spec KODIK = new Spec("kodik", "https://edembey.github.io/lampa-torbox/plugin/online_mod.js", 2 * 1024 * 1024,
-        "kodik_token_plugin", PluginKeys::kodikToken); // ~1 MB
+    static final Spec RATING = new Spec("ratings", KeyRules.RATING, 200 * 1024, "kp_key_plugin", PluginKeys::ratingKpKey); // ~100 KB
+    static final Spec KODIK = new Spec("kodik", KeyRules.KODIK, 2 * 1024 * 1024, "kodik_token_plugin", PluginKeys::kodikToken); // ~1 MB
     // The Kinopoisk retry's proxy and second key (KpRetry): "host key" in one value, from the same plugin as KODIK.
-    static final Spec KP_RETRY = new Spec("kp retry", KODIK.url(), KODIK.maxSize(), "kp_retry_plugin", PluginKeys::kpRetry);
+    static final Spec KP_RETRY = new Spec("kp retry", KeyRules.KP_RETRY, KODIK.maxSize(), "kp_retry_plugin", PluginKeys::kpRetry);
     // Lampa's published app (the file the web Lampa itself loads; the source repo is not public), ~2.5 MB.
-    static final Spec TMDB = new Spec("tmdb", "https://raw.githubusercontent.com/yumata/lampa/main/app.min.js",
-        4 * 1024 * 1024, "tmdb_key_plugin", PluginKeys::tmdbKey);
+    static final Spec TMDB = new Spec("tmdb", KeyRules.TMDB, 4 * 1024 * 1024, "tmdb_key_plugin", PluginKeys::tmdbKey);
     private static final long TTL = 3L * 24 * 60 * 60 * 1000; // a few days: the plugin's key rarely changes
 
     private final Spec spec;
     private volatile String key; // null: not loaded yet, "": asked, none found
     private boolean loading; // UI thread only
     private volatile boolean deniedOnce;
+    private volatile int tried; // the rule the in-memory value was asked with
 
     KpKeyLoader(Main m) {
         this(m, RATING);
@@ -70,36 +69,48 @@ final class KpKeyLoader extends Main.Part implements PluginKeys.Loader {
         return last.isEmpty() ? null : last;
     }
 
+    // What the key is looked up by now (the file's address and the text around the key: a plugin's or the app's own)
+    private int rule() {
+        return KeyRules.hash(KeyRules.rule(spec.name()));
+    }
+
+    // A key found by another rule than the one in use counts as aged: an updated plugin takes effect at the next ask, not after the
+    // TTL, and the old key stays the fallback if the new rule finds none. Stored before this was: found by the app's own rule.
     private String cached() {
         String c = m.settings().getString(spec.keyPref(), "");
         long at = m.settings().getLong(spec.keyPref() + "_at", 0);
-        return !c.isEmpty() && System.currentTimeMillis() - at < TTL ? c : null;
+        boolean same = m.settings().getInt(spec.keyPref() + "_rule", KeyRules.hash(KeyRules.own(spec.name()))) == rule();
+        return !c.isEmpty() && same && System.currentTimeMillis() - at < TTL ? c : null;
     }
 
     private void store(String k) {
-        m.settings().edit().putString(spec.keyPref(), k).putLong(spec.keyPref() + "_at", System.currentTimeMillis()).apply();
+        m.settings().edit().putString(spec.keyPref(), k).putLong(spec.keyPref() + "_at", System.currentTimeMillis())
+            .putInt(spec.keyPref() + "_rule", rule()).apply();
     }
 
     private String download() {
         try {
-            return spec.extract().apply(new String(fetch(spec.url(), spec.maxSize()), StandardCharsets.UTF_8));
+            return spec.extract().apply(new String(fetch(KeyRules.rule(spec.name()).url(), spec.maxSize()), StandardCharsets.UTF_8));
         } catch (Exception e) {
             Log.w(Main.TAG, spec.label() + " plugin", e);
             return null;
         }
     }
 
-    // The key to use now; null while none is known yet (ask again on the next want(), as a poster retry does).
+    // The key to use now; null while none is known yet (ask again on the next want(), as a poster retry does), and once more
+    // when the rule it was asked with has changed.
     String get() {
-        if (key == null) load();
+        if (key == null || tried != rule()) load();
         return key == null || key.isEmpty() ? null : key;
     }
 
     private void load() {
         if (loading) return;
         String cached = cached();
+        int asked = rule();
         if (cached != null) {
             key = cached;
+            tried = asked;
             return;
         }
         loading = true;
@@ -107,7 +118,8 @@ final class KpKeyLoader extends Main.Part implements PluginKeys.Loader {
             String k = download();
             m.ui.post(() -> {
                 loading = false;
-                key = k == null ? "" : k;
+                tried = asked;
+                key = k != null ? k : key == null ? "" : key; // the old one stays if the new rule finds none
                 if (k != null) {
                     store(k);
                     Log.i(Main.TAG, spec.label() + ": key ready");
