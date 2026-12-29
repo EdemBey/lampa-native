@@ -143,13 +143,16 @@ final class PluginStore {
     }
 
     // The app's rules that are data: an installed plugin's that is on, someone else's before the app's own.
+    // A lock of its own: a switch in Settings and an update may come together, and the older of the two must not be what stays.
     private static void rules(Context c) {
-        List<PluginIndex.Entry> installed = installed(c); // once: every read of it parses all the data there is
-        for (Rules.Part p : Rules.ALL) {
-            List<PluginIndex.Entry> all = InterfaceParts.of(installed, p.part());
-            all.removeIf(e -> !on(c, e.id()));
-            all.sort((x, y) -> Boolean.compare(x.ours(), y.ours()));
-            p.use().accept(all.stream().map(PluginIndex.Entry::data).collect(java.util.stream.Collectors.toList()));
+        synchronized (Rules.ALL) {
+            List<PluginIndex.Entry> installed = installed(c);
+            for (Rules.Part p : Rules.ALL) {
+                List<PluginIndex.Entry> all = InterfaceParts.of(installed, p.part());
+                all.removeIf(e -> !on(c, e.id()));
+                all.sort((x, y) -> Boolean.compare(x.ours(), y.ours()));
+                p.use().accept(all.stream().map(PluginIndex.Entry::data).collect(java.util.stream.Collectors.toList()));
+            }
         }
     }
 

@@ -248,10 +248,12 @@ final class Shelves {
             : !within.isEmpty() || !skip.isEmpty() || !plain(title, TITLE_MAX)) return null;
         if (query.length() > QUERY_MAX) return null;
         if (cub ? !path.isEmpty() || !CUB_QUERY.matcher(query).matches() : !PATH.matcher(path).matches() || !QUERY.matcher(query).matches()) return null;
+        Set<String> asked = new HashSet<>();
         for (String p : query.split("&")) { // "?cat=anime" is the first of a CUB query: it has no name worth a look
             int eq = p.indexOf('=');
             String name = eq < 0 ? p : p.substring(0, eq), value = eq < 0 ? "" : p.substring(eq + 1);
-            if (NOT_ASKED.contains(name)) return null;
+            // twice: which of the two TMDB takes is not known, and the check below looks at one
+            if (NOT_ASKED.contains(name) || eq >= 0 && !asked.add(name)) return null;
             // TmdbGuard.clean puts the adult keywords out of a discover list unless it has its own: only the app's anime one may,
             // and only among the cartoons it is for
             if (name.equals("without_keywords") && !(value.equals("{anime}") && (query + "&").contains("&with_genres=16&"))) return null;

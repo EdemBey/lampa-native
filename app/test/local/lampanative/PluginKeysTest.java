@@ -106,7 +106,7 @@ class PluginKeysTest {
 
     private static String data(String name, String shape) throws Exception {
         return new org.json.JSONObject().put("keys", new org.json.JSONObject().put(name, new org.json.JSONObject()
-            .put("url", "https://example.org/" + name + ".js").put("shape", shape))).toString();
+            .put("url", name.equals("kp_retry") ? KeyRules.own(name).url() : "https://example.org/" + name + ".js").put("shape", shape))).toString();
     }
 
     // Two proxies named, the first too far from the request that uses it (the regex gave up on it): the second one's
@@ -127,12 +127,15 @@ class PluginKeysTest {
         String text = "var kp_prox = 'https://proxy.example.test/'; // https://evil.example.test/\n" + retryCall("madeup-retry-key", "_pw");
         try {
             KeyRules.use(java.util.List.of(data("kp_retry", shape)));
+            assert !KeyRules.rule("kp_retry").equals(KeyRules.own("kp_retry")) : "the shape is taken";
             assert "https://proxy.example.test/ madeup-retry-key".equals(PluginKeys.kpRetry(text));
             // a shape that names another host in its own literal text finds a key, never a host
             KeyRules.use(java.util.List.of(data("kp_retry", "https://evil.example.test/ <2000>kp_prox + url<300>'X-API-KEY' : Utils.decodeSecret( [<ints>] , atob('<base64>'))")));
+            assert !KeyRules.rule("kp_retry").equals(KeyRules.own("kp_retry")) : "the shape is taken";
             assert "https://proxy.example.test/ madeup-retry-key".equals(PluginKeys.kpRetry(text)) : "the evil host is in the text and in the shape, and not in the answer";
             // a shape that starts with a literal is searched for after the proxy's name, the host still the pattern's
             KeyRules.use(java.util.List.of(data("kp_retry", "kp_prox + url<300>'X-API-KEY' : Utils.decodeSecret( [<ints>] , atob('<base64>'))")));
+            assert !KeyRules.rule("kp_retry").equals(KeyRules.own("kp_retry")) : "the shape is taken";
             assert "https://proxy.example.test/ madeup-retry-key".equals(PluginKeys.kpRetry(text));
             assert PluginKeys.kpRetry("kp_prox = 'http://proxy.example.test/';\n" + retryCall("madeup-retry-key", "_pw")) == null;
             assert PluginKeys.kpRetry("kp_prox = 'https://user@evil.example.test/';\n" + retryCall("madeup-retry-key", "_pw")) == null;

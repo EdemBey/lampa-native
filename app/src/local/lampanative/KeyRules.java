@@ -254,8 +254,9 @@ final class KeyRules {
     private static final class Over extends RuntimeException {
         private static final long serialVersionUID = 1L;
 
-        Over() {
-            super(null, null, false, false);
+        @Override
+        public synchronized Throwable fillInStackTrace() { // one shared object: the constructor without a stack is API 24
+            return this;
         }
     }
 

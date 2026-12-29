@@ -40,8 +40,14 @@ final class OnlineSkips {
 
     // One X-DDD-Segments entry (JSON text) for the row about to play, "" when there is none. Blocking: off the UI thread.
     static String entry(Film f, Home.Card c, int season, int episode, Online.Provider p, Online.Row row) {
+        return entry(f, c, season, episode, p, row, WAIT_MS);
+    }
+
+    // budgetMs: what the playlist's 4 s have left; the plugins and the app's own lookup share it, or a slow plugin would double the wait.
+    static String entry(Film f, Home.Card c, int season, int episode, Online.Provider p, Online.Row row, long budgetMs) {
+        long end = System.currentTimeMillis() + Math.min(WAIT_MS, budgetMs);
         String own = p.skips(row); // Alloha's own marks first, TheIntroDB only for the opening they lack
-        if (own != null && !own.isEmpty()) return withFallback(own, f, c, season, episode, p, row);
+        if (own != null && !own.isEmpty()) return withFallback(own, f, c, season, episode, p, row, end);
         if (episode <= 0) return ""; // skipOf: no episode, no anime_skip (a film)
         try {
             Ids id = p.anime(row);
@@ -50,9 +56,9 @@ final class OnlineSkips {
             SearchTitles.Titles t = c == null ? null : SearchTitles.of(c.type(), c.id(), f == null ? "" : f.name(), f == null ? "" : f.original());
             boolean anime = known || t != null && t.anime();
             int kp = !anime || c == null ? 0 : KpId.cached(c.type(), c.id()); // card.kinopoisk_id: what the card has, no waiting
-            String plugged = plugged(ask(f, c, season, episode, id, anime, kp, t));
+            String plugged = plugged(ask(f, c, season, episode, id, anime, kp, t), end);
             if (plugged != null) return plugged;
-            if (anime) return anime(id == null ? new Ids("", "", "") : id, id != null && id.episode() > 0 ? id.episode() : episode, season, kp, t == null ? Map.of() : t.seasons());
+            if (anime) return anime(id == null ? new Ids("", "", "") : id, id != null && id.episode() > 0 ? id.episode() : episode, season, kp, t == null ? Map.of() : t.seasons(), end);
             return series(f, c, season, episode);
         } catch (JSONException e) {
             return "";
@@ -60,7 +66,7 @@ final class OnlineSkips {
     }
 
     // DDD keeps {segments} over what {url} answers, and asks a {url} list in order up to the first with an opening.
-    private static String withFallback(String own, Film f, Home.Card c, int season, int episode, Online.Provider p, Online.Row row) {
+    private static String withFallback(String own, Film f, Home.Card c, int season, int episode, Online.Provider p, Online.Row row, long end) {
         try {
             JSONObject o = new JSONObject(own);
             JSONArray marks = o.optJSONArray("segments");
@@ -69,7 +75,7 @@ final class OnlineSkips {
             if (episode <= 0 || id != null && (!id.shikimori().isEmpty() || !id.mal().isEmpty())) return own; // a film, anime
             SearchTitles.Titles t = c == null ? null : SearchTitles.of(c.type(), c.id(), f == null ? "" : f.name(), f == null ? "" : f.original());
             if (t != null && t.anime()) return own; // anime without an id: TheIntroDB marks another cut
-            String more = plugged(ask(f, c, season, episode, id, false, 0, t));
+            String more = plugged(ask(f, c, season, episode, id, false, 0, t), end);
             if (more == null) more = series(f, c, season, episode);
             if (more.isEmpty()) return own;
             JSONArray urls = new JSONArray();
@@ -77,7 +83,7 @@ final class OnlineSkips {
                 if (from instanceof JSONArray a) for (int i = 0; i < a.length(); i++) urls.put(a.get(i));
                 else if (from instanceof String) urls.put(from);
             }
-            return o.put("url", urls).toString();
+            return urls.length() == 0 ? own : o.put("url", urls).toString(); // a plugin may answer with segments alone
         } catch (JSONException e) {
             return own;
         }
@@ -89,10 +95,9 @@ final class OnlineSkips {
             ids.shikimori(), ids.mal(), ids.voice(), ids.episode(), kp, t == null ? Map.of() : Map.copyOf(t.seasons()));
     }
 
-    // The plugins are asked in turn, first answer wins ("" is one: the plugin knows there are none); all of them together wait WAIT_MS at
-    // most, a slow one takes what is left from the next. null: none answered, and the code below is what answers.
-    private static String plugged(SkipPlugin.Ask ask) {
-        long end = System.currentTimeMillis() + WAIT_MS;
+    // The plugins are asked in turn, first answer wins ("" is one: the plugin knows there are none); all of them together wait until `end`
+    // at most, a slow one takes what is left from the next and from the app's own lookup. null: none answered, and the code below is what answers.
+    private static String plugged(SkipPlugin.Ask ask, long end) {
         for (Outside o : outside.get()) {
             long left = end - System.currentTimeMillis();
             String got = left > 0 ? o.skips(ask, left) : null;
@@ -113,7 +118,7 @@ final class OnlineSkips {
     }
 
     // isAnime true: {aniskip} for a MAL id, plus {segments} of the Kodik upload; no id and no yani entry gets nothing (l.1855-1859).
-    private static String anime(Ids id, int episode, int season, int kp, Map<Integer, Integer> seasons) throws JSONException {
+    private static String anime(Ids id, int episode, int season, int kp, Map<Integer, Integer> seasons, long end) throws JSONException {
         String mal = id.mal();
         int ep = episode;
         List<String> segments = List.of();
@@ -121,7 +126,7 @@ final class OnlineSkips {
             try { // prepare: only a missing MAL id or Kodik's own timings need a YummyAnime lookup
                 FutureTask<Found> task = new FutureTask<>(() -> lookup(id, episode, season, kp, seasons));
                 new Thread(task).start(); // not CompletableFuture: Android 6 has none
-                Found got = task.get(WAIT_MS, TimeUnit.MILLISECONDS);
+                Found got = task.get(Math.max(0, end - System.currentTimeMillis()), TimeUnit.MILLISECONDS);
                 if (mal.isEmpty()) {
                     mal = got.mal();
                     ep = got.episode(); // the season rule may renumber the episode; a named id keeps its own

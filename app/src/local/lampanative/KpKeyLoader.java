@@ -122,8 +122,9 @@ final class KpKeyLoader extends Main.Part implements PluginKeys.Loader {
             m.ui.post(() -> {
                 loading = false;
                 tried = asked;
-                key = k != null ? k : key == null ? "" : key; // the old one stays if the new rule finds none
-                if (k == null) missed = asked;
+                if (k == null) missed = asked; // cached() then gives the key another rule found: the new one finds none
+                String last = k == null && key == null ? cached() : null;
+                key = k != null ? k : key != null ? key : last != null ? last : "";
                 if (k != null) {
                     store(k, asked);
                     Log.i(Main.TAG, spec.label() + ": key ready");

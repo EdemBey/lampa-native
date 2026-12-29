@@ -14,6 +14,7 @@ class RulesTest {
         }
         Rules.Part ours = new Rules.Part("x", "", true, d -> true, d -> { });
         assert ours.takes(PluginIndex.OUR_KEY, "{}") && !ours.takes("someone's", "{}") : "an address or a key's pattern of someone else is never taken";
+        for (String p : new String[] {"hosts", "keys"}) assert Rules.of(p).ours() : p;
         assert Rules.of("lists") == null && Rules.of("theme") == null;
     }
 }

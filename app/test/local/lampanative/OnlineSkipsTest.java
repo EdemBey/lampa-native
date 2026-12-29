@@ -226,6 +226,39 @@ class OnlineSkipsTest {
     // ---- skip-marks plugins (SkipPlugin): asked first for the part that comes from outside, the code above answers when they can't ----
 
     static final List<SkipPlugin.Ask> asked = new java.util.ArrayList<>();
+    // The playlist's time is one for the plugins and the app's own lookup: what is known without waiting still goes
+    void testTheTimeIsShared() {
+        skips = "";
+        OnlineSkips.forget();
+        Yani.Fetch was = OnlineSkips.yaniFetch;
+        try {
+            OnlineSkips.yaniFetch = u -> {
+                try {
+                    Thread.sleep(3000);
+                } catch (InterruptedException e) {
+                    Thread.currentThread().interrupt();
+                }
+                return "{}";
+            };
+            OnlineSkips.outside = () -> List.of((ask, budget) -> {
+                try {
+                    Thread.sleep(budget);
+                } catch (InterruptedException e) {
+                    Thread.currentThread().interrupt();
+                }
+                return null;
+            });
+            ids = r -> new OnlineSkips.Ids("", "123", "voice");
+            long from = System.currentTimeMillis();
+            assert OnlineSkips.entry(film(""), card("tv", 5, false), 1, 4, P, ROW, 300).contains("/123/4?");
+            assert System.currentTimeMillis() - from < 1500 : "a slow plugin and then the app's own lookup";
+        } finally {
+            OnlineSkips.outside = () -> List.of();
+            OnlineSkips.yaniFetch = was;
+            OnlineSkips.forget();
+        }
+    }
+
     static final List<Long> budgets = new java.util.ArrayList<>();
 
     // A plugin that answers `answer` (null: no answer) after `ms`.

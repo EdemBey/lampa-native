@@ -72,6 +72,19 @@ class SkipRunnerTest {
         assert !ok.down() : "not in a row";
     }
 
+    // Given a scrap of its time by a slower one before it, a healthy plugin isn't marked down for not making it
+    void testATimeCutShortIsNoFailure() {
+        SkipRunner r = new SkipRunner("x", "X", true, new SkipPlugin() {
+            @Override
+            public String skips(Ask ask) throws Exception {
+                Thread.sleep(200);
+                return "";
+            }
+        }, 1000);
+        for (int i = 0; i < SkipRunner.FAILS; i++) assert r.skips(ASK, 20) == null;
+        assert !r.down() && "".equals(r.skips(ASK, 1000));
+    }
+
     // The caller's own budget is the limit too, and none left is not asked.
     void testBudgetIsTheCallersLimit() {
         SkipRunner slow = runner(4000, a -> {

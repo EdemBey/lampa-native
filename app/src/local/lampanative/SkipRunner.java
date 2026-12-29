@@ -62,6 +62,7 @@ final class SkipRunner implements OnlineSkips.Outside {
         FutureTask<String> task = new FutureTask<>(() -> plugin.skips(ask));
         one.execute(task);
         String clean = null;
+        boolean cut = false; // given too little of its time to blame it: another plugin or an earlier episode took the rest
         try {
             clean = clean(task.get(Math.min(wait, budgetMs), TimeUnit.MILLISECONDS));
         } catch (InterruptedException e) {
@@ -72,10 +73,11 @@ final class SkipRunner implements OnlineSkips.Outside {
         } catch (ExecutionException | TimeoutException e) {
             task.cancel(true);
             one.remove(task); // not yet started: it must not run later for nobody
+            cut = e instanceof TimeoutException && budgetMs < wait * 3 / 4;
             SearchTitles.log("skips " + name + ": " + (e.getCause() == null ? "no answer in time" : e.getCause()));
         }
-        if (clean == null) fails.incrementAndGet();
-        else fails.set(0);
+        if (clean != null) fails.set(0);
+        else if (!cut) fails.incrementAndGet();
         return clean;
     }
 

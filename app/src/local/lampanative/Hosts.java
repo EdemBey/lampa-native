@@ -37,6 +37,7 @@ enum Hosts {
     COLLECTIONS("collections", "https://edembey.github.io/lampax-collections/"),
     WIKIPEDIA("wikipedia", "https://en.wikipedia.org/w/api.php"),
     SPEED("speed", "https://speed.cloudflare.com/__down"),
+    // The app's own fallback only: the plugin of skip marks (part "skips") has its addresses in its code and is mended by its own update
     ANISKIP("aniskip", "https://api.aniskip.com/v2/skip-times/"),
     THEINTRODB("theintrodb", "https://api.theintrodb.org/v4/media"),
     INTRODB("introdb", "https://api.introdb.app/segments");

@@ -137,7 +137,7 @@ class ShelvesTest {
             home(OK.replace("movie/popular", "movie//popular")), home(OK.replace("movie/popular", "movie/550")), home(OK.replace("movie/popular", "/movie")), home(OK.replace("movie/popular", "")),
             home(OK.replace("movie/popular", "mine:continue")), home(OK.replace("movie/popular", "https://example.com/x")),
             home(ok(",\"cub\":true")), home(OK + ",{\"title\":\"B\",\"cub\":true,\"path\":\"x\",\"query\":\"?cat=anime\"}"),
-            home(q("sort_by=x")), home(q("&api_key=1")), home(q("&a=1&include_adult=true")), home(q("&page=2")), home(q("&language=ru")), home(q("&without_keywords=1,2")), home(q("&with_genres=18&without_keywords={anime}")), home(q("&x=" + "1".repeat(400))),
+            home(q("sort_by=x")), home(q("&api_key=1")), home(q("&a=1&include_adult=true")), home(q("&page=2")), home(q("&language=ru")), home(q("&without_keywords=1,2")), home(q("&with_genres=18&without_keywords={anime}")), home(q("&with_genres=16&with_genres=18&without_keywords={anime}")), home(q("&x=" + "1".repeat(400))),
             home(q("&without_keywords={anime}1")), home(q("&without_keywords=")), home(q("&x=a b")), home(q("&x=a|b")), home(q("&x=<b>")), home(q("&x=%7")), home(q("&X=1")),
             home(q("&x=1?y=2")), home(q("&x={foo}")), home(q("&x={year+1}")), home(q("&x={today-1}")), home(q("&x={genre}")), home(q("&x={year")), home(q("&x={Year}")), home(q("&x={year-123}")),
             home("{\"title\":\"A\",\"cub\":true,\"query\":\"&cat=anime\"}"), home("{\"title\":\"A\",\"cub\":true,\"query\":\"?x=anime\"}"), home("{\"title\":\"A\",\"cub\":true,\"query\":\"\"}"),
