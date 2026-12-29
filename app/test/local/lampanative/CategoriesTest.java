@@ -90,7 +90,7 @@ class CategoriesTest {
         assert Categories.home("Popular films").path().equals("movie/popular");
         assert Categories.home("Popular series").query().endsWith("&without_genres=16%7C" + Kinds.shows());
         assert Categories.home("Popular TV shows").query().endsWith("&with_genres=" + Kinds.shows());
-        for (String row : Workerless.HOME_ROWS) assert Categories.home(row) != null : row; // each has a request
+        for (Categories.Cat row : Shelves.rows("home", java.time.LocalDate.now())) assert Categories.home(row.title()) != null : row; // each has a request
         assert Categories.home("Today in trend").mixed();
         assert Categories.home("Top 10 on Netflix") == null;
     }

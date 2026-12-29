@@ -79,8 +79,12 @@ final class Lang {
             case "be" -> LangBe.TEXT.get(s);
             default -> null;
         };
-        return r == null ? RU.get(s) : r;
+        if (r == null) r = RU.get(s);
+        return r == null ? names.getOrDefault(code, Map.of()).get(s) : r;
     }
+
+    // The words a plugin of rows brings for the names it adds, by language; the app's own words stand before them.
+    static volatile Map<String, Map<String, String>> names = Map.of();
 
     /** A template with {name} places (the plugin's .replace('{x}', ok)); kv: name, value, name, value… */
     static String f(String template, String... kv) {
@@ -198,6 +202,13 @@ final class Lang {
         "Fill cookie for FanSerials", "Заполнить куки для FanSerials", // online_mod online_mod_fancdn_fill_cookie
         "Film not found", "Не нашли фильм", // online_mod online_mod_variants_failed_film
         "Filter", "Фильтр", // lampa title_filter
+        "Addresses", "Адреса", // app
+        "Key lookup", "Поиск ключей", // app
+        "Rows", "Ряды", // app
+        "Skip marks", "Метки пропуска", // app
+        "Service addresses", "Адреса сервисов", // app
+        "Rows of Home and sections", "Ряды главной и разделов", // app
+        "AniSkip and TheIntroDB", "AniSkip и TheIntroDB", // app
         "Finnish", "Финский", // lampa filter_lang_fi
         "Fix video stream for HDrezka", "Фикс видеопотока для HDrezka", // online_mod online_mod_rezka2_fix_stream
         "Flag", "Пометить", // lampa torrent_parser_label_title

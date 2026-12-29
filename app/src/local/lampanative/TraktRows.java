@@ -14,15 +14,13 @@ import org.json.JSONObject;
 final class TraktRows {
     private TraktRows() {}
 
-    static final String BASE = "https://edembey.github.io/lampax-collections/";
-
     // The lists, in CUB's collections/list shape (MenuLists.collections reads it); past the last page an empty one.
     static String collections(int page) {
-        return BASE + "collections/" + page + ".json";
+        return Hosts.COLLECTIONS.url() + "collections/" + page + ".json";
     }
 
     static String listPage(int id, int page) {
-        return BASE + "list/" + id + "/" + page + ".json";
+        return Hosts.COLLECTIONS.url() + "list/" + id + "/" + page + ".json";
     }
 
     // A list page's films and series as TMDB paths ("movie/278", "tv/1396").

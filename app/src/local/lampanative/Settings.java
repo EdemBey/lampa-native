@@ -284,7 +284,7 @@ final class Settings extends Main.Part {
                 Main.thread("speed test", () -> { // its own: pool's 3 stay for posters meanwhile
                     double mbps = -1; // a throw leaves no result, and the line still resets below
                     try {
-                        mbps = Net.mbpsUntil(Net.SPEED, 4, end);
+                        mbps = Net.mbpsUntil(Net.speedUrl(), 4, end);
                     } finally {
                         String shown = mbps < 0 ? "" : Net.speedLine(mbps); // stopped (onStop): no result
                         m.ui.post(() -> {

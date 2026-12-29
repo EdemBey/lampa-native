@@ -137,7 +137,7 @@ record PluginIndex(String key, String name, List<PluginIndex.Entry> plugins, Lis
     }
 
     // The parts of the interface this app knows. Another is left out, as a kind it doesn't know: it is for a LampaX to come.
-    private static final Set<String> PARTS = Set.of("lists", "ratings"), CODE_PARTS = Set.of("ratings");
+    private static final Set<String> PARTS = Set.of("lists", "ratings", "skips"), CODE_PARTS = Set.of("ratings", "skips");
     static final int MAX_DATA = 16_000; // the whole index is read into memory; a later version of a plugin may say more than today's
 
     // One plugin's object, of an index or of what is installed (whose key is its own, whose address is whole); null: not whole.
@@ -153,7 +153,7 @@ record PluginIndex(String key, String name, List<PluginIndex.Entry> plugins, Lis
             boolean code = !o.optString("class").isEmpty() || !o.optString("file").isEmpty() || o.optLong("size") != 0 || !o.optString("sha256").isEmpty();
             if (source || code || data.length() > MAX_DATA || !ID.matcher(id).matches() || !name(name) || version <= 0 || api <= 0) return null;
             Entry e = new Entry(id, name, version, api, "", "", 0, "", key, date, about, kind, part, data);
-            return part.equals("lists") && ListSource.of(id, name, data) != null || Rules.of(part) != null && Rules.of(part).ok().test(data) ? e : null;
+            return part.equals("lists") && ListSource.of(id, name, data) != null || Rules.of(part) != null && Rules.of(part).takes(key, data) ? e : null;
         }
         if (!source && !CODE_PARTS.contains(part)) return null; // the other parts are data
         String url = resolve(at, o.optString("file"));
@@ -199,7 +199,18 @@ record PluginIndex(String key, String name, List<PluginIndex.Entry> plugins, Lis
         return a.toString();
     }
 
+    // The text last read and what it held: the app asks for the installed plugins at every turn, and reading them checks all their data
+    private record Read(String kept, List<Entry> all) {}
+
+    private static volatile Read last = new Read("[]", List.of());
+
     static List<Entry> installed(String kept) {
+        Read r = last;
+        if (!r.kept.equals(kept)) last = r = new Read(kept, parsed(kept));
+        return new ArrayList<>(r.all); // the caller's own: they are sorted and cut
+    }
+
+    private static List<Entry> parsed(String kept) {
         List<Entry> out = new ArrayList<>();
         try {
             JSONArray a = new JSONArray(kept);

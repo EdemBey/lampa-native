@@ -23,67 +23,54 @@ final class PluginKeys {
 
     static volatile Loader kodik; // the Kodik token's, set once at start (KpKeyLoader): without it the balancer says its token is missing
 
-    // rating.js: headers: { 'X-API-KEY': decodeSecret([ints...], atob('...')) }
-    private static final Pattern RATING_KEY = Pattern.compile(
-        "'X-API-KEY'\\s*:\\s*decodeSecret\\(\\s*\\[([0-9,\\s]+)]\\s*,\\s*atob\\('([A-Za-z0-9+/=]+)'\\)\\)");
+    // Where each key is in its file is KeyRules': the app's own shape or a plugin's (data), matched by the app's own code. What a shape
+    // finds is only ever a key: where one is SENT never comes from it (KP_HOST).
 
-    // online_mod.js, inside the kodik() component: var token = Utils.decodeSecret([ints...], atob('...'));
-    // (the same call shape names a different secret elsewhere in the file; requiring "kodik-api.com" close by is
-    // what tells the two apart, not the blob's value).
-    private static final Pattern KODIK_TOKEN = Pattern.compile(
-        "token\\s*=\\s*Utils\\.decodeSecret\\(\\s*\\[([0-9,\\s]+)]\\s*,\\s*atob\\('([A-Za-z0-9+/=]+)'\\)\\)"
-            + "[\\s\\S]{0,400}?kodik-api\\.com");
-
-    // Lampa's own app.min.js, plain: "Получить ключ TMDB ... function key() { return '<32 hex>'; }" (TMDB v3 keys are 32 hex).
-    private static final Pattern TMDB_KEY = Pattern.compile(
-        "TMDB[\\s\\S]{0,80}?function key\\(\\)\\s*\\{\\s*return\\s*'([0-9a-f]{32})'");
-
-    // online_mod.js KP get() (line 2687-2705): var kp_prox = 'https://host/'; ... request.silent(kp_prox + url, ... headers: {
-    // 'X-API-KEY': Utils.decodeSecret([ints...], atob('...')) }: the proxy and the key of the retry, the first key after
-    // the proxied request (the plugin's other key, for the direct request, comes before it).
-    private static final Pattern KP_RETRY = Pattern.compile(
-        "kp_prox\\s*=\\s*'(https://[A-Za-z0-9.-]+/)'[\\s\\S]{0,1500}?kp_prox\\s*\\+\\s*url[\\s\\S]{0,300}?"
-            + "'X-API-KEY'\\s*:\\s*Utils\\.decodeSecret\\(\\s*\\[([0-9,\\s]+)]\\s*,\\s*atob\\('([A-Za-z0-9+/=]+)'\\)\\)");
+    // online_mod.js KP get() (line 2687-2705): var kp_prox = 'https://host/'; ...: the proxy of the retry. It is read by this fixed
+    // pattern and not by a shape, because a shape is data, and data must not decide which host the second key goes to.
+    private static final Pattern KP_HOST = Pattern.compile("kp_prox\\s*=\\s*'(https://[A-Za-z0-9.-]+/)'");
+    private static final Pattern TMDB_HEX = Pattern.compile("[0-9a-f]{32}");
 
     // The КП/IMDb API key rating.js carries, or null when the plugin no longer matches this shape.
     static String ratingKpKey(String pluginText) {
-        return decodeMatch(RATING_KEY, pluginText, 1);
+        return decodeFound(KeyRules.find(pluginText, KeyRules.rule(KeyRules.RATING).shape(), 0, null));
     }
 
     // "host key": the CORS proxy of online_mod.js's Kinopoisk retry and the second key it sends there; null when the
     // plugin no longer matches this shape. One text, as KpKeyLoader keeps one value a plugin.
     static String kpRetry(String pluginText) {
-        String key = decodeMatch(KP_RETRY, pluginText, 2);
-        return key == null ? null : group(KP_RETRY, pluginText, 1) + " " + key;
+        if (pluginText == null) return null;
+        String shape = KeyRules.rule(KeyRules.KP_RETRY).shape();
+        Matcher host = KP_HOST.matcher(pluginText);
+        long end = System.nanoTime() + 2_000_000_000L; // each try has a limit of its own, but there are up to 20
+        for (int tries = 0; tries < 20 && System.nanoTime() < end && host.find(); tries++) { // the shape starts where a proxy is named, as one pattern did
+            String[] found = KeyRules.find(pluginText, shape, host.end(), null);
+            if (found == null) continue;
+            String key = decodeFound(found); // the first place that matches decides, as it did
+            return key == null ? null : host.group(1) + " " + key;
+        }
+        return null;
     }
 
     // The Kodik token online_mod.js carries, or null when the plugin no longer matches this shape.
     static String kodikToken(String pluginText) {
-        return decodeMatch(KODIK_TOKEN, pluginText, 1);
+        return decodeFound(KeyRules.find(pluginText, KeyRules.rule(KeyRules.KODIK).shape(), 0, null));
     }
 
     // The TMDB key Lampa's app carries, or null when the file no longer matches this shape.
     static String tmdbKey(String appText) {
-        if (appText == null) return null;
-        Matcher m = TMDB_KEY.matcher(appText);
-        return m.find() ? m.group(1) : null;
+        String[] found = KeyRules.find(appText, KeyRules.rule(KeyRules.TMDB).shape(), 0, k -> TMDB_HEX.matcher(k).matches());
+        return found == null ? null : found[0];
     }
 
     private static final Pattern KEY = Pattern.compile("[A-Za-z0-9_.-]{8,64}");
 
-    private static String group(Pattern p, String text, int g) {
-        Matcher m = p.matcher(text);
-        return m.find() ? m.group(g) : null;
-    }
-
-    // g: the group of the ints, the password follows it.
-    private static String decodeMatch(Pattern p, String text, int g) {
-        if (text == null) return null;
-        Matcher m = p.matcher(text);
-        if (!m.find()) return null;
+    // found: {ints, base64} of a shape's match.
+    private static String decodeFound(String[] found) {
+        if (found == null) return null;
         try {
-            int[] input = ints(m.group(g));
-            String password = new String(Base64.getDecoder().decode(m.group(g + 1)), java.nio.charset.StandardCharsets.UTF_8);
+            int[] input = ints(found[0]);
+            String password = new String(Base64.getDecoder().decode(found[1]), java.nio.charset.StandardCharsets.UTF_8);
             String key = decodeSecret(input, password);
             return KEY.matcher(key).matches() ? key : null; // a key goes into URLs: nothing else than a plain token
         } catch (Exception e) { // NOPMD: a garbled blob (bad base64, bad ints) is "not found", never a crash

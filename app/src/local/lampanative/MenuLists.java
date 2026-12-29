@@ -58,7 +58,7 @@ final class MenuLists {
     // Releases (the core's relise(), app.min.js ~43998): CUB's public TMDB mirror, 20 a page, films and series mixed
     // (a series has a name / first_air_date); its titles are CUB's own (Russian), the card opened is TMDB's.
     static String releasesUrl(int page) {
-        return "https://tmdb.cub.best/?sort=releases&results=20&page=" + page;
+        return Hosts.CUB_TMDB.url() + "?sort=releases&results=20&page=" + page;
     }
 
     static Person.Found releases(String json) throws JSONException {
@@ -96,7 +96,7 @@ final class MenuLists {
     }
 
     static String collectionsUrl(int page, ListSource source) {
-        return source != null ? source.collections(page) : Cub.API + "collections/list?category=new&page=" + page;
+        return source != null ? source.collections(page) : Hosts.CUB.url() + "collections/list?category=new&page=" + page;
     }
 
     static List<Collection> collections(String json) throws JSONException {
@@ -120,7 +120,7 @@ final class MenuLists {
     // One page of a collection's films and series (MenuLists.releases reads it).
     // Another source than Trakt's carries its base: Workerless reads that source's list page, and only from an address that passes ListSource.at.
     static String collectionPage(int id, int page, ListSource source) {
-        if (source == null) return Categories.CUB + "collections/" + id + "?page=" + page;
+        if (source == null) return Categories.cub() + "collections/" + id + "?page=" + page;
         return "/trakt/collection/" + id + "?page=" + page + (source == ListSource.TRAKT ? "" : "&base=" + Url.enc(source.base()));
     }
 

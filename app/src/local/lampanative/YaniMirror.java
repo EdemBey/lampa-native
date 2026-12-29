@@ -15,7 +15,11 @@ import org.json.JSONObject;
 final class YaniMirror {
     private YaniMirror() {}
 
-    static final String URL = "https://edembey.github.io/yani-mirror/";
+    // A file of the mirror, asked now: the address is a plugin's data (Hosts), so it is read at the moment of use.
+    static String url(String file) {
+        return Hosts.YANI_MIRROR.url() + file;
+    }
+
     static final long TTL = 3_600_000; // ms a fetched mirror file stays in memory (MIRROR_TTL)
     static final int SHARDS = 512, ID_SHARDS = 1024, IDX_SHARDS = 100, LIST_CHUNK = 100;
 

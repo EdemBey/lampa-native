@@ -119,6 +119,13 @@ final class LangUk {
         "Fill cookie for FanSerials", "Заповнити кукі для FanSerials", // online_mod online_mod_fancdn_fill_cookie
         "Film not found", "Не знайшли фільм", // app
         "Filter", "Фільтр", // lampa title_filter
+        "Addresses", "Адреси", // app
+        "Key lookup", "Пошук ключів", // app
+        "Rows", "Ряди", // app
+        "Skip marks", "Мітки пропуску", // app
+        "Service addresses", "Адреси сервісів", // app
+        "Rows of Home and sections", "Ряди головної та розділів", // app
+        "AniSkip and TheIntroDB", "AniSkip і TheIntroDB", // app
         "Finnish", "Фінська", // lampa filter_lang_fi
         "Fix video stream for HDrezka", "Фікс відеопотоку для HDrezka", // online_mod online_mod_rezka2_fix_stream
         "Flag", "Позначити", // lampa torrent_parser_label_title

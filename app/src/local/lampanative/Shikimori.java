@@ -14,7 +14,6 @@ import org.json.JSONObject;
 final class Shikimori {
     private Shikimori() {}
 
-    static final String API = "https://shikimori.io/api/animes";
     static final long TTL = 7L * 24 * 3600 * 1000;
     static final long GAP = 700; // Shikimori allows 90 requests a minute
     static final int MAX = 1000; // Lampa.Storage.cache('shikimori_rating', 1000)
@@ -45,7 +44,7 @@ final class Shikimori {
 
     // A series is searched among everything but films, a film among films only.
     static String searchUrl(String name, boolean tv) {
-        return API + "?limit=10&kind=" + (tv ? "!movie" : "movie") + "&search=" + ScoreCache.enc(name);
+        return Hosts.SHIKIMORI.url() + "?limit=10&kind=" + (tv ? "!movie" : "movie") + "&search=" + ScoreCache.enc(name);
     }
 
     // The first hit whose year is within one of the title's (a missing year on either side passes) and whose name

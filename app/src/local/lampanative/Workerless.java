@@ -50,10 +50,6 @@ final class Workerless {
     }
     static String LANG = "en-US"; // TMDB's language: Lampa's tmdb_lang, set with the interface language (Main.onCreate)
 
-    // The worker's TMDB rows without its Netflix and JustWatch ones (those need its data), 20 cards each: TMDB's page 1
-    // (Categories.home has each one's request). Series and shows are two rows (the owner's ask, 2026-12-29).
-    static final String[] HOME_ROWS = {"Today in trend", "Popular films", "Popular series", "Popular TV shows", "Watch in cinemas"};
-
     // The TorBox routes (/streams, /play, /torbox) when the user's own key is set: TorBoxDirect says which and answers (it
     // uses android.*, which this class stays free of for the host tests).
     private static volatile java.util.function.Predicate<String> torbox = p -> false;
@@ -430,10 +426,12 @@ final class Workerless {
     // at all is an error the screen's retry shows.
     private static String home() throws IOException, JSONException {
         JSONArray rows = new JSONArray();
-        for (String row : HOME_ROWS) {
+        // The worker's TMDB rows without its Netflix and JustWatch ones (those need its data), 20 cards each: TMDB's page 1
+        // (Shelves' "home" has each one's request)
+        for (Categories.Cat row : Shelves.rows("home", java.time.LocalDate.now())) {
             try {
-                JSONArray cards = cards(Categories.home(row));
-                if (cards.length() > 0) rows.put(new JSONArray().put(row).put(cards));
+                JSONArray cards = cards(row);
+                if (cards.length() > 0) rows.put(new JSONArray().put(row.title()).put(cards));
             } catch (IOException | JSONException e) {
                 // one row that failed doesn't blank the whole screen
             }

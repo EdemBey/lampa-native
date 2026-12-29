@@ -1,0 +1,265 @@
+home	Today in trend	trending/all/day		false	true	false
+home	Popular films	movie/popular		false	false	false
+home	Popular series	discover/tv	&sort_by=popularity.desc&without_genres=16%7C10763%7C10764%7C10767	true	false	false
+home	Popular TV shows	discover/tv	&sort_by=popularity.desc&with_genres=10763%7C10764%7C10767	true	false	false
+home	Watch in cinemas	movie/upcoming		false	false	false
+movie 2026-12-29	Watching now	movie/now_playing		false	false	false
+movie 2026-12-29	Popular	movie/popular		false	false	false
+movie 2026-12-29	New	discover/movie	&sort_by=release_date.desc&year=2026&first_air_date_year=2026&vote_average.gte=7	false	false	false
+movie 2026-12-29	Action	discover/movie	&with_genres=28	false	false	false
+movie 2026-12-29	Adventures	discover/movie	&with_genres=12	false	false	false
+movie 2026-12-29	Cartoon	discover/movie	&with_genres=16	false	false	false
+movie 2026-12-29	Comedy	discover/movie	&with_genres=35	false	false	false
+movie 2026-12-29	Crime	discover/movie	&with_genres=80	false	false	false
+movie 2026-12-29	Documentary	discover/movie	&with_genres=99	false	false	false
+movie 2026-12-29	Drama	discover/movie	&with_genres=18	false	false	false
+movie 2026-12-29	Family	discover/movie	&with_genres=10751	false	false	false
+movie 2026-12-29	Fantasy	discover/movie	&with_genres=14	false	false	false
+movie 2026-12-29	Story	discover/movie	&with_genres=36	false	false	false
+movie 2026-12-29	Horror	discover/movie	&with_genres=27	false	false	false
+movie 2026-12-29	Music	discover/movie	&with_genres=10402	false	false	false
+movie 2026-12-29	Detective	discover/movie	&with_genres=9648	false	false	false
+movie 2026-12-29	Melodrama	discover/movie	&with_genres=10749	false	false	false
+movie 2026-12-29	Fiction	discover/movie	&with_genres=878	false	false	false
+movie 2026-12-29	TV film	discover/movie	&with_genres=10770	false	false	false
+movie 2026-12-29	Thriller	discover/movie	&with_genres=53	false	false	false
+movie 2026-12-29	Military	discover/movie	&with_genres=10752	false	false	false
+movie 2026-12-29	Western	discover/movie	&with_genres=37	false	false	false
+movie plain 2026-12-29	Watching now	movie/now_playing		false	false	false
+movie plain 2026-12-29	Popular	movie/popular		false	false	false
+movie plain 2026-12-29	New	discover/movie	&sort_by=release_date.desc&year=2026&first_air_date_year=2026&vote_average.gte=7	false	false	false
+movie plain 2026-12-29	Action	discover/movie	&with_genres=28	false	false	false
+movie plain 2026-12-29	Adventures	discover/movie	&with_genres=12	false	false	false
+movie plain 2026-12-29	Comedy	discover/movie	&with_genres=35	false	false	false
+movie plain 2026-12-29	Crime	discover/movie	&with_genres=80	false	false	false
+movie plain 2026-12-29	Documentary	discover/movie	&with_genres=99	false	false	false
+movie plain 2026-12-29	Drama	discover/movie	&with_genres=18	false	false	false
+movie plain 2026-12-29	Family	discover/movie	&with_genres=10751	false	false	false
+movie plain 2026-12-29	Fantasy	discover/movie	&with_genres=14	false	false	false
+movie plain 2026-12-29	Story	discover/movie	&with_genres=36	false	false	false
+movie plain 2026-12-29	Horror	discover/movie	&with_genres=27	false	false	false
+movie plain 2026-12-29	Music	discover/movie	&with_genres=10402	false	false	false
+movie plain 2026-12-29	Detective	discover/movie	&with_genres=9648	false	false	false
+movie plain 2026-12-29	Melodrama	discover/movie	&with_genres=10749	false	false	false
+movie plain 2026-12-29	Fiction	discover/movie	&with_genres=878	false	false	false
+movie plain 2026-12-29	TV film	discover/movie	&with_genres=10770	false	false	false
+movie plain 2026-12-29	Thriller	discover/movie	&with_genres=53	false	false	false
+movie plain 2026-12-29	Military	discover/movie	&with_genres=10752	false	false	false
+movie plain 2026-12-29	Western	discover/movie	&with_genres=37	false	false	false
+tv 2026-12-29	Popular	discover/tv	&sort_by=popularity.desc&without_genres=10763%7C10764%7C10767	true	false	false
+tv 2026-12-29	New	discover/tv	&sort_by=release_date.desc&year=2026&first_air_date_year=2026&vote_average.gte=7&without_genres=10763%7C10764%7C10767	true	false	false
+tv 2026-12-29	This week	discover/tv	&sort_by=popularity.desc&air_date.gte=2026-12-29&air_date.lte=2026-12-29&without_genres=10763%7C10764%7C10767	true	false	false
+tv 2026-12-29	Action & Adventure	discover/tv	&with_genres=10759&without_genres=10763%7C10764%7C10767	true	false	false
+tv 2026-12-29	Cartoon	discover/tv	&with_genres=16&without_genres=10763%7C10764%7C10767	true	false	false
+tv 2026-12-29	Comedy	discover/tv	&with_genres=35&without_genres=10763%7C10764%7C10767	true	false	false
+tv 2026-12-29	Crime	discover/tv	&with_genres=80&without_genres=10763%7C10764%7C10767	true	false	false
+tv 2026-12-29	Documentary	discover/tv	&with_genres=99&without_genres=10763%7C10764%7C10767	true	false	false
+tv 2026-12-29	Drama	discover/tv	&with_genres=18&without_genres=10763%7C10764%7C10767	true	false	false
+tv 2026-12-29	Family	discover/tv	&with_genres=10751&without_genres=10763%7C10764%7C10767	true	false	false
+tv 2026-12-29	Children	discover/tv	&with_genres=10762&without_genres=10763%7C10764%7C10767	true	false	false
+tv 2026-12-29	Detective	discover/tv	&with_genres=9648&without_genres=10763%7C10764%7C10767	true	false	false
+tv 2026-12-29	Sci-Fi and Fantasy	discover/tv	&with_genres=10765&without_genres=10763%7C10764%7C10767	true	false	false
+tv 2026-12-29	Soap opera	discover/tv	&with_genres=10766&without_genres=10763%7C10764%7C10767	true	false	false
+tv 2026-12-29	War and Politics	discover/tv	&with_genres=10768&without_genres=10763%7C10764%7C10767	true	false	false
+tv 2026-12-29	Western	discover/tv	&with_genres=37&without_genres=10763%7C10764%7C10767	true	false	false
+tv plain 2026-12-29	Popular	discover/tv	&sort_by=popularity.desc&without_genres=10763%7C10764%7C10767	true	false	false
+tv plain 2026-12-29	New	discover/tv	&sort_by=release_date.desc&year=2026&first_air_date_year=2026&vote_average.gte=7&without_genres=10763%7C10764%7C10767	true	false	false
+tv plain 2026-12-29	This week	discover/tv	&sort_by=popularity.desc&air_date.gte=2026-12-29&air_date.lte=2026-12-29&without_genres=10763%7C10764%7C10767	true	false	false
+tv plain 2026-12-29	Action & Adventure	discover/tv	&with_genres=10759&without_genres=10763%7C10764%7C10767	true	false	false
+tv plain 2026-12-29	Comedy	discover/tv	&with_genres=35&without_genres=10763%7C10764%7C10767	true	false	false
+tv plain 2026-12-29	Crime	discover/tv	&with_genres=80&without_genres=10763%7C10764%7C10767	true	false	false
+tv plain 2026-12-29	Documentary	discover/tv	&with_genres=99&without_genres=10763%7C10764%7C10767	true	false	false
+tv plain 2026-12-29	Drama	discover/tv	&with_genres=18&without_genres=10763%7C10764%7C10767	true	false	false
+tv plain 2026-12-29	Family	discover/tv	&with_genres=10751&without_genres=10763%7C10764%7C10767	true	false	false
+tv plain 2026-12-29	Children	discover/tv	&with_genres=10762&without_genres=10763%7C10764%7C10767	true	false	false
+tv plain 2026-12-29	Detective	discover/tv	&with_genres=9648&without_genres=10763%7C10764%7C10767	true	false	false
+tv plain 2026-12-29	Sci-Fi and Fantasy	discover/tv	&with_genres=10765&without_genres=10763%7C10764%7C10767	true	false	false
+tv plain 2026-12-29	Soap opera	discover/tv	&with_genres=10766&without_genres=10763%7C10764%7C10767	true	false	false
+tv plain 2026-12-29	War and Politics	discover/tv	&with_genres=10768&without_genres=10763%7C10764%7C10767	true	false	false
+tv plain 2026-12-29	Western	discover/tv	&with_genres=37&without_genres=10763%7C10764%7C10767	true	false	false
+shows 2026-12-29	Popular	discover/tv	&sort_by=popularity.desc&with_genres=10763%7C10764%7C10767	true	false	false
+shows 2026-12-29	New	discover/tv	&sort_by=release_date.desc&year=2026&first_air_date_year=2026&vote_average.gte=7&with_genres=10763%7C10764%7C10767	true	false	false
+shows 2026-12-29	This week	discover/tv	&sort_by=popularity.desc&air_date.gte=2026-12-29&air_date.lte=2026-12-29&with_genres=10763%7C10764%7C10767	true	false	false
+shows 2026-12-29	News	discover/tv	&with_genres=10763	true	false	false
+shows 2026-12-29	Reality show	discover/tv	&with_genres=10764	true	false	false
+shows 2026-12-29	Talk show	discover/tv	&with_genres=10767	true	false	false
+cartoons 2026-12-29	Watching now	discover/movie	&with_release_type=1&with_genres=16&without_keywords=210024	false	false	false
+cartoons 2026-12-29	Cartoon series: popular	discover/tv	&sort_by=popularity.desc&with_genres=16&without_keywords=210024&without_original_language=ja	true	false	false
+cartoons 2026-12-29	Last year	discover/movie	&primary_release_year=2025&with_genres=16&without_keywords=210024	false	false	false
+cartoons 2026-12-29	Cartoon series: new	discover/tv	&sort_by=popularity.desc&first_air_date.gte=2025-01-01&with_genres=16&without_keywords=210024&without_original_language=ja	true	false	false
+cartoons 2026-12-29	Worth a rewatch	discover/movie	&primary_release_date.lte=2024-12-31&primary_release_date.gte=2019-01-01&with_genres=16&without_keywords=210024	false	false	false
+cartoons 2026-12-29	Cartoon series: highly rated	discover/tv	&sort_by=vote_average.desc&vote_count.gte=300&with_genres=16&without_keywords=210024&without_original_language=ja	true	false	false
+cartoons 2026-12-29	Highly rated	discover/movie	&primary_release_date.lte=2024-12-31&primary_release_date.gte=2019-01-01&vote_average.gte=8&vote_average.lte=9&with_genres=16&without_keywords=210024	false	false	false
+cartoons 2026-12-29	Golden 2000s	discover/movie	&primary_release_date.gte=2000-01-01&primary_release_date.lte=2005-12-31&with_genres=16&without_keywords=210024	false	false	false
+cartoons 2026-12-29	Hits of the 2010s	discover/movie	&primary_release_date.gte=2010-01-01&primary_release_date.lte=2015-12-31&with_genres=16&without_keywords=210024	false	false	false
+cartoons 2026-12-29	Modern Classics	discover/movie	&primary_release_date.gte=2015-01-01&primary_release_date.lte=2020-12-31&with_genres=16&without_keywords=210024	false	false	false
+anime 2026-12-29	Watching now		?cat=anime&sort=now_playing&airdate=2026	true	false	true
+anime 2026-12-29	Top		?cat=anime&sort=top	true	false	true
+anime 2026-12-29	Ongoings		?cat=anime&sort=airing&airdate=2026	true	false	true
+anime 2026-12-29	Popular		?cat=anime&sort=top&airdate=2026	true	false	true
+anime 2026-12-29	New this year		?cat=anime&sort=now&airdate=2026	true	false	true
+anime 2026-12-29	Last year		?cat=anime&sort=top&airdate=2025	true	false	true
+anime 2026-12-29	Worth a rewatch		?cat=anime&sort=top&airdate=2019-2024&vote=6-8	true	false	true
+anime 2026-12-29	Highly rated		?cat=anime&sort=top&airdate=2019-2024&vote=8-10	true	false	true
+anime 2026-12-29	Action & Adventure		?cat=anime&sort=top&genre=10759	true	false	true
+anime 2026-12-29	Cartoon		?cat=anime&sort=top&genre=16	true	false	true
+anime 2026-12-29	Comedy		?cat=anime&sort=top&genre=35	true	false	true
+anime 2026-12-29	Crime		?cat=anime&sort=top&genre=80	true	false	true
+anime 2026-12-29	Drama		?cat=anime&sort=top&genre=18	true	false	true
+anime 2026-12-29	Family		?cat=anime&sort=top&genre=10751	true	false	true
+anime 2026-12-29	Children		?cat=anime&sort=top&genre=10762	true	false	true
+anime 2026-12-29	Detective		?cat=anime&sort=top&genre=9648	true	false	true
+anime 2026-12-29	News		?cat=anime&sort=top&genre=10763	true	false	true
+anime 2026-12-29	Reality show		?cat=anime&sort=top&genre=10764	true	false	true
+anime 2026-12-29	Sci-Fi and Fantasy		?cat=anime&sort=top&genre=10765	true	false	true
+anime 2026-12-29	Talk show		?cat=anime&sort=top&genre=10767	true	false	true
+anime 2026-12-29	War and Politics		?cat=anime&sort=top&genre=10768	true	false	true
+anime 2026-12-29	Western		?cat=anime&sort=top&genre=37	true	false	true
+anime 2026-12-29	Golden 2000s		?cat=anime&sort=top&airdate=2000-2005	true	false	true
+anime 2026-12-29	Laughter of the 2000s		?cat=anime&sort=top&airdate=2000-2005&genre=35	true	false	true
+anime 2026-12-29	Hits of the 2010s		?cat=anime&sort=top&airdate=2010-2015	true	false	true
+anime 2026-12-29	Humor of the 2010s		?cat=anime&sort=top&airdate=2010-2015&genre=35	true	false	true
+anime 2026-12-29	Modern Classics		?cat=anime&sort=top&airdate=2015-2020	true	false	true
+anime 2026-12-29	Modern Comedies		?cat=anime&sort=top&airdate=2015-2020&genre=35	true	false	true
+rus 2026-12-29	Russian films	discover/movie	&sort_by=primary_release_date.desc&with_original_language=ru&vote_average.gte=5&vote_average.lte=9.5&primary_release_date.lte=2026-12-29	false	false	false
+rus 2026-12-29	Russian series	discover/tv	&sort_by=first_air_date.desc&with_original_language=ru&air_date.lte=2026-12-29	true	false	false
+rus 2026-12-29	Russian cartoons	discover/movie	&sort_by=primary_release_date.desc&vote_average.gte=5&vote_average.lte=9.5&with_genres=16&with_original_language=ru&primary_release_date.lte=2026-12-29	false	false	false
+rus 2026-12-29	Start	discover/tv	&with_networks=2493&sort_by=first_air_date.desc&air_date.lte=2026-12-29	true	false	false
+rus 2026-12-29	Premier	discover/tv	&with_networks=2859&sort_by=first_air_date.desc&air_date.lte=2026-12-29	true	false	false
+rus 2026-12-29	KION	discover/tv	&with_networks=4085&sort_by=first_air_date.desc&air_date.lte=2026-12-29	true	false	false
+rus 2026-12-29	IVI	discover/tv	&with_networks=3923&sort_by=first_air_date.desc&air_date.lte=2026-12-29	true	false	false
+rus 2026-12-29	Okko	discover/tv	&with_networks=3871&sort_by=first_air_date.desc&air_date.lte=2026-12-29	true	false	false
+rus 2026-12-29	KinoPoisk	discover/tv	&with_networks=3827&sort_by=first_air_date.desc&air_date.lte=2026-12-29	true	false	false
+rus 2026-12-29	Wink	discover/tv	&with_networks=5806&sort_by=first_air_date.desc&air_date.lte=2026-12-29	true	false	false
+rus 2026-12-29	STS	discover/tv	&with_networks=806&sort_by=first_air_date.desc&air_date.lte=2026-12-29	true	false	false
+rus 2026-12-29	TNT	discover/tv	&with_networks=1191&sort_by=first_air_date.desc&air_date.lte=2026-12-29	true	false	false
+movie 2027-01-01	Watching now	movie/now_playing		false	false	false
+movie 2027-01-01	Popular	movie/popular		false	false	false
+movie 2027-01-01	New	discover/movie	&sort_by=release_date.desc&year=2027&first_air_date_year=2027&vote_average.gte=7	false	false	false
+movie 2027-01-01	Action	discover/movie	&with_genres=28	false	false	false
+movie 2027-01-01	Adventures	discover/movie	&with_genres=12	false	false	false
+movie 2027-01-01	Cartoon	discover/movie	&with_genres=16	false	false	false
+movie 2027-01-01	Comedy	discover/movie	&with_genres=35	false	false	false
+movie 2027-01-01	Crime	discover/movie	&with_genres=80	false	false	false
+movie 2027-01-01	Documentary	discover/movie	&with_genres=99	false	false	false
+movie 2027-01-01	Drama	discover/movie	&with_genres=18	false	false	false
+movie 2027-01-01	Family	discover/movie	&with_genres=10751	false	false	false
+movie 2027-01-01	Fantasy	discover/movie	&with_genres=14	false	false	false
+movie 2027-01-01	Story	discover/movie	&with_genres=36	false	false	false
+movie 2027-01-01	Horror	discover/movie	&with_genres=27	false	false	false
+movie 2027-01-01	Music	discover/movie	&with_genres=10402	false	false	false
+movie 2027-01-01	Detective	discover/movie	&with_genres=9648	false	false	false
+movie 2027-01-01	Melodrama	discover/movie	&with_genres=10749	false	false	false
+movie 2027-01-01	Fiction	discover/movie	&with_genres=878	false	false	false
+movie 2027-01-01	TV film	discover/movie	&with_genres=10770	false	false	false
+movie 2027-01-01	Thriller	discover/movie	&with_genres=53	false	false	false
+movie 2027-01-01	Military	discover/movie	&with_genres=10752	false	false	false
+movie 2027-01-01	Western	discover/movie	&with_genres=37	false	false	false
+movie plain 2027-01-01	Watching now	movie/now_playing		false	false	false
+movie plain 2027-01-01	Popular	movie/popular		false	false	false
+movie plain 2027-01-01	New	discover/movie	&sort_by=release_date.desc&year=2027&first_air_date_year=2027&vote_average.gte=7	false	false	false
+movie plain 2027-01-01	Action	discover/movie	&with_genres=28	false	false	false
+movie plain 2027-01-01	Adventures	discover/movie	&with_genres=12	false	false	false
+movie plain 2027-01-01	Comedy	discover/movie	&with_genres=35	false	false	false
+movie plain 2027-01-01	Crime	discover/movie	&with_genres=80	false	false	false
+movie plain 2027-01-01	Documentary	discover/movie	&with_genres=99	false	false	false
+movie plain 2027-01-01	Drama	discover/movie	&with_genres=18	false	false	false
+movie plain 2027-01-01	Family	discover/movie	&with_genres=10751	false	false	false
+movie plain 2027-01-01	Fantasy	discover/movie	&with_genres=14	false	false	false
+movie plain 2027-01-01	Story	discover/movie	&with_genres=36	false	false	false
+movie plain 2027-01-01	Horror	discover/movie	&with_genres=27	false	false	false
+movie plain 2027-01-01	Music	discover/movie	&with_genres=10402	false	false	false
+movie plain 2027-01-01	Detective	discover/movie	&with_genres=9648	false	false	false
+movie plain 2027-01-01	Melodrama	discover/movie	&with_genres=10749	false	false	false
+movie plain 2027-01-01	Fiction	discover/movie	&with_genres=878	false	false	false
+movie plain 2027-01-01	TV film	discover/movie	&with_genres=10770	false	false	false
+movie plain 2027-01-01	Thriller	discover/movie	&with_genres=53	false	false	false
+movie plain 2027-01-01	Military	discover/movie	&with_genres=10752	false	false	false
+movie plain 2027-01-01	Western	discover/movie	&with_genres=37	false	false	false
+tv 2027-01-01	Popular	discover/tv	&sort_by=popularity.desc&without_genres=10763%7C10764%7C10767	true	false	false
+tv 2027-01-01	New	discover/tv	&sort_by=release_date.desc&year=2027&first_air_date_year=2027&vote_average.gte=7&without_genres=10763%7C10764%7C10767	true	false	false
+tv 2027-01-01	This week	discover/tv	&sort_by=popularity.desc&air_date.gte=2027-01-01&air_date.lte=2027-01-01&without_genres=10763%7C10764%7C10767	true	false	false
+tv 2027-01-01	Action & Adventure	discover/tv	&with_genres=10759&without_genres=10763%7C10764%7C10767	true	false	false
+tv 2027-01-01	Cartoon	discover/tv	&with_genres=16&without_genres=10763%7C10764%7C10767	true	false	false
+tv 2027-01-01	Comedy	discover/tv	&with_genres=35&without_genres=10763%7C10764%7C10767	true	false	false
+tv 2027-01-01	Crime	discover/tv	&with_genres=80&without_genres=10763%7C10764%7C10767	true	false	false
+tv 2027-01-01	Documentary	discover/tv	&with_genres=99&without_genres=10763%7C10764%7C10767	true	false	false
+tv 2027-01-01	Drama	discover/tv	&with_genres=18&without_genres=10763%7C10764%7C10767	true	false	false
+tv 2027-01-01	Family	discover/tv	&with_genres=10751&without_genres=10763%7C10764%7C10767	true	false	false
+tv 2027-01-01	Children	discover/tv	&with_genres=10762&without_genres=10763%7C10764%7C10767	true	false	false
+tv 2027-01-01	Detective	discover/tv	&with_genres=9648&without_genres=10763%7C10764%7C10767	true	false	false
+tv 2027-01-01	Sci-Fi and Fantasy	discover/tv	&with_genres=10765&without_genres=10763%7C10764%7C10767	true	false	false
+tv 2027-01-01	Soap opera	discover/tv	&with_genres=10766&without_genres=10763%7C10764%7C10767	true	false	false
+tv 2027-01-01	War and Politics	discover/tv	&with_genres=10768&without_genres=10763%7C10764%7C10767	true	false	false
+tv 2027-01-01	Western	discover/tv	&with_genres=37&without_genres=10763%7C10764%7C10767	true	false	false
+tv plain 2027-01-01	Popular	discover/tv	&sort_by=popularity.desc&without_genres=10763%7C10764%7C10767	true	false	false
+tv plain 2027-01-01	New	discover/tv	&sort_by=release_date.desc&year=2027&first_air_date_year=2027&vote_average.gte=7&without_genres=10763%7C10764%7C10767	true	false	false
+tv plain 2027-01-01	This week	discover/tv	&sort_by=popularity.desc&air_date.gte=2027-01-01&air_date.lte=2027-01-01&without_genres=10763%7C10764%7C10767	true	false	false
+tv plain 2027-01-01	Action & Adventure	discover/tv	&with_genres=10759&without_genres=10763%7C10764%7C10767	true	false	false
+tv plain 2027-01-01	Comedy	discover/tv	&with_genres=35&without_genres=10763%7C10764%7C10767	true	false	false
+tv plain 2027-01-01	Crime	discover/tv	&with_genres=80&without_genres=10763%7C10764%7C10767	true	false	false
+tv plain 2027-01-01	Documentary	discover/tv	&with_genres=99&without_genres=10763%7C10764%7C10767	true	false	false
+tv plain 2027-01-01	Drama	discover/tv	&with_genres=18&without_genres=10763%7C10764%7C10767	true	false	false
+tv plain 2027-01-01	Family	discover/tv	&with_genres=10751&without_genres=10763%7C10764%7C10767	true	false	false
+tv plain 2027-01-01	Children	discover/tv	&with_genres=10762&without_genres=10763%7C10764%7C10767	true	false	false
+tv plain 2027-01-01	Detective	discover/tv	&with_genres=9648&without_genres=10763%7C10764%7C10767	true	false	false
+tv plain 2027-01-01	Sci-Fi and Fantasy	discover/tv	&with_genres=10765&without_genres=10763%7C10764%7C10767	true	false	false
+tv plain 2027-01-01	Soap opera	discover/tv	&with_genres=10766&without_genres=10763%7C10764%7C10767	true	false	false
+tv plain 2027-01-01	War and Politics	discover/tv	&with_genres=10768&without_genres=10763%7C10764%7C10767	true	false	false
+tv plain 2027-01-01	Western	discover/tv	&with_genres=37&without_genres=10763%7C10764%7C10767	true	false	false
+shows 2027-01-01	Popular	discover/tv	&sort_by=popularity.desc&with_genres=10763%7C10764%7C10767	true	false	false
+shows 2027-01-01	New	discover/tv	&sort_by=release_date.desc&year=2027&first_air_date_year=2027&vote_average.gte=7&with_genres=10763%7C10764%7C10767	true	false	false
+shows 2027-01-01	This week	discover/tv	&sort_by=popularity.desc&air_date.gte=2027-01-01&air_date.lte=2027-01-01&with_genres=10763%7C10764%7C10767	true	false	false
+shows 2027-01-01	News	discover/tv	&with_genres=10763	true	false	false
+shows 2027-01-01	Reality show	discover/tv	&with_genres=10764	true	false	false
+shows 2027-01-01	Talk show	discover/tv	&with_genres=10767	true	false	false
+cartoons 2027-01-01	Watching now	discover/movie	&with_release_type=1&with_genres=16&without_keywords=210024	false	false	false
+cartoons 2027-01-01	Cartoon series: popular	discover/tv	&sort_by=popularity.desc&with_genres=16&without_keywords=210024&without_original_language=ja	true	false	false
+cartoons 2027-01-01	Last year	discover/movie	&primary_release_year=2026&with_genres=16&without_keywords=210024	false	false	false
+cartoons 2027-01-01	Cartoon series: new	discover/tv	&sort_by=popularity.desc&first_air_date.gte=2026-01-01&with_genres=16&without_keywords=210024&without_original_language=ja	true	false	false
+cartoons 2027-01-01	Worth a rewatch	discover/movie	&primary_release_date.lte=2025-12-31&primary_release_date.gte=2020-01-01&with_genres=16&without_keywords=210024	false	false	false
+cartoons 2027-01-01	Cartoon series: highly rated	discover/tv	&sort_by=vote_average.desc&vote_count.gte=300&with_genres=16&without_keywords=210024&without_original_language=ja	true	false	false
+cartoons 2027-01-01	Highly rated	discover/movie	&primary_release_date.lte=2025-12-31&primary_release_date.gte=2020-01-01&vote_average.gte=8&vote_average.lte=9&with_genres=16&without_keywords=210024	false	false	false
+cartoons 2027-01-01	Golden 2000s	discover/movie	&primary_release_date.gte=2000-01-01&primary_release_date.lte=2005-12-31&with_genres=16&without_keywords=210024	false	false	false
+cartoons 2027-01-01	Hits of the 2010s	discover/movie	&primary_release_date.gte=2010-01-01&primary_release_date.lte=2015-12-31&with_genres=16&without_keywords=210024	false	false	false
+cartoons 2027-01-01	Modern Classics	discover/movie	&primary_release_date.gte=2015-01-01&primary_release_date.lte=2020-12-31&with_genres=16&without_keywords=210024	false	false	false
+anime 2027-01-01	Watching now		?cat=anime&sort=now_playing&airdate=2027	true	false	true
+anime 2027-01-01	Top		?cat=anime&sort=top	true	false	true
+anime 2027-01-01	Ongoings		?cat=anime&sort=airing&airdate=2027	true	false	true
+anime 2027-01-01	Popular		?cat=anime&sort=top&airdate=2027	true	false	true
+anime 2027-01-01	New this year		?cat=anime&sort=now&airdate=2027	true	false	true
+anime 2027-01-01	Last year		?cat=anime&sort=top&airdate=2026	true	false	true
+anime 2027-01-01	Worth a rewatch		?cat=anime&sort=top&airdate=2020-2025&vote=6-8	true	false	true
+anime 2027-01-01	Highly rated		?cat=anime&sort=top&airdate=2020-2025&vote=8-10	true	false	true
+anime 2027-01-01	Action & Adventure		?cat=anime&sort=top&genre=10759	true	false	true
+anime 2027-01-01	Cartoon		?cat=anime&sort=top&genre=16	true	false	true
+anime 2027-01-01	Comedy		?cat=anime&sort=top&genre=35	true	false	true
+anime 2027-01-01	Crime		?cat=anime&sort=top&genre=80	true	false	true
+anime 2027-01-01	Drama		?cat=anime&sort=top&genre=18	true	false	true
+anime 2027-01-01	Family		?cat=anime&sort=top&genre=10751	true	false	true
+anime 2027-01-01	Children		?cat=anime&sort=top&genre=10762	true	false	true
+anime 2027-01-01	Detective		?cat=anime&sort=top&genre=9648	true	false	true
+anime 2027-01-01	News		?cat=anime&sort=top&genre=10763	true	false	true
+anime 2027-01-01	Reality show		?cat=anime&sort=top&genre=10764	true	false	true
+anime 2027-01-01	Sci-Fi and Fantasy		?cat=anime&sort=top&genre=10765	true	false	true
+anime 2027-01-01	Talk show		?cat=anime&sort=top&genre=10767	true	false	true
+anime 2027-01-01	War and Politics		?cat=anime&sort=top&genre=10768	true	false	true
+anime 2027-01-01	Western		?cat=anime&sort=top&genre=37	true	false	true
+anime 2027-01-01	Golden 2000s		?cat=anime&sort=top&airdate=2000-2005	true	false	true
+anime 2027-01-01	Laughter of the 2000s		?cat=anime&sort=top&airdate=2000-2005&genre=35	true	false	true
+anime 2027-01-01	Hits of the 2010s		?cat=anime&sort=top&airdate=2010-2015	true	false	true
+anime 2027-01-01	Humor of the 2010s		?cat=anime&sort=top&airdate=2010-2015&genre=35	true	false	true
+anime 2027-01-01	Modern Classics		?cat=anime&sort=top&airdate=2015-2020	true	false	true
+anime 2027-01-01	Modern Comedies		?cat=anime&sort=top&airdate=2015-2020&genre=35	true	false	true
+rus 2027-01-01	Russian films	discover/movie	&sort_by=primary_release_date.desc&with_original_language=ru&vote_average.gte=5&vote_average.lte=9.5&primary_release_date.lte=2027-01-01	false	false	false
+rus 2027-01-01	Russian series	discover/tv	&sort_by=first_air_date.desc&with_original_language=ru&air_date.lte=2027-01-01	true	false	false
+rus 2027-01-01	Russian cartoons	discover/movie	&sort_by=primary_release_date.desc&vote_average.gte=5&vote_average.lte=9.5&with_genres=16&with_original_language=ru&primary_release_date.lte=2027-01-01	false	false	false
+rus 2027-01-01	Start	discover/tv	&with_networks=2493&sort_by=first_air_date.desc&air_date.lte=2027-01-01	true	false	false
+rus 2027-01-01	Premier	discover/tv	&with_networks=2859&sort_by=first_air_date.desc&air_date.lte=2027-01-01	true	false	false
+rus 2027-01-01	KION	discover/tv	&with_networks=4085&sort_by=first_air_date.desc&air_date.lte=2027-01-01	true	false	false
+rus 2027-01-01	IVI	discover/tv	&with_networks=3923&sort_by=first_air_date.desc&air_date.lte=2027-01-01	true	false	false
+rus 2027-01-01	Okko	discover/tv	&with_networks=3871&sort_by=first_air_date.desc&air_date.lte=2027-01-01	true	false	false
+rus 2027-01-01	KinoPoisk	discover/tv	&with_networks=3827&sort_by=first_air_date.desc&air_date.lte=2027-01-01	true	false	false
+rus 2027-01-01	Wink	discover/tv	&with_networks=5806&sort_by=first_air_date.desc&air_date.lte=2027-01-01	true	false	false
+rus 2027-01-01	STS	discover/tv	&with_networks=806&sort_by=first_air_date.desc&air_date.lte=2027-01-01	true	false	false
+rus 2027-01-01	TNT	discover/tv	&with_networks=1191&sort_by=first_air_date.desc&air_date.lte=2027-01-01	true	false	false

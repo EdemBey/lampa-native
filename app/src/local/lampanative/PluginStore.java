@@ -16,10 +16,12 @@ import java.nio.file.StandardCopyOption;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.TreeMap;
 import java.util.concurrent.ConcurrentHashMap;
 
 /**
@@ -141,15 +143,17 @@ final class PluginStore {
     }
 
     // The app's rules that are data: an installed plugin's that is on, someone else's before the app's own.
+    // A lock of its own: a switch in Settings and an update may come together, and the older of the two must not be what stays.
     private static void rules(Context c) {
-        for (Rules.Part p : Rules.ALL) p.use().accept(rules(c, p.part()));
-    }
-
-    private static List<String> rules(Context c, String part) {
-        List<PluginIndex.Entry> all = InterfaceParts.of(installed(c), part);
-        all.removeIf(e -> !on(c, e.id()));
-        all.sort((x, y) -> Boolean.compare(x.ours(), y.ours()));
-        return all.stream().map(PluginIndex.Entry::data).collect(java.util.stream.Collectors.toList());
+        synchronized (Rules.ALL) {
+            List<PluginIndex.Entry> installed = installed(c);
+            for (Rules.Part p : Rules.ALL) {
+                List<PluginIndex.Entry> all = InterfaceParts.of(installed, p.part());
+                all.removeIf(e -> !on(c, e.id()));
+                all.sort((x, y) -> Boolean.compare(x.ours(), y.ours()));
+                p.use().accept(all.stream().map(PluginIndex.Entry::data).collect(java.util.stream.Collectors.toList()));
+            }
+        }
     }
 
     // ---- plugins ----
@@ -257,8 +261,12 @@ final class PluginStore {
         }
     }
 
-    // What a plugin started as: a source (Online), or the code of a ratings plugin (RATINGS, by id).
+    // What a plugin started as: a source (Online), or the code of a ratings or skip-marks plugin (RATINGS, SKIPS, by id).
     private static void register(Object p) {
+        if (p instanceof SkipRunner r) {
+            SKIPS.put(r.id, r);
+            return;
+        }
         if (p instanceof RatingRunner r) {
             RATINGS.put(r.id, r);
             return;
@@ -270,6 +278,18 @@ final class PluginStore {
 
     // The ratings plugins that are running, for ExtraScores; one that is turned off is in here still and left alone there.
     static final Map<String, RatingRunner> RATINGS = new ConcurrentHashMap<>();
+
+    // The skip-marks plugins that are running, by id.
+    static final Map<String, SkipRunner> SKIPS = new ConcurrentHashMap<>();
+
+    // The ones that are on, for OnlineSkips: someone else's before ours, by id inside each (as the rules do).
+    static List<SkipRunner> skippers(Context c) {
+        Set<String> off = off(c);
+        List<SkipRunner> out = new ArrayList<>();
+        for (SkipRunner r : new TreeMap<>(SKIPS).values()) if (InterfaceParts.on(off, r.id)) out.add(r);
+        out.sort(Comparator.comparing(r -> r.ours)); // stable: false first
+        return out;
+    }
 
     // ---- the plugins inside the APK ----
 
@@ -387,6 +407,11 @@ final class PluginStore {
                 r.kept = kept;
                 return new RatingRunner(e.id(), e.name(), r, RatingRunner.WAIT);
             }
+            if (e.part().equals("skips")) {
+                SkipPlugin k = PluginSource.within(WAIT, e.name(), () -> (SkipPlugin) loader.loadClass(e.cls()).getDeclaredConstructor().newInstance());
+                if (k == null) throw new IllegalStateException("not started"); // the log says why
+                return new SkipRunner(e.id(), e.name(), e.ours(), k, SkipRunner.WAIT);
+            }
             Plugin p = PluginSource.within(WAIT, e.name(), () -> (Plugin) loader.loadClass(e.cls()).getDeclaredConstructor().newInstance());
             if (p == null) throw new IllegalStateException("not started"); // the log says why
             p.kept = kept;
@@ -431,6 +456,7 @@ final class PluginStore {
         for (Online.Provider p : Online.known()) if (p instanceof PluginSource s && s.id.equals(id)) was.add(s);
         Online.unregister(id);
         RATINGS.remove(id);
+        SKIPS.remove(id);
         for (PluginSource s : was) s.close();
     }
 

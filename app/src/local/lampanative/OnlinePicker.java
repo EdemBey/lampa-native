@@ -898,7 +898,7 @@ final class OnlinePicker extends Main.Part {
             if (skipMs[0] < SKIPS_MS) {
                 long t0 = System.currentTimeMillis();
                 try {
-                    skips = OnlineSkips.entry(f, c, season, episode, p, row);
+                    skips = OnlineSkips.entry(f, c, season, episode, p, row, SKIPS_MS - skipMs[0]);
                     String shown = skips.replaceAll("\\?[^\"]*", ""); // queries cut: they may carry tokens
                     Log.i(Main.TAG, "skips " + p.name() + " e" + episode + ": " + shown.substring(0, Math.min(200, shown.length())));
                 } catch (RuntimeException e) {

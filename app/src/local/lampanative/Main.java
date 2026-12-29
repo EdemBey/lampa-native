@@ -416,7 +416,7 @@ public class Main extends Activity {
         TorBoxDirect.plugins = () -> PluginStore.load(getApplicationContext());
         PluginStore.install(this); // the sources the user removed: before a restore opens a list of them
         TmdbProxy.install(() -> { // vpn task$4: geo.<CUB>, 8 s
-            HttpURLConnection c = Net.open(TmdbProxy.GEO, 8000);
+            HttpURLConnection c = Net.open(Hosts.CUB_GEO.url(), 8000);
             c.setConnectTimeout(8000);
             try (java.io.InputStream in = c.getInputStream()) {
                 return new String(Body.read(in, c.getContentLength()), StandardCharsets.UTF_8);

@@ -12,7 +12,7 @@ class ListSourceTest {
     // The built-in Trakt is the same shape with the owner's address: no second way of reading it.
     void testTraktIsASource() {
         assert ListSource.TRAKT.collections(1).equals(TraktRows.collections(1)) && ListSource.TRAKT.listPage(5, 2).equals(TraktRows.listPage(5, 2));
-        assert ListSource.validBase(TraktRows.BASE);
+        assert ListSource.validBase(Hosts.COLLECTIONS.url());
     }
 
     // A base is https, ends with a slash, has a host and nothing after the path.

@@ -50,6 +50,7 @@ final class ExtraScores extends Main.Part {
         super(m);
         SearchTitles.fetch = url -> get(url, null, 10000);
         OnlineSkips.yaniFetch = YaniScreen::read;
+        OnlineSkips.outside = () -> PluginStore.skippers(m);
         SearchTitles.sink = line -> Log.i(Main.TAG, line);
         // similarTitles' storage: the titles chosen from a source's list, per card, source and level
         Similar.store = new Similar.Store() {
@@ -410,7 +411,7 @@ final class ExtraScores extends Main.Part {
     // online_mod.js KP get(): a Kinopoisk API request that fails with 429, 451 or a network failure goes once more
     // through the plugin's proxy with its second key (KpRetry); other requests are plain.
     private static String get(String url, String apiKey, int timeout) throws IOException {
-        if (!url.startsWith(KpRatings.API)) return fetch(url, apiKey, timeout);
+        if (!url.startsWith(Hosts.KP_API.url())) return fetch(url, apiKey, timeout);
         if (KpRetry.silent(System.currentTimeMillis())) throw new IOException("Kinopoisk's API is silent, not asked");
         try {
             return ask(url, apiKey, KpRetry.TIMEOUT);

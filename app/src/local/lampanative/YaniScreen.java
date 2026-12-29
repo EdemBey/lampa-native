@@ -418,7 +418,7 @@ final class YaniScreen extends Main.Part {
         String text = null;
         boolean known = true;
         try {
-            text = new String(Net.read(YaniMirror.URL + file), StandardCharsets.UTF_8);
+            text = new String(Net.read(YaniMirror.url(file)), StandardCharsets.UTF_8);
         } catch (Net.Status e) {
             Log.i(Main.TAG, "yani mirror " + file + " miss");
         } catch (IOException | RuntimeException e) {

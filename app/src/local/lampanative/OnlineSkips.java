@@ -26,24 +26,41 @@ final class OnlineSkips {
         }
     }
 
+    // What asks a skip-marks plugin (SkipRunner): its entry cleaned, "" it knows there are none, null no answer; budgetMs: the most it may take.
+    interface Outside {
+        String skips(SkipPlugin.Ask ask, long budgetMs);
+    }
+
+    // The plugins that are running and on, someone else's before ours (as the rules do); set by ExtraScores at start. None: the code below answers.
+    static volatile java.util.function.Supplier<List<? extends Outside>> outside = () -> List.of();
+
     // What reads YummyAnime (a path of its API; YaniScreen.read, i.e. the mirror), set by ExtraScores at start.
     static volatile Yani.Fetch yaniFetch;
     private static final long WAIT_MS = 4000; // prepare: setTimeout(finish, 4000)
 
     // One X-DDD-Segments entry (JSON text) for the row about to play, "" when there is none. Blocking: off the UI thread.
     static String entry(Film f, Home.Card c, int season, int episode, Online.Provider p, Online.Row row) {
+        return entry(f, c, season, episode, p, row, WAIT_MS);
+    }
+
+    // budgetMs: what the playlist's 4 s have left; the plugins and the app's own lookup share it, or a slow plugin would double the wait.
+    static String entry(Film f, Home.Card c, int season, int episode, Online.Provider p, Online.Row row, long budgetMs) {
+        long end = System.currentTimeMillis() + Math.min(WAIT_MS, budgetMs);
         String own = p.skips(row); // Alloha's own marks first, TheIntroDB only for the opening they lack
-        if (own != null && !own.isEmpty()) return withFallback(own, f, c, season, episode, p, row);
+        if (own != null && !own.isEmpty()) return withFallback(own, f, c, season, episode, p, row, end);
         if (episode <= 0) return ""; // skipOf: no episode, no anime_skip (a film)
         try {
             Ids id = p.anime(row);
             boolean known = id != null && (!id.shikimori().isEmpty() || !id.mal().isEmpty());
             // isAnime (l.1743): an id, or animation (genre 16) from ja/zh/ko, read from the TMDB card (cached per title)
+            long asked = System.currentTimeMillis();
             SearchTitles.Titles t = c == null ? null : SearchTitles.of(c.type(), c.id(), f == null ? "" : f.name(), f == null ? "" : f.original());
-            if (known || t != null && t.anime()) {
-                int kp = c == null ? 0 : KpId.cached(c.type(), c.id()); // card.kinopoisk_id: what the card has, no waiting
-                return anime(id == null ? new Ids("", "", "") : id, id != null && id.episode() > 0 ? id.episode() : episode, season, kp, t == null ? Map.of() : t.seasons());
-            }
+            end += System.currentTimeMillis() - asked; // a slow TMDB takes nothing from the lookups, as before the plugins
+            boolean anime = known || t != null && t.anime();
+            int kp = !anime || c == null ? 0 : KpId.cached(c.type(), c.id()); // card.kinopoisk_id: what the card has, no waiting
+            String plugged = plugged(ask(f, c, season, episode, id, anime, kp, t), end);
+            if (plugged != null) return plugged;
+            if (anime) return anime(id == null ? new Ids("", "", "") : id, id != null && id.episode() > 0 ? id.episode() : episode, season, kp, t == null ? Map.of() : t.seasons(), end);
             return series(f, c, season, episode);
         } catch (JSONException e) {
             return "";
@@ -51,7 +68,7 @@ final class OnlineSkips {
     }
 
     // DDD keeps {segments} over what {url} answers, and asks a {url} list in order up to the first with an opening.
-    private static String withFallback(String own, Film f, Home.Card c, int season, int episode, Online.Provider p, Online.Row row) {
+    private static String withFallback(String own, Film f, Home.Card c, int season, int episode, Online.Provider p, Online.Row row, long end) {
         try {
             JSONObject o = new JSONObject(own);
             JSONArray marks = o.optJSONArray("segments");
@@ -60,17 +77,35 @@ final class OnlineSkips {
             if (episode <= 0 || id != null && (!id.shikimori().isEmpty() || !id.mal().isEmpty())) return own; // a film, anime
             SearchTitles.Titles t = c == null ? null : SearchTitles.of(c.type(), c.id(), f == null ? "" : f.name(), f == null ? "" : f.original());
             if (t != null && t.anime()) return own; // anime without an id: TheIntroDB marks another cut
-            String more = series(f, c, season, episode);
+            String more = plugged(ask(f, c, season, episode, id, false, 0, t), end);
+            if (more == null) more = series(f, c, season, episode);
             if (more.isEmpty()) return own;
             JSONArray urls = new JSONArray();
             for (Object from : new Object[] {o.opt("url"), new JSONObject(more).opt("url")}) {
                 if (from instanceof JSONArray a) for (int i = 0; i < a.length(); i++) urls.put(a.get(i));
                 else if (from instanceof String) urls.put(from);
             }
-            return o.put("url", urls).toString();
+            return urls.length() == 0 ? own : o.put("url", urls).toString(); // a plugin may answer with segments alone
         } catch (JSONException e) {
             return own;
         }
+    }
+
+    private static SkipPlugin.Ask ask(Film f, Home.Card c, int season, int episode, Ids id, boolean anime, int kp, SearchTitles.Titles t) {
+        Ids ids = id == null ? new Ids("", "", "") : id;
+        return new SkipPlugin.Ask(c == null ? "" : c.type(), c == null ? 0 : c.id(), f == null || f.imdb() == null ? "" : f.imdb(), season, episode, anime,
+            ids.shikimori(), ids.mal(), ids.voice(), ids.episode(), kp, t == null ? Map.of() : Map.copyOf(t.seasons()));
+    }
+
+    // The plugins are asked in turn, first answer wins ("" is one: the plugin knows there are none); all of them together wait until `end`
+    // at most, a slow one takes what is left from the next and from the app's own lookup. null: none answered, and the code below is what answers.
+    private static String plugged(SkipPlugin.Ask ask, long end) {
+        for (Outside o : outside.get()) {
+            long left = end - System.currentTimeMillis();
+            String got = left > 0 ? o.skips(ask, left) : null;
+            if (got != null) return got;
+        }
+        return null;
     }
 
     // Playlists over 30 items send no {url} on an external player (prepare: withUrls): drop it, keep aniskip/segments.
@@ -85,7 +120,7 @@ final class OnlineSkips {
     }
 
     // isAnime true: {aniskip} for a MAL id, plus {segments} of the Kodik upload; no id and no yani entry gets nothing (l.1855-1859).
-    private static String anime(Ids id, int episode, int season, int kp, Map<Integer, Integer> seasons) throws JSONException {
+    private static String anime(Ids id, int episode, int season, int kp, Map<Integer, Integer> seasons, long end) throws JSONException {
         String mal = id.mal();
         int ep = episode;
         List<String> segments = List.of();
@@ -93,7 +128,7 @@ final class OnlineSkips {
             try { // prepare: only a missing MAL id or Kodik's own timings need a YummyAnime lookup
                 FutureTask<Found> task = new FutureTask<>(() -> lookup(id, episode, season, kp, seasons));
                 new Thread(task).start(); // not CompletableFuture: Android 6 has none
-                Found got = task.get(WAIT_MS, TimeUnit.MILLISECONDS);
+                Found got = task.get(Math.max(0, end - System.currentTimeMillis()), TimeUnit.MILLISECONDS);
                 if (mal.isEmpty()) {
                     mal = got.mal();
                     ep = got.episode(); // the season rule may renumber the episode; a named id keeps its own
@@ -187,15 +222,15 @@ final class OnlineSkips {
         if (c == null || !"tv".equals(c.type()) || c.id() <= 0 || season == 0) return "";
         String tail = "&season=" + season + "&episode=" + episode;
         List<String> urls = new ArrayList<>();
-        urls.add("https://api.theintrodb.org/v4/media?tmdb_id=" + c.id() + tail);
-        if (f != null && f.imdb() != null && f.imdb().matches("tt\\d+")) urls.add("https://api.introdb.app/segments?imdb_id=" + f.imdb() + tail);
+        urls.add(Hosts.THEINTRODB.url() + "?tmdb_id=" + c.id() + tail);
+        if (f != null && f.imdb() != null && f.imdb().matches("tt\\d+")) urls.add(Hosts.INTRODB.url() + "?imdb_id=" + f.imdb() + tail);
         return new JSONObject().put("url", urls.size() > 1 ? new JSONArray(urls) : urls.get(0)).toString();
     }
 
     // aniskipUrls: the episode alone, episodeLength=0 for DDD to fill. Not its neighbours: episodes of one show are often equally
     // long, so the next one's opening passed DDD's length match and showed as a second opening (Devils' Crest S1E9).
     static List<String> aniskipUrls(String mal, int episode) {
-        return List.of("https://api.aniskip.com/v2/skip-times/" + mal + "/" + episode + "?types[]=op&types[]=ed&types[]=mixed-op&types[]=mixed-ed&types[]=recap&episodeLength=0");
+        return List.of(Hosts.ANISKIP.url() + mal + "/" + episode + "?types[]=op&types[]=ed&types[]=mixed-op&types[]=mixed-ed&types[]=recap&episodeLength=0");
     }
 
     private static String build(String mal, int episode, List<String> segmentsJson) throws JSONException {

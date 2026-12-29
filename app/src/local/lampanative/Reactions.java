@@ -26,11 +26,11 @@ final class Reactions {
     }
 
     static String getUrl(Home.Card c) {
-        return Cub.API + "reactions/get/" + key(c);
+        return Hosts.CUB.url() + "reactions/get/" + key(c);
     }
 
     static String addUrl(Home.Card c, String type, String uid) {
-        return Cub.API + "reactions/add/" + key(c) + "/" + type + "?uid=" + uid;
+        return Hosts.CUB.url() + "reactions/add/" + key(c) + "/" + type + "?uid=" + uid;
     }
 
     // {"result":[{"type":"fire","counter":1087}, …]} as one count a kind, KINDS' order (0: none yet).
