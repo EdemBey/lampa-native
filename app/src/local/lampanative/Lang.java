@@ -302,6 +302,7 @@ final class Lang {
         "No episode", "Нет серии", // online_mod online_mod_variants_none
         "No film", "Нет фильма", // online_mod online_mod_variants_none_film
         "No playable sources for this episode", "У этой серии нет доступных источников", // online_mod online_mod_no_sources
+        "No torrents found", "Торренты не найдены", // torbox-lampa-plugin torbox_empty_list
         "No results for the selected filters", "Ничего не найдено по заданным фильтрам", // torbox-lampa-plugin torbox_empty_filters
         "Norwegian", "Норвежский", // lampa filter_lang_no
         "Not specified", "Не указан", // lampa settings_cub_not_specified

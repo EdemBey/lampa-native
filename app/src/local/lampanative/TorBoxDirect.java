@@ -226,8 +226,9 @@ final class TorBoxDirect {
         if (f == null) throw new IOException("no torrents plugin");
         boolean told = f.ours && svc != null; // the user's key is for the app's own finder alone (Releases.Query)
         String svcName = told ? svc.service() : "", svcKey = told ? svc.key() : "";
+        String original = param(query, "o");
         Releases.Query req = new Releases.Query(imdb, kitsu, season, episode, param(query, "q"), param(query, "y"), asked, first,
-            svcName, svcKey, TorBoxDirect::names);
+            svcName, svcKey, id -> id.isEmpty() ? original.isEmpty() ? List.of() : List.of(original) : names(id));
         List<Releases.Release> all = f.call(0, () -> f.releases.find(req));
         if (all == null) all = List.of();
         Set<String> wanted = new HashSet<>();

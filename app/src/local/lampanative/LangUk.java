@@ -223,6 +223,7 @@ final class LangUk {
         "No episode", "Немає серії", // app
         "No film", "Немає фільму", // app
         "No playable sources for this episode", "У цієї серії немає доступних джерел", // app
+        "No torrents found", "Торренти не знайдені", // torbox-lampa-plugin torbox_empty_list
         "No results for the selected filters", "Нічого не знайдено за вибраними фільтрами", // torbox-lampa-plugin torbox_empty_filters
         "Norwegian", "Норвезька", // lampa filter_lang_no
         "Not specified", "Не вказано", // lampa settings_cub_not_specified
