@@ -153,7 +153,7 @@ record PluginIndex(String key, String name, List<PluginIndex.Entry> plugins, Lis
             boolean code = !o.optString("class").isEmpty() || !o.optString("file").isEmpty() || o.optLong("size") != 0 || !o.optString("sha256").isEmpty();
             if (source || code || data.length() > MAX_DATA || !ID.matcher(id).matches() || !name(name) || version <= 0 || api <= 0) return null;
             Entry e = new Entry(id, name, version, api, "", "", 0, "", key, date, about, kind, part, data);
-            return part.equals("lists") && ListSource.of(id, name, data) != null || Rules.of(part) != null && Rules.of(part).ok().test(data) ? e : null;
+            return part.equals("lists") && ListSource.of(id, name, data) != null || Rules.of(part) != null && Rules.of(part).takes(key, data) ? e : null;
         }
         if (!source && !CODE_PARTS.contains(part)) return null; // the other parts are data
         String url = resolve(at, o.optString("file"));

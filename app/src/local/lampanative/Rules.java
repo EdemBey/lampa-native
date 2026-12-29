@@ -15,13 +15,18 @@ final class Rules {
 
     /**
      * part: PluginIndex.Entry's; label: what Settings calls the part; ok: whether the data can be used (an entry that can't is left
-     * out of the index); use: the data of the plugins that are on, the first that can be used wins, none: the app's own.
+     * out of the index); use: the data of the plugins that are on, the first that can be used wins, none: the app's own. ours: taken only
+     * with the app's own key (PluginIndex.OUR_KEY): someone else's could send the sign-in to CUB or a key to an address of his own.
      */
-    record Part(String part, String label, Predicate<String> ok, Consumer<List<String>> use) {}
+    record Part(String part, String label, boolean ours, Predicate<String> ok, Consumer<List<String>> use) {
+        boolean takes(String key, String data) {
+            return (!ours || key.equals(PluginIndex.OUR_KEY)) && ok.test(data);
+        }
+    }
 
     static final List<Part> ALL = List.of(
-        new Part(Kinds.PART, "Filter", d -> Kinds.parse(d) != null, Kinds::use),
-        new Part(Popular.PART, "Filter", d -> Popular.parse(d) != null, Popular::use));
+        new Part(Kinds.PART, "Filter", false, d -> Kinds.parse(d) != null, Kinds::use),
+        new Part(Popular.PART, "Filter", false, d -> Popular.parse(d) != null, Popular::use));
 
     // null: not one of them
     static Part of(String part) {

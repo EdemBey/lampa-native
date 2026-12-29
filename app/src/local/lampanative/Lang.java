@@ -79,8 +79,12 @@ final class Lang {
             case "be" -> LangBe.TEXT.get(s);
             default -> null;
         };
-        return r == null ? RU.get(s) : r;
+        if (r == null) r = RU.get(s);
+        return r == null ? names.getOrDefault(code, Map.of()).get(s) : r;
     }
+
+    // The words a plugin of rows brings for the names it adds, by language; the app's own words stand before them.
+    static volatile Map<String, Map<String, String>> names = Map.of();
 
     /** A template with {name} places (the plugin's .replace('{x}', ok)); kv: name, value, name, value… */
     static String f(String template, String... kv) {

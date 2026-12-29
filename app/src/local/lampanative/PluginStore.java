@@ -142,14 +142,13 @@ final class PluginStore {
 
     // The app's rules that are data: an installed plugin's that is on, someone else's before the app's own.
     private static void rules(Context c) {
-        for (Rules.Part p : Rules.ALL) p.use().accept(rules(c, p.part()));
-    }
-
-    private static List<String> rules(Context c, String part) {
-        List<PluginIndex.Entry> all = InterfaceParts.of(installed(c), part);
-        all.removeIf(e -> !on(c, e.id()));
-        all.sort((x, y) -> Boolean.compare(x.ours(), y.ours()));
-        return all.stream().map(PluginIndex.Entry::data).collect(java.util.stream.Collectors.toList());
+        List<PluginIndex.Entry> installed = installed(c); // once: every read of it parses all the data there is
+        for (Rules.Part p : Rules.ALL) {
+            List<PluginIndex.Entry> all = InterfaceParts.of(installed, p.part());
+            all.removeIf(e -> !on(c, e.id()));
+            all.sort((x, y) -> Boolean.compare(x.ours(), y.ours()));
+            p.use().accept(all.stream().map(PluginIndex.Entry::data).collect(java.util.stream.Collectors.toList()));
+        }
     }
 
     // ---- plugins ----

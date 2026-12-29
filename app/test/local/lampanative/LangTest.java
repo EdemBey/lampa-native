@@ -67,6 +67,21 @@ class LangTest {
         assert in("xx", () -> Lang.t("Watch")).equals("Watch"); // an unknown code: English
     }
 
+    // A plugin of rows brings the words for a name the app has none for, and can't put its own over the app's
+    void testAPluginsWords() {
+        String was = Lang.code;
+        try {
+            Lang.code = "uk";
+            Lang.names = java.util.Map.of("uk", java.util.Map.of("Space films", "Про космос", "Account", "x"));
+            assert Lang.t("Space films").equals("Про космос") && Lang.t("Account").equals(LangUk.TEXT.get("Account"));
+            Lang.code = "be";
+            assert Lang.t("Space films").equals("Space films");
+        } finally {
+            Lang.names = java.util.Map.of();
+            Lang.code = was;
+        }
+    }
+
     // Every row of the Russian table is there, with the same {places}.
     void testEveryRowIsInEachLanguage() {
         for (var texts : java.util.List.of(LangUk.TEXT, LangBe.TEXT)) {
