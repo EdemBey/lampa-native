@@ -91,13 +91,20 @@ final class KpKeyLoader extends Main.Part implements PluginKeys.Loader {
             .putInt(spec.keyPref() + "_rule", rule).apply();
     }
 
+    // The first address that gives a key: one that is blocked, or whose file has none, is passed over for the next copy.
     private String download() {
-        try {
-            return spec.extract().apply(new String(fetch(KeyRules.rule(spec.name()).url(), spec.maxSize()), StandardCharsets.UTF_8));
-        } catch (Exception e) {
-            Log.w(Main.TAG, spec.label() + " plugin", e);
-            return null;
+        java.util.List<String> urls = KeyRules.urls(spec.name());
+        for (int i = 0; i < urls.size(); i++) {
+            try {
+                // a provider's block is often silence, waited out for each of the host's addresses (GitHub has four)
+                int connect = i < urls.size() - 1 ? 3000 : 10000;
+                String k = spec.extract().apply(new String(fetch(urls.get(i), spec.maxSize(), connect), StandardCharsets.UTF_8));
+                if (k != null) return k;
+            } catch (Exception e) {
+                Log.w(Main.TAG, spec.label() + " plugin", e);
+            }
         }
+        return null;
     }
 
     // The key to use now; null while none is known yet (ask again on the next want(), as a poster retry does), and once more
@@ -144,8 +151,9 @@ final class KpKeyLoader extends Main.Part implements PluginKeys.Loader {
         m.settings().edit().remove(spec.keyPref() + "_at").apply(); // aged, not dropped: kept if the refresh fails
     }
 
-    private static byte[] fetch(String url, int max) throws IOException {
+    private static byte[] fetch(String url, int max, int connect) throws IOException {
         HttpURLConnection c = Net.open(url, 15000);
+        c.setConnectTimeout(connect);
         try {
             int code = c.getResponseCode();
             if (code >= 400) throw new Net.Status(code);

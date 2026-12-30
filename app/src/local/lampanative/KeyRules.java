@@ -51,11 +51,24 @@ final class KeyRules {
             "TMDB<80>function key() { return '<key>'"));
     }
 
+    // The same file at other addresses, for where a provider blocks GitHub's raw one: with no TMDB key every screen is empty.
+    private static final List<String> TMDB_COPIES = List.of("https://yumata.github.io/lampa/app.min.js",
+        "https://cdn.jsdelivr.net/gh/yumata/lampa@main/app.min.js");
+
     private static volatile Map<String, Rule> now = Collections.unmodifiableMap(OWN);
 
     // The rule of one of the names above, a plugin's or the app's own. Never another name's.
     static Rule rule(String name) {
         return now.get(name);
+    }
+
+    // Where to look for a name's file, in order. A plugin's own address has no copies.
+    static List<String> urls(String name) {
+        String url = rule(name).url();
+        if (!name.equals(TMDB) || !url.equals(own(TMDB).url())) return List.of(url);
+        List<String> out = new ArrayList<>(List.of(url));
+        out.addAll(TMDB_COPIES);
+        return out;
     }
 
     static Rule own(String name) {
