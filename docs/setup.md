@@ -46,8 +46,9 @@ offers to download its latest release from GitHub and install it.
 
 ## What the app talks to
 
-The app asks TMDB directly with the TMDB key Lampa's own app carries, fetched at run time like the others (the last
-good one stays if the fetch fails). Keys that the source plugins' own services need are fetched at run time and kept in
+The app asks TMDB directly with the TMDB key Lampa's own app carries, fetched at run time like the others (from
+raw.githubusercontent.com, else yumata.github.io, else cdn.jsdelivr.net; the last good one stays if the fetch fails).
+Keys that the source plugins' own services need are fetched at run time and kept in
 the app's preferences, and the Filmix token is kept there too. Besides, the app talks to TMDB (api and image servers)
 and tmdb.cub.best, CUB (cub.red, cub.best: sign-in, sync, reactions), Torrentio and TorBox with your TorBox key,
 Cloudflare's speed test server when you run Settings → Speed test, GitHub (for an APK from Releases

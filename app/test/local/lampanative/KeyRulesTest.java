@@ -238,4 +238,17 @@ class KeyRulesTest {
             KeyRules.use(List.of());
         }
     }
+
+    void testTheTmdbKeysFileHasCopies() throws Exception {
+        List<String> urls = KeyRules.urls("tmdb");
+        assert urls.size() == 3 && urls.get(0).equals(KeyRules.own("tmdb").url()) : urls;
+        assert urls.stream().map(u -> java.net.URI.create(u).getHost()).distinct().count() == 3 : "each on a host of its own";
+        for (String n : List.of("rating", "kodik", "kp_retry")) assert KeyRules.urls(n).equals(List.of(KeyRules.own(n).url())) : n;
+        try {
+            KeyRules.use(List.of(data("tmdb", "https://example.org/app.js", KeyRules.own("tmdb").shape())));
+            assert KeyRules.urls("tmdb").equals(List.of("https://example.org/app.js")) : "a plugin's address is asked alone";
+        } finally {
+            KeyRules.use(List.of());
+        }
+    }
 }
