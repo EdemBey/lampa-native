@@ -513,6 +513,28 @@ class LocalMineTest {
         assert going(mineAt(half, NOON)).startsWith("1726");
     }
 
+    // An episode begun counts as being up to it, with none watched to the end here (the owner's Reincarnated as a Sword: S2 E10 at 28 %, E12
+    // out: in the bell, not in the row)
+    void testABegunEpisodeCountsForTheFront() throws Exception {
+        for (int begun : new int[] {9, 10, 12}) {
+            LocalMine m = new LocalMine();
+            post(m, "/mine/history/tv/1399", "", SHOW, NOON - 30 * DAY);
+            post(m, "/timeline", point("9", 400, 1440, 28, NOON - 30 * DAY, "tv_1399", 2, begun), null, NOON - 30 * DAY);
+            for (int i = 0; i < 25; i++) post(m, "/mine/history/movie/" + (100 + i), "", new Home.Card(100 + i, "movie", "F" + i, "", "", 0, ""), NOON - 20 * DAY + i);
+            airs(m, new int[][] {{1, 12}, {2, 12}}, "", 0, 0, "2024-10-03", 2, 12);
+            JSONObject o = mineAt(m, NOON);
+            assert o.getJSONArray("news").length() == 1 : o;
+            assert (o.getJSONArray("rows").getJSONArray(0).getJSONArray(1).getJSONArray(0).getInt(0) == 1399) == begun > 9 : begun + ": " + o; // from E9 on there are four
+        }
+        LocalMine next = new LocalMine(); // a new season begun after the whole of the last: still a new season
+        post(next, "/mine/history/tv/1399", "", SHOW, NOON - 30 * DAY);
+        post(next, "/timeline", point("1", 1400, 1440, 97, 6, "tv_1399", 1, 12), null, NOON - 30 * DAY);
+        post(next, "/timeline", point("2", 400, 1440, 28, 7, "tv_1399", 2, 1), null, NOON - 30 * DAY);
+        post(next, "/mine/history/movie/100", "", IRON, NOON - 20 * DAY);
+        airs(next, new int[][] {{1, 12}, {2, 12}}, "", 0, 0, "2024-10-03", 2, 12);
+        assert going(mineAt(next, NOON)).startsWith("1399");
+    }
+
     // Watched to the last episode by a version that didn't mark it, or before its dates were known: Watched it, one time
     void testSeriesWatchedBeforeAreJudgedOnce() throws Exception {
         String seen = "\"12\":[2900,3000,97,60,\"tv_1399\",1,2]", history = "\"history\":[[70,[1399,\"tv\",\"Game\",\"\",\"\",0,\"\"]]]";
