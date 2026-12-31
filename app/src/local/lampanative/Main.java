@@ -318,6 +318,7 @@ public class Main extends Activity {
             return;
         }
         Theme.load(this);
+        Prefs.install((k, d) -> settings().getBoolean(k, d), k -> settings().getString(k, null)); // before loadHome: its rows read the country
         // Lampa reads Storage 'language' once at start (app.js loadLang) and sets tmdb_lang with it (services/settings.js)
         Lang.code = settings().getString("language", Lang.code);
         Workerless.LANG = Lang.en() ? "en-US" : Lang.code;
@@ -399,7 +400,6 @@ public class Main extends Activity {
                     root.getViewTreeObserver().removeOnPreDrawListener(this);
                     Alloha.install(Main.this);
                     PlayProxy.start(Main.this); // its own port, once per process: the player's segments go through Alloha's signatures
-                    Prefs.install((k, d) -> settings().getBoolean(k, d), k -> settings().getString(k, null));
                     thread("plugins", () -> { // sources that are plugins: the app's own and the user's (Manage sources)
                         PluginStore.load(Main.this);
                         TorBoxDirect.ready = true;
