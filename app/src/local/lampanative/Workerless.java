@@ -401,10 +401,10 @@ final class Workerless {
     static String list(Categories.Cat c, int page) throws IOException, JSONException {
         String country = CountryRows.now();
         boolean ready = noPopular == 0 || System.nanoTime() - noPopular >= 0;
-        String kp = ready && country.equals(KpPopular.COUNTRY) ? KpPopular.list(c) : "";
+        String mirror = KpPopular.url(country), kp = ready && !mirror.isEmpty() ? KpPopular.list(c) : "";
         if (!kp.isEmpty()) {
             try {
-                KpPopular.Page p = KpPopular.page(kinopoisk(), kp, page);
+                KpPopular.Page p = KpPopular.page(kinopoisk(mirror), kp, page);
                 JSONArray kept = new JSONArray();
                 for (JSONObject m : details(p.paths(), "")) {
                     if (!m.optBoolean("adult") && !CountryRows.unknown(m, country, LANG, 0)) kept.put(CountryRows.listed(m));
@@ -431,7 +431,7 @@ final class Workerless {
         if (popular != null) {
             JSONArray kept = new JSONArray();
             for (JSONObject m : details(Popular.paths(popular, ask.tv()), "&append_to_response=keywords")) {
-                if (ask.keeps(m, java.time.LocalDate.now()) && !CountryRows.unknown(m, country, LANG, CountryRows.SEEN)) kept.put(CountryRows.listed(m));
+                if (ask.keeps(m, java.time.LocalDate.now()) && !CountryRows.unknown(m, country, LANG, Popular.source().taste().seen())) kept.put(CountryRows.listed(m));
             }
             return new JSONObject().put("results", kept).put("total_pages", Popular.last(popular) ? page : Popular.PAGES).toString();
         }
@@ -441,7 +441,7 @@ final class Workerless {
             if (there == c) return body;
             JSONObject o = new JSONObject(body);
             JSONArray all = o.optJSONArray("results"), kept = new JSONArray();
-            for (int i = 0; all != null && i < all.length(); i++) if (!CountryRows.unknown(all.getJSONObject(i), country, LANG, CountryRows.SEEN)) kept.put(all.get(i));
+            for (int i = 0; all != null && i < all.length(); i++) if (!CountryRows.unknown(all.getJSONObject(i), country, LANG, Popular.source().taste().seen())) kept.put(all.get(i));
             return o.put("results", kept).toString();
         } catch (Net.Status e) {
             if (e.code == 401 && !c.cub() && keys != null) keys.invalidate(); // as tmdb()
@@ -449,13 +449,14 @@ final class Workerless {
         }
     }
 
-    private static String kpLists = "";
+    private static String kpLists = "", kpFrom = "";
     private static long kpAsked;
 
-    // The mirror's file, which every row of Russia's reads: once an hour
-    private static synchronized String kinopoisk() throws IOException {
-        if (kpLists.isEmpty() || System.nanoTime() - kpAsked > 3_600_000_000_000L) {
-            kpLists = new String(Net.read(KpPopular.url()), StandardCharsets.UTF_8);
+    // The mirror's file, which every row of its country reads: once an hour
+    private static synchronized String kinopoisk(String url) throws IOException {
+        if (!url.equals(kpFrom) || System.nanoTime() - kpAsked > 3_600_000_000_000L) {
+            kpLists = new String(Net.read(url), StandardCharsets.UTF_8);
+            kpFrom = url;
             kpAsked = System.nanoTime();
         }
         return kpLists;

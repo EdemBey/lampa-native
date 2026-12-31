@@ -22,20 +22,10 @@ final class CountryRows {
 
     static final String KEY = "popular_country", DEFAULT = "RU"; // "": worldwide
 
-    // TMDB's genres → JustWatch's, which are fewer: the row's own genre is looked for in TMDB's answer (keeps). None: talk shows, news, soaps, TV films.
-    private static final Map<String, String> GENRES = new HashMap<>();
-
-    static {
-        for (String g : ("28 act,12 act,10759 act,16 ani,35 cmy,80 crm,99 doc,18 drm,10751 fml,10762 fml,14 fnt,36 hst,27 hrr,10402 msc,"
-            + "9648 trl,53 trl,10749 rma,878 scf,10765 scf,10764 rly,10752 war,10768 war,37 wsn").split(",")) GENRES.put(g.split(" ")[0], g.split(" ")[1]);
-    }
-
     // What a request may have to be asked of JustWatch; any other parameter: TMDB's list
     private static final Set<String> KNOWN = Set.of("sort_by", "with_genres", "without_genres", "without_keywords", "without_original_language",
         "vote_average.gte", "vote_average.lte", "year", "first_air_date_year", "primary_release_year", "primary_release_date.gte",
         "primary_release_date.lte", "first_air_date.gte", "first_air_date.lte", "air_date.gte", "air_date.lte");
-
-    private static final int MIN_VOTES = 5; // JustWatch puts films of its own channel, which nobody has seen, at the top
 
     static String now() {
         return Prefs.text(KEY, DEFAULT);
@@ -82,15 +72,16 @@ final class CountryRows {
         }
 
         String body(int page) throws JSONException {
+            Map<String, String> genres = Popular.source().taste().genres();
             Set<String> with = new LinkedHashSet<>(), without = new LinkedHashSet<>();
-            for (String g : first("with_genres").split("[|,]")) if (GENRES.containsKey(g)) with.add(GENRES.get(g));
-            for (String g : first("without_genres").split("[|,]")) if (g.equals("16") || g.equals("10764")) without.add(GENRES.get(g)); // the same there
+            for (String g : first("with_genres").split("[|,]")) if (genres.containsKey(g)) with.add(genres.get(g));
+            for (String g : first("without_genres").split("[|,]")) if (g.equals("16") || g.equals("10764")) without.add(genres.get(g)); // the same there
             return Popular.body(country, tv, page, size(), year("gte"), year("lte"), with, without);
         }
 
         // Whether the row's own request would have this title, by TMDB's details of it with its keywords
         boolean keeps(JSONObject m, java.time.LocalDate today) {
-            if (m.optInt("vote_count") < MIN_VOTES) return false;
+            if (m.optInt("vote_count") < Popular.source().taste().votes()) return false;
             Set<String> genres = ids(m.optJSONArray("genres")), words = new HashSet<>();
             JSONObject k = m.optJSONObject("keywords");
             if (k != null) words = ids(k.optJSONArray(tv ? "results" : "keywords"));
@@ -131,20 +122,18 @@ final class CountryRows {
 
     // null: not a list by popularity, or JustWatch doesn't have what it asks
     static Ask ask(Categories.Cat c, String country) {
-        if (country.isEmpty() || country.equals(KpPopular.COUNTRY) || c.cub() || c.mixed()) return null;
+        if (country.isEmpty() || Popular.source().taste().mirror().containsKey(country) || c.cub() || c.mixed()) return null;
         if (c.path().equals("movie/popular") || c.path().equals("tv/popular")) return new Ask(country, c.tv(), Map.of());
         if (!c.path().equals(c.tv() ? "discover/tv" : "discover/movie")) return null;
         Map<String, String> p = params(c.query());
         if (!KNOWN.containsAll(p.keySet()) || p.getOrDefault("sort_by", "").startsWith("vote_")) return null;
-        if (p.containsKey("with_genres") && List.of(p.get("with_genres").split("[|,]")).stream().noneMatch(GENRES::containsKey)) return null;
+        if (p.containsKey("with_genres") && List.of(p.get("with_genres").split("[|,]")).stream().noneMatch(Popular.source().taste().genres()::containsKey)) return null;
         for (Map.Entry<String, String> e : p.entrySet()) {
             if (e.getKey().contains("year") && !e.getValue().matches("\\d{4}") || e.getKey().contains("date.") && !e.getValue().matches("\\d{4}-\\d{2}-\\d{2}")
                 || e.getKey().startsWith("vote_average") && !e.getValue().matches("\\d{1,2}(\\.\\d{1,2})?")) return null;
         }
         return new Ask(country, c.tv(), p);
     }
-
-    static final int SEEN = 100;
 
     // A foreign title, neither in English nor in the interface's language, that nobody translated or fewer than `seen` voted for: Indian films are high
     // in the lists of every country Indians live in, and among TMDB's new ones. lang: the interface's.

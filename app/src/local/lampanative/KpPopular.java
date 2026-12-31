@@ -13,11 +13,12 @@ import org.json.JSONObject;
 final class KpPopular {
     private KpPopular() {}
 
-    static final String COUNTRY = "RU";
     private static final int PAGE = 20;
 
-    static String url() {
-        return Hosts.KP_LISTS.url() + "ru.json";
+    // The mirror's file for a country; "": its lists are JustWatch's
+    static String url(String country) {
+        String file = Popular.source().taste().mirror().get(country);
+        return file == null ? "" : Hosts.KP_LISTS.url() + file;
     }
 
     private static final String NEW = "&sort_by=release_date\\.desc&year=\\d+&first_air_date_year=\\d+&vote_average\\.gte=7"; // Shelves' "New"

@@ -247,6 +247,10 @@ class KeyRulesTest {
         try {
             KeyRules.use(List.of(data("tmdb", "https://example.org/app.js", KeyRules.own("tmdb").shape())));
             assert KeyRules.urls("tmdb").equals(List.of("https://example.org/app.js")) : "a plugin's address is asked alone";
+            String more = data("tmdb", "https://example.org/app.js", KeyRules.own("tmdb").shape()).replace("\"url\"", "\"copies\":[\"https://example.net/a.js\"],\"url\"");
+            KeyRules.use(List.of(more));
+            assert KeyRules.urls("tmdb").equals(List.of("https://example.org/app.js", "https://example.net/a.js")) : "with the copies it names";
+            assert KeyRules.parse(more.replace("https://example.net", "http://example.net")) == null;
         } finally {
             KeyRules.use(List.of());
         }

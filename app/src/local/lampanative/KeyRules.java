@@ -6,6 +6,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.function.Predicate;
+import org.json.JSONArray;
 import org.json.JSONException;
 import org.json.JSONObject;
 
@@ -26,10 +27,19 @@ import org.json.JSONObject;
 final class KeyRules {
     private KeyRules() {}
 
-    record Rule(String url, String shape) {}
+    /** copies: the same file at other addresses, for where a provider blocks the first (TMDB's alone). */
+    record Rule(String url, String shape, List<String> copies) {
+        Rule(String url, String shape) {
+            this(url, shape, List.of());
+        }
+    }
 
     static final String PART = "keys";
     static final String RATING = "rating", KODIK = "kodik", KP_RETRY = "kp_retry", TMDB = "tmdb";
+
+    // The same file at other addresses, for where a provider blocks GitHub's raw one: with no TMDB key every screen is empty.
+    private static final List<String> TMDB_COPIES = List.of("https://yumata.github.io/lampa/app.min.js",
+        "https://cdn.jsdelivr.net/gh/yumata/lampa@main/app.min.js");
 
     private static final Map<String, Rule> OWN = new LinkedHashMap<>();
 
@@ -48,12 +58,8 @@ final class KeyRules {
             "<1500>kp_prox + url<300>'X-API-KEY' : Utils.decodeSecret( [<ints>] , atob('<base64>'))"));
         // Lampa's own app.min.js, plain: "Получить ключ TMDB ... function key() { return '<32 hex>'; }" (PluginKeys checks the 32 hex)
         OWN.put(TMDB, new Rule("https://raw.githubusercontent.com/yumata/lampa/main/app.min.js",
-            "TMDB<80>function key() { return '<key>'"));
+            "TMDB<80>function key() { return '<key>'", TMDB_COPIES));
     }
-
-    // The same file at other addresses, for where a provider blocks GitHub's raw one: with no TMDB key every screen is empty.
-    private static final List<String> TMDB_COPIES = List.of("https://yumata.github.io/lampa/app.min.js",
-        "https://cdn.jsdelivr.net/gh/yumata/lampa@main/app.min.js");
 
     private static volatile Map<String, Rule> now = Collections.unmodifiableMap(OWN);
 
@@ -62,12 +68,11 @@ final class KeyRules {
         return now.get(name);
     }
 
-    // Where to look for a name's file, in order. A plugin's own address has no copies.
+    // Where to look for a name's file, in order
     static List<String> urls(String name) {
-        String url = rule(name).url();
-        if (!name.equals(TMDB) || !url.equals(own(TMDB).url())) return List.of(url);
-        List<String> out = new ArrayList<>(List.of(url));
-        out.addAll(TMDB_COPIES);
+        Rule r = rule(name);
+        List<String> out = new ArrayList<>(List.of(r.url()));
+        out.addAll(r.copies());
         return out;
     }
 
@@ -107,7 +112,17 @@ final class KeyRules {
                 if (!(url instanceof String u) || !(shape instanceof String s) || !https(u) || !fits(name, s)) return null;
                 // the proxy the second key is sent to is read out of this file (PluginKeys.KP_HOST): another file would be another proxy
                 if (name.equals(KP_RETRY) && !u.equals(OWN.get(name).url())) return null;
-                out.put(name, new Rule(u, s));
+                List<String> copies = u.equals(OWN.get(name).url()) ? OWN.get(name).copies() : List.of(); // none said: an older plugin
+                if (name.equals(TMDB) && o.has("copies")) {
+                    JSONArray a = o.getJSONArray("copies");
+                    if (a.length() > 5) return null;
+                    copies = new ArrayList<>();
+                    for (int i = 0; i < a.length(); i++) {
+                        if (!(a.get(i) instanceof String c) || !https(c)) return null;
+                        copies.add(c);
+                    }
+                }
+                out.put(name, new Rule(u, s, copies));
             }
             return Collections.unmodifiableMap(out);
         } catch (JSONException e) {

@@ -32,6 +32,21 @@ class PopularTest {
         for (String bad : List.of(ok.replace("https", "http"), ok.replace("example.com/q", "u@example.com/q"), ok.replace("SK CZ", "sk"), ok.replace("$c", "c"))) assert Popular.parse(bad) == null : bad;
     }
 
+    void testTheRowsRules() throws Exception {
+        String old = "{\"url\":\"https://example.com/q\",\"query\":\"q($c)\",\"countries\":\"SK CZ\"";
+        assert Popular.parse(old + "}").taste().equals(Popular.source().taste()) : "an older plugin's: the app's own";
+        Popular.Taste t = Popular.parse(old + ",\"genres\":\"28 act,99 doc\",\"votes\":0,\"seen\":50,\"mirror\":{\"BY\":\"ru.json\"}}").taste();
+        assert t.equals(new Popular.Taste(java.util.Map.of("28", "act", "99", "doc"), 0, 50, java.util.Map.of("BY", "ru.json"))) : t;
+        for (String bad : List.of("\"genres\":\"28\"", "\"seen\":-1", "\"mirror\":{\"BY\":\"../x.json\"}", "\"mirror\":{\"by\":\"ru.json\"}", "\"mirror\":[]")) assert Popular.parse(old + "," + bad + "}") == null : bad;
+        try {
+            Popular.use(List.of(old + ",\"mirror\":{\"BY\":\"ru.json\"}}"));
+            assert KpPopular.url("BY").equals("https://edembey.github.io/kp-mirror/lists/ru.json") && KpPopular.url("RU").isEmpty();
+        } finally {
+            Popular.use(List.of());
+        }
+        assert KpPopular.url("RU").endsWith("/ru.json") && KpPopular.url("US").isEmpty() && KpPopular.url("").isEmpty();
+    }
+
     void testTheApksSource() throws Exception {
         PluginIndex i = PluginIndex.read(java.nio.file.Files.readString(java.nio.file.Path.of("app/assets/plugins/plugins.json")), PluginIndex.OUR_URL, PluginIndex.OUR_KEY);
         PluginIndex.Entry e = i.plugins().stream().filter(x -> x.part().equals(Popular.PART)).findFirst().orElseThrow();
