@@ -435,10 +435,16 @@ final class LocalMine {
     }
 
     // Whether what is out past the furthest episode watched is new alone: three episodes at most, or a new season. An airing series left
-    // half way would come to the front every week.
+    // half way would come to the front every week. An episode begun past the furthest counts as being up to it.
     private boolean caughtUpTo(Air a, String key) {
         int[] w = watched(key);
-        Show s = shows.get(Integer.parseInt(key.substring(3)));
+        int id = Integer.parseInt(key.substring(3));
+        Pt going = going(key, id, w);
+        return caughtUpTo(a, id, w) || going != null && caughtUpTo(a, id, new int[] {going.season, own(id, going.season, going.episode) - 1});
+    }
+
+    private boolean caughtUpTo(Air a, int id, int[] w) {
+        Show s = shows.get(id);
         if (w[0] == 0 || s == null || !(a.lastS > w[0] || a.lastS == w[0] && a.lastE > w[1])) return false;
         int left = s.left(w[0], w[1]);
         return left <= 3 || a.lastS > w[0] && left <= a.lastE;
@@ -955,6 +961,16 @@ final class LocalMine {
             .put("because", new JSONObject());
     }
 
+    // The episode being watched past the furthest one watched (w); null: none
+    private Pt going(String key, int id, int[] w) {
+        Pt going = null;
+        for (Pt p : points.values()) {
+            if (key.equals(p.card) && p.season > 0 && (p.season > w[0] || p.season == w[0] && own(id, p.season, p.episode) > w[1]) && p.percent < 90
+                && p.time >= triedS && p.duration > p.time && (going == null || p.updated > going.updated)) going = p;
+        }
+        return going;
+    }
+
     // A series' episode to go on with: the one being watched past triedS after its furthest episode watched to 90 %
     // ("S2 E4 · 12m left"), else the one after that ("S2 E5 · up next") when the counts (note) say it exists and has
     // aired: none known, no "next". Nothing watched to 90 % yet: only an episode being watched. null: no Continue.
@@ -964,11 +980,7 @@ final class LocalMine {
         int ws = w[0], we = w[1];
         Show show = shows.get(id);
         if (ws > 0 && show != null && show.count(ws) > 0 && show.left(ws, we) > 0) lefts.put(key, show.left(ws, we) + " ep");
-        Pt going = null;
-        for (Pt p : points.values()) {
-            if (key.equals(p.card) && p.season > 0 && (p.season > ws || p.season == ws && own(id, p.season, p.episode) > we) && p.percent < 90
-                && p.time >= triedS && p.duration > p.time && (going == null || p.updated > going.updated)) going = p;
-        }
+        Pt going = going(key, id, w);
         if (ws == 0 && going != null && show != null && show.count(going.season) > 0 && show.left(going.season, own(id, going.season, going.episode) - 1) > 0) {
             lefts.put(key, show.left(going.season, own(id, going.season, going.episode) - 1) + " ep"); // begun, none watched to 90 %: from this one on
         }
