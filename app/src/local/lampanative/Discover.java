@@ -36,6 +36,7 @@ final class Discover extends Main.Part {
     IntFunction<String> urls; // the Filter screen's page: its own TMDB request, no pills (the filter is its sheet)
     boolean urlsTv;
     MenuLists.Filter filter; // the Filter's result: Workerless.filtered reads its pages
+    Categories.Cat cat; // a row's More: Workerless.list reads its pages, by the country of the row
     boolean mixed; // films and series in one answer (Releases)
     boolean noJa; // Cartoons: without Japanese titles
     boolean plain; // without animation (Settings' "Hide anime and cartoons…", from Movies and Series)
@@ -218,7 +219,7 @@ final class Discover extends Main.Part {
                 if (filter != null) {
                     read = Workerless.filtered(filter, n);
                 } else {
-                    String body = new String(read(url), StandardCharsets.UTF_8);
+                    String body = cat != null ? Workerless.list(cat, n) : new String(read(url), StandardCharsets.UTF_8);
                     if (plain) body = Categories.noAnimation(body);
                     if (noJa) body = Categories.noJapanese(body);
                     read = mixed ? MenuLists.releases(body) : Person.Found.parseTmdb(body, tv);

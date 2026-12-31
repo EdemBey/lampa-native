@@ -1086,6 +1086,8 @@ final class Lang {
         "Excluded countries", "Исключить страны", // app
         "Without: {countries}", "Кроме: {countries}", // app
         "Popular in a country", "Популярное в стране", // app
+        "Worldwide", "Во всём мире", // app
+        "Home, Movies, Series, TV shows and Cartoons show what is popular in this country. OK picks, and the app starts again.", "Главная, Фильмы, Сериалы, Шоу и Мультфильмы показывают популярное в этой стране. OK выбирает, и приложение запускается заново.", // app
         "Popular in: {country}", "Популярное в стране: {country}", // app
         "Highest rated", "По рейтингу", // app
         "Most votes", "По числу оценок", // app

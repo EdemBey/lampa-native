@@ -994,6 +994,8 @@ final class LangBe {
         "Excluded countries", "Выключыць краіны", // app
         "Without: {countries}", "Акрамя: {countries}", // app
         "Popular in a country", "Папулярнае ў краіне", // app
+        "Worldwide", "Ва ўсім свеце", // app
+        "Home, Movies, Series, TV shows and Cartoons show what is popular in this country. OK picks, and the app starts again.", "Галоўная, Фільмы, Серыялы, Шоу і Мультфільмы паказваюць папулярнае ў гэтай краіне. OK выбірае, і праграма запускаецца зноў.", // app
         "Popular in: {country}", "Папулярнае ў краіне: {country}", // app
         "Highest rated", "Паводле рэйтынгу", // app
         "Most votes", "Паводле колькасці адзнак", // app

@@ -30,6 +30,7 @@ enum Hosts {
     KP_API("kp_api", "https://kinopoiskapiunofficial.tech/"),
     KP_XML("kp_xml", "https://rating.kinopoisk.ru/"),
     KP_TABLE("kp_table", "https://edembey.github.io/kp-mirror/i/"),
+    KP_LISTS("kp_lists", "https://edembey.github.io/kp-mirror/lists/"),
     SHIKIMORI("shikimori", "https://shikimori.io/api/animes"),
     YANI_MIRROR("yani_mirror", "https://edembey.github.io/yani-mirror/"),
     ARM("arm", "https://arm.haglund.dev/api/v2/ids"),
