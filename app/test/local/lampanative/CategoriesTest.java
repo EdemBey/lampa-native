@@ -113,6 +113,9 @@ class CategoriesTest {
         assert Categories.keeps("cartoons", true, "tv", drawn) && Categories.keeps("cartoons", true, "movie", drawn);
         assert !Categories.keeps("cartoons", true, "tv", anime) && !Categories.keeps("cartoons", true, "tv", plain) && !Categories.keeps("cartoons", true, "tv", null);
         assert Categories.keeps("anime", true, "tv", anime) && !Categories.keeps("anime", true, "tv", drawn) && !Categories.keeps("anime", true, "tv", null);
+        Categories.Facts talk = Categories.facts("{\"genres\":[{\"id\":10767}],\"original_language\":\"ru\"}");
+        assert Categories.keeps("shows", true, "tv", talk) && Categories.needsFacts("shows", false);
+        for (Categories.Facts f : new Categories.Facts[] {drawn, anime, plain, null}) assert !Categories.keeps("shows", false, "tv", f) : f;
         assert Categories.needsFacts("anime", false) && Categories.needsFacts("tv", true) && !Categories.needsFacts("tv", false);
         assert Categories.known(new Home.Card(1, "tv", "A", "2026", "", 0, "", true)).japanese();
         assert Categories.known(new Home.Card(1, "tv", "A", "2026", "", 0, "", false)) == null;

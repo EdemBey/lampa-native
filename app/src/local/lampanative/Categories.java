@@ -120,12 +120,12 @@ final class Categories {
     }
 
     // What a section keeps of a shared row (plugin/shows.js, the `line` listener): Movies films, Series series; Anime
-    // Japanese animation (Shikimori.isAnime), Cartoons animation that is not Japanese; Movies and Series drop animation
+    // Japanese animation (Shikimori.isAnime), Cartoons animation that is not Japanese, TV shows news, reality and talk; Movies and Series drop animation
     // when `plain` is on. null facts (TMDB did not answer): kept where nothing needs them, else dropped.
-    record Facts(boolean animation, boolean japanese) {}
+    record Facts(boolean animation, boolean japanese, boolean show) {}
 
     static boolean needsFacts(String kind, boolean plain) {
-        return kind.equals("anime") || kind.equals("cartoons") || plain(kind, plain);
+        return kind.equals("anime") || kind.equals("cartoons") || kind.equals("shows") || plain(kind, plain);
     }
 
     static boolean keeps(String kind, boolean plain, String type, Facts f) {
@@ -136,21 +136,26 @@ final class Categories {
         }
         if (kind.equals("anime")) return f != null && f.animation() && f.japanese();
         if (kind.equals("cartoons")) return f != null && f.animation() && !f.japanese();
+        if (kind.equals("shows")) return f != null && type.equals("tv") && f.show();
         return f == null || !plain(kind, plain) || !f.animation();
     }
 
-    // A TMDB details answer's facts: genre 16 and original_language ja.
+    // A TMDB details answer's facts: genre 16, original_language ja and the shows' genres.
     static Facts facts(String details) throws org.json.JSONException {
         org.json.JSONObject o = new org.json.JSONObject(details);
         org.json.JSONArray g = o.optJSONArray("genres");
-        boolean drawn = false;
-        for (int i = 0; g != null && i < g.length(); i++) drawn |= g.optJSONObject(i) != null && g.optJSONObject(i).optInt("id") == 16;
-        return new Facts(drawn, "ja".equals(o.optString("original_language")));
+        boolean drawn = false, show = false;
+        for (int i = 0; g != null && i < g.length(); i++) {
+            String id = g.optJSONObject(i) == null ? "" : g.optJSONObject(i).optString("id");
+            drawn |= id.equals("16");
+            show |= Kinds.in(Kinds.get("shows").with(), id);
+        }
+        return new Facts(drawn, "ja".equals(o.optString("original_language")), show);
     }
 
     // A card the worker or the device flagged anime is known to be both (Shikimori.flag: ja and genre 16).
     static Facts known(Home.Card c) {
-        return Boolean.TRUE.equals(c.anime()) ? new Facts(true, true) : null;
+        return Boolean.TRUE.equals(c.anime()) ? new Facts(true, true, false) : null;
     }
 
     // Home's rows that are one TMDB list (Shelves' "home") have a More; the others (Netflix, For you...) have none. null: not one
