@@ -66,7 +66,7 @@ final class Settings extends Main.Part {
     // Reference's .settings: the sheet lists folders; OK opens one in the same sheet (rebuilt: it is built when opened),
     // Back goes up one level, then closes. at: a row (its folder opens, focused on it) or a folder (the list, on it).
     static final String[][] FOLDERS = {
-        {"Interface", "Interface language", "Interface size", "Where to watch", "Hide anime and cartoons in Movies and Series", "Block LGBT content", "Drawing", "Appearance", "Background", "Background color", "Cards in a row", "Interface plugins", "Stats overlay"},
+        {"Interface", "Interface language", "Interface size", "Where to watch", "Popular in a country", "Hide anime and cartoons in Movies and Series", "Block LGBT content", "Drawing", "Appearance", "Background", "Background color", "Cards in a row", "Interface plugins", "Stats overlay"},
         {"Player", "Default video quality", "Play picks", "Playlist size", "Reset default player", "Audio languages"},
         {"Sources", "Manage sources", "Prefer stream over HTTP", "Prefer MP4 stream"}, // and a link to each source's own page
         {"Account", "CUB account", "Profile", "Google Drive", "Synchronize"},
@@ -212,6 +212,12 @@ final class Settings extends Main.Part {
             + "source, OK opens its voices. OK switches.", v -> {
                 m.settings().edit().putBoolean("where_by_voice", !m.settings().getBoolean("where_by_voice", true)).apply();
                 again();
+            });
+        String popular = CountryRows.now();
+        setting(list, help, "Popular in a country", popular.isEmpty() ? "Worldwide" : MenuLists.country(popular),
+            "Home, Movies, Series, TV shows and Cartoons show what is popular in this country. OK picks, and the app starts again.", v -> { // the owner's ask, 2026-12-31
+                showPopularCountries();
+                if (sheet) m.overlayBack = () -> showSettings("Popular in a country");
             });
         setting(list, help, "Hide anime and cartoons in Movies and Series", m.settings().getBoolean(Categories.PLAIN, Categories.plainByDefault) ? "On" : "Off",
             "", v -> { // the owner's call, 2026-12-14
@@ -437,6 +443,27 @@ final class Settings extends Main.Part {
             });
             list.addView(row);
             if (code.equals(now)) row.requestFocus(); // the checked one: Ukraine is ~90 presses from Off
+        }
+    }
+
+    // Settings → Popular in a country: Worldwide, then JustWatch's countries by name.
+    private void showPopularCountries() {
+        LinearLayout list = m.ux.sheet("Popular in a country", null, null);
+        String now = CountryRows.now();
+        List<String[]> all = new ArrayList<>(List.of(new String[][] {{"", "Worldwide"}}));
+        all.addAll(List.of(MenuLists.countryTable(Popular.source().countries())));
+        for (String[] c : all) {
+            LinearLayout row = m.ux.sheetRow(c[1], null, Ui.check(c[0].equals(now)), v -> {
+                if (c[0].equals(now)) {
+                    m.closeOverlay();
+                    return;
+                }
+                //noinspection ApplySharedPref: on disk now, this process ends below
+                m.settings().edit().putString(CountryRows.KEY, c[0]).commit();
+                restart(); // Home's rows are built once
+            });
+            list.addView(row);
+            if (c[0].equals(now)) list.post(row::requestFocus);
         }
     }
 

@@ -123,11 +123,12 @@ final class Section extends Main.Part {
             return;
         }
         m.load(level, "section " + cat.title(), () -> {
-            String body = new String(read(TmdbGuard.clean(cat.keyed(1))), StandardCharsets.UTF_8);
-            org.json.JSONArray all = new org.json.JSONObject(body).optJSONArray("results"); // counted before the animation goes: More stays
+            String body = Workerless.list(cat, 1);
+            org.json.JSONObject answer = new org.json.JSONObject(body);
+            org.json.JSONArray all = answer.optJSONArray("results"); // counted before the animation goes: More stays
             if (plain) body = Categories.noAnimation(body);
             if (kind.equals("cartoons")) body = Categories.noJapanese(body);
-            return new Loaded(all == null ? 0 : all.length(), Person.Found.parseTmdb(body, cat.tv()).cards());
+            return new Loaded(answer.optInt("total_pages", 1) > 1 ? Categories.PAGE : all == null ? 0 : all.length(), Person.Found.parseTmdb(body, cat.tv()).cards());
         }, got -> {
             busy = false;
             if (!got.cards().isEmpty()) addRow(cat, got.cards(), Categories.hasMore(got.raw()));

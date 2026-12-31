@@ -19,6 +19,7 @@ class HostsTest {
             Map.entry(Hosts.ALLOHA, "https://api.alloha.tv/"), Map.entry(Hosts.ALLOHA_MIRROR, "https://api.apbugall.org/"),
             Map.entry(Hosts.ALLOHA_PARENT, "https://on.kinohub.vip"), Map.entry(Hosts.KP_API, "https://kinopoiskapiunofficial.tech/"),
             Map.entry(Hosts.KP_XML, "https://rating.kinopoisk.ru/"), Map.entry(Hosts.KP_TABLE, "https://edembey.github.io/kp-mirror/i/"),
+            Map.entry(Hosts.KP_LISTS, "https://edembey.github.io/kp-mirror/lists/"),
             Map.entry(Hosts.SHIKIMORI, "https://shikimori.io/api/animes"), Map.entry(Hosts.YANI_MIRROR, "https://edembey.github.io/yani-mirror/"),
             Map.entry(Hosts.ARM, "https://arm.haglund.dev/api/v2/ids"), Map.entry(Hosts.KITSU, "https://kitsu.app/api/edge/mappings"),
             Map.entry(Hosts.COLLECTIONS, "https://edembey.github.io/lampax-collections/"),

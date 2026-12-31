@@ -994,6 +994,8 @@ final class LangUk {
         "Excluded countries", "Виключити країни", // app
         "Without: {countries}", "Крім: {countries}", // app
         "Popular in a country", "Популярне в країні", // app
+        "Worldwide", "У всьому світі", // app
+        "Home, Movies, Series, TV shows and Cartoons show what is popular in this country. OK picks, and the app starts again.", "Головна, Фільми, Серіали, Шоу і Мультфільми показують популярне в цій країні. OK вибирає, і застосунок запускається знову.", // app
         "Popular in: {country}", "Популярне в країні: {country}", // app
         "Highest rated", "За рейтингом", // app
         "Most votes", "За кількістю оцінок", // app

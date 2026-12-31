@@ -236,7 +236,7 @@ final class Workerless {
                 englishLang = LANG;
             }
         }
-        Map<String, Home.Card> wanted = new java.util.LinkedHashMap<>();
+        Map<String, Home.Card> wanted = new LinkedHashMap<>();
         for (Home.Card card : cards) {
             String k = card.type() + "/" + card.id();
             if (!ENGLISH.containsKey(k)) wanted.putIfAbsent(k, card);
@@ -395,19 +395,95 @@ final class Workerless {
         return new Person.Found(Person.Found.parseTmdb(new JSONObject().put("results", new JSONArray(kept)).toString(), f.tv()).cards(), pages);
     }
 
+    private static volatile long noPopular; // until when (System.nanoTime) JustWatch and Kinopoisk's mirror aren't asked: one didn't answer, and every row would wait for it
+
+    // A page of a row of Home or a section (and of its More), as TMDB answers a list: by the country chosen in Settings (CountryRows).
+    static String list(Categories.Cat c, int page) throws IOException, JSONException {
+        String country = CountryRows.now();
+        boolean ready = noPopular == 0 || System.nanoTime() - noPopular >= 0;
+        String kp = ready && country.equals(KpPopular.COUNTRY) ? KpPopular.list(c) : "";
+        if (!kp.isEmpty()) {
+            try {
+                KpPopular.Page p = KpPopular.page(kinopoisk(), kp, page);
+                JSONArray kept = new JSONArray();
+                for (JSONObject m : details(p.paths(), "")) {
+                    if (!m.optBoolean("adult") && !CountryRows.unknown(m, country, LANG, 0)) kept.put(CountryRows.listed(m));
+                }
+                return new JSONObject().put("results", kept).put("total_pages", p.last() ? page : page + 1).toString();
+            } catch (IOException | JSONException e) {
+                noPopular = System.nanoTime() + 60_000_000_000L;
+            }
+        }
+        CountryRows.Ask ask = ready ? CountryRows.ask(c, country) : null;
+        String popular = null;
+        if (ask != null) {
+            try {
+                HttpURLConnection to = Net.open(Popular.source().url(), 8000);
+                to.setConnectTimeout(5000);
+                Net.Answer a = Net.send(to, ask.body(page).getBytes(StandardCharsets.UTF_8), "application/json");
+                if (a.code() != 200) throw new Net.Status(a.code());
+                Popular.paths(a.body(), ask.tv()); // an error is not a list
+                popular = a.body();
+            } catch (IOException | JSONException e) {
+                noPopular = System.nanoTime() + 60_000_000_000L;
+            }
+        }
+        if (popular != null) {
+            JSONArray kept = new JSONArray();
+            for (JSONObject m : details(Popular.paths(popular, ask.tv()), "&append_to_response=keywords")) {
+                if (ask.keeps(m, java.time.LocalDate.now()) && !CountryRows.unknown(m, country, LANG, CountryRows.SEEN)) kept.put(CountryRows.listed(m));
+            }
+            return new JSONObject().put("results", kept).put("total_pages", Popular.last(popular) ? page : Popular.PAGES).toString();
+        }
+        try {
+            Categories.Cat there = CountryRows.regional(c, country);
+            String body = new String(Net.read(TmdbGuard.clean(there.keyed(page))), StandardCharsets.UTF_8);
+            if (there == c) return body;
+            JSONObject o = new JSONObject(body);
+            JSONArray all = o.optJSONArray("results"), kept = new JSONArray();
+            for (int i = 0; all != null && i < all.length(); i++) if (!CountryRows.unknown(all.getJSONObject(i), country, LANG, CountryRows.SEEN)) kept.put(all.get(i));
+            return o.put("results", kept).toString();
+        } catch (Net.Status e) {
+            if (e.code == 401 && !c.cub() && keys != null) keys.invalidate(); // as tmdb()
+            throw e;
+        }
+    }
+
+    private static String kpLists = "";
+    private static long kpAsked;
+
+    // The mirror's file, which every row of Russia's reads: once an hour
+    private static synchronized String kinopoisk() throws IOException {
+        if (kpLists.isEmpty() || System.nanoTime() - kpAsked > 3_600_000_000_000L) {
+            kpLists = new String(Net.read(KpPopular.url()), StandardCharsets.UTF_8);
+            kpAsked = System.nanoTime();
+        }
+        return kpLists;
+    }
+
     // TMDB's details of these titles ("tv/1399"), eight at a time, in their order; one that is gone or doesn't answer is left out.
     private static List<JSONObject> details(List<String> paths, String query) throws IOException {
+        return inOrder(paths, p -> tmdb(p, query));
+    }
+
+    private interface Asked<T> {
+        JSONObject of(T title) throws IOException, JSONException;
+    }
+
+    // Eight at a time, in their order; one that isn't there (null) or fails is left out, all of them failing is an error.
+    private static <T> List<JSONObject> inOrder(List<T> paths, Asked<T> one) throws IOException {
         if (paths.isEmpty()) return List.of();
         key(); // once, before the threads ask for it
         ExecutorService pool = Executors.newFixedThreadPool(Math.min(8, paths.size()));
         try {
             List<java.util.concurrent.Future<JSONObject>> asked = new ArrayList<>();
-            for (String p : paths) asked.add(pool.submit(() -> tmdb(p, query)));
+            for (T p : paths) asked.add(pool.submit(() -> one.of(p)));
             List<JSONObject> out = new ArrayList<>();
             java.util.concurrent.ExecutionException failed = null;
             for (java.util.concurrent.Future<JSONObject> x : asked) {
                 try {
-                    out.add(x.get());
+                    JSONObject m = x.get();
+                    if (m != null) out.add(m);
                 } catch (java.util.concurrent.ExecutionException e) {
                     failed = e;
                 }
@@ -427,21 +503,32 @@ final class Workerless {
     private static String home() throws IOException, JSONException {
         JSONArray rows = new JSONArray();
         // The worker's TMDB rows without its Netflix and JustWatch ones (those need its data), 20 cards each: TMDB's page 1
-        // (Shelves' "home" has each one's request)
-        for (Categories.Cat row : Shelves.rows("home", java.time.LocalDate.now())) {
-            try {
-                JSONArray cards = cards(row);
-                if (cards.length() > 0) rows.put(new JSONArray().put(row.title()).put(cards));
-            } catch (IOException | JSONException e) {
-                // one row that failed doesn't blank the whole screen
+        // (Shelves' "home" has each one's request). Three at a time: a country's row is a request for each of its titles.
+        key(); // once, before the threads ask for it
+        ExecutorService pool = Executors.newFixedThreadPool(3);
+        try {
+            Map<String, java.util.concurrent.Future<JSONArray>> asked = new LinkedHashMap<>();
+            for (Categories.Cat row : Shelves.rows("home", java.time.LocalDate.now())) asked.put(row.title(), pool.submit(() -> cards(row)));
+            for (Map.Entry<String, java.util.concurrent.Future<JSONArray>> e : asked.entrySet()) {
+                try {
+                    JSONArray cards = e.getValue().get();
+                    if (cards.length() > 0) rows.put(new JSONArray().put(e.getKey()).put(cards));
+                } catch (java.util.concurrent.ExecutionException x) {
+                    // one row that failed doesn't blank the whole screen
+                }
             }
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+            throw new IOException("stopped", e);
+        } finally {
+            pool.shutdownNow();
         }
         if (rows.length() == 0) throw new IOException("TMDB gave no rows");
         return new JSONObject().put("rows", rows).toString();
     }
 
     private static JSONArray cards(Categories.Cat row) throws IOException, JSONException {
-        return cards(tmdb(row.path(), row.query()).optJSONArray("results"), row.tv() ? "tv" : "movie"); // trending's cards say their own
+        return cards(new JSONObject(list(row, 1)).optJSONArray("results"), row.tv() ? "tv" : "movie"); // trending's cards say their own
     }
 
     // GET /search?q= -> {"results": [card, ...]}: TMDB's multi search, films and series with a poster, in its order

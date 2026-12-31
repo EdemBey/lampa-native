@@ -59,12 +59,19 @@ final class Popular {
 
     // from, to: years, 0 any
     static String body(String country, boolean tv, int page, int from, int to) throws JSONException {
+        return body(country, tv, page, PAGE, from, to, List.of(), List.of());
+    }
+
+    // with, without: JustWatch's genres; size: titles a page
+    static String body(String country, boolean tv, int page, int size, int from, int to, java.util.Collection<String> with, java.util.Collection<String> without) throws JSONException {
         JSONObject f = new JSONObject().put("objectTypes", new JSONArray().put(tv ? "SHOW" : "MOVIE")), years = new JSONObject();
+        if (!with.isEmpty()) f.put("genres", new JSONArray(with));
+        if (!without.isEmpty()) f.put("excludeGenres", new JSONArray(without));
         if (from > 0) years.put("min", from);
         if (to > 0) years.put("max", to);
         if (years.length() > 0) f.put("releaseYear", years);
-        return new JSONObject().put("query", now.query).put("variables", new JSONObject().put("c", country).put("n", PAGE)
-            .put("o", (page - 1) * PAGE).put("f", f)).toString();
+        return new JSONObject().put("query", now.query).put("variables", new JSONObject().put("c", country).put("n", size)
+            .put("o", (page - 1) * size).put("f", f)).toString();
     }
 
     // TMDB's paths of the answer's titles ("tv/1399"), in its order; one TMDB doesn't have is left out. Throws when it is no answer.
