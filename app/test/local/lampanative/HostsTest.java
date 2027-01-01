@@ -142,31 +142,23 @@ class HostsTest {
         assert Hosts.parse("{\"mirrors\":" + thirteen.replace(",\"b4.example.com/\"", "") + "}") != null : "twelve are enough";
     }
 
-    void testMirrorsOfAPluginAreTheProxysAndItsBansFollowThem() {
+    void testMirrorsOfAPluginAreTheProxys() {
         try {
             TmdbProxy.reset();
             Hosts.use(List.of("{\"hosts\":{\"tmdb_proxy\":\"https://p.example.com/3/\"},\"mirrors\":[\"a.example.com/\",\"b.example.com/img/\"]}"));
             String[] saved = {""};
-            TmdbProxy.install(() -> "ru", "", m -> saved[0] = m);
+            TmdbProxy.install(() -> "ru");
             assert TmdbProxy.url("https://api.themoviedb.org/3/movie/1?api_key=k").equals("https://p.example.com/3/movie/1?api_key=k&email=");
             assert TmdbProxy.url("https://image.tmdb.org/t/p/w300/a.jpg").equals("https://a.example.com/t/p/w300/a.jpg?email=");
-            assert saved[0].equals("a.example.com/");
-            for (int i = 0; i < 19; i++) TmdbProxy.broken("https://a.example.com/t/p/w300/a.jpg", 1000 + i);
-            assert TmdbProxy.current().equals("a.example.com/") : "19 is not enough";
-            TmdbProxy.broken("https://a.example.com/t/p/w300/a.jpg", 1020);
-            assert TmdbProxy.current().equals("b.example.com/img/") && saved[0].equals("b.example.com/img/");
-            // the list changes (a plugin updated): the saved mirror that is still in it stays, a banned one stays banned, a new one is free
-            Hosts.use(List.of("{\"mirrors\":[\"c.example.com/\",\"b.example.com/img/\"]}"));
-            assert TmdbProxy.current().equals("b.example.com/img/");
-            for (int i = 0; i < 20; i++) TmdbProxy.broken("https://b.example.com/img/t/p/w300/a.jpg", 5000 + i);
-            assert TmdbProxy.current().equals("c.example.com/") : TmdbProxy.current();
-            Hosts.use(List.of("{\"mirrors\":[\"a.example.com/\",\"b.example.com/img/\"]}"));
-            assert TmdbProxy.current().equals("a.example.com/") : "all banned: the first of the list";
-            // an old mirror's error is no error of the new list
-            Hosts.use(List.of());
+            TmdbProxy.IMAGES.install(u -> u.startsWith("https://b.example.com/img/t/p/"), "", m -> saved[0] = m, true);
+            assert TmdbProxy.url("https://image.tmdb.org/t/p/w300/a.jpg").equals("https://b.example.com/img/t/p/w300/a.jpg?email=");
+            assert saved[0].equals("b.example.com/img/");
+            // the next start's list (a plugin updated) has no such mirror: the saved one isn't asked
             TmdbProxy.reset();
-            for (int i = 0; i < 20; i++) TmdbProxy.broken("https://imagetmdb.com/a.jpg", i);
-            assert TmdbProxy.current().equals("nl.imagetmdb.com/");
+            Hosts.use(List.of("{\"mirrors\":[\"c.example.com/\"]}"));
+            TmdbProxy.install(() -> "ru");
+            TmdbProxy.IMAGES.install(u -> false, "b.example.com/img/", m -> { }, true);
+            assert TmdbProxy.IMAGES.host().equals("c.example.com/");
         } finally {
             Hosts.use(List.of());
             TmdbProxy.reset();

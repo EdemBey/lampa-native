@@ -104,6 +104,7 @@ final class Net {
     }
 
     private static byte[] body(String url, boolean stale) throws IOException {
+        url = TmdbProxy.url(url);
         HttpURLConnection c = open(url, 20000);
         if (stale) c.setRequestProperty("Cache-Control", "max-stale=86400");
         try {
@@ -112,6 +113,9 @@ final class Net {
             try (InputStream in = c.getInputStream()) {
                 return Body.read(in, c.getContentLength());
             }
+        } catch (IOException e) { // card img.onerror → TMDB.broken: a mirror that fails is left. A 404 is TMDB's answer, no failure
+            if (!(e instanceof Status s && s.code == 404)) TmdbProxy.broken(url, !(e instanceof Status));
+            throw e;
         } finally {
             c.disconnect();
         }
@@ -262,7 +266,23 @@ final class Net {
         // These paths are relative, and the app builds their answers itself (Workerless)
         if (Workerless.serves(url)) return Workerless.connection(url);
         if (!url.startsWith("https://") && !url.startsWith("http://")) throw new FileNotFoundException("Not an http(s) address: " + url);
-        url = TmdbProxy.url(url); // TMDB through Lampa's proxy where it is blocked
+        return connect(TmdbProxy.url(url), readTimeout); // TMDB through Lampa's proxy where it is blocked
+    }
+
+    // TmdbProxy's race: whether the answer at this very address comes whole: a JPEG or JSON, no error page of the provider's.
+    static boolean loads(String url) throws IOException {
+        HttpURLConnection c = connect(url, 8000);
+        c.setConnectTimeout(8000);
+        c.setUseCaches(false);
+        try (InputStream in = c.getInputStream()) {
+            byte[] b = Body.read(in, c.getContentLength());
+            return b.length > 20000 && (b[0] == '{' || b[0] == (byte) 0xff && b[1] == (byte) 0xd8);
+        } finally {
+            c.disconnect();
+        }
+    }
+
+    private static HttpURLConnection connect(String url, int readTimeout) throws IOException {
         HttpURLConnection c;
         try {
             c = (HttpURLConnection) URI.create(url).toURL().openConnection();

@@ -235,12 +235,14 @@ final class Posters extends Main.Part {
             || p instanceof Pic pic && (pic.onRow || pic.shaded)); // shaded: set by who made it (a pill's photo)
         m.async(() -> {
             Bitmap b = null;
+            boolean moved = false; // the mirror this picture failed on has been left since
+            String asked = TmdbProxy.url(url); // kept: by the time it fails the mirror may be another
             try {
                 if (level == m.shown) { // else its level went away
                     if (heroBg && !m.soft) {
-                        b = Hero.bakedForGpu(read(url));
+                        b = Hero.bakedForGpu(read(asked));
                     } else {
-                        byte[] data = read(url);
+                        byte[] data = read(asked);
                         b = fit(decode(data, !m.soft, url.startsWith(Main.TILE) ? 2 : sampleOf(url, data, shownW, shownH), url.startsWith(Main.POSTER) ? shownW : 0),
                             w, h, false, spare);
                         if (b != null && m.soft && heroBg) Hero.bakeShade(b);
@@ -248,7 +250,7 @@ final class Posters extends Main.Part {
                     }
                 }
             } catch (IOException e) {
-                TmdbProxy.broken(TmdbProxy.url(url)); // card img.onerror → TMDB.broken: a mirror that fails is left
+                moved = !TmdbProxy.url(url).equals(asked);
                 if (e instanceof Status st && (st.code == 404 || st.code == 410)) { // gone: gray, never asked again
                     Log.w(Main.TAG, "picture " + url + " is gone");
                     m.ui.post(() -> {
@@ -260,6 +262,7 @@ final class Posters extends Main.Part {
                 Log.w(Main.TAG, "picture " + url, e); // stays gray until it's near again
             }
             Bitmap done = b;
+            boolean again = moved;
             m.ui.post(() -> {
                 loading.remove(p);
                 // A view not shown (Home under a page, a level under another) can't tell if it's near; showing it
@@ -270,6 +273,7 @@ final class Posters extends Main.Part {
                 }
                 if (done == null) {
                     if (level != m.shown) loadPicture(p); // skipped, but its level is back: Back came before this ran
+                    else if (again) updateWindow(); // every gray one near, from the next mirror
                     return;
                 }
                 if (heroBg && !url.equals(p.getTag())) { // the billboard moved on while this loaded: the new one's turn
