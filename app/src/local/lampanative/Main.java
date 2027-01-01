@@ -209,6 +209,10 @@ public class Main extends Activity {
         run(pool, task);
     }
 
+    private void mirrors(TmdbProxy.Mirrors of, String pref, boolean now) {
+        of.install(Net::loads, settings().getString(pref, ""), v -> settings().edit().putString(pref, v).apply(), now);
+    }
+
     // async() for a lookup: on the lookups' threads, not the posters'.
     void lookup(Runnable task) {
         run(lookups, task);
@@ -423,7 +427,9 @@ public class Main extends Activity {
             } finally {
                 c.disconnect();
             }
-        }, settings().getString("tmdb_img_mirror", ""), v -> settings().edit().putString("tmdb_img_mirror", v).apply());
+        });
+        mirrors(TmdbProxy.IMAGES, "tmdb_img_mirror", true);
+        mirrors(TmdbProxy.APIS, "tmdb_api_mirror", false); // with the first address, which has TMDB's key
         Workerless.attachTorBox(TorBoxDirect::serves, TorBoxDirect::answer);
         snow.start();
         // Killed while DDD played (or in the background): the film again, and its source list if it was open. Home
