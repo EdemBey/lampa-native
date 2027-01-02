@@ -121,14 +121,27 @@ final class DriveRows {
     // lacks would read as removed) but against safe, the file as read before this device's last write, or else as a first sync.
     // A file missing, empty or broken merges as a first sync (plugin/gdrive.js fileObject): the old base against it would
     // read every title as removed on the other device.
+    // A point is never taken for removed (the owner's ask, 2027-01-02: the sync must never lose what was watched): nobody takes one out (a
+    // mark taken back is a point at 0), so one missing on a side was lost there, by a store emptied or a file cut by another device.
+    // On a first sync (no base: not one written over, which has its own marks since) a mark of both is the file's: this device's is as
+    // likely the old one.
     static String merge(String base, String local, String remote) throws JSONException {
         return merge(base, "", local, remote, "");
     }
 
     static String merge(String base, String safe, String local, String remote, String device) throws JSONException {
+        return merge(base, safe, local, remote, device, 0);
+    }
+
+    // now: the time of this write, its count when that is more. A device that starts anew (signed in again; in Lampa another profile
+    // too) counts on from what the file says of it, and a file written over meanwhile says an older count: two of its writes had one
+    // number then, and a file made by a device that had seen the first passed for one that holds the second. What this device had
+    // added since read as taken out
+    static String merge(String base, String safe, String local, String remote, String device, long now) throws JSONException {
         JSONObject r = parsed(remote), b = r == null ? new JSONObject() : object(base), l = object(local);
         TreeMap<String, Long> seen = seen(object(base)); // a file made anew counts on
         if (r == null) r = new JSONObject();
+        boolean first = b.length() == 0;
         seen(r).forEach((k, n) -> seen.merge(k, n, Math::max));
         if (r.has("seen") && !knows(r, b)) { // one without was written by a version that doesn't count: base, as ever
             b = object(safe);
@@ -143,23 +156,49 @@ final class DriveRows {
         long at = there ? r.optLong("runsAt") : Math.max(System.currentTimeMillis(), b.optLong("runsAt") + 1);
         out.put("runsAt", at);
         if (!there || at != b.optLong("runsAt")) MarkRuns.read(b.has("runs") ? new JSONObject().put("runs", b.get("runs")) : new JSONObject(), titles).forEach((k, p) -> theirs.merge(k, p, (x, y) -> at(x, 3) >= at(y, 3) ? x : y));
+        // What this device had at its last sync and has no more it lost, also when that sync is no base for this file (written over): its
+        // count goes into the file all the same, telling the others the file holds what it wrote
+        Map<String, Object> mine = new HashMap<>(MarkRuns.read(l, titles));
+        MarkRuns.read(object(base), titles).forEach((k, p) -> mine.putIfAbsent(k, p)); // not mine::putIfAbsent: Lint's pass for Android 6 takes no such reference
         Map<String, JSONArray> points = new HashMap<>();
-        three(was, new HashMap<>(MarkRuns.read(l, titles)), theirs, 3).forEach((k, p) -> points.put(k, (JSONArray) p));
+        three(was, mine, theirs, 3, true).forEach((k, p) -> points.put(k, (JSONArray) p));
         MarkRuns.cut(points, titles);
         MarkRuns.write(out, points, titles);
-        out.put("history", list(three(entries(b, "history"), entries(l, "history"), entries(r, "history"), 0), LocalMine.HISTORY_MAX));
+        out.put("history", list(three(entries(b, "history"), entries(l, "history"), entries(r, "history"), 0, false), LocalMine.HISTORY_MAX));
         for (String kind : new String[] {"book", "like", "wath"}) { // Lampa's three bookmarks, each by itself
-            out.put(kind, list(three(entries(b, kind), entries(l, kind), entries(r, kind), 0), LocalMine.BOOK_MAX));
+            out.put(kind, list(three(entries(b, kind), entries(l, kind), entries(r, kind), 0, false), LocalMine.BOOK_MAX));
         }
-        out.put("marks", marks(three(marks(b), marks(l), marks(r), -1)));
-        out.put("viewed", list(three(entries(b, "viewed"), entries(l, "viewed"), entries(r, "viewed"), 0), LocalMine.MARKS_MAX)); // where the marks start
-        out.put("last", map(three(lastOf(b), lastOf(l), lastOf(r), 5), Integer.MAX_VALUE, 5));
+        out.put("marks", marks(three(marks(b), marks(l), marks(r), first ? -2 : -1, false)));
+        out.put("viewed", list(three(entries(b, "viewed"), entries(l, "viewed"), entries(r, "viewed"), 0, false), LocalMine.MARKS_MAX)); // where the marks start
+        out.put("last", map(three(lastOf(b), lastOf(l), lastOf(r), 5, false), Integer.MAX_VALUE, 5));
         put(out, seen);
-        if (!out.toString().equals(remote)) { // to be written
-            seen.merge(device, 1L, (x, y) -> x + y);
-            put(out, seen);
+        for (Iterator<String> i = r.keys(); i.hasNext(); ) { // a newer version's field: written back as it was (plugin/gdrive.js does)
+            String k = i.next();
+            if (!out.has(k)) out.put(k, r.get(k));
         }
+        // The file's own data, whatever order its keys came in (the plugin's, org.json's): nothing to write. Its text compared, every
+        // write of the plugin's was followed by one from here: twice the chances to write over another device, and Drive's versions
+        // of the file, all there is to go back to, ran out twice as fast
+        if (canon(out).equals(canon(r))) return remote;
+        seen.merge(device, Math.max(1, now), (x, y) -> Math.max(x + 1, y));
+        put(out, seen);
         return out.toString();
+    }
+
+    // Equal for equal data (the plugin's canon): an object's keys in order
+    private static String canon(Object v) {
+        StringBuilder s = new StringBuilder();
+        if (v instanceof JSONObject o) {
+            java.util.TreeSet<String> keys = new java.util.TreeSet<>();
+            o.keys().forEachRemaining(keys::add);
+            for (String k : keys) s.append(s.length() == 0 ? '{' : ',').append(JSONObject.quote(k)).append(':').append(canon(o.opt(k)));
+            return s.length() == 0 ? "{}" : s.append('}').toString();
+        }
+        if (v instanceof JSONArray a) {
+            for (int i = 0; i < a.length(); i++) s.append(i == 0 ? '[' : ',').append(canon(a.opt(i)));
+            return s.length() == 0 ? "[]" : s.append(']').toString();
+        }
+        return v instanceof String t ? JSONObject.quote(t) : String.valueOf(v);
     }
 
     private static void put(JSONObject out, TreeMap<String, Long> seen) throws JSONException {
@@ -256,20 +295,23 @@ final class DriveRows {
         return out;
     }
 
-    // time: the place of the time in an entry's array, -1 none (this device's wins)
-    private static Map<String, Object> three(Map<String, Object> base, Map<String, Object> local, Map<String, Object> remote, int time) {
+    // time: the place of the time in an entry's array, -1 none (this device's wins), -2 none on a first sync (the file's wins).
+    // kept: one missing on a side is as it was at the last sync, not removed
+    private static Map<String, Object> three(Map<String, Object> base, Map<String, Object> local, Map<String, Object> remote, int time, boolean kept) {
         Set<String> keys = new HashSet<>(local.keySet());
         keys.addAll(remote.keySet());
         keys.addAll(base.keySet());
         Map<String, Object> out = new HashMap<>();
         for (String k : keys) {
             Object b = base.get(k), l = local.get(k), r = remote.get(k);
+            if (kept && l == null) l = b;
+            if (kept && r == null) r = b;
             boolean localChanged = !same(l, b), remoteChanged = !same(r, b);
             Object got;
             if (!localChanged) got = r;
             else if (!remoteChanged) got = l;
             else if (l == null || r == null) got = l == null ? r : l; // removed on one side, changed on the other: kept
-            else got = time < 0 || at(l, time) >= at(r, time) ? l : r;
+            else got = time == -2 ? r : time < 0 || at(l, time) >= at(r, time) ? l : r;
             if (got != null) out.put(k, got);
         }
         return out;
@@ -283,19 +325,23 @@ final class DriveRows {
         return entry instanceof JSONArray a ? a.optLong(time) : 0;
     }
 
-    private static JSONObject map(Map<String, Object> all, int max, int time) throws JSONException {
+    // The newest max of them. Of one time by their keys: the same ones in the same order on every device, which each putting them
+    // its own way wrote the file anew at every sync
+    private static List<Map.Entry<String, Object>> newest(Map<String, Object> all, int max, int time) {
         List<Map.Entry<String, Object>> list = new ArrayList<>(all.entrySet());
-        list.sort((x, y) -> Long.compare(at(y.getValue(), time), at(x.getValue(), time)));
+        list.sort((x, y) -> at(x.getValue(), time) == at(y.getValue(), time) ? x.getKey().compareTo(y.getKey()) : Long.compare(at(y.getValue(), time), at(x.getValue(), time)));
+        return list.subList(0, Math.min(max, list.size()));
+    }
+
+    private static JSONObject map(Map<String, Object> all, int max, int time) throws JSONException {
         JSONObject out = new JSONObject();
-        for (int i = 0; i < list.size() && i < max; i++) out.put(list.get(i).getKey(), list.get(i).getValue());
+        for (Map.Entry<String, Object> e : newest(all, max, time)) out.put(e.getKey(), e.getValue());
         return out;
     }
 
     private static JSONArray list(Map<String, Object> all, int max) {
-        List<Object> list = new ArrayList<>(all.values());
-        list.sort((x, y) -> Long.compare(at(y, 0), at(x, 0)));
         JSONArray out = new JSONArray();
-        for (int i = 0; i < list.size() && i < max; i++) out.put(list.get(i));
+        for (Map.Entry<String, Object> e : newest(all, max, 0)) out.put(e.getValue());
         return out;
     }
 

@@ -45,6 +45,11 @@ final class Drive {
         kept(c).edit().putString("auth", a == null ? "" : a.save()).remove("file").remove("base").remove("safe").apply();
     }
 
+    // The file as merged at the last sync ("" never): this device's data as of then, for LocalStore when its own is gone
+    static String base(Context c) {
+        return kept(c).getString("base", "");
+    }
+
     static Answer form(String url, String form) throws IOException {
         return send(open(url, 15000), form.getBytes(StandardCharsets.UTF_8), "application/x-www-form-urlencoded");
     }
@@ -105,7 +110,7 @@ final class Drive {
         });
     }
 
-    // The sync: the file (found once, its id kept), merged with this device's and the last sync's, written back
+    // The sync: the file (looked for by its name each time), merged with this device's and the last sync's, written back
     // when it changed, and taken in here. done: whether Google answered (null: none waits).
     @SuppressLint("ApplySharedPref") // on the disk before the base is
     static void sync(Main m, Consumer<Boolean> done) {
@@ -120,25 +125,25 @@ final class Drive {
         running = true;
         again = false;
         m.load(null, "Drive sync", () -> {
-            String id = kept(m).getString("file", "");
-            if (id.isEmpty()) {
-                Answer list = call(m, DriveRows.listUrl(), null, null, null);
-                if (list.code() != 200) throw new IOException("Drive list: HTTP " + list.code());
-                id = DriveRows.fileId(list.body());
-            }
-            String remote = "";
-            if (!id.isEmpty()) {
-                Answer file = call(m, DriveRows.FILES + "/" + id + "?alt=media", null, null, null);
-                if (file.code() == 404) id = ""; // gone (the user deleted it in Drive): made again
-                else if (file.code() != 200) throw new IOException("Drive read: HTTP " + file.code());
-                else remote = file.body();
-            }
             SharedPreferences last = m.kept("last"); // the titles' last choices: balancer, voice, episode
             java.util.Map<String, ?> chosen = last.getAll();
+            // before the file is read: CUB's answer takes seconds, and what another device writes between the read and the write is written over
             String mine = Workerless.mineJson(), local = new org.json.JSONObject(mine).put("last", DriveRows.lasts(chosen)).toString();
+            // Looked for by its name at every sync (the one written last), as the plugin does; the id kept serves when the list shows
+            // none. Found once and its id kept, two devices that signed in at one moment made a file each and never met again, and one
+            // that kept the id of a file deleted in Drive made its own beside the one the others had made
+            Answer list = call(m, DriveRows.listUrl(), null, null, null);
+            if (list.code() != 200) throw new IOException("Drive list: HTTP " + list.code());
+            String id = DriveRows.fileId(list.body());
+            if (id.isEmpty()) id = kept(m).getString("file", "");
+            String remote = id.isEmpty() ? null : read(m, id);
+            if (remote == null) { // none in the Drive: made below
+                id = "";
+                remote = "";
+            }
             String device = kept(m).getString("device", "");
             if (device.isEmpty()) device = Long.toHexString(new java.util.Random().nextLong() >>> 24);
-            String merged = DriveRows.merge(kept(m).getString("base", ""), kept(m).getString("safe", ""), local, remote, device);
+            String merged = DriveRows.merge(kept(m).getString("base", ""), kept(m).getString("safe", ""), local, remote, device, System.currentTimeMillis());
             SharedPreferences.Editor k = kept(m).edit().putString("device", device);
             if (!merged.equals(remote)) {
                 id = write(m, id, merged);
@@ -168,6 +173,14 @@ final class Drive {
             if (done != null) done.accept(false);
             next(m);
         });
+    }
+
+    // The file's text; null: gone
+    private static String read(Context c, String id) throws IOException {
+        Answer file = call(c, DriveRows.FILES + "/" + id + "?alt=media", null, null, null);
+        if (file.code() == 404) return null;
+        if (file.code() != 200) throw new IOException("Drive read: HTTP " + file.code());
+        return file.body();
     }
 
     private static boolean running, again; // the UI thread's
