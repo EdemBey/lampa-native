@@ -20,7 +20,7 @@ final class TmdbProxy {
 
     static final String API = "https://api.themoviedb.org/3/";
     static final String IMAGE = "https://image.tmdb.org/";
-    // The proxy's addresses (geo.<CUB>, apitmdb.<CUB>/3/) and ImageMirror's mirrors are a plugin's data: Hosts.
+    // The proxy's addresses (geo.<CUB>, apitmdb.<CUB>/3/), its spare ones and ImageMirror's mirrors are a plugin's data: Hosts.
 
     interface Geo {
         String get() throws Exception; // geo.<CUB>'s text; throws where it doesn't answer
@@ -42,9 +42,7 @@ final class TmdbProxy {
     private static volatile String key = ""; // TMDB's, of the last address asked: loading it here could be a 2.5 MB download
 
     // Over 16 KB as sent, both samples: a provider that cuts a host off there must lose, which a ping wouldn't show.
-    // Lampa's other CUB domains (Manifest.cub_mirrors) have the same proxy.
-    static final Mirrors APIS = new Mirrors("api.themoviedb.org/3/", () -> List.of(Hosts.TMDB_PROXY.url().substring(8),
-        "apitmdb.cub.black/3/", "apitmdb.cubnotrip.top/3/", "apitmdb.durex.monster/3/"),
+    static final Mirrors APIS = new Mirrors("api.themoviedb.org/3/", Hosts::apiMirrors,
         () -> "movie/550?append_to_response=credits,images&api_key=" + key + "&email=");
     static final Mirrors IMAGES = new Mirrors("image.tmdb.org/", Hosts::mirrors, () -> "t/p/w300/pB8BM7pdSp6B6Ih7QZ4DrQ3PmJK.jpg");
 
