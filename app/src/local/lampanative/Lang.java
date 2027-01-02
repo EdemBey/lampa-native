@@ -207,6 +207,7 @@ final class Lang {
         "Rows", "Ряды", // app
         "Skip marks", "Метки пропуска", // app
         "Sync", "Синхронизация", // app
+        "Drive merge rules", "Правила слияния с Google Диском", // app
         "Service addresses", "Адреса сервисов", // app
         "Rows of Home and sections", "Ряды главной и разделов", // app
         "AniSkip and TheIntroDB", "AniSkip и TheIntroDB", // app
