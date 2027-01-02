@@ -29,6 +29,7 @@ class HostsTest {
         assert was.size() == Hosts.values().length : "a name without its former address here";
         for (Hosts h : Hosts.values()) assert h.url().equals(was.get(h)) && h.fits(h.own) : h;
         assert Hosts.mirrors().equals(List.of("imagetmdb.com/", "nl.imagetmdb.com/", "de.imagetmdb.com/", "pl.imagetmdb.com/", "lampa.byskaz.ru/tmdb/img/"));
+        assert Hosts.apiMirrors().equals(List.of("apitmdb.cub.best/3/", "apitmdb.cub.black/3/", "apitmdb.cubnotrip.top/3/", "apitmdb.durex.monster/3/"));
         // what the code builds from them, written out as it was
         assert Net.speedUrl().equals("https://speed.cloudflare.com/__down?bytes=25000000");
         assert Yani.armUrl(5).equals("https://arm.haglund.dev/api/v2/ids?source=myanimelist&id=5");
@@ -136,7 +137,7 @@ class HostsTest {
         String[] bad = {"[]", thirteen, "[\"a.example.com/\",\"a.example.com/\"]", "[\"a.example.com\"]", "[\"https://a.example.com/\"]", "[\"a/\"]",
             "[\"a.example.com:8080/\"]", "[\"user@a.example.com/\"]", "[\"a.example.com/?x=\"]", "[\"a.example.com/../\"]", "[\"\"]", "[\"/\"]",
             "[5]", "[null]", "[\"ok.example.com/\",\"bad host.example.com/\"]", "[\"a.example.com//\"]"};
-        for (String b : bad) assert Hosts.parse("{\"mirrors\":" + b + "}") == null : b;
+        for (String b : bad) assert Hosts.parse("{\"mirrors\":" + b + "}") == null && Hosts.parse("{\"api_mirrors\":" + b + "}") == null : b;
         Hosts.Data d = Hosts.parse("{\"mirrors\":[\"a.example.com/\",\"b.example.com/tmdb/img/\"]}");
         assert d != null && d.mirrors().equals(List.of("a.example.com/", "b.example.com/tmdb/img/")) && d.hosts().isEmpty();
         assert Hosts.parse("{\"mirrors\":" + thirteen.replace(",\"b4.example.com/\"", "") + "}") != null : "twelve are enough";
@@ -153,6 +154,13 @@ class HostsTest {
             TmdbProxy.IMAGES.install(u -> u.startsWith("https://b.example.com/img/t/p/"), "", m -> saved[0] = m, true);
             assert TmdbProxy.url("https://image.tmdb.org/t/p/w300/a.jpg").equals("https://b.example.com/img/t/p/w300/a.jpg?email=");
             assert saved[0].equals("b.example.com/img/");
+            // the API's spare proxies are the plugin's too, behind tmdb_proxy; the built-in ones are then not asked
+            TmdbProxy.reset();
+            Hosts.use(List.of("{\"hosts\":{\"tmdb_proxy\":\"https://p.example.com/3/\"},\"api_mirrors\":[\"q.example.com/3/\"]}"));
+            assert Hosts.apiMirrors().equals(List.of("p.example.com/3/", "q.example.com/3/")) && Hosts.mirrors().size() == 5;
+            TmdbProxy.APIS.install(u -> u.startsWith("https://q.example.com/3/movie/"), "", m -> saved[0] = m, false);
+            assert TmdbProxy.url("https://api.themoviedb.org/3/movie/1?api_key=k").equals("https://q.example.com/3/movie/1?api_key=k&email=");
+            assert saved[0].equals("q.example.com/3/");
             // the next start's list (a plugin updated) has no such mirror: the saved one isn't asked
             TmdbProxy.reset();
             Hosts.use(List.of("{\"mirrors\":[\"c.example.com/\"]}"));

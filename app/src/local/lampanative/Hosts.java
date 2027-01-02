@@ -1,5 +1,6 @@
 package local.lampanative;
 
+import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
@@ -46,13 +47,15 @@ enum Hosts {
     static final String PART = "hosts";
     static final int MAX_LENGTH = 200, MAX_MIRRORS = 12;
 
-    /** hosts: name → address, only the names the data gave; mirrors: ImageMirror's, in order. */
-    record Data(Map<String, String> hosts, List<String> mirrors) {}
+    /** hosts: name → address, only the names the data gave; mirrors: ImageMirror's, in order; apiMirrors: the API's proxies after TMDB_PROXY. */
+    record Data(Map<String, String> hosts, List<String> mirrors, List<String> apiMirrors) {}
 
     // ImageMirror's mirrors (a premium account's imagetmdb.<CUB> first is left out: the app doesn't know the premium)
     private static final List<String> OWN_MIRRORS = List.of("imagetmdb.com/", "nl.imagetmdb.com/", "de.imagetmdb.com/", "pl.imagetmdb.com/",
         "lampa.byskaz.ru/tmdb/img/");
-    private static final Data OWN = new Data(Map.of(), OWN_MIRRORS);
+    // Lampa's other CUB domains (Manifest.cub_mirrors) have the same proxy as TMDB_PROXY
+    private static final List<String> OWN_API_MIRRORS = List.of("apitmdb.cub.black/3/", "apitmdb.cubnotrip.top/3/", "apitmdb.durex.monster/3/");
+    private static final Data OWN = new Data(Map.of(), OWN_MIRRORS, OWN_API_MIRRORS);
     private static volatile Data now = OWN;
 
     final String key, own;
@@ -70,6 +73,12 @@ enum Hosts {
 
     static List<String> mirrors() {
         return now.mirrors;
+    }
+
+    static List<String> apiMirrors() {
+        List<String> all = new ArrayList<>(List.of(TMDB_PROXY.url().substring("https://".length())));
+        all.addAll(now.apiMirrors);
+        return all;
     }
 
     // The first of these plugins whose data can be read; none: the app's own.
@@ -99,19 +108,22 @@ enum Hosts {
                     hosts.put(h.key, s);
                 }
             }
-            List<String> mirrors = OWN_MIRRORS;
-            if (o.has("mirrors")) {
-                if (!(o.get("mirrors") instanceof JSONArray a) || a.length() < 1 || a.length() > MAX_MIRRORS) return null;
-                Set<String> seen = new LinkedHashSet<>();
-                for (int i = 0; i < a.length(); i++) {
-                    if (!(a.get(i) instanceof String s) || !valid("https://" + s, '/') || !seen.add(s)) return null;
-                }
-                mirrors = List.copyOf(seen);
-            }
-            return new Data(Map.copyOf(hosts), mirrors);
+            List<String> mirrors = list(o, "mirrors", OWN_MIRRORS), api = list(o, "api_mirrors", OWN_API_MIRRORS);
+            return mirrors == null || api == null ? null : new Data(Map.copyOf(hosts), mirrors, api);
         } catch (JSONException e) {
             return null;
         }
+    }
+
+    // The data's list of mirrors, the built-in one when it has none; null: a bad one.
+    private static List<String> list(JSONObject o, String name, List<String> own) throws JSONException {
+        if (!o.has(name)) return own;
+        if (!(o.get(name) instanceof JSONArray a) || a.length() < 1 || a.length() > MAX_MIRRORS) return null;
+        Set<String> seen = new LinkedHashSet<>();
+        for (int i = 0; i < a.length(); i++) {
+            if (!(a.get(i) instanceof String s) || !valid("https://" + s, '/') || !seen.add(s)) return null;
+        }
+        return List.copyOf(seen);
     }
 
     // Whether s can stand where the built-in one does: the code appends to it, so it must end as that one does.
