@@ -123,6 +123,8 @@ final class LangUk {
         "Key lookup", "Пошук ключів", // app
         "Rows", "Ряди", // app
         "Skip marks", "Мітки пропуску", // app
+        "Sync", "Синхронізація", // app
+        "Drive merge rules", "Правила злиття з Google Диском", // app
         "Service addresses", "Адреси сервісів", // app
         "Rows of Home and sections", "Ряди головної та розділів", // app
         "AniSkip and TheIntroDB", "AniSkip і TheIntroDB", // app

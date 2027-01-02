@@ -186,7 +186,7 @@ final class DriveRows {
     }
 
     // Equal for equal data (the plugin's canon): an object's keys in order
-    private static String canon(Object v) {
+    static String canon(Object v) {
         StringBuilder s = new StringBuilder();
         if (v instanceof JSONObject o) {
             java.util.TreeSet<String> keys = new java.util.TreeSet<>();
@@ -207,7 +207,7 @@ final class DriveRows {
         out.put("seen", o);
     }
 
-    private static TreeMap<String, Long> seen(JSONObject o) {
+    static TreeMap<String, Long> seen(JSONObject o) {
         TreeMap<String, Long> out = new TreeMap<>();
         JSONObject s = o.optJSONObject("seen");
         for (Iterator<String> i = s == null ? List.<String>of().iterator() : s.keys(); i.hasNext(); ) {
@@ -249,7 +249,7 @@ final class DriveRows {
         return out;
     }
 
-    private static Map<String, Object> lastOf(JSONObject o) {
+    static Map<String, Object> lastOf(JSONObject o) {
         Map<String, Object> out = new HashMap<>();
         JSONObject m = o.optJSONObject("last");
         for (Iterator<String> i = m == null ? List.<String>of().iterator() : m.keys(); i.hasNext(); ) {
@@ -260,7 +260,7 @@ final class DriveRows {
         return out;
     }
 
-    private static JSONObject object(String json) {
+    static JSONObject object(String json) {
         JSONObject o = parsed(json);
         return o == null ? new JSONObject() : o;
     }
@@ -275,7 +275,7 @@ final class DriveRows {
     }
 
     // key -> its JSON (an array, or a mark's name); compared as text
-    private static Map<String, Object> entries(JSONObject o, String name) {
+    static Map<String, Object> entries(JSONObject o, String name) {
         Map<String, Object> out = new HashMap<>();
         JSONArray a = o.optJSONArray(name);
         for (int i = 0; a != null && i < a.length(); i++) {
@@ -285,7 +285,7 @@ final class DriveRows {
         return out;
     }
 
-    private static Map<String, Object> marks(JSONObject o) {
+    static Map<String, Object> marks(JSONObject o) {
         Map<String, Object> out = new HashMap<>();
         JSONObject m = o.optJSONObject("marks");
         for (Iterator<String> i = m == null ? List.<String>of().iterator() : m.keys(); i.hasNext(); ) {

@@ -17,7 +17,7 @@ import java.util.function.Supplier;
  * for one would not find them in the other.
  */
 public abstract class Plugin {
-    public static final int API = 2; // 2 (LampaX 1.9): what LampaX 1.8 hasn't, listed in check-jar.py of the plugins' repository
+    public static final int API = 3; // 2 (LampaX 1.9): what LampaX 1.8 hasn't; 3 (the release after 2.2.5): SyncPlugin. Each listed in check-jar.py of the plugins' repository
 
     /**
      * One voice in one quality ("1080p"). url: the link, or anything open() finds it by. headers: what the link's requests need.

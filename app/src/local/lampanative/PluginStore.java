@@ -174,6 +174,8 @@ final class PluginStore {
     // (its file is still under LOADING) is left out until it is installed again: the app would never start otherwise.
     static synchronized void load(Context c) {
         movePages(c);
+        Context app = c.getApplicationContext();
+        SyncRunner.source = () -> syncer(app);
         Set<String> fell = loading(c), files = new HashSet<>(), stopped = new HashSet<>(fell);
         stopped.retainAll(prefs(c).getStringSet(AGAIN, Set.of())); // the others get their second try
         bundle(c, stopped);
@@ -267,6 +269,10 @@ final class PluginStore {
             SKIPS.put(r.id, r);
             return;
         }
+        if (p instanceof SyncRunner r) {
+            SYNCS.put(r.id, r);
+            return;
+        }
         if (p instanceof RatingRunner r) {
             RATINGS.put(r.id, r);
             return;
@@ -281,6 +287,17 @@ final class PluginStore {
 
     // The skip-marks plugins that are running, by id.
     static final Map<String, SkipRunner> SKIPS = new ConcurrentHashMap<>();
+
+    // The sync plugins that are running, by id.
+    static final Map<String, SyncRunner> SYNCS = new ConcurrentHashMap<>();
+
+    // The one that merges the user's data with Drive's file now: the app's own and on, by id. Someone else's is never asked: what was
+    // watched is not for a plugin that others wrote (SyncPlugin). None: the merge the app carries answers.
+    static SyncRunner syncer(Context c) {
+        Set<String> off = off(c);
+        for (SyncRunner r : new TreeMap<>(SYNCS).values()) if (r.ours && !r.down() && InterfaceParts.on(off, r.id)) return r;
+        return null;
+    }
 
     // The ones that are on, for OnlineSkips: someone else's before ours, by id inside each (as the rules do).
     static List<SkipRunner> skippers(Context c) {
@@ -407,6 +424,11 @@ final class PluginStore {
                 r.kept = kept;
                 return new RatingRunner(e.id(), e.name(), r, RatingRunner.WAIT);
             }
+            if (e.part().equals("sync")) {
+                SyncPlugin y = PluginSource.within(WAIT, e.name(), () -> (SyncPlugin) loader.loadClass(e.cls()).getDeclaredConstructor().newInstance());
+                if (y == null) throw new IllegalStateException("not started"); // the log says why
+                return new SyncRunner(e.id(), e.name(), e.ours(), y, SyncRunner.WAIT);
+            }
             if (e.part().equals("skips")) {
                 SkipPlugin k = PluginSource.within(WAIT, e.name(), () -> (SkipPlugin) loader.loadClass(e.cls()).getDeclaredConstructor().newInstance());
                 if (k == null) throw new IllegalStateException("not started"); // the log says why
@@ -457,6 +479,7 @@ final class PluginStore {
         Online.unregister(id);
         RATINGS.remove(id);
         SKIPS.remove(id);
+        SYNCS.remove(id);
         for (PluginSource s : was) s.close();
     }
 

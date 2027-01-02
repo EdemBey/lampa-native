@@ -137,7 +137,7 @@ record PluginIndex(String key, String name, List<PluginIndex.Entry> plugins, Lis
     }
 
     // The parts of the interface this app knows. Another is left out, as a kind it doesn't know: it is for a LampaX to come.
-    private static final Set<String> PARTS = Set.of("lists", "ratings", "skips"), CODE_PARTS = Set.of("ratings", "skips");
+    private static final Set<String> PARTS = Set.of("lists", "ratings", "skips", "sync"), CODE_PARTS = Set.of("ratings", "skips", "sync");
     static final int MAX_DATA = 16_000; // the whole index is read into memory; a later version of a plugin may say more than today's
 
     // One plugin's object, of an index or of what is installed (whose key is its own, whose address is whole); null: not whole.

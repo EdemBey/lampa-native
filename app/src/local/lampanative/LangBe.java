@@ -123,6 +123,8 @@ final class LangBe {
         "Key lookup", "Пошук ключоў", // app
         "Rows", "Рады", // app
         "Skip marks", "Меткі пропуску", // app
+        "Sync", "Сінхранізацыя", // app
+        "Drive merge rules", "Правілы зліцця з Google Дыскам", // app
         "Service addresses", "Адрасы сэрвісаў", // app
         "Rows of Home and sections", "Рады галоўнай і раздзелаў", // app
         "AniSkip and TheIntroDB", "AniSkip і TheIntroDB", // app

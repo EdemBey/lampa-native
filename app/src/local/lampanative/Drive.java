@@ -143,7 +143,8 @@ final class Drive {
             }
             String device = kept(m).getString("device", "");
             if (device.isEmpty()) device = Long.toHexString(new java.util.Random().nextLong() >>> 24);
-            String merged = DriveRows.merge(kept(m).getString("base", ""), kept(m).getString("safe", ""), local, remote, device, System.currentTimeMillis());
+            // the sync plugin's merge when it has one the guard takes, else the app's own (SyncRunner)
+            String merged = SyncRunner.merge(kept(m).getString("base", ""), kept(m).getString("safe", ""), local, remote, device, System.currentTimeMillis());
             SharedPreferences.Editor k = kept(m).edit().putString("device", device);
             if (!merged.equals(remote)) {
                 id = write(m, id, merged);
