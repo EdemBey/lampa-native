@@ -1,7 +1,11 @@
 package local.lampanative;
 
+import java.io.File;
+import java.io.FileOutputStream;
+import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Collections;
 import java.util.Comparator;
 import java.util.HashMap;
@@ -801,8 +805,22 @@ final class LocalMine {
 
     static final int RESCUE = 10; // history titles a merged file may take from this device before the device's own copy is kept
 
-    /** Where the device's own JSON goes when a merged file drops RESCUE history titles or more: LocalStore keeps one copy (as "json_bad" is kept). */
+    static final int COPIES = 3;
+
+    /** Where the device's own JSON goes when a merged file drops RESCUE history titles or more: LocalStore gives it to keepCopy. */
     volatile Consumer<String> rescue = s -> { };
+
+    // A file of its own in dir, the newest COPIES kept: a harmless one (the first sync of two long lists) must not take a later loss's place
+    static void keepCopy(File dir, String json, long now) throws IOException {
+        if (!dir.isDirectory() && !dir.mkdirs()) throw new IOException("no " + dir.getName());
+        try (FileOutputStream out = new FileOutputStream(new File(dir, now + ".json"))) {
+            out.write(json.getBytes(StandardCharsets.UTF_8));
+        }
+        String[] all = dir.list();
+        if (all == null) return;
+        Arrays.sort(all); // times of one length: the oldest first
+        for (int i = 0; i < all.length - COPIES; i++) new File(dir, all[i]).delete();
+    }
 
     // The merged file in place of the store; now: json() as it was
     private void apply(String json, String now) {

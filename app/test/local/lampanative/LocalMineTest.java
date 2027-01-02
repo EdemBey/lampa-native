@@ -850,6 +850,16 @@ class LocalMineTest {
         assert kept.isEmpty() : "none gone, more come";
     }
 
+    // The newest three stay: the first sync of two long lists leaves a copy too, and a real loss after it must still get its own
+    void testTheNewestCopiesAreKept() throws Exception {
+        java.io.File dir = new java.io.File(java.nio.file.Files.createTempDirectory("copies").toFile(), "dropped");
+        for (long t = 1800000000001L; t <= 1800000000005L; t++) LocalMine.keepCopy(dir, "{\"n\":" + t + "}", t);
+        String[] left = dir.list();
+        java.util.Arrays.sort(left);
+        assert List.of(left).equals(List.of("1800000000003.json", "1800000000004.json", "1800000000005.json")) : List.of(left);
+        assert java.nio.file.Files.readString(new java.io.File(dir, left[2]).toPath()).equals("{\"n\":1800000000005}");
+    }
+
     // What this device made since the last sync's copy is merged into the file by the plugin when there is one (on no lock of the store);
     // what it makes while the plugin works is merged in again by the app's own, and neither is lost
     void testTakeMergesWhatChangedMeanwhile() throws Exception {

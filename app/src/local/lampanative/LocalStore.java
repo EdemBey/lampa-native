@@ -37,9 +37,14 @@ final class LocalStore {
         // The store gone (nothing kept, or not to be read) while Drive's last sync is kept: that copy is this device's data as of then.
         // Left empty, all of it read as removed at the next sync, and left the file and every other device
         LocalMine mine = LocalMine.parse(lost ? Drive.base(c) : saved);
-        // A merged file that takes 10 history titles or more from this device: its own copy stays, the first one as "json_bad" does (no screen shows it)
+        // A merged file that takes 10 history titles or more from this device: its own copy stays in files/dropped (no screen shows it)
+        java.io.File dropped = new java.io.File(c.getApplicationContext().getFilesDir(), "dropped");
         mine.rescue = before -> {
-            if (!prefs.contains("json_dropped")) prefs.edit().putString("json_dropped", before).apply();
+            try {
+                LocalMine.keepCopy(dropped, before, System.currentTimeMillis());
+            } catch (java.io.IOException e) {
+                SearchTitles.log("sync: the copy of what it dropped is not kept: " + e.getClass().getName());
+            }
         };
         // A debug build's short test play: `run-as local.lampanative sh -c 'echo 30 > files/started_s'` (seconds)
         if ((c.getApplicationInfo().flags & ApplicationInfo.FLAG_DEBUGGABLE) != 0) {
