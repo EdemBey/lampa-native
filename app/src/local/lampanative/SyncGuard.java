@@ -70,7 +70,7 @@ final class SyncGuard {
         }
         // what is not there is cut by the caps, or it was lost: cut must take it out of all of them again, and nothing of what is there
         Map<String, JSONArray> all = new HashMap<>(kept);
-        inputs.forEach(all::putIfAbsent);
+        for (Map.Entry<String, JSONArray> e : inputs.entrySet()) if (!all.containsKey(e.getKey())) all.put(e.getKey(), e.getValue()); // not all::putIfAbsent: Lint's pass for Android 6 takes no such reference
         MarkRuns.cut(all, titles);
         return all.keySet().equals(kept.keySet()) ? null : "points lost or over the cap";
     }
