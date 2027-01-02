@@ -27,14 +27,16 @@ final class LocalStore {
         if (store != null) return;
         SharedPreferences prefs = c.getApplicationContext().getSharedPreferences("local_mine", Context.MODE_PRIVATE);
         String saved = prefs.getString("json", "");
-        LocalMine mine = LocalMine.parse(saved);
-        if (!saved.isEmpty() && !prefs.contains("json_bad")) {
-            try {
-                new org.json.JSONObject(saved);
-            } catch (org.json.JSONException e) {
-                prefs.edit().putString("json_bad", saved).apply(); // the next write replaces "json": keep the damaged text
-            }
+        boolean lost = saved.isEmpty();
+        try {
+            if (!lost) new org.json.JSONObject(saved);
+        } catch (org.json.JSONException e) {
+            lost = true;
+            if (!prefs.contains("json_bad")) prefs.edit().putString("json_bad", saved).apply(); // the next write replaces "json": keep the damaged text
         }
+        // The store gone (nothing kept, or not to be read) while Drive's last sync is kept: that copy is this device's data as of then.
+        // Left empty, all of it read as removed at the next sync, and left the file and every other device
+        LocalMine mine = LocalMine.parse(lost ? Drive.base(c) : saved);
         // A debug build's short test play: `run-as local.lampanative sh -c 'echo 30 > files/started_s'` (seconds)
         if ((c.getApplicationInfo().flags & ApplicationInfo.FLAG_DEBUGGABLE) != 0) {
             try {
