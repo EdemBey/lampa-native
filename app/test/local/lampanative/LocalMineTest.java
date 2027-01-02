@@ -824,4 +824,51 @@ class LocalMineTest {
         o = new JSONObject(never.handle(false, "/mine", "", new byte[0], null, now).body());
         assert o.getJSONArray("coming").length() == 0 && o.getJSONArray("news").length() == 0 : o;
     }
+
+    private static String listOf(int from, int to) {
+        StringBuilder out = new StringBuilder("{\"history\":[");
+        for (int i = from; i < to; i++) out.append(i > from ? "," : "").append("[").append(1000 + i).append(",[").append(i).append(",\"movie\",\"T").append(i).append("\",\"\",\"\",0,\"\"]]");
+        return out.append("]}").toString();
+    }
+
+    // A merged file that takes 10 or more of the history's titles away from this device leaves the device's own copy behind (one write, for the
+    // owner to find): what the merge did is then not the only place the titles are in. Fewer is the user's own taking out, and is not kept
+    void testAMergeThatDropsManyTitlesKeepsTheDevicesCopy() throws Exception {
+        LocalMine m = LocalMine.parse(listOf(0, 30));
+        String was = m.json();
+        List<String> kept = new java.util.ArrayList<>();
+        m.rescue = kept::add;
+        m.take(listOf(21, 30), was); // 21 of 30 gone: the store is what the file says
+        assert kept.equals(List.of(was)) : kept.size();
+        assert m.json().contains("\"T29\"") && !m.json().contains("\"T5\"");
+        kept.clear();
+        LocalMine few = LocalMine.parse(listOf(0, 30));
+        few.rescue = kept::add;
+        few.take(listOf(9, 30), few.json()); // 9 gone
+        assert kept.isEmpty();
+        few.take(listOf(0, 30), few.json());
+        assert kept.isEmpty() : "none gone, more come";
+    }
+
+    // What this device made since the last sync's copy is merged into the file by the plugin when there is one (on no lock of the store);
+    // what it makes while the plugin works is merged in again by the app's own, and neither is lost
+    void testTakeMergesWhatChangedMeanwhile() throws Exception {
+        String was = LocalMine.parse(listOf(0, 3)).json(), filed = listOf(0, 3);
+        LocalMine cur = LocalMine.parse(listOf(0, 4)); // a title more than the copy
+        int[] asked = {0};
+        Home.Card late = new Home.Card(77, "movie", "Late", "", "", 0, "");
+        SyncRunner.source = () -> new SyncRunner("p", "P", true, new SyncPlugin() {
+            @Override public String merge(String b, String s, String l, String r, String d, long n) throws Exception {
+                if (asked[0]++ == 0) post(cur, "/mine/history/movie/77", "", late, 5000); // played while the plugin thinks
+                return DriveRows.merge(b, s, l, r, d, n);
+            }
+        }, 1000);
+        try {
+            cur.take(filed, was);
+        } finally {
+            SyncRunner.source = () -> null;
+        }
+        String got = cur.json();
+        assert asked[0] == 1 && got.contains("\"T3\"") && got.contains("\"Late\"") : asked[0] + " " + got;
+    }
 }

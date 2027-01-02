@@ -11,6 +11,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.function.Consumer;
 import java.util.function.UnaryOperator;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
@@ -774,13 +775,43 @@ final class LocalMine {
     // Drive's merge (DriveRows.merge) in place of this device's points, history, My list and marks; the rest
     // (season counts, air dates, voices found) is the device's own
     // was: json() as it went into the merge. What was played or marked while Drive answered stays, for the next sync.
-    synchronized void take(String json, String was) {
+    void take(String json, String was) {
+        // The merge may be a plugin's, which takes its time: not under the store's lock, where the screens would wait for it. What changed
+        // meanwhile is merged again below, with the app's own, which is quick.
+        String mine;
+        synchronized (this) {
+            mine = json();
+        }
+        String merged = json;
         try {
-            if (!json().equals(was)) json = DriveRows.merge(was, json(), json);
+            if (!mine.equals(was)) merged = SyncRunner.merge(was, "", mine, json, "", 0);
         } catch (JSONException e) {
             return; // never: numbers and strings only
         }
+        synchronized (this) {
+            String now = json();
+            try {
+                if (!now.equals(mine)) merged = DriveRows.merge(was, now, json);
+            } catch (JSONException e) {
+                return;
+            }
+            apply(merged, now);
+        }
+    }
+
+    static final int RESCUE = 10; // history titles a merged file may take from this device before the device's own copy is kept
+
+    /** Where the device's own JSON goes when a merged file drops RESCUE history titles or more: LocalStore keeps one copy (as "json_bad" is kept). */
+    volatile Consumer<String> rescue = s -> { };
+
+    // The merged file in place of the store; now: json() as it was
+    private void apply(String json, String now) {
         LocalMine got = parse(json);
+        Set<String> kept = new HashSet<>();
+        for (Entry e : got.history) kept.add(key(e.card));
+        int gone = 0;
+        for (Entry e : history) if (!kept.contains(key(e.card))) gone++;
+        if (gone >= RESCUE) rescue.accept(now);
         Set<String> here = new HashSet<>();
         for (Pt p : points.values()) here.add(p.card);
         for (int id : got.unjudged) if (!here.contains("tv_" + id)) unjudged.add(id); // watched on another device, new to this one

@@ -206,6 +206,7 @@ final class Lang {
         "Key lookup", "Поиск ключей", // app
         "Rows", "Ряды", // app
         "Skip marks", "Метки пропуска", // app
+        "Sync", "Синхронизация", // app
         "Service addresses", "Адреса сервисов", // app
         "Rows of Home and sections", "Ряды главной и разделов", // app
         "AniSkip and TheIntroDB", "AniSkip и TheIntroDB", // app

@@ -311,4 +311,15 @@ class PluginIndexTest {
         assert readOne(kp, new JSONObject(ok.toString()).put("part", "skip")).isEmpty() && readOne(kp, new JSONObject(ok.toString()).put("kind", "source")).size() == 1 : "a source has no part";
         assert PluginIndex.installed(PluginIndex.save(got)).equals(got);
     }
+
+    // A sync plugin is code too (API 3: SyncPlugin came with it). A LampaX from before it leaves the entry out as a part it doesn't know.
+    void testSyncPluginIsCode() throws Exception {
+        KeyPair kp = pair();
+        JSONObject ok = entry("sync", "Sync", 1, "plugins/sync-1.jar", 100, SHA).put("api", 3).put("kind", "interface").put("part", "sync");
+        List<PluginIndex.Entry> got = readOne(kp, ok);
+        assert got.size() == 1 && got.get(0).part().equals("sync") && got.get(0).code() && got.get(0).api() <= Plugin.API && got.get(0).url().endsWith("/plugins/sync-1.jar") : got;
+        assert readOne(kp, new JSONObject(ok.toString()).put("data", new JSONObject().put("base", "https://example.com/l/"))).isEmpty() : "as data";
+        assert readOne(kp, new JSONObject(ok.toString()).put("part", "syncs")).isEmpty();
+        assert PluginIndex.installed(PluginIndex.save(got)).equals(got);
+    }
 }
