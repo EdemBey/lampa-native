@@ -102,6 +102,23 @@ class SyncRunnerTest {
         SearchTitles.sink = null;
     }
 
+    // Someone else's plugin is never asked, whoever hands it over: what was watched is not for code another wrote
+    void testOnlyTheAppsOwnPluginIsAsked() throws Exception {
+        AtomicInteger calls = new AtomicInteger();
+        SyncRunner other = new SyncRunner("o", "Other", false, new SyncPlugin() {
+            @Override public String merge(String b, String s, String l, String r, String d, long n) throws Exception {
+                calls.incrementAndGet();
+                return DriveRows.merge(b, s, l, r, d, n);
+            }
+        }, 1000);
+        SyncRunner.source = () -> other;
+        try {
+            assert same(SyncRunner.merge("", "", LOCAL, "", "a", 100)).equals(same(own("", LOCAL, ""))) && calls.get() == 0;
+        } finally {
+            SyncRunner.source = () -> null;
+        }
+    }
+
     void testWithNoPluginTheMergeIsTheApps() throws Exception {
         SyncRunner.source = () -> null;
         assert same(SyncRunner.merge("", "", LOCAL, "", "a", 100)).equals(same(own("", LOCAL, "")));

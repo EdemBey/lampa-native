@@ -91,6 +91,9 @@ the services itself and draws one small JSON per screen:
   2026-12-09, in place of Simkl): a code on the TV, one `lampax.json` in the user's Drive (scope `drive.file`: TV sign-in refuses `drive.appdata`), merged
   three ways with the last sync's copy. The app's Google client comes from the build (`GOOGLE_CLIENT_ID`,
   `GOOGLE_CLIENT_SECRET` in `app/local.env` or the release's secrets), never from the repository.
+  The merge is `DriveRows.merge`; the app's own sync plugin (part `sync`, `SyncPlugin`, run by `SyncRunner`) may answer in its place,
+  so a fault in it is mended by an update (the owner's call, 2027-01-02). `SyncGuard` takes its answer only if nothing was lost or
+  made up; otherwise `DriveRows.merge` answers. Keep the plugin's copy of the rules (lampax-plugins `src/sync`) the same: its `SyncTest` says when they part.
 - CUB (Lampa's account: history, bookmarks, marks) through `Cub`, signed in the way Lampa signs in a device
   (`SignIn`). Resume points are keyed and counted as Lampa does (`Timeline`), so Lampa and the app share them.
 

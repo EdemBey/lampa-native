@@ -51,7 +51,7 @@ final class SyncRunner {
 
     /** The file to write, or null when there is no answer the app may take. A refusal is counted as a failure, and logged without a title or an id. */
     String ask(String base, String safe, String local, String remote, String device, long now) {
-        if (down()) return null;
+        if (down() || !ours) return null; // PluginStore.syncer gives out the app's own alone; here once more: a third party's code never reads the data
         FutureTask<String> task = new FutureTask<>(() -> plugin.merge(base, safe, local, remote, device, now));
         one.execute(task);
         String got;
